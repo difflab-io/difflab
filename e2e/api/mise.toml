@@ -17,8 +17,8 @@ dir = "{{ config_root }}"
 run = "rm -rf ../outputs/api"
 
 [tasks.test]
-description = "Run outside-in E2E specs for difflab-api"
-depends = ["install"]
+description = "Run outside-in E2E specs for difflab-web /api/*"
+depends = ["install", "//apps/difflab-web:build"]
 dir = "{{ config_root }}"
 run = "bun test --timeout 30000 ."
 

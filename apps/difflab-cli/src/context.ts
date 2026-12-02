@@ -1,5 +1,10 @@
 import { join } from 'node:path'
-import { ConnectError, createDifflabClient, type DifflabClient } from 'difflab-client-ts'
+import {
+  createDifflabClient,
+  DifflabApiError,
+  DifflabUpgradeRequiredError,
+  type DifflabClient,
+} from 'difflab-client-ts'
 import { loadDifflabConfig, readRepoConfig } from 'difflab-config'
 import { DifflabDb, DifflabDbError, type ProjectWithRemotes } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
@@ -8,14 +13,14 @@ import { MissingGlobalConfig, MissingRepoConfig, RepoStoreError } from './errors
 import { checkRepoStore } from './projects/repo-store.js'
 
 // Types -----------------------------------------------------------------------
-/** Normalized project record returned by either local SQLite or remote Connect RPC. */
+/** Normalized project record returned by either local SQLite or remote `/api/*` JSON. */
 export type ProjectRecord = {
   key: string
   name: string
   repositories: Array<{ id: string; remoteUrl: string; slug: string }>
 }
 
-/** Unified project operations backed by local SQLite or remote `difflab-api` RPC. */
+/** Unified project operations backed by local SQLite or remote `difflab-web /api/*`. */
 export type ProjectBackend = {
   createProject(input: {
     key: string
@@ -36,11 +41,12 @@ export type DifflabContext = {
 }
 
 // API -------------------------------------------------------------------------
-/** Run `fn` against remote Connect RPC when configured, or in-process local SQLite by default. */
+/** Run `fn` against remote `/api/*` by default (or overridden `DIFFLAB_API_URL`), or local SQLite when `DIFFLAB_MODE=local`. */
 export async function withProjectBackend<T>(
   options: {
     home?: string
     client?: DifflabClient
+    clientVersion?: string
   },
   fn: (backend: ProjectBackend) => Promise<T>,
 ): Promise<T> {
@@ -51,9 +57,10 @@ export async function withProjectBackend<T>(
   if (config.remote) {
     const client = createDifflabClient({
       mode: 'remote',
-      rpcUrl: config.remote.rpcUrl,
+      apiUrl: config.remote.apiUrl,
       token: config.remote.token,
       workspaceId: config.remote.workspaceId,
+      clientVersion: options.clientVersion ?? process.env.PREMISE_PACKAGE_VERSION ?? '0.1.0',
     })
     return await fn(createRemoteBackend(client))
   }
@@ -99,7 +106,10 @@ export async function getProjectContext(
       backend.getProject(projectId),
     )
   } catch (error) {
-    if (error instanceof ConnectError || error instanceof DifflabDbError) {
+    if (error instanceof DifflabUpgradeRequiredError) {
+      throw error
+    }
+    if (error instanceof DifflabApiError || error instanceof DifflabDbError) {
       throw new MissingGlobalConfig('Missing or invalid global Difflab setup', { cause: error })
     }
     throw error
@@ -166,19 +176,32 @@ function createLocalBackend(db: DifflabDb): ProjectBackend {
 function createRemoteBackend(client: DifflabClient): ProjectBackend {
   return {
     async createProject({ key, name, repositoryUrls }) {
-      const response = await client.projects.createProject({ key, name, repositoryUrls })
-      return response.project!
+      const response = client.unwrap(
+        await client.raw.POST('/api/projects', {
+          body: { key, name, repositoryUrls },
+        }),
+      )
+      return response.project
     },
     async listProjects() {
-      const { projects } = await client.projects.listProjects({})
+      const { projects } = client.unwrap(await client.raw.GET('/api/projects'))
       return projects
     },
     async getProject(key) {
-      const response = await client.projects.getProject({ key })
+      const response = client.unwrap(
+        await client.raw.GET('/api/projects/{key}', {
+          params: { path: { key } },
+        }),
+      )
       return response.project
     },
     async linkRepository({ projectKey, remoteUrl }) {
-      await client.projects.linkRepository({ projectKey, remoteUrl })
+      client.unwrap(
+        await client.raw.POST('/api/projects/{key}/repositories', {
+          params: { path: { key: projectKey } },
+          body: { remoteUrl },
+        }),
+      )
     },
   }
 }

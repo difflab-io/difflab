@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { Code, ConnectError, createDifflabClient } from 'difflab-client-ts'
+import { createDifflabClient, DifflabApiError } from 'difflab-client-ts'
 import { createE2EContext, type E2ETestContext } from '../common/test-harness.js'
 
 // Setup -----------------------------------------------------------------------
@@ -9,13 +9,13 @@ async function openService(label: string) {
   const ctx = await createE2EContext('api', 'project-service', label)
   activeCtx = ctx
   const server = await ctx.startApiServer({ mode: 'local' })
-  const client = createDifflabClient({ mode: 'local', rpcUrl: server.rpcUrl })
+  const client = createDifflabClient({ mode: 'local', apiUrl: server.apiUrl })
   return { ctx, server, client }
 }
 
 // Tests -----------------------------------------------------------------------
-describe('given a running ProjectService', () => {
-  describe('when calling CreateProject', () => {
+describe('given a running /api/projects surface', () => {
+  describe('when calling POST /api/projects', () => {
     it('should return 400 invalid_argument given an invalid project key or repository URL', async () => {
       // Arrange
       const { ctx, server, client } = await openService(
@@ -23,34 +23,35 @@ describe('given a running ProjectService', () => {
       )
 
       // Act
-      const invalidKeyErr = await captureConnectError(() =>
-        client.projects.createProject({
-          key: '9BAD!',
-          name: 'Invalid Key',
-          repositoryUrls: [],
-        }),
+      const invalidKeyErr = await captureApiError(async () =>
+        client.unwrap(
+          await client.raw.POST('/api/projects', {
+            body: { key: '9BAD!', name: 'Invalid Key', repositoryUrls: [] },
+          }),
+        ),
       )
-      const invalidUrlErr = await captureConnectError(() =>
-        client.projects.createProject({
-          key: 'VALID',
-          name: 'Invalid URL',
-          repositoryUrls: ['not-a-valid-git-url'],
-        }),
+      const invalidUrlErr = await captureApiError(async () =>
+        client.unwrap(
+          await client.raw.POST('/api/projects', {
+            body: {
+              key: 'VALID',
+              name: 'Invalid URL',
+              repositoryUrls: ['not-a-valid-git-url'],
+            },
+          }),
+        ),
       )
-      const invalidKeyHttp = await fetch(
-        `${server.rpcUrl}/difflab.v1.ProjectService/CreateProject`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ key: '1', name: 'Too Short' }),
-        },
-      )
+      const invalidKeyHttp = await fetch(`${server.apiUrl}/api/projects`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ key: '1', name: 'Too Short' }),
+      })
 
       // Assert
-      expect(invalidKeyErr.code).toBe(Code.InvalidArgument)
-      expect(invalidUrlErr.code).toBe(Code.InvalidArgument)
+      expect(invalidKeyErr.code).toBe('invalid_argument')
+      expect(invalidUrlErr.code).toBe('invalid_argument')
       expect(invalidKeyHttp.status).toBe(400)
-      expect(await ctx.readApiLog()).toContain('difflab-api.rpc')
+      expect(await ctx.readApiLog()).toContain('difflab-web.request')
     })
 
     it('should persist the project and canonical repository links given a valid new project', async () => {
@@ -58,19 +59,23 @@ describe('given a running ProjectService', () => {
       const { client } = await openService('create-project--persist-valid-project-and-links')
 
       // Act
-      const response = await client.projects.createProject({
-        key: 'difflab',
-        name: 'Difflab Core',
-        repositoryUrls: ['git@github.com:difflab-io/difflab.git'],
-      })
+      const response = client.unwrap(
+        await client.raw.POST('/api/projects', {
+          body: {
+            key: 'difflab',
+            name: 'Difflab Core',
+            repositoryUrls: ['git@github.com:difflab-io/difflab.git'],
+          },
+        }),
+      )
 
       // Assert
-      expect(response.project?.key).toBe('DIFFLAB')
-      expect(response.project?.name).toBe('Difflab Core')
-      expect(response.project?.repositories.map((repo) => repo.remoteUrl)).toEqual([
+      expect(response.project.key).toBe('DIFFLAB')
+      expect(response.project.name).toBe('Difflab Core')
+      expect(response.project.repositories.map((repo) => repo.remoteUrl)).toEqual([
         'https://github.com/difflab-io/difflab',
       ])
-      expect(response.project?.repositories.map((repo) => repo.slug)).toEqual([
+      expect(response.project.repositories.map((repo) => repo.slug)).toEqual([
         'github.com--difflab-io--difflab',
       ])
     })
@@ -80,58 +85,65 @@ describe('given a running ProjectService', () => {
       const { server, client } = await openService(
         'create-project--409-given-duplicate-project-key',
       )
-      await client.projects.createProject({
-        key: 'DUPE',
-        name: 'Original Project',
-        repositoryUrls: [],
-      })
-
-      // Act
-      const err = await captureConnectError(() =>
-        client.projects.createProject({
-          key: 'dupe',
-          name: 'Conflicting Project',
-          repositoryUrls: [],
+      client.unwrap(
+        await client.raw.POST('/api/projects', {
+          body: { key: 'DUPE', name: 'Original Project', repositoryUrls: [] },
         }),
       )
-      const duplicateHttp = await fetch(
-        `${server.rpcUrl}/difflab.v1.ProjectService/CreateProject`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ key: 'DUPE', name: 'Conflicting Project' }),
-        },
+
+      // Act
+      const err = await captureApiError(async () =>
+        client.unwrap(
+          await client.raw.POST('/api/projects', {
+            body: { key: 'dupe', name: 'Conflicting Project', repositoryUrls: [] },
+          }),
+        ),
       )
+      const duplicateHttp = await fetch(`${server.apiUrl}/api/projects`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ key: 'DUPE', name: 'Conflicting Project' }),
+      })
 
       // Assert
-      expect(err.code).toBe(Code.AlreadyExists)
+      expect(err.code).toBe('already_exists')
       expect(duplicateHttp.status).toBe(409)
     })
   })
 
-  describe('when calling GetProject and ListProjects', () => {
+  describe('when calling GET /api/projects and GET /api/projects/{key}', () => {
     it('should return projects with their linked repositories given existing projects', async () => {
       // Arrange
       const { client } = await openService('get-and-list--return-projects-with-repositories')
-      await client.projects.createProject({
-        key: 'BETA',
-        name: 'Beta Service',
-        repositoryUrls: ['https://github.com/acme/beta.git'],
-      })
-      await client.projects.createProject({
-        key: 'ALPHA',
-        name: 'Alpha Service',
-        repositoryUrls: ['https://github.com/acme/alpha.git'],
-      })
+      client.unwrap(
+        await client.raw.POST('/api/projects', {
+          body: {
+            key: 'BETA',
+            name: 'Beta Service',
+            repositoryUrls: ['https://github.com/acme/beta.git'],
+          },
+        }),
+      )
+      client.unwrap(
+        await client.raw.POST('/api/projects', {
+          body: {
+            key: 'ALPHA',
+            name: 'Alpha Service',
+            repositoryUrls: ['https://github.com/acme/alpha.git'],
+          },
+        }),
+      )
 
       // Act
-      const listed = await client.projects.listProjects({})
-      const fetched = await client.projects.getProject({ key: 'alpha' })
+      const listed = client.unwrap(await client.raw.GET('/api/projects'))
+      const fetched = client.unwrap(
+        await client.raw.GET('/api/projects/{key}', { params: { path: { key: 'alpha' } } }),
+      )
 
       // Assert
       expect(listed.projects.map((p) => p.key)).toEqual(['ALPHA', 'BETA'])
-      expect(fetched.project?.key).toBe('ALPHA')
-      expect(fetched.project?.repositories.map((r) => r.remoteUrl)).toEqual([
+      expect(fetched.project.key).toBe('ALPHA')
+      expect(fetched.project.repositories.map((r) => r.remoteUrl)).toEqual([
         'https://github.com/acme/alpha',
       ])
     })
@@ -141,42 +153,46 @@ describe('given a running ProjectService', () => {
       const { server, client } = await openService('get-project--404-given-unknown-key')
 
       // Act
-      const err = await captureConnectError(() => client.projects.getProject({ key: 'MISSING' }))
-      const rawHttp = await fetch(`${server.rpcUrl}/difflab.v1.ProjectService/GetProject`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ key: 'MISSING' }),
-      })
+      const err = await captureApiError(async () =>
+        client.unwrap(
+          await client.raw.GET('/api/projects/{key}', { params: { path: { key: 'MISSING' } } }),
+        ),
+      )
+      const rawHttp = await fetch(`${server.apiUrl}/api/projects/MISSING`)
 
       // Assert
-      expect(err.code).toBe(Code.NotFound)
+      expect(err.code).toBe('not_found')
       expect(rawHttp.status).toBe(404)
     })
   })
 
-  describe('when calling LinkRepository', () => {
+  describe('when calling POST /api/projects/{key}/repositories', () => {
     it('should attach the normalized repository link given an existing project and unlinked URL', async () => {
       // Arrange
       const { client } = await openService('link-repository--attach-normalized-link')
-      await client.projects.createProject({
-        key: 'PLATFORM',
-        name: 'Platform',
-        repositoryUrls: [],
-      })
+      client.unwrap(
+        await client.raw.POST('/api/projects', {
+          body: { key: 'PLATFORM', name: 'Platform', repositoryUrls: [] },
+        }),
+      )
 
       // Act
-      const firstLink = await client.projects.linkRepository({
-        projectKey: 'platform',
-        remoteUrl: 'git@github.com:acme/platform-web.git',
-      })
-      const idempotentLink = await client.projects.linkRepository({
-        projectKey: 'PLATFORM',
-        remoteUrl: 'https://github.com/acme/platform-web',
-      })
+      const firstLink = client.unwrap(
+        await client.raw.POST('/api/projects/{key}/repositories', {
+          params: { path: { key: 'platform' } },
+          body: { remoteUrl: 'git@github.com:acme/platform-web.git' },
+        }),
+      )
+      const idempotentLink = client.unwrap(
+        await client.raw.POST('/api/projects/{key}/repositories', {
+          params: { path: { key: 'PLATFORM' } },
+          body: { remoteUrl: 'https://github.com/acme/platform-web' },
+        }),
+      )
 
       // Assert
-      expect(firstLink.repository?.remoteUrl).toBe('https://github.com/acme/platform-web')
-      expect(idempotentLink.repository?.id).toBe(firstLink.repository?.id)
+      expect(firstLink.repository.remoteUrl).toBe('https://github.com/acme/platform-web')
+      expect(idempotentLink.repository.id).toBe(firstLink.repository.id)
     })
 
     it('should return 409 already_exists given a URL already linked to another project in the same workspace', async () => {
@@ -184,38 +200,38 @@ describe('given a running ProjectService', () => {
       const { server, client } = await openService(
         'link-repository--409-given-url-linked-to-another-project',
       )
-      await client.projects.createProject({
-        key: 'ONE',
-        name: 'Project One',
-        repositoryUrls: ['https://github.com/acme/shared-repo.git'],
-      })
-      await client.projects.createProject({
-        key: 'TWO',
-        name: 'Project Two',
-        repositoryUrls: [],
-      })
-
-      // Act
-      const err = await captureConnectError(() =>
-        client.projects.linkRepository({
-          projectKey: 'TWO',
-          remoteUrl: 'git@github.com:acme/shared-repo.git',
+      client.unwrap(
+        await client.raw.POST('/api/projects', {
+          body: {
+            key: 'ONE',
+            name: 'Project One',
+            repositoryUrls: ['https://github.com/acme/shared-repo.git'],
+          },
         }),
       )
-      const conflictHttp = await fetch(
-        `${server.rpcUrl}/difflab.v1.ProjectService/LinkRepository`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            projectKey: 'TWO',
-            remoteUrl: 'https://github.com/acme/shared-repo',
-          }),
-        },
+      client.unwrap(
+        await client.raw.POST('/api/projects', {
+          body: { key: 'TWO', name: 'Project Two', repositoryUrls: [] },
+        }),
       )
 
+      // Act
+      const err = await captureApiError(async () =>
+        client.unwrap(
+          await client.raw.POST('/api/projects/{key}/repositories', {
+            params: { path: { key: 'TWO' } },
+            body: { remoteUrl: 'git@github.com:acme/shared-repo.git' },
+          }),
+        ),
+      )
+      const conflictHttp = await fetch(`${server.apiUrl}/api/projects/TWO/repositories`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ remoteUrl: 'https://github.com/acme/shared-repo' }),
+      })
+
       // Assert
-      expect(err.code).toBe(Code.AlreadyExists)
+      expect(err.code).toBe('already_exists')
       expect(conflictHttp.status).toBe(409)
     })
   })
@@ -231,12 +247,12 @@ afterEach(async () => {
 })
 
 // Helpers ---------------------------------------------------------------------
-async function captureConnectError(operation: () => Promise<unknown>): Promise<ConnectError> {
+async function captureApiError(operation: () => Promise<unknown>): Promise<DifflabApiError> {
   try {
     await operation()
-    throw new Error('Expected ConnectError, but RPC succeeded')
+    throw new Error('Expected DifflabApiError, but request succeeded')
   } catch (error) {
-    expect(error).toBeInstanceOf(ConnectError)
-    return error as ConnectError
+    expect(error).toBeInstanceOf(DifflabApiError)
+    return error as DifflabApiError
   }
 }

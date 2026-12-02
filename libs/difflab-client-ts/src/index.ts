@@ -1,10 +1,22 @@
 // API -------------------------------------------------------------------------
-export { Code, ConnectError } from '@connectrpc/connect'
 export {
+  ACTIVE_API_VERSION,
+  API_HEADERS,
   createDifflabClient,
+  unwrapApiResponse,
   type DifflabClient,
   type DifflabClientTarget,
   type DifflabTransportOptions,
 } from './client.js'
-export { DifflabClientConfigError, DifflabClientError, isConnectError } from './errors.js'
-export { ProjectService, type Project, type Repository } from './gen/difflab/v1/project_pb.js'
+export {
+  DifflabApiError,
+  DifflabClientConfigError,
+  DifflabClientError,
+  DifflabUpgradeRequiredError,
+  isDifflabApiError,
+  type ApiErrorCode,
+  type ApiErrorPayload,
+} from './errors.js'
+export type { components, operations, paths } from './gen/openapi.d.js'
+export type Project = import('./gen/openapi.d.js').components['schemas']['Project']
+export type Repository = import('./gen/openapi.d.js').components['schemas']['Repository']

@@ -232,7 +232,9 @@ describe('when running difflab init', () => {
     ).toContain('## Phases')
 
     const previousHome = process.env.DIFFLAB_HOME
+    const previousMode = process.env.DIFFLAB_MODE
     process.env.DIFFLAB_HOME = ctx.difflabHome
+    process.env.DIFFLAB_MODE = 'local'
     try {
       const mainCtx = await readProjectContext(mainRepoDir)
       const wtCtx = await readProjectContext(worktreeDir)
@@ -242,6 +244,8 @@ describe('when running difflab init', () => {
     } finally {
       if (previousHome === undefined) delete process.env.DIFFLAB_HOME
       else process.env.DIFFLAB_HOME = previousHome
+      if (previousMode === undefined) delete process.env.DIFFLAB_MODE
+      else process.env.DIFFLAB_MODE = previousMode
     }
   })
 })

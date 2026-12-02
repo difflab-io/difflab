@@ -1,0 +1,117 @@
+import { spawn } from 'node:child_process'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'bun:test'
+import {
+  buildCleanEnv,
+  CLI_DIST_ENTRYPOINT,
+  createE2EContext,
+  type E2ETestContext,
+} from '../common/test-harness.js'
+
+// Setup -----------------------------------------------------------------------
+const contexts: E2ETestContext[] = []
+const stoppers: Array<() => void> = []
+
+// Tests -----------------------------------------------------------------------
+describe('given a built @difflab/difflab-cli with embedded dist/web/', () => {
+  it('when running difflab server up --no-open with no auth env vars, then it launches embedded dist/web on 127.0.0.1 with auth disabled', async () => {
+    // Arrange
+    const ctx = await createE2EContext('cli', 'server', 'local-default-no-auth')
+    contexts.push(ctx)
+
+    // Act
+    const url = await startServerUp(ctx, {})
+    const healthRes = await fetch(`${url}/api/health`)
+    const healthJson = (await healthRes.json()) as {
+      ok: boolean
+      mode: string
+      authProvider: string
+      auth: { authenticated: boolean; user: { workspaceId: string; via: string } | null }
+    }
+    const projectsRes = await fetch(`${url}/api/projects`)
+    await writeFile(join(ctx.rootDir, 'health-local.json'), JSON.stringify(healthJson, null, 2))
+
+    // Assert
+    expect(healthRes.status).toBe(200)
+    expect(healthJson.ok).toBe(true)
+    expect(healthJson.mode).toBe('local')
+    expect(healthJson.authProvider).toBe('local')
+    expect(healthJson.auth.authenticated).toBe(true)
+    expect(healthJson.auth.user?.workspaceId).toBe('local')
+    expect(healthJson.auth.user?.via).toBe('loopback')
+    expect(projectsRes.status).toBe(200)
+  }, 20000)
+
+  it('when running difflab server up --no-open with DIFFLAB_AUTH_PROVIDER=token and DIFFLAB_API_TOKEN, then /api/projects enforces Bearer auth', async () => {
+    // Arrange
+    const ctx = await createE2EContext('cli', 'server', 'env-configured-token-auth')
+    contexts.push(ctx)
+
+    // Act
+    const url = await startServerUp(ctx, {
+      DIFFLAB_AUTH_PROVIDER: 'token',
+      DIFFLAB_API_TOKEN: 'server-up-secret',
+    })
+    const unauthRes = await fetch(`${url}/api/projects`)
+    const authRes = await fetch(`${url}/api/projects`, {
+      headers: {
+        authorization: 'Bearer server-up-secret',
+        'x-difflab-workspace': 'ws-self',
+      },
+    })
+
+    // Assert
+    expect(unauthRes.status).toBe(401)
+    expect(authRes.status).toBe(200)
+  }, 20000)
+})
+
+// Cleanup ---------------------------------------------------------------------
+afterEach(async () => {
+  while (stoppers.length > 0) {
+    stoppers.pop()?.()
+  }
+  while (contexts.length > 0) {
+    await contexts.pop()?.cleanup()
+  }
+})
+
+// Helpers ---------------------------------------------------------------------
+async function startServerUp(
+  ctx: E2ETestContext,
+  envOverrides: Record<string, string | undefined>,
+): Promise<string> {
+  const child = spawn(process.execPath, [CLI_DIST_ENTRYPOINT, 'server', 'up', '--no-open'], {
+    cwd: ctx.workspaceDir,
+    env: buildCleanEnv({
+      DIFFLAB_HOME: ctx.difflabHome,
+      ...envOverrides,
+    }),
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  stoppers.push(() => child.kill('SIGTERM'))
+
+  return await new Promise<string>((resolve, reject) => {
+    let stdout = ''
+    let stderr = ''
+    const timer = setTimeout(() => reject(new Error(`Timed out. stderr=${stderr}`)), 15000)
+    child.stdout?.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString('utf8')
+      void ctx.appendCliLog(chunk.toString('utf8'))
+      const match = stdout.match(/Difflab server ready at (http:\/\/127\.0\.0\.1:\d+)/)
+      if (match) {
+        clearTimeout(timer)
+        resolve(match[1]!)
+      }
+    })
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8')
+      void ctx.appendApiLog(chunk.toString('utf8'))
+    })
+    child.once('exit', (code) => {
+      clearTimeout(timer)
+      reject(new Error(`CLI exited early (${code}). stderr=${stderr}`))
+    })
+  })
+}

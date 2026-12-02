@@ -11,11 +11,6 @@ workspace:
     infra: pulumi
     versioning: svu
   projects:
-    - name: difflab-api
-      template: cloudvoyant/premise-bun:premise-hono-api
-      path: apps/difflab-api
-      answers:
-        name: difflab-api
     - name: difflab-cli
       template: cloudvoyant/premise-bun:premise-commander-cli
       path: apps/difflab-cli

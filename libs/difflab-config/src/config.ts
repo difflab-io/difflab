@@ -13,6 +13,9 @@ import { DifflabConfigError, InvalidRepoConfig } from './errors.js'
 // Constants -------------------------------------------------------------------
 const REPO_CONFIG_FILE = 'difflab.yaml'
 
+/** Default remote Difflab API URL targeted by the CLI unless overridden or in local mode. */
+export const DEFAULT_DIFFLAB_API_URL = 'https://app.difflab.io'
+
 const optionalText = z
   .string()
   .optional()
@@ -39,9 +42,11 @@ export const difflabEnvSchema = z.object({
   DIFFLAB_HOME: optionalText,
   DIFFLAB_MODE: optionalText.pipe(z.enum(['local', 'cloud']).optional()),
   DATABASE_URL: optionalText,
-  DIFFLAB_RPC_URL: optionalText,
+  DIFFLAB_API_URL: optionalText,
   DIFFLAB_API_TOKEN: optionalText,
   DIFFLAB_WORKSPACE: optionalText,
+  DIFFLAB_MIN_CLIENT_VERSION: optionalText,
+  DIFFLAB_LATEST_CLIENT_VERSION: optionalText,
   DIFFLAB_AUTH_PROVIDER: optionalText.pipe(z.enum(['local', 'token', 'oidc']).optional()),
   OIDC_ISSUER_URL: optionalText.pipe(z.url('OIDC_ISSUER_URL must be a valid URL').optional()),
   OIDC_CLIENT_ID: optionalText,
@@ -64,7 +69,7 @@ export const repoConfigSchema = z.strictObject({
 // Types -----------------------------------------------------------------------
 type DifflabEnv = z.infer<typeof difflabEnvSchema>
 
-/** Deployment mode for `difflab-api` and `difflab-web` (`local` SQLite or `cloud` PostgreSQL). */
+/** Deployment mode for `difflab-web` and `difflab-cli` (`local` SQLite or `cloud` PostgreSQL). */
 export type ApiMode = 'local' | 'cloud'
 
 /** Authentication provider mode for `difflab-web`. */
@@ -87,9 +92,9 @@ export type DifflabPaths = {
   legacyDatabase: string
 }
 
-/** Remote Connect RPC target derived from environment variables. */
-export type RemoteRpcConfig = {
-  rpcUrl: string
+/** Remote HTTP JSON API target derived from environment variables. */
+export type RemoteApiConfig = {
+  apiUrl: string
   token?: string
   workspaceId?: string
 }
@@ -104,7 +109,9 @@ export type DifflabConfig = {
   readonly port: number
   readonly databaseUrl?: string
   readonly apiToken?: string
-  readonly remote: RemoteRpcConfig | null
+  readonly minClientVersion?: string
+  readonly latestClientVersion?: string
+  readonly remote: RemoteApiConfig | null
 }
 
 /** Parsed repository-local `difflab.yaml` configuration. */
@@ -130,8 +137,16 @@ export function loadDifflabConfig(options: DifflabConfigLoadOptions = {}): Diffl
   const root = resolveRoot(options.root, options.home, parsed.DIFFLAB_HOME)
   const mode: ApiMode = parsed.DIFFLAB_MODE ?? (parsed.DATABASE_URL ? 'cloud' : 'local')
   const authProviderKind: AuthProviderKind =
-    parsed.DIFFLAB_AUTH_PROVIDER ?? (mode === 'local' ? 'local' : 'token')
+    parsed.DIFFLAB_AUTH_PROVIDER ??
+    (parsed.OIDC_ISSUER_URL
+      ? 'oidc'
+      : parsed.DIFFLAB_API_TOKEN
+        ? 'token'
+        : mode === 'local'
+          ? 'local'
+          : 'token')
   const oidc = resolveOidcConfig(authProviderKind, parsed)
+  const useLocalDirect = parsed.DIFFLAB_MODE === 'local' && !parsed.DIFFLAB_API_URL
 
   return {
     mode,
@@ -148,13 +163,15 @@ export function loadDifflabConfig(options: DifflabConfigLoadOptions = {}): Diffl
     port: parsed.PORT ?? (mode === 'local' ? 0 : 8787),
     databaseUrl: parsed.DATABASE_URL,
     apiToken: parsed.DIFFLAB_API_TOKEN,
-    remote: parsed.DIFFLAB_RPC_URL
-      ? {
-          rpcUrl: parsed.DIFFLAB_RPC_URL,
+    minClientVersion: parsed.DIFFLAB_MIN_CLIENT_VERSION,
+    latestClientVersion: parsed.DIFFLAB_LATEST_CLIENT_VERSION,
+    remote: useLocalDirect
+      ? null
+      : {
+          apiUrl: parsed.DIFFLAB_API_URL ?? DEFAULT_DIFFLAB_API_URL,
           token: parsed.DIFFLAB_API_TOKEN,
           workspaceId: parsed.DIFFLAB_WORKSPACE,
-        }
-      : null,
+        },
   }
 }
 

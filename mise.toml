@@ -9,7 +9,6 @@ DIFFLAB_HOME = "{{config_root}}/.tmp/difflab-home"
 
 [tools]
 bun = "1.4.2"
-buf = "1.75.0"
 
 [monorepo]
 config_roots = ["apps/*", "libs/*", "e2e/api", "e2e/cli", "e2e/web"]
@@ -24,7 +23,7 @@ depends = ["//e2e/api:test", "//e2e/cli:test"]
 run = 'echo "Completed all E2E suites. Inspect retained artifacts under e2e/outputs/."'
 
 [tasks."e2e:api"]
-description = "Run difflab-api end-to-end specs"
+description = "Run difflab-web /api/* end-to-end specs"
 depends = ["//e2e/api:test"]
 run = 'echo "Completed e2e/api suite."'
 

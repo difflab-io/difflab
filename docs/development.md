@@ -8,32 +8,32 @@ Root `mise.toml` sets `DIFFLAB_HOME = "{{config_root}}/.tmp/difflab-home"`. Any 
 
 ## Common Tasks
 
-| Goal                                                    | Command                            |
-| ------------------------------------------------------- | ---------------------------------- |
-| Install tools and workspace packages                    | `mise install && mise run install` |
-| Build all apps and libraries                            | `mise run '//...:build'`           |
-| Lint and type-check workspace + verify Protobuf codegen | `mise run '//...:lint'`            |
-| Check formatting across workspace                       | `mise run '//...:format:check'`    |
-| Run all unit, integration, and E2E tests                | `mise run '//...:test'`            |
-| Run only end-to-end suites (`e2e/api` + `e2e/cli`)      | `mise run e2e`                     |
+| Goal                                                   | Command                            |
+| ------------------------------------------------------ | ---------------------------------- |
+| Install tools and workspace packages                   | `mise install && mise run install` |
+| Build all apps and libraries                           | `mise run '//...:build'`           |
+| Lint and type-check workspace + verify OpenAPI codegen | `mise run '//...:lint'`            |
+| Check formatting across workspace                      | `mise run '//...:format:check'`    |
+| Run all unit, integration, and E2E tests               | `mise run '//...:test'`            |
+| Run only end-to-end suites (`e2e/api` + `e2e/cli`)     | `mise run e2e`                     |
 
-## Protobuf Code Generation
+## OpenAPI Code Generation
 
-`apps/difflab-api/proto/difflab/v1/project.proto` is the source of truth for RPC messages, services, and `buf.validate` rules. After editing any `.proto` file, regenerate both server (`apps/difflab-api/src/gen/`) and private client (`libs/difflab-client-ts/src/gen/`) descriptors:
+`apps/difflab-web/src/lib/server/api/schemas.ts` and `openapi.ts` are the source of truth for `/api/*` request/response schemas. After editing any `/api/*` schema or route contract, regenerate `apps/difflab-web/openapi.json` and the private client types (`libs/difflab-client-ts/src/gen/openapi.d.ts`):
 
 ```sh
-mise run //apps/difflab-api:codegen
+mise run //apps/difflab-web:codegen
 ```
 
-`mise run //apps/difflab-api:lint` executes `codegen:check` to ensure committed descriptors match `buf generate`.
+`mise run //apps/difflab-web:lint` executes `codegen:check` to ensure committed OpenAPI files match the Zod route schemas.
 
 ## Database Migrations
 
-- **Local SQLite (`local` mode):** Running any local project CLI command (or starting `difflab-api` in `local` mode) invokes `DifflabDb.openLocal`, which creates `$DIFFLAB_HOME/local.sqlite` when absent, applies `shared` migrations automatically, and imports projects once from sibling `difflab.sqlite` if present.
-- **Cloud PostgreSQL (`cloud` mode and Premise CI):** `difflab-api` never auto-migrates PostgreSQL at server startup. Premise's deployment lifecycle invokes `mise run //apps/difflab-api:migrate -- <environment>` (which resolves `DATABASE_URL` via `pm infra query` when unset and delegates to `mise run //libs/difflab-db:migrate`):
+- **Local SQLite (`local` mode):** Running any local CLI command with `DIFFLAB_MODE=local` (or starting `difflab server up` in `local` mode) invokes `DifflabDb.open`, which creates `$DIFFLAB_HOME/local.sqlite` when absent, applies `shared` migrations automatically, and imports projects once from sibling `difflab.sqlite` if present.
+- **Cloud PostgreSQL (`cloud` mode and CI):** `difflab-web` never auto-migrates PostgreSQL at server startup. Run `mise run //libs/difflab-db:migrate` against `DATABASE_URL` before deploying:
 
 ```sh
-DATABASE_URL="postgres://user:pass@host:5432/difflab" mise run //apps/difflab-api:migrate
+DATABASE_URL="postgres://user:pass@host:5432/difflab" mise run //libs/difflab-db:migrate
 ```
 
 ## Inspecting End-to-End Test Outputs
@@ -44,7 +44,7 @@ Running `mise run e2e` (or `mise run e2e:api` / `mise run e2e:cli`) creates dete
 mise run e2e
 cd e2e/outputs/cli/init/when-running-difflab-init--write-difflab-yaml-symlink-exclude-and-link-origin
 cat cli.log      # exact CLI invocations, working directories, exit codes, stdout, stderr
-cat api.log      # difflab-api LogTape JSONL startup + Connect HTTP request and response bodies
+cat api.log      # difflab-web LogTape JSONL wide-event request and startup logs
 ls -la difflab-home/ workspace/
 ```
 

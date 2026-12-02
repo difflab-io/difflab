@@ -4,7 +4,7 @@ Records use a [MADR](https://adr.github.io/madr/)-derived format that compares o
 
 | ADR | Status | Summary      |
 | --- | ------ | ------------ |
-| —   | —      | No ADRs yet. |
+| [0001](0001-self-contained-web-vs-composable-containers/ADR.md) | proposed | Self-contained `difflab-web` with injected execution adapters vs. composable containers |
 
 ## References
 

@@ -94,7 +94,7 @@ export class DifflabDb {
     const mode = options.mode ?? config.mode
     if (mode === 'cloud') {
       if (!config.databaseUrl) {
-        throw new DifflabDbError('DATABASE_URL must be set when starting difflab-api in cloud mode')
+        throw new DifflabDbError('DATABASE_URL must be set when starting difflab-web in cloud mode')
       }
       return await DifflabDb.fromConfig({
         dialect: 'postgres',

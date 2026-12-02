@@ -26,15 +26,15 @@ async function setupTestCase(outputDirName: string): Promise<E2ETestContext> {
 }
 
 // Tests -----------------------------------------------------------------------
-describe('when starting difflab-api', () => {
+describe('when starting difflab-web', () => {
   it('should create local.sqlite and apply shared migrations given no database exists', async () => {
     // Arrange
     const ctx = await setupTestCase('create-local-sqlite')
 
     // Act
     const server = await ctx.startApiServer({ mode: 'local' })
-    const client = createDifflabClient({ mode: 'local', rpcUrl: server.rpcUrl })
-    const listResponse = await client.projects.listProjects({})
+    const client = createDifflabClient({ mode: 'local', apiUrl: server.apiUrl })
+    const listResponse = client.unwrap(await client.raw.GET('/api/projects'))
     await server.stop()
 
     // Assert
@@ -59,8 +59,8 @@ describe('when starting difflab-api', () => {
 
       // Act
       const server = await ctx.startApiServer({ mode: 'local' })
-      const client = createDifflabClient({ mode: 'local', rpcUrl: server.rpcUrl })
-      const { projects } = await client.projects.listProjects({})
+      const client = createDifflabClient({ mode: 'local', apiUrl: server.apiUrl })
+      const { projects } = client.unwrap(await client.raw.GET('/api/projects'))
 
       // Assert
       expect(await lstatOrNull(join(ctx.difflabHome, 'local.sqlite'))).not.toBeNull()
@@ -86,12 +86,16 @@ describe('when starting difflab-api', () => {
 
       // Act
       const server = await ctx.startApiServer({ mode: 'local' })
-      const client = createDifflabClient({ mode: 'local', rpcUrl: server.rpcUrl })
-      await client.projects.createProject({
-        key: 'NEWV2',
-        name: 'New v2 Only Project',
-        repositoryUrls: ['https://github.com/acme/new-v2-repo.git'],
-      })
+      const client = createDifflabClient({ mode: 'local', apiUrl: server.apiUrl })
+      client.unwrap(
+        await client.raw.POST('/api/projects', {
+          body: {
+            key: 'NEWV2',
+            name: 'New v2 Only Project',
+            repositoryUrls: ['https://github.com/acme/new-v2-repo.git'],
+          },
+        }),
+      )
       await server.stop()
 
       // Assert
@@ -104,12 +108,12 @@ describe('when starting difflab-api', () => {
     // Arrange
     const ctx = await setupTestCase('reuse-migrated-local-sqlite')
     const firstServer = await ctx.startApiServer({ mode: 'local' })
-    const firstClient = createDifflabClient({ mode: 'local', rpcUrl: firstServer.rpcUrl })
-    await firstClient.projects.createProject({
-      key: 'ALPHA',
-      name: 'Alpha Project',
-      repositoryUrls: [],
-    })
+    const firstClient = createDifflabClient({ mode: 'local', apiUrl: firstServer.apiUrl })
+    firstClient.unwrap(
+      await firstClient.raw.POST('/api/projects', {
+        body: { key: 'ALPHA', name: 'Alpha Project', repositoryUrls: [] },
+      }),
+    )
     await firstServer.stop()
 
     await seedLegacyDatabase(join(ctx.difflabHome, 'difflab.sqlite'), [
@@ -118,8 +122,8 @@ describe('when starting difflab-api', () => {
 
     // Act
     const secondServer = await ctx.startApiServer({ mode: 'local' })
-    const secondClient = createDifflabClient({ mode: 'local', rpcUrl: secondServer.rpcUrl })
-    const { projects } = await secondClient.projects.listProjects({})
+    const secondClient = createDifflabClient({ mode: 'local', apiUrl: secondServer.apiUrl })
+    const { projects } = secondClient.unwrap(await secondClient.raw.GET('/api/projects'))
 
     // Assert
     expect(projects.map((project) => project.key)).toEqual(['ALPHA'])
@@ -155,7 +159,7 @@ describe('when starting difflab-api', () => {
   })
 })
 
-describe('when running difflab-api migrate on PostgreSQL', () => {
+describe('when running difflab-db migrate on PostgreSQL', () => {
   it('should apply shared and cloud migrations in order given an unmigrated database', async () => {
     // Arrange
     const ctx = await setupTestCase('migrate-postgresql')

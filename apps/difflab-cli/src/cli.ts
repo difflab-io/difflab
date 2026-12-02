@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { Command } from 'commander'
-import { ConnectError, type DifflabClient } from 'difflab-client-ts'
+import { DifflabApiError, DifflabUpgradeRequiredError, type DifflabClient } from 'difflab-client-ts'
 import {
   readRepoConfig,
   resolveDifflabPaths,
@@ -32,8 +32,12 @@ class DifflabCommand extends Command {
       try {
         await fn.apply(this, args)
       } catch (error) {
-        if (error instanceof ConnectError) {
-          throw new ProjectSetupError(error.rawMessage || error.message, { cause: error })
+        if (error instanceof DifflabUpgradeRequiredError) {
+          const hint = error.upgradeCommand ? ` Upgrade with: ${error.upgradeCommand}` : ''
+          throw new ProjectSetupError(`${error.message}.${hint}`, { cause: error })
+        }
+        if (error instanceof DifflabApiError) {
+          throw new ProjectSetupError(error.message, { cause: error })
         }
         if (error instanceof DifflabDbError) {
           throw new ProjectSetupError(error.message, { cause: error })
@@ -69,15 +73,20 @@ export function createProgram(
       })
     })
 
-  program
-    .command('ui')
-    .description('Launch the local Difflab web UI against local.sqlite')
-    .option('--port <port>', 'Port to bind on 127.0.0.1 (defaults to a free port)')
+  const server = program.command('server').description('Run the embedded Difflab web server')
+  server
+    .command('up')
+    .description(
+      'Start the embedded difflab-web server (no auth on 127.0.0.1 by default; honors auth/DB env vars)',
+    )
+    .option('--host <host>', 'Host to bind (defaults to HOST or 127.0.0.1)')
+    .option('--port <port>', 'Port to bind (defaults to a free port)')
     .option('--no-open', 'Do not open the browser automatically')
-    .action(async (flags: { port?: string; open: boolean }) => {
-      const { runDifflabUi } = await import('./commands/ui.js')
-      await runDifflabUi({
+    .action(async (flags: { host?: string; port?: string; open: boolean }) => {
+      const { runDifflabServerUp } = await import('./commands/server.js')
+      await runDifflabServerUp({
         home: options.home,
+        host: flags.host,
         port: flags.port ? Number.parseInt(flags.port, 10) : undefined,
         open: flags.open,
         version,
@@ -106,7 +115,7 @@ export function createProgram(
       const key = validateProjectKey(projectKey)
       repositories.forEach(canonicalGitUrl)
       const created = await withProjectBackend(
-        { home: options.home, client: options.client },
+        { home: options.home, client: options.client, clientVersion: version },
         (backend) =>
           backend.createProject({
             key,
@@ -122,7 +131,7 @@ export function createProgram(
     .description('List projects and associated Git repositories')
     .action(async () => {
       const projects = await withProjectBackend(
-        { home: options.home, client: options.client },
+        { home: options.home, client: options.client, clientVersion: version },
         (backend) => backend.listProjects(),
       )
       if (!projects.length) {
@@ -153,7 +162,7 @@ export function createProgram(
       await preflightRepoStore(git.root, target)
 
       const foundProject = await withProjectBackend(
-        { home: options.home, client: options.client },
+        { home: options.home, client: options.client, clientVersion: version },
         async (backend) => {
           const existing = await backend.getProject(key)
           if (!existing) throw new ProjectSetupError(`Project not found: ${key}`)

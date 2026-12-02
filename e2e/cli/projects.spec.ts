@@ -128,9 +128,9 @@ describe('when running project commands', () => {
     expect(listResult.stdout).not.toContain('SECOND')
   })
 
-  it('project add and project list should persist to the remote workspace without creating local.sqlite given DIFFLAB_RPC_URL', async () => {
+  it('project add and project list should persist to the remote workspace without creating local.sqlite given DIFFLAB_API_URL', async () => {
     // Arrange
-    const ctx = await openContext('project-add-and-list--remote-rpc-url-without-local-sqlite')
+    const ctx = await openContext('project-add-and-list--remote-api-url-without-local-sqlite')
     const pgServer = await ctx.startPostgres()
     await ctx.runApiMigrate({ DATABASE_URL: pgServer.connectionString })
     const cloudApi = await ctx.startApiServer({
@@ -138,10 +138,12 @@ describe('when running project commands', () => {
       env: {
         DATABASE_URL: pgServer.connectionString,
         DIFFLAB_API_TOKEN: 'e2e-cloud-token',
+        DIFFLAB_LATEST_CLIENT_VERSION: '9.9.9',
       },
     })
     const remoteEnv = {
-      DIFFLAB_RPC_URL: cloudApi.rpcUrl,
+      DIFFLAB_MODE: undefined,
+      DIFFLAB_API_URL: cloudApi.apiUrl,
       DIFFLAB_API_TOKEN: 'e2e-cloud-token',
       DIFFLAB_WORKSPACE: 'ws-remote-cli',
     }
@@ -166,9 +168,35 @@ describe('when running project commands', () => {
 
     // Assert
     expect(addResult.exitCode).toBe(0)
+    expect(addResult.stderr).toContain('9.9.9')
     expect(listResult.stdout).toContain('CLOUD1\tCloud Remote Project')
     expect(otherWsList.stdout.trim()).toBe('No projects yet.')
     expect(await lstatOrNull(join(ctx.difflabHome, 'local.sqlite'))).toBeNull()
+  })
+
+  it('project list should exit 1 with upgrade guidance when server returns 426 Upgrade Required', async () => {
+    // Arrange
+    const ctx = await openContext('project-list--exit-1-given-426-upgrade-required')
+    const server = await ctx.startApiServer({
+      mode: 'local',
+      env: {
+        DIFFLAB_MIN_CLIENT_VERSION: '9.0.0',
+        DIFFLAB_LATEST_CLIENT_VERSION: '9.1.0',
+      },
+    })
+
+    // Act
+    const result = await ctx.runCli(['project', 'list'], {
+      env: {
+        DIFFLAB_MODE: undefined,
+        DIFFLAB_API_URL: server.apiUrl,
+      },
+    })
+
+    // Assert
+    expect(result.exitCode).toBe(1)
+    expect(result.stderr).toContain('9.0.0')
+    expect(result.stderr).toContain('npm install -g @difflab/difflab-cli@latest')
   })
 })
 

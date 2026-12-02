@@ -16,7 +16,6 @@
       "types": "./src/logx.ts",
       "import": "./src/logx.ts"
     },
-    "./dto": "./src/dto.ts",
     "./model": "./src/model.ts",
     "./fsx": "./src/fsx.ts",
     "./netx": "./src/netx.ts",
@@ -27,7 +26,6 @@
     "./zodx": "./src/zodx.ts"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "2.17.0",
     "@loglayer/transport-logtape": "^2.3.0",
     "@logtape/logtape": "^2.4.2",
     "loglayer": "^9.4.0",

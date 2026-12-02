@@ -1,14 +1,10 @@
 import { json } from '@sveltejs/kit'
-import {
-  API_VERSION,
-  LATEST_CLIENT_VERSION,
-  MIN_CLIENT_VERSION,
-  SUPPORTED_API_VERSIONS,
-} from '$lib/server/runtime.js'
+import { API_VERSION, getWebRuntime, SUPPORTED_API_VERSIONS } from '$lib/server/runtime.js'
 import type { RequestHandler } from './$types.js'
 
 // API -------------------------------------------------------------------------
 export const GET: RequestHandler = async ({ locals }) => {
+  const runtime = getWebRuntime()
   const session = locals.session
   return json(
     {
@@ -16,9 +12,9 @@ export const GET: RequestHandler = async ({ locals }) => {
       mode: locals.mode,
       authProvider: locals.authProvider,
       apiVersion: API_VERSION,
-      supportedApiVersions: SUPPORTED_API_VERSIONS,
-      minClientVersion: MIN_CLIENT_VERSION,
-      latestClientVersion: LATEST_CLIENT_VERSION,
+      supportedApiVersions: [...SUPPORTED_API_VERSIONS],
+      minClientVersion: runtime.minClientVersion,
+      latestClientVersion: runtime.latestClientVersion,
       auth: {
         authenticated: session !== null,
         user: session

@@ -1,18 +1,31 @@
 import { building } from '$app/environment'
-import type { Handle } from '@sveltejs/kit'
+import type { Handle, ServerInit } from '@sveltejs/kit'
 import { svelteKitHandler } from 'better-auth/svelte-kit'
 import { annotateWideEvent, runWithWideEvent } from 'utils/logx'
 import { DifflabWebAuthError } from './errors.js'
+import { apiErrorResponse } from '$lib/server/api/errors.js'
 import {
   API_VERSION,
+  ensureWebStartupReady,
   getWebRuntime,
-  LATEST_CLIENT_VERSION,
-  MIN_CLIENT_VERSION,
+  RETIRING_API_VERSIONS,
   SUPPORTED_API_VERSIONS,
   webLogger,
 } from '$lib/server/runtime.js'
 
 // API -------------------------------------------------------------------------
+export const init: ServerInit = async () => {
+  if (building) return
+  try {
+    await ensureWebStartupReady()
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    webLogger.withMetadata({ error: message }).error('difflab-web.startup.failed')
+    console.error(message)
+    throw error
+  }
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
   const runtime = getWebRuntime()
   event.locals.mode = runtime.config.mode
@@ -20,18 +33,25 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.session = null
 
   const isApiPath = event.url.pathname.startsWith('/api/')
+  let negotiatedApiVersion = API_VERSION
   if (isApiPath) {
     const requestedApiVersion = event.request.headers.get('x-difflab-api-version')?.trim()
-    if (
-      requestedApiVersion &&
-      !(SUPPORTED_API_VERSIONS as readonly string[]).includes(requestedApiVersion)
-    ) {
-      return upgradeRequiredResponse(`Unsupported API version: ${requestedApiVersion}`)
+    if (requestedApiVersion) {
+      if (!(SUPPORTED_API_VERSIONS as readonly string[]).includes(requestedApiVersion)) {
+        return upgradeRequiredResponse(
+          `Unsupported API version: ${requestedApiVersion}`,
+          runtime.minClientVersion,
+          runtime.latestClientVersion,
+        )
+      }
+      negotiatedApiVersion = requestedApiVersion
     }
     const clientVersion = event.request.headers.get('x-difflab-client-version')?.trim()
-    if (clientVersion && compareSemver(clientVersion, MIN_CLIENT_VERSION) < 0) {
+    if (clientVersion && compareSemver(clientVersion, runtime.minClientVersion) < 0) {
       return upgradeRequiredResponse(
-        `Client version ${clientVersion} is below minimum supported ${MIN_CLIENT_VERSION}`,
+        `Client version ${clientVersion} is below minimum supported ${runtime.minClientVersion}`,
+        runtime.minClientVersion,
+        runtime.latestClientVersion,
       )
     }
   }
@@ -50,8 +70,13 @@ export const handle: Handle = async ({ event, resolve }) => {
         event.locals.session = await runtime.authProvider.resolveRequest(event.request)
       } catch (error) {
         if (error instanceof DifflabWebAuthError) {
-          annotateWideEvent({ status: error.status, error: error.message })
-          return Response.json({ error: error.message }, { status: error.status })
+          const code = error.status === 401 ? 'unauthenticated' : 'invalid_argument'
+          annotateWideEvent({ status: error.status, error_code: code, error: error.message })
+          const res = apiErrorResponse(error.status, code, error.message)
+          if (isApiPath) {
+            attachVersionHeaders(res, negotiatedApiVersion, runtime.latestClientVersion)
+          }
+          return res
         }
         throw error
       }
@@ -65,12 +90,12 @@ export const handle: Handle = async ({ event, resolve }) => {
           })
         : await resolve(event)
       if (isApiPath) {
-        response.headers.set('x-difflab-api-version', API_VERSION)
-        response.headers.set('x-difflab-latest-client-version', LATEST_CLIENT_VERSION)
+        attachVersionHeaders(response, negotiatedApiVersion, runtime.latestClientVersion)
       }
       annotateWideEvent({
         status: response.status,
         authenticated: event.locals.session !== null,
+        workspace: event.locals.session?.workspaceId ?? null,
       })
       return response
     },
@@ -78,23 +103,33 @@ export const handle: Handle = async ({ event, resolve }) => {
 }
 
 // Helpers ---------------------------------------------------------------------
-function upgradeRequiredResponse(message: string): Response {
-  return Response.json(
-    {
-      code: 'UPGRADE_REQUIRED',
-      message,
-      minClientVersion: MIN_CLIENT_VERSION,
-      supportedApiVersions: SUPPORTED_API_VERSIONS,
-      upgradeCommand: 'npm install -g @difflab/difflab-cli@latest',
-    },
-    {
-      status: 426,
-      headers: {
-        'x-difflab-api-version': API_VERSION,
-        'x-difflab-latest-client-version': LATEST_CLIENT_VERSION,
-      },
-    },
-  )
+function attachVersionHeaders(
+  response: Response,
+  apiVersion: string,
+  latestClientVersion: string,
+): void {
+  response.headers.set('x-difflab-api-version', apiVersion)
+  response.headers.set('x-difflab-latest-client-version', latestClientVersion)
+  const retiring = RETIRING_API_VERSIONS[apiVersion]
+  if (retiring) {
+    response.headers.set('deprecation', retiring.deprecation)
+    response.headers.set('sunset', retiring.sunset)
+  }
+}
+
+function upgradeRequiredResponse(
+  message: string,
+  minClientVersion: string,
+  latestClientVersion: string,
+): Response {
+  const response = apiErrorResponse(426, 'upgrade_required', message, {
+    minClientVersion,
+    supportedApiVersions: [...SUPPORTED_API_VERSIONS],
+    latestClientVersion,
+    upgradeCommand: 'npm install -g @difflab/difflab-cli@latest',
+  })
+  attachVersionHeaders(response, API_VERSION, latestClientVersion)
+  return response
 }
 
 function compareSemver(a: string, b: string): number {

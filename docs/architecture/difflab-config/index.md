@@ -2,7 +2,7 @@
 
 ## Overview
 
-`libs/difflab-config` is Difflab's shared configuration and path resolution library. It validates environment variables, state directory layouts, TCP port values, project keys, and repository-local `difflab.yaml` manifests in one place for `difflab-cli`, `difflab-api`, and `difflab-db`. Remote secret stores and interactive configuration prompts are out of scope.
+`libs/difflab-config` is Difflab's shared configuration and path resolution library. It validates environment variables, state directory layouts, TCP port values, project keys, and repository-local `difflab.yaml` manifests in one place for `difflab-cli`, `difflab-web`, and `difflab-db`. Remote secret stores and interactive configuration prompts are out of scope.
 
 ## Requirement
 
@@ -23,7 +23,7 @@
 
 ```mermaid
 flowchart LR
-  Callers["difflab-cli / difflab-api / difflab-db"] --> Config["DifflabConfig<br/>(src/config.ts)"]
+  Callers["difflab-cli / difflab-web / difflab-db"] --> Config["DifflabConfig<br/>(src/config.ts)"]
   Config --> EnvSchema["difflabEnvSchema<br/>(Zod bulk validation)"]
   Config --> RepoSchema["repoConfigSchema<br/>(difflab.yaml)"]
   Config --> ZodX["libs/utils/zodx<br/>(tryValidate)"]
@@ -69,5 +69,5 @@ export function writeRepoConfig(config: RepoConfig, dir: string): Promise<string
 ## References
 
 - Environment variable reference: [../../environment.md](../../environment.md)
-- API consumer: [../difflab-api/index.md](../difflab-api/index.md)
+- CLI consumer: [../difflab-cli/index.md](../difflab-cli/index.md)
 - Database consumer: [../difflab-db/index.md](../difflab-db/index.md)

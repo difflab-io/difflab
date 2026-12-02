@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { Code, ConnectError, createDifflabClient } from 'difflab-client-ts'
+import { createDifflabClient, DifflabApiError } from 'difflab-client-ts'
 import {
   createE2EContext,
   isTcpPortListening,
@@ -17,7 +17,7 @@ async function openContext(label: string): Promise<E2ETestContext> {
 }
 
 // Tests -----------------------------------------------------------------------
-describe('when starting difflab-api in cloud mode', () => {
+describe('when starting difflab-web in cloud mode', () => {
   it('should exit nonzero before binding a TCP port given DIFFLAB_API_TOKEN is unset', async () => {
     // Arrange
     const ctx = await openContext(
@@ -44,7 +44,7 @@ describe('when starting difflab-api in cloud mode', () => {
   })
 })
 
-describe('when making RPC requests', () => {
+describe('when making /api/* requests', () => {
   describe('given the service is in cloud mode', () => {
     it('should return 401 unauthenticated when the Bearer token is missing or mismatched', async () => {
       // Arrange
@@ -60,30 +60,30 @@ describe('when making RPC requests', () => {
       })
       const missingTokenClient = createDifflabClient({
         mode: 'remote',
-        rpcUrl: server.rpcUrl,
+        apiUrl: server.apiUrl,
         workspaceId: 'ws-acme',
       })
       const wrongTokenClient = createDifflabClient({
         mode: 'remote',
-        rpcUrl: server.rpcUrl,
+        apiUrl: server.apiUrl,
         token: 'wrong-token',
         workspaceId: 'ws-acme',
       })
 
       // Act
-      const missingErr = await captureConnectError(() =>
-        missingTokenClient.projects.listProjects({}),
+      const missingErr = await captureApiError(async () =>
+        missingTokenClient.unwrap(await missingTokenClient.raw.GET('/api/projects')),
       )
-      const wrongErr = await captureConnectError(() => wrongTokenClient.projects.listProjects({}))
-      const rawHttp = await fetch(`${server.rpcUrl}/difflab.v1.ProjectService/ListProjects`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-difflab-workspace': 'ws-acme' },
-        body: '{}',
+      const wrongErr = await captureApiError(async () =>
+        wrongTokenClient.unwrap(await wrongTokenClient.raw.GET('/api/projects')),
+      )
+      const rawHttp = await fetch(`${server.apiUrl}/api/projects`, {
+        headers: { 'x-difflab-workspace': 'ws-acme' },
       })
 
       // Assert
-      expect(missingErr.code).toBe(Code.Unauthenticated)
-      expect(wrongErr.code).toBe(Code.Unauthenticated)
+      expect(missingErr.code).toBe('unauthenticated')
+      expect(wrongErr.code).toBe('unauthenticated')
       expect(rawHttp.status).toBe(401)
     })
 
@@ -101,23 +101,20 @@ describe('when making RPC requests', () => {
       })
       const noWorkspaceClient = createDifflabClient({
         mode: 'remote',
-        rpcUrl: server.rpcUrl,
+        apiUrl: server.apiUrl,
         token: 'secret-cloud-token',
       })
 
       // Act
-      const err = await captureConnectError(() => noWorkspaceClient.projects.listProjects({}))
-      const rawHttp = await fetch(`${server.rpcUrl}/difflab.v1.ProjectService/ListProjects`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: 'Bearer secret-cloud-token',
-        },
-        body: '{}',
+      const err = await captureApiError(async () =>
+        noWorkspaceClient.unwrap(await noWorkspaceClient.raw.GET('/api/projects')),
+      )
+      const rawHttp = await fetch(`${server.apiUrl}/api/projects`, {
+        headers: { authorization: 'Bearer secret-cloud-token' },
       })
 
       // Assert
-      expect(err.code).toBe(Code.InvalidArgument)
+      expect(err.code).toBe('invalid_argument')
       expect(rawHttp.status).toBe(400)
     })
 
@@ -135,30 +132,38 @@ describe('when making RPC requests', () => {
       })
       const acmeClient = createDifflabClient({
         mode: 'remote',
-        rpcUrl: server.rpcUrl,
+        apiUrl: server.apiUrl,
         token: 'secret-cloud-token',
         workspaceId: 'ws-acme',
       })
       const globexClient = createDifflabClient({
         mode: 'remote',
-        rpcUrl: server.rpcUrl,
+        apiUrl: server.apiUrl,
         token: 'secret-cloud-token',
         workspaceId: 'ws-globex',
       })
 
       // Act
-      await acmeClient.projects.createProject({
-        key: 'SHARED',
-        name: 'Acme Shared Key',
-        repositoryUrls: ['https://github.com/acme/shared.git'],
-      })
-      await globexClient.projects.createProject({
-        key: 'SHARED',
-        name: 'Globex Shared Key',
-        repositoryUrls: ['https://github.com/acme/shared.git'],
-      })
-      const acmeList = await acmeClient.projects.listProjects({})
-      const globexList = await globexClient.projects.listProjects({})
+      acmeClient.unwrap(
+        await acmeClient.raw.POST('/api/projects', {
+          body: {
+            key: 'SHARED',
+            name: 'Acme Shared Key',
+            repositoryUrls: ['https://github.com/acme/shared.git'],
+          },
+        }),
+      )
+      globexClient.unwrap(
+        await globexClient.raw.POST('/api/projects', {
+          body: {
+            key: 'SHARED',
+            name: 'Globex Shared Key',
+            repositoryUrls: ['https://github.com/acme/shared.git'],
+          },
+        }),
+      )
+      const acmeList = acmeClient.unwrap(await acmeClient.raw.GET('/api/projects'))
+      const globexList = globexClient.unwrap(await globexClient.raw.GET('/api/projects'))
 
       // Assert
       expect(acmeList.projects.map((p) => `${p.workspaceId}:${p.name}`)).toEqual([
@@ -175,10 +180,10 @@ describe('when making RPC requests', () => {
       // Arrange
       const ctx = await openContext('local-mode--allow-loopback-without-headers')
       const server = await ctx.startApiServer({ mode: 'local' })
-      const client = createDifflabClient({ mode: 'local', rpcUrl: server.rpcUrl })
+      const client = createDifflabClient({ mode: 'local', apiUrl: server.apiUrl })
 
       // Act
-      const response = await client.projects.listProjects({})
+      const response = client.unwrap(await client.raw.GET('/api/projects'))
 
       // Assert
       expect(response.projects).toEqual([])
@@ -188,17 +193,21 @@ describe('when making RPC requests', () => {
       // Arrange
       const ctx = await openContext('local-mode--scope-records-to-local-workspace')
       const server = await ctx.startApiServer({ mode: 'local' })
-      const client = createDifflabClient({ mode: 'local', rpcUrl: server.rpcUrl })
+      const client = createDifflabClient({ mode: 'local', apiUrl: server.apiUrl })
 
       // Act
-      const created = await client.projects.createProject({
-        key: 'LOCAL1',
-        name: 'Local Workspace Project',
-        repositoryUrls: [],
-      })
+      const created = client.unwrap(
+        await client.raw.POST('/api/projects', {
+          body: {
+            key: 'LOCAL1',
+            name: 'Local Workspace Project',
+            repositoryUrls: [],
+          },
+        }),
+      )
 
       // Assert
-      expect(created.project?.workspaceId).toBe('local')
+      expect(created.project.workspaceId).toBe('local')
     })
   })
 })
@@ -213,12 +222,12 @@ afterEach(async () => {
 })
 
 // Helpers ---------------------------------------------------------------------
-async function captureConnectError(operation: () => Promise<unknown>): Promise<ConnectError> {
+async function captureApiError(operation: () => Promise<unknown>): Promise<DifflabApiError> {
   try {
     await operation()
-    throw new Error('Expected ConnectError, but RPC succeeded')
+    throw new Error('Expected DifflabApiError, but request succeeded')
   } catch (error) {
-    expect(error).toBeInstanceOf(ConnectError)
-    return error as ConnectError
+    expect(error).toBeInstanceOf(DifflabApiError)
+    return error as DifflabApiError
   }
 }
