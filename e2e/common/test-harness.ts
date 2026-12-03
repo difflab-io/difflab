@@ -18,7 +18,7 @@ export const CLI_ENTRYPOINT = join(REPO_ROOT, 'apps', 'difflab-cli', 'src', 'ind
 export const CLI_DIST_ENTRYPOINT = join(REPO_ROOT, 'apps', 'difflab-cli', 'dist', 'index.js')
 
 // Types -----------------------------------------------------------------------
-export type E2ESuite = 'api' | 'cli'
+export type E2ESuite = 'web' | 'cli'
 
 export type RunningApiServer = {
   pid: number
@@ -67,7 +67,9 @@ export type E2ETestContext = {
   difflabHome: string
   workspaceDir: string
   cliLogPath: string
+  cliPrettyLogPath: string
   apiLogPath: string
+  apiPrettyLogPath: string
   appendCliLog: (text: string) => Promise<void>
   appendApiLog: (text: string) => Promise<void>
   readApiLog: () => Promise<string>
@@ -91,7 +93,9 @@ export async function createE2EContext(
   const difflabHome = join(rootDir, 'difflab-home')
   const workspaceDir = join(rootDir, 'workspace')
   const cliLogPath = join(rootDir, 'cli.log')
+  const cliPrettyLogPath = join(rootDir, 'cli.pretty.log')
   const apiLogPath = join(rootDir, 'api.log')
+  const apiPrettyLogPath = join(rootDir, 'api.pretty.log')
 
   assertIsolatedTestHome(difflabHome)
 
@@ -99,16 +103,20 @@ export async function createE2EContext(
   await mkdir(difflabHome, { recursive: true })
   await mkdir(workspaceDir, { recursive: true })
   await writeFile(cliLogPath, '', 'utf8')
+  await writeFile(cliPrettyLogPath, '', 'utf8')
   await writeFile(apiLogPath, '', 'utf8')
+  await writeFile(apiPrettyLogPath, '', 'utf8')
 
   const cleanupCallbacks: Array<() => Promise<void>> = []
 
   const appendCliLog = async (text: string): Promise<void> => {
     await appendFile(cliLogPath, text, 'utf8')
+    await appendFile(cliPrettyLogPath, formatPrettyLogChunk(text), 'utf8')
   }
 
   const appendApiLog = async (text: string): Promise<void> => {
     await appendFile(apiLogPath, text, 'utf8')
+    await appendFile(apiPrettyLogPath, formatPrettyLogChunk(text), 'utf8')
   }
 
   const readApiLog = async (): Promise<string> => {
@@ -151,6 +159,7 @@ export async function createE2EContext(
   ): Promise<CliResult> => {
     const env = buildCleanEnv({
       DIFFLAB_HOME: difflabHome,
+      DIFFLAB_LOG: 'debug',
       ...envOverrides,
     })
     const result = await runSubprocess(
@@ -178,6 +187,7 @@ export async function createE2EContext(
       DIFFLAB_HOME: stateDir,
       DIFFLAB_MODE: mode,
       DIFFLAB_AUTH_PROVIDER: mode === 'local' ? 'local' : 'token',
+      DIFFLAB_LOG: 'debug',
       ...options.env,
     })
 
@@ -248,6 +258,7 @@ export async function createE2EContext(
       DIFFLAB_HOME: stateDir,
       DIFFLAB_MODE: mode,
       DIFFLAB_AUTH_PROVIDER: mode === 'local' ? 'local' : 'token',
+      DIFFLAB_LOG: 'debug',
       ...options.env,
     })
 
@@ -299,6 +310,7 @@ export async function createE2EContext(
     const env = buildCleanEnv({
       DIFFLAB_HOME: difflabHome,
       DIFFLAB_MODE: 'local',
+      DIFFLAB_LOG: 'debug',
       ...options.env,
     })
     const result = await runSubprocess(process.execPath, [CLI_ENTRYPOINT, ...args], {
@@ -328,7 +340,9 @@ export async function createE2EContext(
     difflabHome,
     workspaceDir,
     cliLogPath,
+    cliPrettyLogPath,
     apiLogPath,
+    apiPrettyLogPath,
     appendCliLog,
     appendApiLog,
     readApiLog,
@@ -376,6 +390,7 @@ export function buildCleanEnv(overrides: Record<string, string | undefined>): No
   delete base.DIFFLAB_API_URL
   delete base.DIFFLAB_WORKSPACE
   delete base.DIFFLAB_AUTH_PROVIDER
+  delete base.DIFFLAB_LOG
   delete base.DIFFLAB_MIN_CLIENT_VERSION
   delete base.DIFFLAB_LATEST_CLIENT_VERSION
   delete base.OIDC_ISSUER_URL
@@ -499,4 +514,128 @@ async function checkHealth(serverUrl: string): Promise<boolean> {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
+}
+
+const ANSI = {
+  reset: '\x1b[0m',
+  bold: '\x1b[1m',
+  dim: '\x1b[2m',
+  red: '\x1b[31m',
+  green: '\x1b[32m',
+  yellow: '\x1b[33m',
+  blue: '\x1b[34m',
+  magenta: '\x1b[35m',
+  cyan: '\x1b[36m',
+  gray: '\x1b[90m',
+} as const
+
+function formatPrettyLogChunk(chunk: string): string {
+  const trailingNewline = chunk.endsWith('\n')
+  const rawLines = trailingNewline ? chunk.slice(0, -1).split('\n') : chunk.split('\n')
+  const formatted = rawLines.map(formatPrettyLogLine).join('\n')
+  return trailingNewline ? `${formatted}\n` : formatted
+}
+
+function formatPrettyLogLine(line: string): string {
+  const trimmed = line.trim()
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(trimmed) as Record<string, unknown>
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return formatJsonLogRecord(parsed)
+      }
+    } catch {
+      // Fall through to plain line formatting.
+    }
+  }
+  if (trimmed.startsWith('=== ') && trimmed.endsWith(' ===')) {
+    return `${ANSI.bold}${ANSI.cyan}${line}${ANSI.reset}`
+  }
+  if (trimmed.startsWith('$ ')) {
+    return `${ANSI.bold}${ANSI.blue}${line}${ANSI.reset}`
+  }
+  if (trimmed.startsWith('exit_code: ')) {
+    const ok = trimmed === 'exit_code: 0'
+    return `${ok ? ANSI.green : ANSI.red}${ANSI.bold}${line}${ANSI.reset}`
+  }
+  if (trimmed === '--- stdout ---' || trimmed === '--- stderr ---') {
+    return `${ANSI.yellow}${ANSI.dim}${line}${ANSI.reset}`
+  }
+  return line
+}
+
+function formatJsonLogRecord(record: Record<string, unknown>): string {
+  const timestamp = typeof record['@timestamp'] === 'string' ? record['@timestamp'] : null
+  const level = typeof record.level === 'string' ? record.level.toUpperCase() : null
+  const logger = typeof record.logger === 'string' ? record.logger : null
+  const message =
+    typeof record.message === 'string'
+      ? record.message
+      : typeof record.event === 'string'
+        ? record.event
+        : null
+
+  const headerParts: string[] = []
+  if (timestamp) {
+    const shortTime = timestamp.includes('T')
+      ? timestamp.split('T')[1]!.replace('Z', '')
+      : timestamp
+    headerParts.push(`${ANSI.gray}${shortTime}${ANSI.reset}`)
+  }
+  if (level) {
+    headerParts.push(colorizeLevel(level))
+  }
+  if (logger) {
+    headerParts.push(`${ANSI.magenta}${logger}${ANSI.reset}`)
+  }
+  if (message) {
+    headerParts.push(`${ANSI.bold}${message}${ANSI.reset}`)
+  }
+
+  const extraEntries = Object.entries(record).filter(
+    ([key]) =>
+      key !== '@timestamp' &&
+      key !== 'level' &&
+      key !== 'logger' &&
+      key !== 'message' &&
+      (record.message !== undefined || key !== 'event'),
+  )
+  if (extraEntries.length === 0) {
+    return headerParts.length > 0 ? headerParts.join(' ') : JSON.stringify(record)
+  }
+
+  const fields = extraEntries
+    .map(
+      ([key, value]) =>
+        `  ${ANSI.cyan}${key}${ANSI.reset}${ANSI.dim}=${ANSI.reset}${colorizeValue(value)}`,
+    )
+    .join('\n')
+  return headerParts.length > 0 ? `${headerParts.join(' ')}\n${fields}` : fields
+}
+
+function colorizeLevel(level: string): string {
+  switch (level) {
+    case 'TRACE':
+      return `${ANSI.gray}[TRC]${ANSI.reset}`
+    case 'DEBUG':
+      return `${ANSI.cyan}[DBG]${ANSI.reset}`
+    case 'INFO':
+      return `${ANSI.green}[INF]${ANSI.reset}`
+    case 'WARN':
+    case 'WARNING':
+      return `${ANSI.yellow}[WRN]${ANSI.reset}`
+    case 'ERROR':
+    case 'FATAL':
+      return `${ANSI.bold}${ANSI.red}[${level.slice(0, 3)}]${ANSI.reset}`
+    default:
+      return `${ANSI.gray}[${level}]${ANSI.reset}`
+  }
+}
+
+function colorizeValue(value: unknown): string {
+  if (value === null || value === undefined) return `${ANSI.gray}${String(value)}${ANSI.reset}`
+  if (typeof value === 'boolean') return `${ANSI.yellow}${String(value)}${ANSI.reset}`
+  if (typeof value === 'number') return `${ANSI.green}${String(value)}${ANSI.reset}`
+  if (typeof value === 'string') return value
+  return `${ANSI.dim}${JSON.stringify(value)}${ANSI.reset}`
 }
