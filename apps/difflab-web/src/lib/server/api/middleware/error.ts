@@ -1,12 +1,11 @@
 import { ProjectConflictError, ProjectNotFoundError, ProjectValidationError } from 'difflab-db'
-import type { Context } from 'hono'
+import type { Context, ErrorHandler } from 'hono'
 import { annotateWideEvent } from 'utils/logx'
 import { ZodError } from 'zod'
 import { DifflabWebAuthError } from '../../../../errors.js'
-import { API_VERSION, getWebRuntime } from '../../runtime.js'
 import type { ApiErrorCode, ApiErrorResponse } from '../dtos/error.js'
+import type { VersionService } from '../services/version.js'
 import type { ApiEnv } from '../types.js'
-import { attachVersionHeaders } from './version.js'
 
 // API -------------------------------------------------------------------------
 /** Handle `hono-openapi` Zod validation failures with a standardized `400` error envelope. */
@@ -21,12 +20,13 @@ export function handleValidationFailure(
   return c.json<ApiErrorResponse>({ error: { code: 'invalid_argument', message } }, 400)
 }
 
-/** Handle uncaught route and middleware errors with standardized JSON envelopes and version headers. */
-export function handleApiError(error: unknown, c: Context<ApiEnv>): Response {
-  const response = mapErrorToResponse(error)
-  const runtime = getWebRuntime()
-  attachVersionHeaders(response, c.get('apiVersion') ?? API_VERSION, runtime.latestClientVersion)
-  return response
+/** Create a Hono error handler that returns standardized JSON envelopes with version headers. */
+export function createErrorHandler(versionService: VersionService): ErrorHandler<ApiEnv> {
+  return function handleApiError(error: unknown, c: Context<ApiEnv>): Response {
+    const response = mapErrorToResponse(error)
+    versionService.attachHeaders(response, c.get('apiVersion'))
+    return response
+  }
 }
 
 // Helpers ---------------------------------------------------------------------

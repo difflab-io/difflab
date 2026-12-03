@@ -1,15 +1,19 @@
 import { Hono } from 'hono'
 import { describeRoute } from 'hono-openapi'
-import { API_VERSION, getWebRuntime, SUPPORTED_API_VERSIONS } from '../../runtime.js'
+import { getWebRuntime } from '../../runtime.js'
 import { apiErrorResponseSchema } from '../dtos/error.js'
 import { healthResponseSchema } from '../dtos/health.js'
 import { AuthService } from '../services/auth.js'
+import { VersionService } from '../services/version.js'
 import type { ApiEnv } from '../types.js'
 import { jsonDoc } from './docs.js'
 
 // API -------------------------------------------------------------------------
 /** Create the `/api/health` route group. */
-export function createHealthRoutes(authService = new AuthService()): Hono<ApiEnv> {
+export function createHealthRoutes(
+  authService = new AuthService(),
+  versionService = new VersionService(),
+): Hono<ApiEnv> {
   const router = new Hono<ApiEnv>()
 
   router.get(
@@ -25,15 +29,16 @@ export function createHealthRoutes(authService = new AuthService()): Hono<ApiEnv
     (c) => {
       const runtime = getWebRuntime()
       const session = authService.getSession(c)
+      const version = versionService.getMetadata()
       c.header('cache-control', 'no-store')
       return c.json({
         ok: true,
         mode: runtime.config.mode,
         authProvider: runtime.config.authProvider,
-        apiVersion: API_VERSION,
-        supportedApiVersions: [...SUPPORTED_API_VERSIONS],
-        minClientVersion: runtime.minClientVersion,
-        latestClientVersion: runtime.latestClientVersion,
+        apiVersion: version.apiVersion,
+        supportedApiVersions: version.supportedApiVersions,
+        minClientVersion: version.minClientVersion,
+        latestClientVersion: version.latestClientVersion,
         auth: {
           authenticated: session !== null,
           user: session

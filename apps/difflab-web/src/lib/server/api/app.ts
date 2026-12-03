@@ -3,14 +3,15 @@ import { openAPIRouteHandler } from 'hono-openapi'
 import { API_VERSION } from '../runtime.js'
 import {
   createAuthMiddleware,
-  handleApiError,
+  createErrorHandler,
+  createVersionMiddleware,
   loggingMiddleware,
-  versionMiddleware,
 } from './middleware/index.js'
 import { createHealthRoutes } from './routes/health.js'
 import { createProjectRoutes } from './routes/projects.js'
 import { AuthService } from './services/auth.js'
 import { ProjectService } from './services/projects.js'
+import { VersionService } from './services/version.js'
 import type { ApiEnv } from './types.js'
 
 // Constants -------------------------------------------------------------------
@@ -29,13 +30,14 @@ export function createApiApp(): Hono<ApiEnv> {
   const app = new Hono<ApiEnv>().basePath('/api')
   const authService = new AuthService()
   const projectService = new ProjectService()
+  const versionService = new VersionService()
 
   app.use('*', loggingMiddleware)
-  app.use('*', versionMiddleware)
+  app.use('*', createVersionMiddleware(versionService))
   app.use('*', createAuthMiddleware(authService))
-  app.onError(handleApiError)
+  app.onError(createErrorHandler(versionService))
 
-  app.route('/health', createHealthRoutes(authService))
+  app.route('/health', createHealthRoutes(authService, versionService))
   app.route('/projects', createProjectRoutes(projectService, authService))
 
   app.get(
