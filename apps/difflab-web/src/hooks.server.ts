@@ -13,7 +13,6 @@ export const init: ServerInit = async () => {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     webLogger.withMetadata({ error: message }).error('difflab-web.startup.failed')
-    console.error(message)
     throw error
   }
 }

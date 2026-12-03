@@ -108,27 +108,39 @@ afterEach(async () => {
 })
 
 // Helpers ---------------------------------------------------------------------
-function runDistCli(
+async function runDistCli(
   ctx: E2ETestContext,
   args: string[],
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-  return new Promise((resolveRun, rejectRun) => {
-    const child = spawn(process.execPath, [CLI_DIST_ENTRYPOINT, ...args], {
-      cwd: ctx.workspaceDir,
-      env: buildCleanEnv({ DIFFLAB_HOME: ctx.difflabHome }),
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    let stdout = ''
-    let stderr = ''
-    child.stdout?.on('data', (chunk: Buffer) => {
-      stdout += chunk.toString('utf8')
-    })
-    child.stderr?.on('data', (chunk: Buffer) => {
-      stderr += chunk.toString('utf8')
-    })
-    child.once('error', rejectRun)
-    child.once('exit', (code) => resolveRun({ exitCode: code ?? 1, stdout, stderr }))
-  })
+  const result = await new Promise<{ exitCode: number; stdout: string; stderr: string }>(
+    (resolveRun, rejectRun) => {
+      const child = spawn(process.execPath, [CLI_DIST_ENTRYPOINT, ...args], {
+        cwd: ctx.workspaceDir,
+        env: buildCleanEnv({ DIFFLAB_HOME: ctx.difflabHome, DIFFLAB_LOG: 'debug' }),
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      let stdout = ''
+      let stderr = ''
+      child.stdout?.on('data', (chunk: Buffer) => {
+        stdout += chunk.toString('utf8')
+      })
+      child.stderr?.on('data', (chunk: Buffer) => {
+        stderr += chunk.toString('utf8')
+      })
+      child.once('error', rejectRun)
+      child.once('exit', (code) => resolveRun({ exitCode: code ?? 1, stdout, stderr }))
+    },
+  )
+  const lines = [
+    `=== ${new Date().toISOString()} ===`,
+    `$ difflab ${args.join(' ')}`,
+    `exit_code: ${result.exitCode}`,
+  ]
+  if (result.stdout) lines.push('--- stdout ---', result.stdout.trimEnd())
+  if (result.stderr) lines.push('--- stderr ---', result.stderr.trimEnd())
+  lines.push('')
+  await ctx.appendCliLog(`${lines.join('\n')}\n`)
+  return result
 }
 
 async function startServerUp(
@@ -139,6 +151,7 @@ async function startServerUp(
     cwd: ctx.workspaceDir,
     env: buildCleanEnv({
       DIFFLAB_HOME: ctx.difflabHome,
+      DIFFLAB_LOG: 'debug',
       ...envOverrides,
     }),
     stdio: ['ignore', 'pipe', 'pipe'],

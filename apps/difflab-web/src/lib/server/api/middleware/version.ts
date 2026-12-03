@@ -1,4 +1,5 @@
 import type { Context, MiddlewareHandler, Next } from 'hono'
+import { annotateWideEvent } from 'utils/logx'
 import type { VersionService } from '../services/version.js'
 import type { ApiEnv } from '../types.js'
 
@@ -14,6 +15,7 @@ export function createVersionMiddleware(versionService: VersionService): Middlew
       clientVersion: c.req.header('x-difflab-client-version'),
     })
     if (!result.ok) {
+      annotateWideEvent({ error_code: 'upgrade_required', status: result.status })
       const response = Response.json(result.body, { status: result.status })
       versionService.attachHeaders(response, result.apiVersion)
       return response
