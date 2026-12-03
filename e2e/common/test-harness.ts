@@ -516,19 +516,6 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 }
 
-const ANSI = {
-  reset: '\x1b[0m',
-  bold: '\x1b[1m',
-  dim: '\x1b[2m',
-  red: '\x1b[31m',
-  green: '\x1b[32m',
-  yellow: '\x1b[33m',
-  blue: '\x1b[34m',
-  magenta: '\x1b[35m',
-  cyan: '\x1b[36m',
-  gray: '\x1b[90m',
-} as const
-
 function formatPrettyLogChunk(chunk: string): string {
   const trailingNewline = chunk.endsWith('\n')
   const rawLines = trailingNewline ? chunk.slice(0, -1).split('\n') : chunk.split('\n')
@@ -548,18 +535,9 @@ function formatPrettyLogLine(line: string): string {
       // Fall through to plain line formatting.
     }
   }
-  if (trimmed.startsWith('=== ') && trimmed.endsWith(' ===')) {
-    return `${ANSI.bold}${ANSI.cyan}${line}${ANSI.reset}`
-  }
-  if (trimmed.startsWith('$ ')) {
-    return `${ANSI.bold}${ANSI.blue}${line}${ANSI.reset}`
-  }
   if (trimmed.startsWith('exit_code: ')) {
-    const ok = trimmed === 'exit_code: 0'
-    return `${ok ? ANSI.green : ANSI.red}${ANSI.bold}${line}${ANSI.reset}`
-  }
-  if (trimmed === '--- stdout ---' || trimmed === '--- stderr ---') {
-    return `${ANSI.yellow}${ANSI.dim}${line}${ANSI.reset}`
+    const badge = trimmed === 'exit_code: 0' ? '🟢' : '🔴'
+    return `${badge} ${trimmed}`
   }
   return line
 }
@@ -575,21 +553,25 @@ function formatJsonLogRecord(record: Record<string, unknown>): string {
         ? record.event
         : null
 
-  const headerParts: string[] = []
-  if (timestamp) {
-    const shortTime = timestamp.includes('T')
+  const shortTime = timestamp
+    ? timestamp.includes('T')
       ? timestamp.split('T')[1]!.replace('Z', '')
       : timestamp
-    headerParts.push(`${ANSI.gray}${shortTime}${ANSI.reset}`)
-  }
-  if (level) {
-    headerParts.push(colorizeLevel(level))
+    : null
+
+  const headerParts: string[] = []
+  if (level && shortTime) {
+    headerParts.push(`${levelBadge(level)} ${level}|${shortTime}:`)
+  } else if (level) {
+    headerParts.push(`${levelBadge(level)} ${level}:`)
+  } else if (shortTime) {
+    headerParts.push(`${shortTime}:`)
   }
   if (logger) {
-    headerParts.push(`${ANSI.magenta}${logger}${ANSI.reset}`)
+    headerParts.push(`[${logger}]`)
   }
   if (message) {
-    headerParts.push(`${ANSI.bold}${message}${ANSI.reset}`)
+    headerParts.push(message)
   }
 
   const extraEntries = Object.entries(record).filter(
@@ -604,38 +586,32 @@ function formatJsonLogRecord(record: Record<string, unknown>): string {
     return headerParts.length > 0 ? headerParts.join(' ') : JSON.stringify(record)
   }
 
-  const fields = extraEntries
-    .map(
-      ([key, value]) =>
-        `  ${ANSI.cyan}${key}${ANSI.reset}${ANSI.dim}=${ANSI.reset}${colorizeValue(value)}`,
-    )
-    .join('\n')
+  const fields = extraEntries.map(([key, value]) => `  ${key}=${formatValue(value)}`).join('\n')
   return headerParts.length > 0 ? `${headerParts.join(' ')}\n${fields}` : fields
 }
 
-function colorizeLevel(level: string): string {
+function levelBadge(level: string): string {
   switch (level) {
     case 'TRACE':
-      return `${ANSI.gray}[TRC]${ANSI.reset}`
+      return '⚪'
     case 'DEBUG':
-      return `${ANSI.cyan}[DBG]${ANSI.reset}`
+      return '🔵'
     case 'INFO':
-      return `${ANSI.green}[INF]${ANSI.reset}`
+      return '🟢'
     case 'WARN':
     case 'WARNING':
-      return `${ANSI.yellow}[WRN]${ANSI.reset}`
+      return '🟡'
     case 'ERROR':
+      return '🔴'
     case 'FATAL':
-      return `${ANSI.bold}${ANSI.red}[${level.slice(0, 3)}]${ANSI.reset}`
+      return '💥'
     default:
-      return `${ANSI.gray}[${level}]${ANSI.reset}`
+      return '▫️'
   }
 }
 
-function colorizeValue(value: unknown): string {
-  if (value === null || value === undefined) return `${ANSI.gray}${String(value)}${ANSI.reset}`
-  if (typeof value === 'boolean') return `${ANSI.yellow}${String(value)}${ANSI.reset}`
-  if (typeof value === 'number') return `${ANSI.green}${String(value)}${ANSI.reset}`
+function formatValue(value: unknown): string {
+  if (value === null || value === undefined) return String(value)
   if (typeof value === 'string') return value
-  return `${ANSI.dim}${JSON.stringify(value)}${ANSI.reset}`
+  return JSON.stringify(value)
 }
