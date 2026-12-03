@@ -87,13 +87,13 @@ describe('given apps/difflab-web with configured version bounds', () => {
     }
   })
 
-  it('should serve the generated OpenAPI 3.1 contract at GET /api/openapi.json', async () => {
+  it('should serve the generated OpenAPI 3.1 contract at GET /api/openapi', async () => {
     // Arrange
-    const ctx = await openContext('serve-openapi-json')
+    const ctx = await openContext('serve-openapi')
     const server = await ctx.startApiServer({ mode: 'local' })
 
     // Act
-    const response = await fetch(`${server.apiUrl}/api/openapi.json`)
+    const response = await fetch(`${server.apiUrl}/api/openapi`)
     const doc = (await response.json()) as { openapi: string; paths: Record<string, unknown> }
 
     // Assert

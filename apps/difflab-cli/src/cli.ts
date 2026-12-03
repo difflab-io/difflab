@@ -81,15 +81,27 @@ export function createProgram(
     )
     .option('--host <host>', 'Host to bind (defaults to HOST or 127.0.0.1)')
     .option('--port <port>', 'Port to bind (defaults to a free port)')
+    .option('-d, --detach', 'Run the server in the background and return once healthy')
     .option('--no-open', 'Do not open the browser automatically')
-    .action(async (flags: { host?: string; port?: string; open: boolean }) => {
+    .action(async (flags: { host?: string; port?: string; detach?: boolean; open: boolean }) => {
       const { runDifflabServerUp } = await import('./commands/server.js')
       await runDifflabServerUp({
         home: options.home,
         host: flags.host,
         port: flags.port ? Number.parseInt(flags.port, 10) : undefined,
+        detach: flags.detach,
         open: flags.open,
         version,
+        write,
+      })
+    })
+  server
+    .command('down')
+    .description('Stop the running local Difflab server')
+    .action(async () => {
+      const { runDifflabServerDown } = await import('./commands/server.js')
+      await runDifflabServerDown({
+        home: options.home,
         write,
       })
     })

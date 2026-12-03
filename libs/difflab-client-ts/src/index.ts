@@ -18,5 +18,7 @@ export {
   type ApiErrorPayload,
 } from './errors.js'
 export type { components, operations, paths } from './gen/openapi.d.js'
-export type Project = import('./gen/openapi.d.js').components['schemas']['Project']
-export type Repository = import('./gen/openapi.d.js').components['schemas']['Repository']
+export type Project =
+  import('./gen/openapi.d.js').operations['getProject']['responses'][200]['content']['application/json']['project']
+export type Repository =
+  import('./gen/openapi.d.js').operations['linkRepository']['responses'][200]['content']['application/json']['repository']

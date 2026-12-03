@@ -72,134 +72,7 @@ export interface paths {
 }
 export type webhooks = Record<string, never>;
 export interface components {
-    schemas: {
-        Repository: {
-            id: string;
-            workspaceId: string;
-            projectKey: string;
-            remoteUrl: string;
-            slug: string;
-            createdAt: string;
-        };
-        Project: {
-            workspaceId: string;
-            key: string;
-            name: string;
-            repositories: {
-                id: string;
-                workspaceId: string;
-                projectKey: string;
-                remoteUrl: string;
-                slug: string;
-                createdAt: string;
-            }[];
-            createdAt: string;
-            updatedAt: string;
-        };
-        CreateProjectRequest: {
-            key: string;
-            name: string;
-            /** @default [] */
-            repositoryUrls: string[];
-        };
-        CreateProjectResponse: {
-            project: {
-                workspaceId: string;
-                key: string;
-                name: string;
-                repositories: {
-                    id: string;
-                    workspaceId: string;
-                    projectKey: string;
-                    remoteUrl: string;
-                    slug: string;
-                    createdAt: string;
-                }[];
-                createdAt: string;
-                updatedAt: string;
-            };
-        };
-        ListProjectsResponse: {
-            projects: {
-                workspaceId: string;
-                key: string;
-                name: string;
-                repositories: {
-                    id: string;
-                    workspaceId: string;
-                    projectKey: string;
-                    remoteUrl: string;
-                    slug: string;
-                    createdAt: string;
-                }[];
-                createdAt: string;
-                updatedAt: string;
-            }[];
-        };
-        GetProjectResponse: {
-            project: {
-                workspaceId: string;
-                key: string;
-                name: string;
-                repositories: {
-                    id: string;
-                    workspaceId: string;
-                    projectKey: string;
-                    remoteUrl: string;
-                    slug: string;
-                    createdAt: string;
-                }[];
-                createdAt: string;
-                updatedAt: string;
-            };
-        };
-        LinkRepositoryRequest: {
-            remoteUrl: string;
-        };
-        LinkRepositoryResponse: {
-            repository: {
-                id: string;
-                workspaceId: string;
-                projectKey: string;
-                remoteUrl: string;
-                slug: string;
-                createdAt: string;
-            };
-        };
-        HealthResponse: {
-            ok: boolean;
-            /** @enum {string} */
-            mode: "local" | "cloud";
-            /** @enum {string} */
-            authProvider: "local" | "token" | "oidc";
-            apiVersion: string;
-            supportedApiVersions: string[];
-            minClientVersion: string;
-            latestClientVersion: string;
-            auth: {
-                authenticated: boolean;
-                user: {
-                    id: string | null;
-                    email: string | null;
-                    name: string | null;
-                    workspaceId: string;
-                    /** @enum {string} */
-                    via: "loopback" | "bearer" | "session";
-                } | null;
-            };
-        };
-        ApiErrorResponse: {
-            error: {
-                /** @enum {string} */
-                code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
-                message: string;
-                minClientVersion?: string;
-                supportedApiVersions?: string[];
-                latestClientVersion?: string;
-                upgradeCommand?: string;
-            };
-        };
-    };
+    schemas: never;
     responses: never;
     parameters: never;
     requestBodies: never;
@@ -223,7 +96,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HealthResponse"];
+                    "application/json": {
+                        ok: boolean;
+                        /** @enum {string} */
+                        mode: "local" | "cloud";
+                        /** @enum {string} */
+                        authProvider: "local" | "token" | "oidc";
+                        apiVersion: string;
+                        supportedApiVersions: string[];
+                        minClientVersion: string;
+                        latestClientVersion: string;
+                        auth: {
+                            authenticated: boolean;
+                            user: {
+                                id: string | null;
+                                email: string | null;
+                                name: string | null;
+                                workspaceId: string;
+                                /** @enum {string} */
+                                via: "loopback" | "bearer" | "session";
+                            } | null;
+                        };
+                    };
                 };
             };
             /** @description Upgrade required */
@@ -232,7 +126,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
         };
@@ -252,7 +156,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ListProjectsResponse"];
+                    "application/json": {
+                        projects: {
+                            workspaceId: string;
+                            key: string;
+                            name: string;
+                            repositories: {
+                                id: string;
+                                workspaceId: string;
+                                projectKey: string;
+                                remoteUrl: string;
+                                slug: string;
+                                createdAt: string;
+                            }[];
+                            createdAt: string;
+                            updatedAt: string;
+                        }[];
+                    };
                 };
             };
             /** @description Invalid workspace or request */
@@ -261,7 +181,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
             /** @description Unauthorized */
@@ -270,7 +200,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
             /** @description Upgrade required */
@@ -279,7 +219,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
         };
@@ -293,7 +243,12 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateProjectRequest"];
+                "application/json": {
+                    key: string;
+                    name: string;
+                    /** @default [] */
+                    repositoryUrls?: string[];
+                };
             };
         };
         responses: {
@@ -303,7 +258,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CreateProjectResponse"];
+                    "application/json": {
+                        project: {
+                            workspaceId: string;
+                            key: string;
+                            name: string;
+                            repositories: {
+                                id: string;
+                                workspaceId: string;
+                                projectKey: string;
+                                remoteUrl: string;
+                                slug: string;
+                                createdAt: string;
+                            }[];
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
                 };
             };
             /** @description Validation error */
@@ -312,7 +283,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
             /** @description Unauthorized */
@@ -321,7 +302,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
             /** @description Project or repository conflict */
@@ -330,7 +321,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
             /** @description Upgrade required */
@@ -339,7 +340,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
         };
@@ -361,7 +372,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GetProjectResponse"];
+                    "application/json": {
+                        project: {
+                            workspaceId: string;
+                            key: string;
+                            name: string;
+                            repositories: {
+                                id: string;
+                                workspaceId: string;
+                                projectKey: string;
+                                remoteUrl: string;
+                                slug: string;
+                                createdAt: string;
+                            }[];
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
                 };
             };
             /** @description Invalid project key or workspace */
@@ -370,7 +397,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
             /** @description Unauthorized */
@@ -379,7 +416,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
             /** @description Project not found */
@@ -388,7 +435,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
             /** @description Upgrade required */
@@ -397,7 +454,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
         };
@@ -413,7 +480,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["LinkRepositoryRequest"];
+                "application/json": {
+                    remoteUrl: string;
+                };
             };
         };
         responses: {
@@ -423,7 +492,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LinkRepositoryResponse"];
+                    "application/json": {
+                        repository: {
+                            id: string;
+                            workspaceId: string;
+                            projectKey: string;
+                            remoteUrl: string;
+                            slug: string;
+                            createdAt: string;
+                        };
+                    };
                 };
             };
             /** @description Validation error */
@@ -432,7 +510,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
             /** @description Unauthorized */
@@ -441,7 +529,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
             /** @description Project not found */
@@ -450,7 +548,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
             /** @description Repository already linked to another project */
@@ -459,7 +567,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
             /** @description Upgrade required */
@@ -468,7 +586,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
                 };
             };
         };

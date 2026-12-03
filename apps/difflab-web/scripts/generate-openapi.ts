@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import openapiTS, { astToString } from 'openapi-typescript'
-import { buildOpenApiDocument } from '../src/lib/server/api/openapi.js'
+import { createApiApp } from '../src/lib/server/api/app.js'
 
 // Constants -------------------------------------------------------------------
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url))
@@ -19,7 +19,12 @@ const CLIENT_DTS_PATH = resolve(
 )
 
 // API -------------------------------------------------------------------------
-const doc = buildOpenApiDocument()
+const app = createApiApp()
+const response = await app.request('http://127.0.0.1/api/openapi')
+if (!response.ok) {
+  throw new Error(`Failed to generate OpenAPI spec from Hono app (${response.status})`)
+}
+const doc = (await response.json()) as Record<string, unknown>
 const formattedJson = `${JSON.stringify(doc, null, 2)}\n`
 await writeFile(OPENAPI_JSON_PATH, formattedJson, 'utf8')
 

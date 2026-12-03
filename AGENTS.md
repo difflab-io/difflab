@@ -18,6 +18,7 @@
 - Add an architecture document under `docs/architecture/<package>/index.md` for every new library or application following the `software-architecture-design` template and Difflab writing style.
 - Use `loglayer` (`@loglayer/transport-logtape`) via `configureAppLogger` / `createAppLogger` in `libs/utils/src/logx.ts` for structured wide-event application logging, and minimal `@logtape/logtape` loggers via `createLibLogger` in libraries without configuring sinks.
 - [Proposed] Keep package `src/index.ts` entry points limited to re-exports and put implementation in dedicated modules.
+- [Proposed] Mount SvelteKit `/api/*` HTTP JSON endpoints through a Hono catch-all route (`src/routes/api/[...path]/+server.ts`) using `hono-openapi` (`describeRoute`, `validator`, `openAPIRouteHandler`) and Hono middleware for API auth, versioning, and error handling.
 - [Proposed] Name code generation tasks `codegen` and `codegen:check` consistently with `format` and `format:check`.
 - [Proposed] Avoid bespoke CLI scripts for maintenance tasks (such as database migrations) when a `mise` task suffices.
 

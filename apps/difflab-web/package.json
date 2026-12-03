@@ -19,6 +19,8 @@
     "better-auth": "^1.7.28",
     "difflab-config": "workspace:*",
     "difflab-db": "workspace:*",
+    "hono": "^4.12.0",
+    "hono-openapi": "^1.2.0",
     "utils": "workspace:*",
     "zod": "4.6.5"
   },

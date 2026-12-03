@@ -65,6 +65,36 @@ describe('given a built @difflab/difflab-cli with embedded dist/web/', () => {
     expect(unauthRes.status).toBe(401)
     expect(authRes.status).toBe(200)
   }, 20000)
+
+  it('when running difflab server up --detach --no-open then difflab server down, then the server starts and stops cleanly', async () => {
+    // Arrange
+    const ctx = await createE2EContext('cli', 'server', 'detach-up-and-down')
+    contexts.push(ctx)
+
+    // Act
+    const up = await runDistCli(ctx, ['server', 'up', '--detach', '--no-open'])
+    const match = up.stdout.match(/Difflab server ready at (http:\/\/127\.0\.0\.1:\d+)/)
+    expect(up.exitCode).toBe(0)
+    expect(match).not.toBeNull()
+    const url = match![1]!
+    const healthBefore = await fetch(`${url}/api/health`)
+    const down = await runDistCli(ctx, ['server', 'down'])
+    const secondDown = await runDistCli(ctx, ['server', 'down'])
+    let reachableAfter = true
+    try {
+      await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(300) })
+    } catch {
+      reachableAfter = false
+    }
+
+    // Assert
+    expect(healthBefore.status).toBe(200)
+    expect(down.exitCode).toBe(0)
+    expect(down.stdout).toContain('Stopped Difflab server')
+    expect(secondDown.exitCode).toBe(0)
+    expect(secondDown.stdout).toContain('No running Difflab server found.')
+    expect(reachableAfter).toBe(false)
+  }, 20000)
 })
 
 // Cleanup ---------------------------------------------------------------------
@@ -78,6 +108,29 @@ afterEach(async () => {
 })
 
 // Helpers ---------------------------------------------------------------------
+function runDistCli(
+  ctx: E2ETestContext,
+  args: string[],
+): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  return new Promise((resolveRun, rejectRun) => {
+    const child = spawn(process.execPath, [CLI_DIST_ENTRYPOINT, ...args], {
+      cwd: ctx.workspaceDir,
+      env: buildCleanEnv({ DIFFLAB_HOME: ctx.difflabHome }),
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let stdout = ''
+    let stderr = ''
+    child.stdout?.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString('utf8')
+    })
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8')
+    })
+    child.once('error', rejectRun)
+    child.once('exit', (code) => resolveRun({ exitCode: code ?? 1, stdout, stderr }))
+  })
+}
+
 async function startServerUp(
   ctx: E2ETestContext,
   envOverrides: Record<string, string | undefined>,

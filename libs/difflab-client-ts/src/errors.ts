@@ -1,11 +1,12 @@
-import type { components } from './gen/openapi.d.js'
+import type { operations } from './gen/openapi.d.js'
 
 // Types -----------------------------------------------------------------------
-/** Semantic error code returned by Difflab `/api/*` endpoints. */
-export type ApiErrorCode = components['schemas']['ApiErrorResponse']['error']['code']
-
 /** Structured API error payload returned on `4xx` and `5xx` responses. */
-export type ApiErrorPayload = components['schemas']['ApiErrorResponse']
+export type ApiErrorPayload =
+  operations['listProjects']['responses'][400]['content']['application/json']
+
+/** Semantic error code returned by Difflab `/api/*` endpoints. */
+export type ApiErrorCode = ApiErrorPayload['error']['code']
 
 /** Base exception for client-side and API errors in `difflab-client-ts`. */
 export class DifflabClientError extends Error {
