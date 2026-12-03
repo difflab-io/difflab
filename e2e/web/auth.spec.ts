@@ -44,7 +44,7 @@ describe('when starting difflab-web in cloud mode', () => {
   })
 })
 
-describe('when making /api/* requests', () => {
+describe('when authenticating and scoping project API requests', () => {
   describe('given the service is in cloud mode', () => {
     it('should return 401 unauthenticated when the Bearer token is missing or mismatched', async () => {
       // Arrange

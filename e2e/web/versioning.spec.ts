@@ -18,7 +18,7 @@ async function openContext(label: string): Promise<E2ETestContext> {
 
 // Tests -----------------------------------------------------------------------
 describe('given apps/difflab-web with configured version bounds', () => {
-  it('should default missing x-difflab-api-version and return active version headers', async () => {
+  it('when sending a request without x-difflab-api-version, then it defaults to the active API version and returns version headers', async () => {
     // Arrange
     const ctx = await openContext('default-api-version-headers')
     const server = await ctx.startApiServer({
@@ -38,7 +38,7 @@ describe('given apps/difflab-web with configured version bounds', () => {
     expect(response.headers.get(API_HEADERS.latestClientVersion)).toBe('0.18.0')
   })
 
-  it('should return 426 Upgrade Required when x-difflab-api-version is unsupported', async () => {
+  it('when sending an unsupported x-difflab-api-version header, then it returns 426 Upgrade Required', async () => {
     // Arrange
     const ctx = await openContext('426-unsupported-api-version')
     const server = await ctx.startApiServer({ mode: 'local' })
@@ -59,7 +59,7 @@ describe('given apps/difflab-web with configured version bounds', () => {
     }
   })
 
-  it('should return 426 Upgrade Required when x-difflab-client-version is below minClientVersion', async () => {
+  it('when calling the API with an outdated client version, then it returns 426 Upgrade Required', async () => {
     // Arrange
     const ctx = await openContext('426-outdated-client-version')
     const server = await ctx.startApiServer({
@@ -87,7 +87,7 @@ describe('given apps/difflab-web with configured version bounds', () => {
     }
   })
 
-  it('should serve the generated OpenAPI 3.1 contract at GET /api/openapi', async () => {
+  it('when fetching the OpenAPI contract with GET /api/openapi, then it serves the generated OpenAPI 3.1 document', async () => {
     // Arrange
     const ctx = await openContext('serve-openapi')
     const server = await ctx.startApiServer({ mode: 'local' })

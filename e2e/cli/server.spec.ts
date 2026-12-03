@@ -15,7 +15,7 @@ const stoppers: Array<() => void> = []
 
 // Tests -----------------------------------------------------------------------
 describe('given a built @difflab/difflab-cli with embedded dist/web/', () => {
-  it('when running difflab server up --no-open with no auth env vars, then it launches embedded dist/web on 127.0.0.1 with auth disabled', async () => {
+  it('when starting the local server with difflab server up --no-open and no auth env vars, then it launches embedded dist/web on 127.0.0.1 with auth disabled', async () => {
     // Arrange
     const ctx = await createE2EContext('cli', 'server', 'local-default-no-auth')
     contexts.push(ctx)
@@ -43,7 +43,7 @@ describe('given a built @difflab/difflab-cli with embedded dist/web/', () => {
     expect(projectsRes.status).toBe(200)
   }, 20000)
 
-  it('when running difflab server up --no-open with DIFFLAB_AUTH_PROVIDER=token and DIFFLAB_API_TOKEN, then /api/projects enforces Bearer auth', async () => {
+  it('when starting the server with token auth env vars, then /api/projects enforces Bearer auth', async () => {
     // Arrange
     const ctx = await createE2EContext('cli', 'server', 'env-configured-token-auth')
     contexts.push(ctx)
@@ -66,7 +66,7 @@ describe('given a built @difflab/difflab-cli with embedded dist/web/', () => {
     expect(authRes.status).toBe(200)
   }, 20000)
 
-  it('when running difflab server up --detach --no-open then difflab server down, then the server starts and stops cleanly', async () => {
+  it('when starting a detached server with difflab server up --detach and stopping it with difflab server down, then the server starts and stops cleanly', async () => {
     // Arrange
     const ctx = await createE2EContext('cli', 'server', 'detach-up-and-down')
     contexts.push(ctx)

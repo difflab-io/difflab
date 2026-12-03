@@ -14,8 +14,8 @@ async function openService(label: string) {
 }
 
 // Tests -----------------------------------------------------------------------
-describe('given a running /api/projects surface', () => {
-  describe('when calling POST /api/projects', () => {
+describe('given a running difflab-web project API', () => {
+  describe('when creating a new project with POST /api/projects', () => {
     it('should return 400 invalid_argument given an invalid project key or repository URL', async () => {
       // Arrange
       const { ctx, server, client } = await openService(
@@ -111,7 +111,7 @@ describe('given a running /api/projects surface', () => {
     })
   })
 
-  describe('when calling GET /api/projects and GET /api/projects/{key}', () => {
+  describe('when listing or fetching projects with GET /api/projects and GET /api/projects/{key}', () => {
     it('should return projects with their linked repositories given existing projects', async () => {
       // Arrange
       const { client } = await openService('get-and-list--return-projects-with-repositories')
@@ -166,7 +166,7 @@ describe('given a running /api/projects surface', () => {
     })
   })
 
-  describe('when calling POST /api/projects/{key}/repositories', () => {
+  describe('when linking a Git remote to a project with POST /api/projects/{key}/repositories', () => {
     it('should attach the normalized repository link given an existing project and unlinked URL', async () => {
       // Arrange
       const { client } = await openService('link-repository--attach-normalized-link')
