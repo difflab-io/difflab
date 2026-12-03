@@ -1,12 +1,15 @@
 import { Hono } from 'hono'
 import { describeRoute } from 'hono-openapi'
 import { API_VERSION, getWebRuntime, SUPPORTED_API_VERSIONS } from '../../runtime.js'
-import { jsonDoc, type ApiEnv } from '../middleware.js'
-import { apiErrorResponseSchema, healthResponseSchema } from './schemas.js'
+import { apiErrorResponseSchema } from '../dtos/error.js'
+import { healthResponseSchema } from '../dtos/health.js'
+import { AuthService } from '../services/auth.js'
+import type { ApiEnv } from '../types.js'
+import { jsonDoc } from './docs.js'
 
 // API -------------------------------------------------------------------------
-/** Create the `/api/health` resource router. */
-export function createHealthRoutes(): Hono<ApiEnv> {
+/** Create the `/api/health` route group. */
+export function createHealthRoutes(authService = new AuthService()): Hono<ApiEnv> {
   const router = new Hono<ApiEnv>()
 
   router.get(
@@ -21,7 +24,7 @@ export function createHealthRoutes(): Hono<ApiEnv> {
     }),
     (c) => {
       const runtime = getWebRuntime()
-      const session = c.get('session')
+      const session = authService.getSession(c)
       c.header('cache-control', 'no-store')
       return c.json({
         ok: true,

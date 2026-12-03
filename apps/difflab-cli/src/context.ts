@@ -6,7 +6,7 @@ import {
   type DifflabClient,
 } from 'difflab-client-ts'
 import { loadDifflabConfig, readRepoConfig } from 'difflab-config'
-import { DifflabDb, DifflabDbError, type ProjectWithRemotes } from 'difflab-db'
+import { DifflabDb, DifflabDbError } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
 import { canonicalGitUrl, discoverGitRepository, type GitRepository } from 'utils/gitx'
 import { MissingGlobalConfig, MissingRepoConfig, RepoStoreError } from './errors.js'
@@ -17,7 +17,7 @@ import { checkRepoStore } from './projects/repo-store.js'
 export type ProjectRecord = {
   key: string
   name: string
-  repositories: Array<{ id: string; remoteUrl: string; slug: string }>
+  gitRemotes: Array<{ id: string; remoteUrl: string; slug: string }>
 }
 
 /** Unified project operations backed by local SQLite or remote `difflab-web /api/*`. */
@@ -119,7 +119,7 @@ export async function getProjectContext(
   }
 
   const origin = canonicalGitUrl(git.originUrl)
-  const repository = project.repositories.find((item) => item.remoteUrl === origin)
+  const repository = project.gitRemotes.find((item) => item.remoteUrl === origin)
   if (!repository) {
     throw new RepoStoreError('Repository is not registered in the selected project database')
   }
@@ -134,7 +134,7 @@ export async function getProjectContext(
       slug: repository.slug,
       localPath: git.root,
     },
-    relatedRepositories: project.repositories.map((item) => ({
+    relatedRepositories: project.gitRemotes.map((item) => ({
       id: item.id,
       origin: item.remoteUrl,
       slug: item.slug,
@@ -144,28 +144,16 @@ export async function getProjectContext(
 }
 
 // Helpers ---------------------------------------------------------------------
-function fromDomainProject(project: ProjectWithRemotes): ProjectRecord {
-  return {
-    key: project.key,
-    name: project.name,
-    repositories: project.gitRemotes.map((remote) => ({
-      id: remote.id,
-      remoteUrl: remote.remoteUrl,
-      slug: remote.slug,
-    })),
-  }
-}
-
 function createLocalBackend(db: DifflabDb): ProjectBackend {
   return {
     async createProject({ key, name, repositoryUrls }) {
-      return fromDomainProject(await db.projects.createProject(key, name, repositoryUrls))
+      return await db.projects.createProject(key, name, repositoryUrls)
     },
     async listProjects() {
-      return (await db.projects.listProjects()).map(fromDomainProject)
+      return await db.projects.listProjects()
     },
     async getProject(key) {
-      return fromDomainProject(await db.projects.getProjectById(key))
+      return await db.projects.getProjectById(key)
     },
     async linkRepository({ projectKey, remoteUrl }) {
       await db.gitRemotes.linkGitRemoteToProject(projectKey, remoteUrl)

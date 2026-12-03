@@ -1,8 +1,7 @@
 import { Hono } from 'hono'
 import { describeRoute, validator } from 'hono-openapi'
 import { annotateWideEvent } from 'utils/logx'
-import { apiErrorResponseSchema } from '../health/schemas.js'
-import { handleValidationFailure, jsonDoc, requireAuth, type ApiEnv } from '../middleware.js'
+import { apiErrorResponseSchema } from '../dtos/error.js'
 import {
   createProjectRequestSchema,
   createProjectResponseSchema,
@@ -10,21 +9,28 @@ import {
   linkRepositoryRequestSchema,
   linkRepositoryResponseSchema,
   listProjectsResponseSchema,
-} from './schemas.js'
-import { ProjectApiService } from './service.js'
+} from '../dtos/projects.js'
+import { createRequireAuthMiddleware, handleValidationFailure } from '../middleware/index.js'
+import { AuthService } from '../services/auth.js'
+import { ProjectService } from '../services/projects.js'
+import type { ApiEnv } from '../types.js'
+import { jsonDoc } from './docs.js'
 
 // API -------------------------------------------------------------------------
-/** Create the `/api/projects` resource router backed by `ProjectApiService`. */
-export function createProjectRoutes(service = new ProjectApiService()): Hono<ApiEnv> {
+/** Create the `/api/projects` route group backed by `ProjectService` and `AuthService`. */
+export function createProjectRoutes(
+  projectService = new ProjectService(),
+  authService = new AuthService(),
+): Hono<ApiEnv> {
   const router = new Hono<ApiEnv>()
 
-  router.use('*', requireAuth)
+  router.use('*', createRequireAuthMiddleware(authService))
 
   router.get(
     '/',
     describeRoute({
       operationId: 'listProjects',
-      summary: 'List projects and linked Git repositories in the active workspace',
+      summary: 'List projects and linked Git remotes in the active workspace',
       responses: {
         200: jsonDoc('Workspace projects', listProjectsResponseSchema),
         400: jsonDoc('Invalid workspace or request', apiErrorResponseSchema),
@@ -33,7 +39,8 @@ export function createProjectRoutes(service = new ProjectApiService()): Hono<Api
       },
     }),
     async (c) => {
-      const projects = await service.list(c.get('session')!)
+      const session = authService.requireSession(c)
+      const projects = await projectService.list(session)
       return c.json({ projects })
     },
   )
@@ -42,7 +49,7 @@ export function createProjectRoutes(service = new ProjectApiService()): Hono<Api
     '/',
     describeRoute({
       operationId: 'createProject',
-      summary: 'Create a project and optionally link canonical Git repository URLs',
+      summary: 'Create a project and optionally link canonical Git remote URLs',
       responses: {
         201: jsonDoc('Created project', createProjectResponseSchema),
         400: jsonDoc('Validation error', apiErrorResponseSchema),
@@ -53,9 +60,10 @@ export function createProjectRoutes(service = new ProjectApiService()): Hono<Api
     }),
     validator('json', createProjectRequestSchema, handleValidationFailure),
     async (c) => {
+      const session = authService.requireSession(c)
       const body = c.req.valid('json')
       annotateWideEvent({ project_key: body.key })
-      const project = await service.create(c.get('session')!, body)
+      const project = await projectService.create(session, body)
       return c.json({ project }, 201)
     },
   )
@@ -74,9 +82,10 @@ export function createProjectRoutes(service = new ProjectApiService()): Hono<Api
       },
     }),
     async (c) => {
+      const session = authService.requireSession(c)
       const key = c.req.param('key')
       annotateWideEvent({ project_key: key })
-      const project = await service.get(c.get('session')!, key)
+      const project = await projectService.get(session, key)
       return c.json({ project })
     },
   )
@@ -97,10 +106,11 @@ export function createProjectRoutes(service = new ProjectApiService()): Hono<Api
     }),
     validator('json', linkRepositoryRequestSchema, handleValidationFailure),
     async (c) => {
+      const session = authService.requireSession(c)
       const key = c.req.param('key') ?? ''
       const body = c.req.valid('json')
       annotateWideEvent({ project_key: key })
-      const repository = await service.linkRepository(c.get('session')!, key, body.remoteUrl)
+      const repository = await projectService.linkRepository(session, key, body.remoteUrl)
       return c.json({ repository })
     },
   )

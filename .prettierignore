@@ -22,7 +22,6 @@ RELEASE_NOTES.md
 .tmp/
 **/.tmp/
 **/src/gen/
-apps/difflab-web/openapi.json
 e2e/outputs/
 # Reference examples retain source code/tables; prose uses soft wraps per AGENTS.md.
 skills/difflab-plan/references/examples/plan-sources-before.md

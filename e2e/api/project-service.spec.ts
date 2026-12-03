@@ -72,10 +72,10 @@ describe('given a running /api/projects surface', () => {
       // Assert
       expect(response.project.key).toBe('DIFFLAB')
       expect(response.project.name).toBe('Difflab Core')
-      expect(response.project.repositories.map((repo) => repo.remoteUrl)).toEqual([
+      expect(response.project.gitRemotes.map((repo) => repo.remoteUrl)).toEqual([
         'https://github.com/difflab-io/difflab',
       ])
-      expect(response.project.repositories.map((repo) => repo.slug)).toEqual([
+      expect(response.project.gitRemotes.map((repo) => repo.slug)).toEqual([
         'github.com--difflab-io--difflab',
       ])
     })
@@ -143,7 +143,7 @@ describe('given a running /api/projects surface', () => {
       // Assert
       expect(listed.projects.map((p) => p.key)).toEqual(['ALPHA', 'BETA'])
       expect(fetched.project.key).toBe('ALPHA')
-      expect(fetched.project.repositories.map((r) => r.remoteUrl)).toEqual([
+      expect(fetched.project.gitRemotes.map((r) => r.remoteUrl)).toEqual([
         'https://github.com/acme/alpha',
       ])
     })

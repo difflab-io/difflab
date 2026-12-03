@@ -152,7 +152,7 @@ export function createProgram(
       }
       for (const item of projects) {
         write(`${item.key}\t${item.name}`)
-        for (const repo of item.repositories) write(`  ${repo.remoteUrl}`)
+        for (const repo of item.gitRemotes) write(`  ${repo.remoteUrl}`)
       }
     })
 

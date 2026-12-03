@@ -1,9 +1,17 @@
 import { Hono } from 'hono'
 import { openAPIRouteHandler } from 'hono-openapi'
 import { API_VERSION } from '../runtime.js'
-import { createHealthRoutes } from './health/routes.js'
-import { authMiddleware, handleApiError, versionMiddleware, type ApiEnv } from './middleware.js'
-import { createProjectRoutes } from './projects/routes.js'
+import {
+  createAuthMiddleware,
+  handleApiError,
+  loggingMiddleware,
+  versionMiddleware,
+} from './middleware/index.js'
+import { createHealthRoutes } from './routes/health.js'
+import { createProjectRoutes } from './routes/projects.js'
+import { AuthService } from './services/auth.js'
+import { ProjectService } from './services/projects.js'
+import type { ApiEnv } from './types.js'
 
 // Constants -------------------------------------------------------------------
 /** Shared OpenAPI metadata used by both `/api/openapi` and `generateSpecs`. */
@@ -16,16 +24,19 @@ export const OPENAPI_DOCUMENTATION = {
 }
 
 // API -------------------------------------------------------------------------
-/** Compose the mounted Hono `/api/*` application from shared middleware and resource routers. */
+/** Compose the mounted Hono `/api/*` application from middleware, services, and route groups. */
 export function createApiApp(): Hono<ApiEnv> {
   const app = new Hono<ApiEnv>().basePath('/api')
+  const authService = new AuthService()
+  const projectService = new ProjectService()
 
+  app.use('*', loggingMiddleware)
   app.use('*', versionMiddleware)
-  app.use('*', authMiddleware)
+  app.use('*', createAuthMiddleware(authService))
   app.onError(handleApiError)
 
-  app.route('/health', createHealthRoutes())
-  app.route('/projects', createProjectRoutes())
+  app.route('/health', createHealthRoutes(authService))
+  app.route('/projects', createProjectRoutes(projectService, authService))
 
   app.get(
     '/openapi',

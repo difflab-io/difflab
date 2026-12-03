@@ -24,28 +24,5 @@ export const healthResponseSchema = z.object({
   }),
 })
 
-/** Zod schema for semantic API error codes. */
-export const apiErrorCodeSchema = z.enum([
-  'invalid_argument',
-  'unauthenticated',
-  'not_found',
-  'already_exists',
-  'upgrade_required',
-  'internal',
-])
-
-/** Zod schema for standard JSON error responses on `4xx` and `5xx`. */
-export const apiErrorResponseSchema = z.object({
-  error: z.object({
-    code: apiErrorCodeSchema,
-    message: z.string(),
-    minClientVersion: z.string().optional(),
-    supportedApiVersions: z.array(z.string()).optional(),
-    latestClientVersion: z.string().optional(),
-    upgradeCommand: z.string().optional(),
-  }),
-})
-
 // Types -----------------------------------------------------------------------
-export type ApiErrorCode = z.infer<typeof apiErrorCodeSchema>
-export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>
+export type HealthResponse = z.infer<typeof healthResponseSchema>

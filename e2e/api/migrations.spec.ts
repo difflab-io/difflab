@@ -67,7 +67,7 @@ describe('when starting difflab-web', () => {
       expect(projects).toHaveLength(1)
       expect(projects[0]?.key).toBe('LEGACY')
       expect(projects[0]?.name).toBe('Legacy Imported Project')
-      expect(projects[0]?.repositories.map((repo) => repo.remoteUrl)).toEqual([
+      expect(projects[0]?.gitRemotes.map((repo) => repo.remoteUrl)).toEqual([
         'https://github.com/acme/legacy-service',
       ])
     })

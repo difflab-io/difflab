@@ -16,7 +16,9 @@
       "types": "./src/logx.ts",
       "import": "./src/logx.ts"
     },
+    "./dto": "./src/dto.ts",
     "./model": "./src/model.ts",
+    "./semver": "./src/semver.ts",
     "./fsx": "./src/fsx.ts",
     "./netx": "./src/netx.ts",
     "./osx": "./src/osx.ts",

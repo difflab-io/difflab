@@ -1,20 +1,20 @@
 import type { AuthenticatedSession } from '../../auth/index.js'
 import { getWebRuntime } from '../../runtime.js'
 import {
-  toApiProject,
-  toApiRepository,
+  gitRemoteDTO,
+  projectDTO,
+  type ApiGitRemote,
   type ApiProject,
-  type ApiRepository,
   type CreateProjectRequest,
-} from './schemas.js'
+} from '../dtos/projects.js'
 
 // API -------------------------------------------------------------------------
-/** Domain service for workspace-scoped project and repository operations. */
-export class ProjectApiService {
+/** Domain service for workspace-scoped project and Git remote operations. */
+export class ProjectService {
   async list(session: AuthenticatedSession): Promise<ApiProject[]> {
     const db = await getWebRuntime().getDb()
     const projects = await db.projects.listProjects(toActor(session))
-    return projects.map(toApiProject)
+    return projects.map(projectDTO.toDTO)
   }
 
   async create(session: AuthenticatedSession, input: CreateProjectRequest): Promise<ApiProject> {
@@ -25,27 +25,27 @@ export class ProjectApiService {
       input.repositoryUrls,
       toActor(session),
     )
-    return toApiProject(project)
+    return projectDTO.toDTO(project)
   }
 
   async get(session: AuthenticatedSession, key: string): Promise<ApiProject> {
     const db = await getWebRuntime().getDb()
     const project = await db.projects.getProjectById(key, toActor(session))
-    return toApiProject(project)
+    return projectDTO.toDTO(project)
   }
 
   async linkRepository(
     session: AuthenticatedSession,
     projectKey: string,
     remoteUrl: string,
-  ): Promise<ApiRepository> {
+  ): Promise<ApiGitRemote> {
     const db = await getWebRuntime().getDb()
     const remote = await db.gitRemotes.linkGitRemoteToProject(
       projectKey,
       remoteUrl,
       toActor(session),
     )
-    return toApiRepository(remote)
+    return gitRemoteDTO.toDTO(remote)
   }
 }
 

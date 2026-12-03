@@ -1,9 +1,10 @@
 import type { GitRemote, ProjectWithRemotes } from 'difflab-db'
+import { defineDTO } from 'utils/dto'
 import { z } from 'zod'
 
 // Constants -------------------------------------------------------------------
-/** Zod schema for a serialized Git repository link. */
-export const repositorySchema = z.object({
+/** Zod schema for a serialized Git remote link. */
+export const gitRemoteSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
   projectKey: z.string(),
@@ -12,12 +13,12 @@ export const repositorySchema = z.object({
   createdAt: z.string(),
 })
 
-/** Zod schema for a serialized Difflab project with its linked repositories. */
+/** Zod schema for a serialized Difflab project with its linked Git remotes. */
 export const projectSchema = z.object({
   workspaceId: z.string(),
   key: z.string(),
   name: z.string(),
-  repositories: z.array(repositorySchema),
+  gitRemotes: z.array(gitRemoteSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
 })
@@ -53,40 +54,46 @@ export const linkRepositoryRequestSchema = z.object({
 
 /** Zod schema for `POST /api/projects/:key/repositories` responses. */
 export const linkRepositoryResponseSchema = z.object({
-  repository: repositorySchema,
+  repository: gitRemoteSchema,
 })
 
 // Types -----------------------------------------------------------------------
-export type ApiRepository = z.infer<typeof repositorySchema>
+export type ApiGitRemote = z.infer<typeof gitRemoteSchema>
 export type ApiProject = z.infer<typeof projectSchema>
 export type CreateProjectRequest = z.infer<typeof createProjectRequestSchema>
 export type LinkRepositoryRequest = z.infer<typeof linkRepositoryRequestSchema>
 
 // API -------------------------------------------------------------------------
-/** Serialize a domain `GitRemote` row into the JSON API `Repository` shape. */
-export function toApiRepository(remote: GitRemote): ApiRepository {
-  return {
-    id: remote.id,
-    workspaceId: remote.workspaceId,
-    projectKey: remote.projectKey,
-    remoteUrl: remote.remoteUrl,
-    slug: remote.slug,
-    createdAt: toIsoString(remote.createdAt),
-  }
-}
+/** Contract mapper between domain `GitRemote` rows and JSON API `ApiGitRemote` payloads. */
+export const gitRemoteDTO = defineDTO<GitRemote, typeof gitRemoteSchema>({
+  schema: gitRemoteSchema,
+  toDTO(remote) {
+    return {
+      id: remote.id,
+      workspaceId: remote.workspaceId,
+      projectKey: remote.projectKey,
+      remoteUrl: remote.remoteUrl,
+      slug: remote.slug,
+      createdAt: toIsoString(remote.createdAt),
+    }
+  },
+})
 
-/** Serialize a domain `ProjectWithRemotes` record into the JSON API `Project` shape. */
-export function toApiProject(project: ProjectWithRemotes): ApiProject {
-  const createdAt = toIsoString(project.createdAt)
-  return {
-    workspaceId: project.workspaceId,
-    key: project.key,
-    name: project.name,
-    repositories: project.gitRemotes.map(toApiRepository),
-    createdAt,
-    updatedAt: createdAt,
-  }
-}
+/** Contract mapper between domain `ProjectWithRemotes` records and JSON API `ApiProject` payloads. */
+export const projectDTO = defineDTO<ProjectWithRemotes, typeof projectSchema>({
+  schema: projectSchema,
+  toDTO(project) {
+    const createdAt = toIsoString(project.createdAt)
+    return {
+      workspaceId: project.workspaceId,
+      key: project.key,
+      name: project.name,
+      gitRemotes: project.gitRemotes.map(gitRemoteDTO.toDTO),
+      createdAt,
+      updatedAt: createdAt,
+    }
+  },
+})
 
 // Helpers ---------------------------------------------------------------------
 function toIsoString(value: Date | string): string {

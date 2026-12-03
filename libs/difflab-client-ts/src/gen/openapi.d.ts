@@ -24,10 +24,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List projects and linked Git repositories in the active workspace */
+        /** List projects and linked Git remotes in the active workspace */
         get: operations["listProjects"];
         put?: never;
-        /** Create a project and optionally link canonical Git repository URLs */
+        /** Create a project and optionally link canonical Git remote URLs */
         post: operations["createProject"];
         delete?: never;
         options?: never;
@@ -161,7 +161,7 @@ export interface operations {
                             workspaceId: string;
                             key: string;
                             name: string;
-                            repositories: {
+                            gitRemotes: {
                                 id: string;
                                 workspaceId: string;
                                 projectKey: string;
@@ -263,7 +263,7 @@ export interface operations {
                             workspaceId: string;
                             key: string;
                             name: string;
-                            repositories: {
+                            gitRemotes: {
                                 id: string;
                                 workspaceId: string;
                                 projectKey: string;
@@ -377,7 +377,7 @@ export interface operations {
                             workspaceId: string;
                             key: string;
                             name: string;
-                            repositories: {
+                            gitRemotes: {
                                 id: string;
                                 workspaceId: string;
                                 projectKey: string;

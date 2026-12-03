@@ -7,23 +7,21 @@ depends = ["//:install"]
 run = 'echo "Workspace dependencies installed by //:install"'
 
 [tasks.codegen]
-description = "Emit OpenAPI 3.1 spec from /api/* Zod schemas and generate client TypeScript types"
+description = "Generate client OpenAPI TypeScript types from /api/* route schemas"
 depends = ["install"]
 dir = "{{ config_root }}"
 run = "bun run codegen"
 
 [tasks."codegen:check"]
-description = "Verify generated OpenAPI spec and client types match route schemas"
+description = "Verify generated client OpenAPI types match route schemas"
 depends = ["install"]
 dir = "{{ config_root }}"
 run = '''
 set -eu
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
-if [ -f openapi.json ]; then cp openapi.json "$tmpdir/openapi.json"; fi
 if [ -f ../../libs/difflab-client-ts/src/gen/openapi.d.ts ]; then cp ../../libs/difflab-client-ts/src/gen/openapi.d.ts "$tmpdir/openapi.d.ts"; fi
 bun run codegen
-diff -u "$tmpdir/openapi.json" openapi.json
 diff -u "$tmpdir/openapi.d.ts" ../../libs/difflab-client-ts/src/gen/openapi.d.ts
 '''
 
