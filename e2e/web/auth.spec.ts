@@ -11,7 +11,7 @@ import {
 let activeCtx: E2ETestContext | null = null
 
 async function openContext(label: string): Promise<E2ETestContext> {
-  const ctx = await createE2EContext('api', 'auth', label)
+  const ctx = await createE2EContext('web', 'auth', label)
   activeCtx = ctx
   return ctx
 }

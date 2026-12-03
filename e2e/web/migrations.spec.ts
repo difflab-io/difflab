@@ -20,7 +20,7 @@ import {
 let activeCtx: E2ETestContext | null = null
 
 async function setupTestCase(outputDirName: string): Promise<E2ETestContext> {
-  const ctx = await createE2EContext('api', 'migrations', outputDirName)
+  const ctx = await createE2EContext('web', 'migrations', outputDirName)
   activeCtx = ctx
   return ctx
 }

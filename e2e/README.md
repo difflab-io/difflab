@@ -32,7 +32,7 @@ e2e/
 
 | Task | Command | Purpose |
 | --- | --- | --- |
-| Full E2E suite | `mise run e2e` | Run all `e2e/api` and `e2e/cli` specs. |
+| Full E2E suite | `mise run e2e` | Run all `e2e/web` and `e2e/cli` specs. |
 | API suite | `mise run e2e:api` | Run `/api/*` JSON, versioning, auth, and migration specs. |
 | CLI suite | `mise run e2e:cli` | Run CLI subcommand and `stdio` MCP specs. |
 | Smoke check | `mise run e2e:smoke` | Run fast help, projects, and project-service smoke specs. |

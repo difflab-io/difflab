@@ -15,7 +15,7 @@ Root `mise.toml` sets `DIFFLAB_HOME = "{{config_root}}/.tmp/difflab-home"`. Any 
 | Lint and type-check workspace + verify OpenAPI codegen | `mise run '//...:lint'`            |
 | Check formatting across workspace                      | `mise run '//...:format:check'`    |
 | Run all unit, integration, and E2E tests               | `mise run '//...:test'`            |
-| Run only end-to-end suites (`e2e/api` + `e2e/cli`)     | `mise run e2e`                     |
+| Run only end-to-end suites (`e2e/web` + `e2e/cli`)     | `mise run e2e`                     |
 
 ## OpenAPI Code Generation
 

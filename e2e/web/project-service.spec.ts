@@ -6,7 +6,7 @@ import { createE2EContext, type E2ETestContext } from '../common/test-harness.js
 let activeCtx: E2ETestContext | null = null
 
 async function openService(label: string) {
-  const ctx = await createE2EContext('api', 'project-service', label)
+  const ctx = await createE2EContext('web', 'project-service', label)
   activeCtx = ctx
   const server = await ctx.startApiServer({ mode: 'local' })
   const client = createDifflabClient({ mode: 'local', apiUrl: server.apiUrl })
