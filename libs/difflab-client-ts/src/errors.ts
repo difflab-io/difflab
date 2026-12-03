@@ -62,10 +62,3 @@ export class DifflabUpgradeRequiredError extends DifflabApiError {
     this.upgradeCommand = details.upgradeCommand
   }
 }
-
-// API -------------------------------------------------------------------------
-/** Narrow `error` to a `DifflabApiError`, optionally matching a specific `code`. */
-export function isDifflabApiError(error: unknown, code?: ApiErrorCode): error is DifflabApiError {
-  if (!(error instanceof DifflabApiError)) return false
-  return code === undefined || error.code === code
-}

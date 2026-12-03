@@ -13,7 +13,6 @@ export {
   DifflabClientConfigError,
   DifflabClientError,
   DifflabUpgradeRequiredError,
-  isDifflabApiError,
   type ApiErrorCode,
   type ApiErrorPayload,
 } from './errors.js'
