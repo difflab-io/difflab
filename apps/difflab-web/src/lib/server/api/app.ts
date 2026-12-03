@@ -1,0 +1,54 @@
+import { Hono } from 'hono'
+import { openAPIRouteHandler } from 'hono-openapi'
+import { API_VERSION } from '../runtime.js'
+import {
+  createAuthMiddleware,
+  createErrorHandler,
+  createVersionMiddleware,
+  loggingMiddleware,
+} from './middleware/index.js'
+import { createHealthRoutes } from './routes/health.js'
+import { createProjectRoutes } from './routes/projects.js'
+import { AuthService } from './services/auth.js'
+import { ProjectService } from './services/projects.js'
+import { VersionService } from './services/version.js'
+import type { ApiEnv } from './types.js'
+
+// Constants -------------------------------------------------------------------
+/** Shared OpenAPI metadata used by both `/api/openapi` and `generateSpecs`. */
+export const OPENAPI_DOCUMENTATION = {
+  info: {
+    title: 'Difflab API',
+    version: API_VERSION,
+    description: 'Header-versioned JSON HTTP API served by apps/difflab-web.',
+  },
+}
+
+// API -------------------------------------------------------------------------
+/** Compose the mounted Hono `/api/*` application from middleware, services, and route groups. */
+export function createApiApp(): Hono<ApiEnv> {
+  const app = new Hono<ApiEnv>().basePath('/api')
+  const authService = new AuthService()
+  const projectService = new ProjectService()
+  const versionService = new VersionService()
+
+  app.use('*', loggingMiddleware)
+  app.use('*', createVersionMiddleware(versionService))
+  app.use('*', createAuthMiddleware(authService))
+  app.onError(createErrorHandler(versionService))
+
+  app.route('/health', createHealthRoutes(authService, versionService))
+  app.route('/projects', createProjectRoutes(projectService, authService))
+
+  app.get(
+    '/openapi',
+    openAPIRouteHandler(app, {
+      documentation: OPENAPI_DOCUMENTATION,
+    }),
+  )
+
+  return app
+}
+
+/** Singleton Hono `/api/*` application mounted inside SvelteKit. */
+export const apiApp = createApiApp()

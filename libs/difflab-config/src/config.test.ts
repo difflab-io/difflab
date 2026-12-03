@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import {
+  DEFAULT_DIFFLAB_API_URL,
   DifflabConfigError,
   InvalidRepoConfig,
   loadDifflabConfig,
@@ -75,6 +76,53 @@ describe('loadDifflabConfig', () => {
         clientSecret: 'super-secret',
         sessionSecret: 'session-secret-32-bytes-minimum!!',
       })
+    })
+  })
+
+  describe('given remote API URL and local mode resolution', () => {
+    it('should default remote apiUrl to DEFAULT_DIFFLAB_API_URL when DIFFLAB_MODE is unset', () => {
+      // Arrange / Act
+      const config = loadDifflabConfig({ env: {} })
+
+      // Assert
+      expect(config.remote).toEqual({
+        apiUrl: DEFAULT_DIFFLAB_API_URL,
+        token: undefined,
+        workspaceId: undefined,
+      })
+    })
+
+    it('should return null remote when DIFFLAB_MODE=local and DIFFLAB_API_URL is unset', () => {
+      // Arrange / Act
+      const config = loadDifflabConfig({ env: { DIFFLAB_MODE: 'local' } })
+
+      // Assert
+      expect(config.remote).toBeNull()
+      expect(config.authProvider).toBe('local')
+    })
+
+    it('should honor DIFFLAB_API_URL override and version env vars', () => {
+      // Arrange
+      const env = {
+        DIFFLAB_API_URL: 'http://127.0.0.1:4321',
+        DIFFLAB_API_TOKEN: 'secret-token',
+        DIFFLAB_WORKSPACE: 'ws-dev',
+        DIFFLAB_MIN_CLIENT_VERSION: '0.16.0',
+        DIFFLAB_LATEST_CLIENT_VERSION: '0.17.0',
+      }
+
+      // Act
+      const config = loadDifflabConfig({ env })
+
+      // Assert
+      expect(config.remote).toEqual({
+        apiUrl: 'http://127.0.0.1:4321',
+        token: 'secret-token',
+        workspaceId: 'ws-dev',
+      })
+      expect(config.authProvider).toBe('token')
+      expect(config.minClientVersion).toBe('0.16.0')
+      expect(config.latestClientVersion).toBe('0.17.0')
     })
   })
 })

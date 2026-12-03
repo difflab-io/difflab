@@ -7,6 +7,7 @@
   "scripts": {
     "build": "vite build",
     "clean": "rm -rf .svelte-kit .vercel build coverage",
+    "codegen": "bun scripts/generate-openapi.ts",
     "test": "bun test",
     "dev": "vite dev",
     "start": "node build/index.js"
@@ -18,7 +19,10 @@
     "better-auth": "^1.7.28",
     "difflab-config": "workspace:*",
     "difflab-db": "workspace:*",
-    "utils": "workspace:*"
+    "hono": "^4.12.0",
+    "hono-openapi": "^1.2.0",
+    "utils": "workspace:*",
+    "zod": "4.6.5"
   },
   "devDependencies": {
     "@sveltejs/adapter-node": "^5.5.0",
@@ -28,8 +32,8 @@
     "@tailwindcss/vite": "4.3.3",
     "@types/bun": "1.4.2",
     "jose": "^6.2.18",
+    "openapi-typescript": "^7.13.0",
     "prettier": "3.9.8",
-    "prettier-plugin-svelte": "4.1.1",
     "svelte": "5.57.0",
     "svelte-check": "4.7.6",
     "tailwindcss": "4.3.3",

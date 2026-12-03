@@ -9,13 +9,12 @@
 
 ### Repository layout
 
-- Put reusable filesystem, network, process, OS, and other generic utilities in `src/extensions` or `libs/utils`. Reserve `*x` module names (`fsx`, `gitx`, `logx`, `netx`, `osx`, `pathx`, `processx`, `testx`, `zodx`) strictly for extensions—composite wrapper functions built on top of libraries, runtimes, or CLIs; name plain shared types and contract helpers without the `x` suffix (such as `utils/dto` and `utils/model`).
+- Put reusable filesystem, network, process, OS, and other generic utilities in `src/extensions` or `libs/utils`. Reserve `*x` module names (`fsx`, `gitx`, `logx`, `netx`, `osx`, `pathx`, `processx`, `testx`, `zodx`) strictly for extensions—composite wrapper functions built on top of libraries, runtimes, or CLIs; name plain shared types and contract helpers without the `x` suffix (such as `utils/model`).
 - Put persistence abstractions in `src/stores`. Keep store-specific error classes in the store's module.
 - Define application-level exceptions in `src/errors.ts` and module-specific exceptions in their module. Throw standard JavaScript error types (`Error`, `TypeError`, `RangeError`) from generic `libs/utils` modules rather than defining custom exception subclasses there.
 - Put general package-wide types in `src/types.ts` rather than mixing non-database types into database schema modules.
 - Colocate module-scoped types alongside their functions instead of creating separate `types.ts` files.
-- Put Protobuf contract mappers in `src/dtos/` using `*DTO` objects that group `schema`, `toProto`, and `fromProto` (from `utils/dto`).
-- Keep one major model, entity, or DTO per file.
+- Keep one major model or entity per file.
 - Add an architecture document under `docs/architecture/<package>/index.md` for every new library or application following the `software-architecture-design` template and Difflab writing style.
 - Use `loglayer` (`@loglayer/transport-logtape`) via `configureAppLogger` / `createAppLogger` in `libs/utils/src/logx.ts` for structured wide-event application logging, and minimal `@logtape/logtape` loggers via `createLibLogger` in libraries without configuring sinks.
 - [Proposed] Keep package `src/index.ts` entry points limited to re-exports and put implementation in dedicated modules.
@@ -61,6 +60,7 @@
 - Keep each test readable with separate Arrange, Act, and Assert steps.
 - Put generic shared test utilities in `src/extensions`.
 - Do not test the structure of static assets or templates, the test apparatus itself, or write regression tests for changes introduced within the same changeset or for alpha projects without users.
+- Phrase BDD test clauses around user or domain intent (for example, "when creating a project with POST /api/projects") rather than only naming the route or command being called.
 - [Proposed] Prefer outside-in testing (`e2e` > `integration` > `unit`) over verbose AI-generated unit tests.
 - [Proposed] Organize tests in BDD/Gherkin style with nested `given`/`when`/`then` or `it` clauses so coverage is easy to read.
 - [Proposed] Prefer human-verifiable test outputs for end-to-end and integration tests, such as snapshots, test logs, or JSON request/response outputs.

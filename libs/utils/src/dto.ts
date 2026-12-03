@@ -1,11 +1,19 @@
-import type { DescMessage, MessageInitShape, MessageShape } from '@bufbuild/protobuf'
+import type { z } from 'zod'
 
 // Types -----------------------------------------------------------------------
-/** Contract mapper pairing a Protobuf message schema with domain `toProto` and `fromProto` conversions. */
-export type DTO<TDomain, TDesc extends DescMessage, TContext = void> = {
-  readonly schema: TDesc
-  toProto: TContext extends void
-    ? (domain: TDomain) => MessageShape<TDesc>
-    : (domain: TDomain, context: TContext) => MessageShape<TDesc>
-  fromProto: (proto: MessageShape<TDesc> | MessageInitShape<TDesc>) => TDomain
+/** Contract mapper pairing a Zod DTO schema with domain `toDTO` and `fromDTO` conversions. */
+export type DTO<TDomain, TSchema extends z.ZodType, TContext = void> = {
+  readonly schema: TSchema
+  readonly toDTO: TContext extends void
+    ? (domain: TDomain) => z.output<TSchema>
+    : (domain: TDomain, context: TContext) => z.output<TSchema>
+  readonly fromDTO?: (dto: z.input<TSchema>) => TDomain
+}
+
+// API -------------------------------------------------------------------------
+/** Define a typed contract mapper between a domain model and a Zod-validated API DTO. */
+export function defineDTO<TDomain, TSchema extends z.ZodType, TContext = void>(
+  spec: DTO<TDomain, TSchema, TContext>,
+): DTO<TDomain, TSchema, TContext> {
+  return spec
 }

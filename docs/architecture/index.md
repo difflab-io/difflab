@@ -60,7 +60,7 @@ flowchart TD
 - `libs/difflab-db` owns Kysely queries, Zod domain models, and migrations for both SQLite (local) and PostgreSQL (hosted and self-hosted).
 - `libs/difflab-client-ts` owns the shared Zod API schemas and typed HTTP JSON client for `/api/*`.
 - `libs/difflab-config` resolves environment variables, state directory paths, and `difflab.yaml` repository manifests.
-- `apps/difflab-web/Dockerfile` and root `docker-compose.yml` in this repository package `apps/difflab-web` for generic self-hosting over PostgreSQL.
+- `apps/difflab-cli` embeds the `adapter-node` build of `apps/difflab-web` under `dist/web/` so `difflab server up` runs locally with zero Docker and zero version drift.
 - A separate `cloudvoyant/difflab-io` deployment repository provisions hosted Vercel, Neon, and Kinde infrastructure with Premise Pulumi and OpenBase against pinned releases of this repository.
 
 ### Data and Control Flow
@@ -162,5 +162,6 @@ This repository stays vendor-neutral and ships no cloud infrastructure code. The
 - Configuration architecture: [./difflab-config/index.md](./difflab-config/index.md)
 - Environment variables and state layout: [../environment.md](../environment.md)
 - Core product concepts PRD: [../../prd/0001-core-concepts/README.md](../../prd/0001-core-concepts/README.md)
-- Superseded Connect RPC architecture: [./difflab-api/index.md](./difflab-api/index.md)
+- CLI architecture: [./difflab-cli/index.md](./difflab-cli/index.md)
+- Client SDK architecture: [./difflab-client-ts/index.md](./difflab-client-ts/index.md)
 - OpenBase Vercel provider architecture: `github.com/cloudvoyant/openbase/docs/architecture/providers/vercel/index.md`

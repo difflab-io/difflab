@@ -14,7 +14,7 @@ const describeOidc = EXPECTED_AUTH_PROVIDER === 'oidc' ? describe : describe.ski
 
 // Tests -----------------------------------------------------------------------
 describeDeployed('given a deployed difflab-web instance (DIFFLAB_E2E_BASE_URL)', () => {
-  it('when requesting GET /api/health, then it returns 200 with the expected auth provider and unauthenticated state', async () => {
+  it('when checking server health with GET /api/health, then it returns 200 with the expected auth provider and unauthenticated state', async () => {
     // Arrange
     const ctx = await createE2EContext('web', 'deployed-web', 'health')
 
@@ -45,7 +45,7 @@ describeDeployed('given a deployed difflab-web instance (DIFFLAB_E2E_BASE_URL)',
     expect(healthJson.auth.authenticated).toBe(false)
   })
 
-  it('when requesting GET /, then it renders HTML with status 200', async () => {
+  it('when loading the home page with GET /, then it renders HTML with status 200', async () => {
     // Arrange
     const ctx = await createE2EContext('web', 'deployed-web', 'home')
 
@@ -62,7 +62,7 @@ describeDeployed('given a deployed difflab-web instance (DIFFLAB_E2E_BASE_URL)',
   })
 
   describeOidc('given OIDC authentication is configured', () => {
-    it('when requesting POST /api/auth/sign-in/social, then it returns a PKCE S256 authorize URL and sets an HttpOnly state cookie', async () => {
+    it('when starting an OIDC sign-in flow with POST /api/auth/sign-in/social, then it returns a PKCE S256 authorize URL and sets an HttpOnly state cookie', async () => {
       // Arrange
       const ctx = await createE2EContext('web', 'deployed-web', 'oidc-login-redirect')
 

@@ -12,18 +12,19 @@ const CURRENT_DIR = dirname(fileURLToPath(import.meta.url))
 export const E2E_ROOT = resolve(CURRENT_DIR, '..')
 export const REPO_ROOT = resolve(E2E_ROOT, '..')
 export const OUTPUTS_ROOT = join(E2E_ROOT, 'outputs')
-export const API_ENTRYPOINT = join(REPO_ROOT, 'apps', 'difflab-api', 'src', 'index.ts')
+export const WEB_ENTRYPOINT = join(REPO_ROOT, 'apps', 'difflab-web', 'build', 'index.js')
 export const DB_PACKAGE_DIR = join(REPO_ROOT, 'libs', 'difflab-db')
 export const CLI_ENTRYPOINT = join(REPO_ROOT, 'apps', 'difflab-cli', 'src', 'index.ts')
+export const CLI_DIST_ENTRYPOINT = join(REPO_ROOT, 'apps', 'difflab-cli', 'dist', 'index.js')
 
 // Types -----------------------------------------------------------------------
-export type E2ESuite = 'api' | 'cli' | 'web'
+export type E2ESuite = 'web' | 'cli'
 
 export type RunningApiServer = {
   pid: number
   port: number
   serverUrl: string
-  rpcUrl: string
+  apiUrl: string
   stop: () => Promise<void>
 }
 
@@ -66,7 +67,9 @@ export type E2ETestContext = {
   difflabHome: string
   workspaceDir: string
   cliLogPath: string
+  cliPrettyLogPath: string
   apiLogPath: string
+  apiPrettyLogPath: string
   appendCliLog: (text: string) => Promise<void>
   appendApiLog: (text: string) => Promise<void>
   readApiLog: () => Promise<string>
@@ -90,7 +93,9 @@ export async function createE2EContext(
   const difflabHome = join(rootDir, 'difflab-home')
   const workspaceDir = join(rootDir, 'workspace')
   const cliLogPath = join(rootDir, 'cli.log')
+  const cliPrettyLogPath = join(rootDir, 'cli.pretty.log')
   const apiLogPath = join(rootDir, 'api.log')
+  const apiPrettyLogPath = join(rootDir, 'api.pretty.log')
 
   assertIsolatedTestHome(difflabHome)
 
@@ -98,16 +103,20 @@ export async function createE2EContext(
   await mkdir(difflabHome, { recursive: true })
   await mkdir(workspaceDir, { recursive: true })
   await writeFile(cliLogPath, '', 'utf8')
+  await writeFile(cliPrettyLogPath, '', 'utf8')
   await writeFile(apiLogPath, '', 'utf8')
+  await writeFile(apiPrettyLogPath, '', 'utf8')
 
   const cleanupCallbacks: Array<() => Promise<void>> = []
 
   const appendCliLog = async (text: string): Promise<void> => {
     await appendFile(cliLogPath, text, 'utf8')
+    await appendFile(cliPrettyLogPath, formatPrettyLogChunk(text), 'utf8')
   }
 
   const appendApiLog = async (text: string): Promise<void> => {
     await appendFile(apiLogPath, text, 'utf8')
+    await appendFile(apiPrettyLogPath, formatPrettyLogChunk(text), 'utf8')
   }
 
   const readApiLog = async (): Promise<string> => {
@@ -150,6 +159,7 @@ export async function createE2EContext(
   ): Promise<CliResult> => {
     const env = buildCleanEnv({
       DIFFLAB_HOME: difflabHome,
+      DIFFLAB_LOG: 'debug',
       ...envOverrides,
     })
     const result = await runSubprocess(
@@ -161,64 +171,39 @@ export async function createE2EContext(
         timeoutMs: 20_000,
       },
     )
-    await appendApiLog(formatProcessTranscript('difflab-api migrate', [], result))
+    await appendApiLog(formatProcessTranscript('difflab-db migrate', [], result))
     return result
   }
 
   const startApiServer = async (options: StartApiOptions = {}): Promise<RunningApiServer> => {
-    const port = options.port ?? 0
+    const port = options.port && options.port > 0 ? options.port : await reserveFreePort()
     const stateDir = options.stateDir ?? difflabHome
     const mode = options.mode ?? 'local'
+    const serverUrl = `http://127.0.0.1:${port}`
     const env = buildCleanEnv({
+      HOST: '127.0.0.1',
       PORT: String(port),
+      ORIGIN: serverUrl,
       DIFFLAB_HOME: stateDir,
       DIFFLAB_MODE: mode,
+      DIFFLAB_AUTH_PROVIDER: mode === 'local' ? 'local' : 'token',
+      DIFFLAB_LOG: 'debug',
       ...options.env,
     })
 
-    const child = spawn(process.execPath, [API_ENTRYPOINT], {
+    const child = spawn(process.execPath, [WEB_ENTRYPOINT], {
       cwd: REPO_ROOT,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
     })
 
     let combined = ''
-    let readyPayload: { server_url: string; rpc_url: string; pid: number } | null = null
     let exitInfo: { code: number | null; signal: NodeJS.Signals | null } | null = null
 
     const onChunk = (chunk: Buffer) => {
       const text = chunk.toString('utf8')
       combined += text
       void appendApiLog(text)
-      if (!readyPayload) {
-        for (const line of combined.split('\n')) {
-          const trimmed = line.trim()
-          if (!trimmed.startsWith('{')) continue
-          try {
-            const parsed = JSON.parse(trimmed) as {
-              event?: string
-              message?: string
-              server_url?: string
-              rpc_url?: string
-              pid?: number
-            }
-            if (
-              (parsed.event === 'difflab-api.ready' || parsed.message === 'difflab-api.ready') &&
-              parsed.server_url &&
-              parsed.rpc_url &&
-              typeof parsed.pid === 'number'
-            ) {
-              readyPayload = {
-                server_url: parsed.server_url,
-                rpc_url: parsed.rpc_url,
-                pid: parsed.pid,
-              }
-            }
-          } catch {
-            // Non-JSON line.
-          }
-        }
-      }
     }
 
     child.stdout?.on('data', onChunk)
@@ -240,27 +225,23 @@ export async function createE2EContext(
       const currentExit = exitInfo as { code: number | null; signal: NodeJS.Signals | null } | null
       if (currentExit) {
         throw new Error(
-          `difflab-api exited before ready (code=${currentExit.code}, signal=${currentExit.signal}):\n${combined}`,
+          `difflab-web exited before ready (code=${currentExit.code}, signal=${currentExit.signal}):\n${combined}`,
         )
       }
-      if (readyPayload) {
-        const currentReady = readyPayload as { server_url: string; rpc_url: string; pid: number }
-        if (await checkHealth(currentReady.server_url)) {
-          const parsedUrl = new URL(currentReady.server_url)
-          return {
-            pid: currentReady.pid,
-            port: Number(parsedUrl.port),
-            serverUrl: currentReady.server_url,
-            rpcUrl: currentReady.rpc_url,
-            stop,
-          }
+      if (await checkHealth(serverUrl)) {
+        return {
+          pid: child.pid ?? 0,
+          port,
+          serverUrl,
+          apiUrl: serverUrl,
+          stop,
         }
       }
       await sleep(40)
     }
 
     await stop()
-    throw new Error(`Timed out waiting for difflab-api to become ready:\n${combined}`)
+    throw new Error(`Timed out waiting for difflab-web to become ready:\n${combined}`)
   }
 
   const startApiExpectingFailure = async (
@@ -269,14 +250,19 @@ export async function createE2EContext(
     const port = options.port ?? (await reserveFreePort())
     const stateDir = options.stateDir ?? difflabHome
     const mode = options.mode ?? 'local'
+    const serverUrl = `http://127.0.0.1:${port}`
     const env = buildCleanEnv({
+      HOST: '127.0.0.1',
       PORT: String(port),
+      ORIGIN: serverUrl,
       DIFFLAB_HOME: stateDir,
       DIFFLAB_MODE: mode,
+      DIFFLAB_AUTH_PROVIDER: mode === 'local' ? 'local' : 'token',
+      DIFFLAB_LOG: 'debug',
       ...options.env,
     })
 
-    const child = spawn(process.execPath, [API_ENTRYPOINT], {
+    const child = spawn(process.execPath, [WEB_ENTRYPOINT], {
       cwd: REPO_ROOT,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -301,7 +287,7 @@ export async function createE2EContext(
       const timer = setTimeout(() => {
         void terminateChild(child)
         rejectExit(
-          new Error(`Expected difflab-api startup failure, but process stayed alive:\n${combined}`),
+          new Error(`Expected difflab-web startup failure, but process stayed alive:\n${combined}`),
         )
       }, options.startupTimeoutMs ?? 10_000)
 
@@ -323,6 +309,8 @@ export async function createE2EContext(
     const cwd = options.cwd ?? workspaceDir
     const env = buildCleanEnv({
       DIFFLAB_HOME: difflabHome,
+      DIFFLAB_MODE: 'local',
+      DIFFLAB_LOG: 'debug',
       ...options.env,
     })
     const result = await runSubprocess(process.execPath, [CLI_ENTRYPOINT, ...args], {
@@ -352,7 +340,9 @@ export async function createE2EContext(
     difflabHome,
     workspaceDir,
     cliLogPath,
+    cliPrettyLogPath,
     apiLogPath,
+    apiPrettyLogPath,
     appendCliLog,
     appendApiLog,
     readApiLog,
@@ -368,7 +358,7 @@ export async function createE2EContext(
 
 export async function isTcpPortListening(port: number, host = '127.0.0.1'): Promise<boolean> {
   try {
-    const response = await fetch(`http://${host}:${port}/health`, {
+    const response = await fetch(`http://${host}:${port}/api/health`, {
       signal: AbortSignal.timeout(300),
     })
     return response.status > 0
@@ -397,10 +387,20 @@ export function buildCleanEnv(overrides: Record<string, string | undefined>): No
   delete base.DIFFLAB_HOME
   delete base.DIFFLAB_MODE
   delete base.DIFFLAB_API_TOKEN
-  delete base.DIFFLAB_RPC_URL
+  delete base.DIFFLAB_API_URL
   delete base.DIFFLAB_WORKSPACE
+  delete base.DIFFLAB_AUTH_PROVIDER
+  delete base.DIFFLAB_LOG
+  delete base.DIFFLAB_MIN_CLIENT_VERSION
+  delete base.DIFFLAB_LATEST_CLIENT_VERSION
+  delete base.OIDC_ISSUER_URL
+  delete base.OIDC_CLIENT_ID
+  delete base.OIDC_CLIENT_SECRET
+  delete base.SESSION_SECRET
   delete base.DATABASE_URL
+  delete base.HOST
   delete base.PORT
+  delete base.ORIGIN
   base.GIT_CEILING_DIRECTORIES = OUTPUTS_ROOT
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined) {
@@ -503,7 +503,7 @@ async function terminateChild(child: ChildProcess): Promise<void> {
 
 async function checkHealth(serverUrl: string): Promise<boolean> {
   try {
-    const response = await fetch(`${serverUrl.replace(/\/$/, '')}/health`, {
+    const response = await fetch(`${serverUrl.replace(/\/$/, '')}/api/health`, {
       signal: AbortSignal.timeout(500),
     })
     return response.ok
@@ -514,4 +514,104 @@ async function checkHealth(serverUrl: string): Promise<boolean> {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
+}
+
+function formatPrettyLogChunk(chunk: string): string {
+  const trailingNewline = chunk.endsWith('\n')
+  const rawLines = trailingNewline ? chunk.slice(0, -1).split('\n') : chunk.split('\n')
+  const formatted = rawLines.map(formatPrettyLogLine).join('\n')
+  return trailingNewline ? `${formatted}\n` : formatted
+}
+
+function formatPrettyLogLine(line: string): string {
+  const trimmed = line.trim()
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(trimmed) as Record<string, unknown>
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return formatJsonLogRecord(parsed)
+      }
+    } catch {
+      // Fall through to plain line formatting.
+    }
+  }
+  if (trimmed.startsWith('exit_code: ')) {
+    const badge = trimmed === 'exit_code: 0' ? '🟢' : '🔴'
+    return `${badge} ${trimmed}`
+  }
+  return line
+}
+
+function formatJsonLogRecord(record: Record<string, unknown>): string {
+  const timestamp = typeof record['@timestamp'] === 'string' ? record['@timestamp'] : null
+  const level = typeof record.level === 'string' ? record.level.toUpperCase() : null
+  const logger = typeof record.logger === 'string' ? record.logger : null
+  const message =
+    typeof record.message === 'string'
+      ? record.message
+      : typeof record.event === 'string'
+        ? record.event
+        : null
+
+  const shortTime = timestamp
+    ? timestamp.includes('T')
+      ? timestamp.split('T')[1]!.replace('Z', '')
+      : timestamp
+    : null
+
+  const headerParts: string[] = []
+  if (level && shortTime) {
+    headerParts.push(`${levelBadge(level)} ${level}|${shortTime}:`)
+  } else if (level) {
+    headerParts.push(`${levelBadge(level)} ${level}:`)
+  } else if (shortTime) {
+    headerParts.push(`${shortTime}:`)
+  }
+  if (logger) {
+    headerParts.push(`[${logger}]`)
+  }
+  if (message) {
+    headerParts.push(message)
+  }
+
+  const extraEntries = Object.entries(record).filter(
+    ([key]) =>
+      key !== '@timestamp' &&
+      key !== 'level' &&
+      key !== 'logger' &&
+      key !== 'message' &&
+      (record.message !== undefined || key !== 'event'),
+  )
+  if (extraEntries.length === 0) {
+    return headerParts.length > 0 ? headerParts.join(' ') : JSON.stringify(record)
+  }
+
+  const fields = extraEntries.map(([key, value]) => `  ${key}=${formatValue(value)}`).join('\n')
+  return headerParts.length > 0 ? `${headerParts.join(' ')}\n${fields}` : fields
+}
+
+function levelBadge(level: string): string {
+  switch (level) {
+    case 'TRACE':
+      return '⚪'
+    case 'DEBUG':
+      return '🔵'
+    case 'INFO':
+      return '🟢'
+    case 'WARN':
+    case 'WARNING':
+      return '🟡'
+    case 'ERROR':
+      return '🔴'
+    case 'FATAL':
+      return '💥'
+    default:
+      return '▫️'
+  }
+}
+
+function formatValue(value: unknown): string {
+  if (value === null || value === undefined) return String(value)
+  if (typeof value === 'string') return value
+  return JSON.stringify(value)
 }

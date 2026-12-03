@@ -1,12 +1,18 @@
 import { loadDifflabConfig, type DifflabConfig } from 'difflab-config'
+import { DifflabDb } from 'difflab-db'
 import { configureAppLogger, createAppLogger, resolveLogLevel } from 'utils/logx'
 import { createAuthProvider, type AuthProvider } from './auth/index.js'
 
 // Constants -------------------------------------------------------------------
 export const API_VERSION = '2026-11-01'
 export const SUPPORTED_API_VERSIONS = [API_VERSION] as const
-export const MIN_CLIENT_VERSION = '0.1.0'
-export const LATEST_CLIENT_VERSION = process.env.DIFFLAB_LATEST_CLIENT_VERSION ?? '0.1.0'
+export const DEFAULT_MIN_CLIENT_VERSION = '0.1.0'
+export const DEFAULT_LATEST_CLIENT_VERSION = '0.1.0'
+
+/** Retiring API versions mapped to RFC 8594 `Deprecation` / `Sunset` header values. */
+export const RETIRING_API_VERSIONS: Readonly<
+  Record<string, { deprecation: string; sunset: string }>
+> = {}
 
 export const webLogger = createAppLogger(['web', 'http'])
 
@@ -15,6 +21,10 @@ export const webLogger = createAppLogger(['web', 'http'])
 export type WebRuntime = {
   readonly config: DifflabConfig
   readonly authProvider: AuthProvider
+  readonly minClientVersion: string
+  readonly latestClientVersion: string
+  getDb(): Promise<DifflabDb>
+  close(): Promise<void>
 }
 
 // API -------------------------------------------------------------------------
@@ -33,12 +43,55 @@ export function getWebRuntime(env: NodeJS.ProcessEnv = process.env): WebRuntime 
   if (!cachedRuntime) {
     const config = loadDifflabConfig({ env })
     const authProvider = createAuthProvider(config)
-    cachedRuntime = { config, authProvider }
+    const minClientVersion = config.minClientVersion ?? DEFAULT_MIN_CLIENT_VERSION
+    const latestClientVersion = config.latestClientVersion ?? DEFAULT_LATEST_CLIENT_VERSION
+    let dbPromise: Promise<DifflabDb> | null = null
+
+    cachedRuntime = {
+      config,
+      authProvider,
+      minClientVersion,
+      latestClientVersion,
+      getDb(): Promise<DifflabDb> {
+        if (!dbPromise) {
+          dbPromise = DifflabDb.open({
+            mode: config.mode,
+            stateDir: config.paths.root,
+            env,
+          }).catch((error) => {
+            dbPromise = null
+            throw error
+          })
+        }
+        return dbPromise
+      },
+      async close(): Promise<void> {
+        if (!dbPromise) return
+        const db = await dbPromise.catch(() => null)
+        dbPromise = null
+        await db?.close()
+      },
+    }
   }
   return cachedRuntime
 }
 
+/** Validate startup prerequisites (cloud token and database schema) before serving traffic. */
+export async function ensureWebStartupReady(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  const runtime = getWebRuntime(env)
+  if (
+    runtime.config.mode === 'cloud' &&
+    runtime.config.authProvider === 'token' &&
+    !runtime.config.apiToken
+  ) {
+    throw new Error('DIFFLAB_API_TOKEN must be configured when running difflab-web in cloud mode')
+  }
+  await runtime.getDb()
+}
+
 /** Reset cached runtime state (intended for tests). */
-export function resetWebRuntime(): void {
+export async function resetWebRuntime(): Promise<void> {
+  const current = cachedRuntime
   cachedRuntime = null
+  await current?.close()
 }

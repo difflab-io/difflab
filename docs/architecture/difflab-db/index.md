@@ -2,7 +2,7 @@
 
 ## Overview
 
-`libs/difflab-db` is Difflab's greenfield dual-dialect persistence library built on Kysely (a type-safe TypeScript SQL query builder) and Zod entity schemas. It backs `difflab-api` over local SQLite (`$DIFFLAB_HOME/local.sqlite` via `bun:sqlite`) and cloud PostgreSQL (`pg.Pool`). Legacy `v0.13.0` SQLite access stays frozen in `libs/difflab-db-legacy` (`difflab.sqlite`) and is encapsulated inside `openLocalDifflabDb` so installed `v0.13.0` and current CLI or MCP binaries coexist on the same machine without in-place schema changes.
+`libs/difflab-db` is Difflab's greenfield dual-dialect persistence library built on Kysely (a type-safe TypeScript SQL query builder) and Zod entity schemas. It backs `difflab-web` and offline `difflab-cli` over local SQLite (`$DIFFLAB_HOME/local.sqlite` via `bun:sqlite`) and cloud PostgreSQL (`pg.Pool`). Legacy `v0.13.0` SQLite access stays frozen in `libs/difflab-db-legacy` (`difflab.sqlite`) and is encapsulated inside `openLocalDifflabDb` so installed `v0.13.0` and current CLI or MCP binaries coexist on the same machine without in-place schema changes.
 
 ## Requirement
 
@@ -23,7 +23,7 @@
 
 ```mermaid
 flowchart LR
-  Caller["apps/difflab-cli / apps/difflab-api"] -->|"DifflabDb.openLocal / DifflabDb.open"| DB["src/db.ts<br/>(DifflabDb)"]
+  Caller["apps/difflab-cli / apps/difflab-web"] -->|"DifflabDb.openLocal / DifflabDb.open"| DB["src/db.ts<br/>(DifflabDb)"]
   DB --> Mig["src/migrations.ts<br/>(migrateDatabase + assertSchemaReady)"]
   DB --> Seed["src/legacy-seed.ts<br/>(readonly difflab-db-legacy)"]
   DB --> Schema["src/schema/<br/>(Zod entities + table row types)"]
@@ -133,4 +133,4 @@ export function openLocalDifflabDb(options: LocalDatabaseOptions): Promise<Diffl
 
 - Project and Git remote queries and indexes: [projects.md](./projects.md)
 - Cloud workspace, user, and membership queries and RLS: [workspaces-and-users.md](./workspaces-and-users.md)
-- API consumer architecture: [../difflab-api/index.md](../difflab-api/index.md)
+- CLI consumer architecture: [../difflab-cli/index.md](../difflab-cli/index.md)

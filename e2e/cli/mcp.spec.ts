@@ -24,6 +24,7 @@ async function openContext(label: string): Promise<E2ETestContext> {
 async function connectMcp(ctx: E2ETestContext) {
   const env = buildCleanEnv({
     DIFFLAB_HOME: ctx.difflabHome,
+    DIFFLAB_MODE: 'local',
   }) as Record<string, string>
 
   const transport = new StdioClientTransport({

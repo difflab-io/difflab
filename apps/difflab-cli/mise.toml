@@ -8,8 +8,8 @@ depends = ["//:install"]
 run = 'echo "Workspace dependencies installed by //:install"'
 
 [tasks.build]
-description = "Build the application"
-depends = ["install"]
+description = "Build the application and embed difflab-web"
+depends = ["install", "//apps/difflab-web:build"]
 run = "bun run build"
 
 [tasks.clean]

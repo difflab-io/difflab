@@ -1,37 +1,46 @@
 # Environment Configuration
 
-Difflab centralizes path and environment variable parsing in `libs/difflab-config` and shared LogTape configuration in `libs/utils/src/logx.ts` to separate daily-driver user state (`~/.difflab`), worktree development state (`<worktree>/.tmp/difflab-home`), retained end-to-end test directories (`e2e/outputs/`), and cloud PostgreSQL deployments.
+Difflab centralizes path and environment variable parsing in `libs/difflab-config` and shared LogTape configuration in `libs/utils/src/logx.ts` to separate daily-driver user state (`~/.difflab`), worktree development state (`<worktree>/.tmp/difflab-home`), retained end-to-end test directories (`e2e/outputs/`), and hosted PostgreSQL deployments.
 
 ## State Directories and SQLite Coexistence
 
 ```text
 ~/.difflab/                             default when DIFFLAB_HOME is unset
 ├── difflab.sqlite                      untouched v0.13.0 database (read-only seed source)
-├── local.sqlite                        v2 SQLite database opened directly by local CLI and stdio MCP
+├── local.sqlite                        v2 SQLite database used in local mode (WAL)
 ├── templates/                          installed document templates and examples
 └── projects/<KEY>/<repo-slug>/         plans, reviews, explorations, and flows
 ```
 
-When `DifflabDb.openLocal` inside `libs/difflab-db` creates `local.sqlite` for the first time and `difflab.sqlite` exists in the same directory, it opens `difflab.sqlite` read-only through `libs/difflab-db-legacy`, imports existing projects and Git remote links once, and leaves `difflab.sqlite` untouched so older `v0.13.0` CLI or MCP binaries continue working safely.
+When `DifflabDb.open` creates `local.sqlite` for the first time and `difflab.sqlite` exists in the same directory, it opens `difflab.sqlite` read-only through `libs/difflab-db-legacy`, imports existing projects and Git remote links once, and leaves `difflab.sqlite` untouched so older `v0.13.0` CLI or MCP binaries continue working safely.
 
 ## Variables
 
 ### CLI and Client SDK (`libs/difflab-config`, `libs/difflab-client-ts`)
 
+By default, workspace-backed CLI commands (`project add`, `project list`, `init`, and MCP `project_context`) target the remote Difflab API (`https://app.difflab.io`). Override `DIFFLAB_API_URL` to point at a self-hosted or local `difflab server up` instance, or set `DIFFLAB_MODE=local` without `DIFFLAB_API_URL` to use `$DIFFLAB_HOME/local.sqlite` directly offline. Local-only commands (`setup`, `templates`, `scaffold`, `log_append`, `mcp`) always work offline without a server.
+
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DIFFLAB_HOME` | `~/.difflab` | State directory for `local.sqlite`, `templates/`, and `projects/`. Root `mise.toml` sets this to `{{config_root}}/.tmp/difflab-home` inside repository checkouts. |
-| `DIFFLAB_RPC_URL` | unset (uses local SQLite directly) | Remote Connect RPC base URL (for example `https://api.difflab.io/rpc`). When set, `difflab-cli` calls the remote `difflab-api` over HTTP without creating or opening `local.sqlite`. |
-| `DIFFLAB_API_TOKEN` | unset | Bearer token sent in `Authorization: Bearer <token>` when `DIFFLAB_RPC_URL` is set. |
-| `DIFFLAB_WORKSPACE` | unset | Workspace identifier sent in `x-difflab-workspace` when `DIFFLAB_RPC_URL` is set. |
-| `DIFFLAB_LOG` | `warning` (`cli`), `info` (`api`) | LogTape level threshold (`debug`, `info`, `warn`, `warning`, `error`, or `fatal`) written to `stderr` so `stdout` stays clean for CLI and MCP output. |
+| `DIFFLAB_API_URL` | `https://app.difflab.io` (unless `DIFFLAB_MODE=local`) | HTTP JSON API base URL. Override this to target a self-hosted deployment or a local `difflab server up` server. |
+| `DIFFLAB_API_TOKEN` | unset | Bearer token sent in `Authorization: Bearer <token>` when calling an authenticated `/api/*` server. |
+| `DIFFLAB_WORKSPACE` | unset | Workspace identifier (`1..64` characters) sent in `x-difflab-workspace` when calling an authenticated `/api/*` server. |
+| `DIFFLAB_MODE` | `cloud` if `DATABASE_URL` is set, else `local` | Set `DIFFLAB_MODE=local` without `DIFFLAB_API_URL` for direct offline `local.sqlite` access in the CLI. |
+| `DIFFLAB_LOG` | `warning` (`cli`), `info` (`web`) | LogTape level threshold (`debug`, `info`, `warn`, `warning`, `error`, or `fatal`) written to `stderr` so `stdout` stays clean for CLI and MCP output. |
 
-### API Server (`apps/difflab-api`)
+### Web Server (`apps/difflab-web` and `difflab server up`)
+
+Running `difflab server up` launches the embedded `difflab-web` server on `127.0.0.1` with no auth (`DIFFLAB_AUTH_PROVIDER=local`) and `$DIFFLAB_HOME/local.sqlite` by default. Setting auth or database environment variables below automatically enables `token` or `oidc` authentication and PostgreSQL.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DIFFLAB_MODE` | `cloud` if `DATABASE_URL` is set, else `local` | Selects `local` (loopback SQLite for local dev/testing) or `cloud` (Bearer auth + PostgreSQL). |
+| `DIFFLAB_MODE` | `cloud` if `DATABASE_URL` is set, else `local` | Selects `local` (SQLite) or `cloud` (PostgreSQL). |
 | `DATABASE_URL` | unset | PostgreSQL connection URL (`postgres://...`). Required in `cloud` mode and CI `migrate` runs. |
-| `DIFFLAB_API_TOKEN` | unset | Shared secret verified in constant time against `Authorization: Bearer <token>`. Required in `cloud` mode; missing values abort startup before port binding. |
-| `HOST` | `127.0.0.1` | Interface address bound by `difflab-api`. |
-| `PORT` | `0` (`local`) or `8787` (`cloud`) | TCP port bound by `difflab-api`. |
+| `DIFFLAB_AUTH_PROVIDER` | `oidc` if `OIDC_ISSUER_URL` is set, `token` if `DIFFLAB_API_TOKEN` is set or `mode=cloud`, else `local` | Selects `local` (loopback auth bypass), `token` (Bearer + workspace), or `oidc` (OIDC session cookies + Bearer). |
+| `DIFFLAB_API_TOKEN` | unset | Shared secret verified in constant time against `Authorization: Bearer <token>`. Required in `cloud` + `token` mode; missing values abort startup before port binding. |
+| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `SESSION_SECRET` | unset | Generic OpenID Connect configuration required when `DIFFLAB_AUTH_PROVIDER=oidc`. |
+| `DIFFLAB_MIN_CLIENT_VERSION` | `0.1.0` | Minimum CLI semver accepted on `/api/*`; older clients receive `426 Upgrade Required`. |
+| `DIFFLAB_LATEST_CLIENT_VERSION` | `0.1.0` | Advertised in `x-difflab-latest-client-version` so remote CLIs print a non-blocking update notice on `stderr`. |
+| `HOST` | `127.0.0.1` | Interface address bound by `difflab server up` or `adapter-node`. |
+| `PORT` | `0` (`local`) or `8787` (`cloud`) | TCP port bound by `difflab server up` or `adapter-node`. |

@@ -1,5 +1,6 @@
 // API -------------------------------------------------------------------------
 export {
+  DEFAULT_DIFFLAB_API_URL,
   difflabEnvSchema,
   loadDifflabConfig,
   projectKeySchema,
@@ -15,7 +16,7 @@ export {
   type DifflabConfigLoadOptions,
   type DifflabPaths,
   type OidcAuthConfig,
-  type RemoteRpcConfig,
+  type RemoteApiConfig,
   type RepoConfig,
 } from './config.js'
 export { DifflabConfigError, InvalidRepoConfig, MissingRepoConfig } from './errors.js'

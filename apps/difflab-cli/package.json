@@ -29,7 +29,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
-    "build": "bun build src/index.ts --outdir dist --target bun --define process.env.PREMISE_PACKAGE_VERSION=\\\"${PREMISE_PUBLISH_VERSION:-0.1.0}\\\"",
+    "build": "bun build src/index.ts --outdir dist --target bun --define process.env.PREMISE_PACKAGE_VERSION=\\\"${PREMISE_PUBLISH_VERSION:-0.1.0}\\\" && rm -rf dist/web && cp -R ../difflab-web/build dist/web",
     "clean": "rm -rf dist coverage",
     "test": "bun test",
     "lint": "tsc --noEmit",

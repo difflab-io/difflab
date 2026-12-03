@@ -6,6 +6,25 @@ description = "Install Bun workspace dependencies through the root task"
 depends = ["//:install"]
 run = 'echo "Workspace dependencies installed by //:install"'
 
+[tasks.codegen]
+description = "Generate client OpenAPI TypeScript types from /api/* route schemas"
+depends = ["install"]
+dir = "{{ config_root }}"
+run = "bun run codegen"
+
+[tasks."codegen:check"]
+description = "Verify generated client OpenAPI types match route schemas"
+depends = ["install"]
+dir = "{{ config_root }}"
+run = '''
+set -eu
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT
+if [ -f ../../libs/difflab-client-ts/src/gen/openapi.d.ts ]; then cp ../../libs/difflab-client-ts/src/gen/openapi.d.ts "$tmpdir/openapi.d.ts"; fi
+bun run codegen
+diff -u "$tmpdir/openapi.d.ts" ../../libs/difflab-client-ts/src/gen/openapi.d.ts
+'''
+
 [tasks.build]
 description = "Build the application"
 depends = ["install"]
@@ -21,8 +40,8 @@ depends = ["install"]
 run = "bun run test"
 
 [tasks.lint]
-description = "Type-check the application"
-depends = ["install"]
+description = "Check OpenAPI codegen and type-check the application"
+depends = ["install", "codegen:check"]
 dir = "{{ config_root }}/.."
 run = [
   "bunx --no-install eslint --config ../eslint.config.js \"$MISE_PROJECT_ROOT\" --no-warn-ignored",
