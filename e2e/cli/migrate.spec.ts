@@ -69,9 +69,13 @@ describe('given a legacy checkout with v1 manifest and legacy store', () => {
 })
 
 describe('given local workspaces promoted to a remote organization', () => {
-  it('when running difflab migrate --push repeatedly and with remote conflicts, then transfers are idempotent and local data stays intact', async () => {
+  it('when a local workspace key mismatches an existing remote workspace, then org push blocks cleanly until resolved via --map remap or personal-org push', async () => {
     // Arrange
-    const ctx = await openContext('migrate--push-idempotent-and-conflict-safe')
+    const ctx = await openContext('migrate--push-blocks-mismatch-supports-remap-and-personal-org')
+    const conflictRepoDir = await createGitRepository(ctx.workspaceDir, {
+      subpath: 'conflict-repo',
+      originUrl: 'https://github.com/acme/conflict-repo.git',
+    })
     await ctx.runCli([
       'project',
       'add',
@@ -90,6 +94,14 @@ describe('given local workspaces promoted to a remote organization', () => {
       '--repo',
       'https://github.com/acme/conflict-repo.git',
     ])
+    await ctx.runCli(['init', 'BETA'], { cwd: conflictRepoDir })
+    await mkdir(join(conflictRepoDir, '.difflab', 'plans', '261204-local-beta'), {
+      recursive: true,
+    })
+    await writeFile(
+      join(conflictRepoDir, '.difflab', 'plans', '261204-local-beta', 'PLAN.md'),
+      '# Local Beta Plan\n',
+    )
 
     const pgServer = await ctx.startPostgres()
     await ctx.runApiMigrate({ DATABASE_URL: pgServer.connectionString })
@@ -100,7 +112,7 @@ describe('given local workspaces promoted to a remote organization', () => {
         DIFFLAB_API_TOKEN: 'e2e-push-token',
       },
     })
-    // Seed a conflicting remote workspace owning acme/conflict-repo
+    // Seed a conflicting remote workspace owning acme/conflict-repo in org-target
     await fetch(`${cloudApi.apiUrl}/api/workspaces`, {
       method: 'POST',
       headers: {
@@ -115,28 +127,74 @@ describe('given local workspaces promoted to a remote organization', () => {
       }),
     })
 
-    const remoteEnv = {
+    const sharedOrgEnv = {
       DIFFLAB_MODE: undefined,
       DIFFLAB_API_URL: cloudApi.apiUrl,
       DIFFLAB_API_TOKEN: 'e2e-push-token',
       DIFFLAB_ORG: 'org-target',
     }
+    const personalOrgEnv = {
+      ...sharedOrgEnv,
+      DIFFLAB_ORG: 'alice-personal',
+    }
 
-    // Act
-    const firstPush = await ctx.runCli(['migrate', '--push'], { env: remoteEnv })
-    const secondPush = await ctx.runCli(['migrate', '--push'], { env: remoteEnv })
+    // Act 1: push to org-target blocks due to BETA vs OTHER mismatch (zero remote mutations)
+    const blockedPush = await ctx.runCli(['migrate', '--push'], {
+      cwd: conflictRepoDir,
+      env: sharedOrgEnv,
+    })
+    const sharedOrgBeforeResolve = await ctx.runCli(['workspace', 'list'], { env: sharedOrgEnv })
+
+    // Act 2: push to personal org succeeds without appearing in shared org-target
+    const personalPush = await ctx.runCli(['migrate', '--push'], {
+      cwd: conflictRepoDir,
+      env: personalOrgEnv,
+    })
+    const personalOrgWorkspaces = await ctx.runCli(['workspace', 'list'], { env: personalOrgEnv })
+
+    // Act 3: push to org-target with explicit --map BETA=OTHER merges local artifacts and succeeds idempotently
+    const remappedPush = await ctx.runCli(['migrate', '--push', '--map', 'BETA=OTHER'], {
+      cwd: conflictRepoDir,
+      env: sharedOrgEnv,
+    })
+    const repeatPush = await ctx.runCli(['migrate', '--push', '--map', 'BETA=OTHER'], {
+      cwd: conflictRepoDir,
+      env: sharedOrgEnv,
+    })
+    const sharedOrgAfter = await ctx.runCli(['workspace', 'list'], { env: sharedOrgEnv })
     const localAfter = await ctx.runCli(['workspace', 'list'])
-    const remoteAfter = await ctx.runCli(['workspace', 'list'], { env: remoteEnv })
 
-    // Assert
-    expect(firstPush.exitCode).toBe(0)
-    expect(firstPush.stdout).toContain('Imported workspace ALPHA')
-    expect(firstPush.stdout).toContain('Conflict importing workspace BETA')
-    expect(secondPush.exitCode).toBe(0)
-    expect(secondPush.stdout).toContain('1 already present')
+    // Assert 1: blocked push made zero remote mutations and showed both resolution paths
+    expect(blockedPush.exitCode).toBe(1)
+    expect(blockedPush.stderr).toContain('Blocked push to organization')
+    expect(blockedPush.stderr).toContain('--map BETA=OTHER')
+    expect(blockedPush.stderr).toContain('DIFFLAB_ORG=<personal-org>')
+    expect(sharedOrgBeforeResolve.stdout).not.toContain('ALPHA')
+
+    // Assert 2: personal org received both local workspaces without leaking into org-target
+    expect(personalPush.exitCode).toBe(0)
+    expect(personalOrgWorkspaces.stdout).toContain('ALPHA\tAlpha Local')
+    expect(personalOrgWorkspaces.stdout).toContain('BETA\tBeta Local')
+
+    // Assert 3: explicit remap updated repo manifest/symlink, preserved local plans, and stayed idempotent
+    expect(remappedPush.exitCode).toBe(0)
+    expect(remappedPush.stdout).toContain('Imported workspace ALPHA')
+    expect(remappedPush.stdout).toContain(
+      'Remapped local workspace BETA -> existing remote workspace OTHER',
+    )
+    expect(repeatPush.exitCode).toBe(0)
+    expect(sharedOrgAfter.stdout).toContain('ALPHA\tAlpha Local')
+    expect(sharedOrgAfter.stdout).toContain('OTHER\tExisting Remote Owner')
+    expect(sharedOrgAfter.stdout).not.toContain('BETA\t')
+    expect(await readFile(join(conflictRepoDir, 'difflab.yaml'), 'utf8')).toContain('id: OTHER')
+    expect(
+      await readFile(
+        join(conflictRepoDir, '.difflab', 'plans', '261204-local-beta', 'PLAN.md'),
+        'utf8',
+      ),
+    ).toBe('# Local Beta Plan\n')
     expect(localAfter.stdout).toContain('ALPHA\tAlpha Local')
     expect(localAfter.stdout).toContain('BETA\tBeta Local')
-    expect(remoteAfter.stdout).toContain('ALPHA\tAlpha Local')
   })
 })
 

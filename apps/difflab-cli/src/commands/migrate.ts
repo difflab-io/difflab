@@ -1,7 +1,12 @@
-import { readlink } from 'node:fs/promises'
+import { cp, mkdir, readdir, readlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createDifflabClient, DifflabApiError, type DifflabClient } from 'difflab-client-ts'
-import { loadDifflabConfig, readRepoConfig, writeRepoConfig } from 'difflab-config'
+import {
+  loadDifflabConfig,
+  readRepoConfig,
+  validateWorkspaceKey,
+  writeRepoConfig,
+} from 'difflab-config'
 import { DifflabDb } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
 import { canonicalGitUrl, discoverGitRepository, repositorySlug } from 'utils/gitx'
@@ -15,6 +20,7 @@ export type MigrateCommandOptions = {
   cwd?: string
   check?: boolean
   push?: boolean
+  workspaceMap?: string[]
   client?: DifflabClient
   clientVersion?: string
   write: (message: string) => void
@@ -56,7 +62,7 @@ export async function runDifflabMigrate(options: MigrateCommandOptions): Promise
     gitRoot = null
   }
 
-  const repoCfg = gitRoot ? await readRepoConfig(gitRoot) : null
+  const repoCfg = gitRoot ? await readRepoConfig(gitRoot, { autoMigrate: false }) : null
   if (repoCfg?.legacyProjectSchema) {
     findings.push(`Repo manifest: ${join(gitRoot!, 'difflab.yaml')} uses legacy schemaVersion 1`)
   }
@@ -166,73 +172,190 @@ async function runPushToRemote(
       write('No local workspaces to push.')
       return
     }
-    let imported = 0
-    let skipped = 0
-    let conflicts = 0
 
-    for (const ws of localWorkspaces) {
-      let wsExists = false
-      try {
-        client.unwrap(
-          await client.raw.POST('/api/workspaces', {
-            body: {
-              key: ws.key,
-              name: ws.name,
-              repositoryUrls: ws.gitRemotes.map((r) => r.remoteUrl),
-            },
-          }),
-        )
-        imported += 1
-        write(`Imported workspace ${ws.key} (${ws.name})`)
-        continue
-      } catch (error) {
-        if (error instanceof DifflabApiError && error.status === 409) {
-          wsExists = true
-        } else {
-          throw error
-        }
+    const keyMap = parseWorkspaceMap(options.workspaceMap ?? [])
+    const remoteList = client.unwrap(await client.raw.GET('/api/workspaces'))
+    const remoteByKey = new Map(remoteList.workspaces.map((ws) => [ws.key, ws]))
+    const remoteRepoOwner = new Map<string, string>()
+    for (const remoteWs of remoteList.workspaces) {
+      for (const repo of remoteWs.gitRemotes ?? []) {
+        remoteRepoOwner.set(repo.remoteUrl, remoteWs.key)
       }
+    }
 
-      if (wsExists) {
-        try {
-          client.unwrap(
-            await client.raw.GET('/api/workspaces/{key}', { params: { path: { key: ws.key } } }),
-          )
-          skipped += 1
-          for (const remote of ws.gitRemotes) {
-            try {
-              client.unwrap(
-                await client.raw.POST('/api/workspaces/{key}/repositories', {
-                  params: { path: { key: ws.key } },
-                  body: { remoteUrl: remote.remoteUrl },
-                }),
-              )
-            } catch (error) {
-              if (error instanceof DifflabApiError && error.status === 409) {
-                conflicts += 1
-                write(`Conflict linking ${remote.remoteUrl} to ${ws.key}: ${error.message}`)
-              } else {
-                throw error
-              }
-            }
-          }
-        } catch (error) {
-          if (error instanceof DifflabApiError && error.status === 404) {
-            conflicts += 1
-            write(
-              `Conflict importing workspace ${ws.key}: one of its repositories is already linked to another remote workspace.`,
-            )
-          } else {
-            throw error
-          }
+    // Preflight: block org sync if any local workspace has a repo owned by a different remote workspace key.
+    const mismatches: Array<{
+      localKey: string
+      targetKey: string
+      remoteUrl: string
+      remoteOwnerKey: string
+    }> = []
+    for (const ws of localWorkspaces) {
+      const targetKey = keyMap.get(ws.key) ?? ws.key
+      for (const remote of ws.gitRemotes) {
+        const remoteOwnerKey = remoteRepoOwner.get(remote.remoteUrl)
+        if (remoteOwnerKey && remoteOwnerKey !== targetKey) {
+          mismatches.push({
+            localKey: ws.key,
+            targetKey,
+            remoteUrl: remote.remoteUrl,
+            remoteOwnerKey,
+          })
         }
       }
     }
 
+    if (mismatches.length > 0) {
+      const details = mismatches
+        .map(
+          (m) =>
+            `  - Local workspace ${m.localKey} links ${m.remoteUrl}, which belongs to remote workspace ${m.remoteOwnerKey}`,
+        )
+        .join('\n')
+      const mapFlags = [
+        ...new Set(mismatches.map((m) => `--map ${m.localKey}=${m.remoteOwnerKey}`)),
+      ]
+      throw new DifflabError(
+        [
+          'Blocked push to organization due to workspace key mismatches (no remote changes were made; local data is intact):',
+          details,
+          'Resolve by either:',
+          `  1. Remapping into the organization workspace: difflab migrate --push ${mapFlags.join(' ')}`,
+          '  2. Pushing to your personal organization instead: DIFFLAB_ORG=<personal-org> difflab migrate --push',
+        ].join('\n'),
+      )
+    }
+
+    // Apply any explicit --map LOCAL=REMOTE remaps to local store dirs and the active checkout.
+    const cwd = options.cwd ?? process.cwd()
+    for (const [localKey, targetKey] of keyMap.entries()) {
+      if (localKey === targetKey) continue
+      await mergeLocalWorkspaceStore(config.paths.workspaces, localKey, targetKey)
+      await remapCurrentRepoIfMatching(cwd, config.paths.workspaces, localKey, targetKey, write)
+    }
+
+    let imported = 0
+    let skipped = 0
+    let remapped = 0
+
+    for (const ws of localWorkspaces) {
+      const targetKey = keyMap.get(ws.key) ?? ws.key
+      const isRemapped = targetKey !== ws.key
+      const existingRemote = remoteByKey.get(targetKey)
+
+      if (!existingRemote) {
+        try {
+          const created = client.unwrap(
+            await client.raw.POST('/api/workspaces', {
+              body: {
+                key: targetKey,
+                name: ws.name,
+                repositoryUrls: ws.gitRemotes.map((r) => r.remoteUrl),
+              },
+            }),
+          )
+          remoteByKey.set(targetKey, created.workspace)
+          imported += 1
+          write(
+            isRemapped
+              ? `Imported workspace ${ws.key} -> ${targetKey} (${ws.name})`
+              : `Imported workspace ${targetKey} (${ws.name})`,
+          )
+          continue
+        } catch (error) {
+          if (!(error instanceof DifflabApiError && error.status === 409)) {
+            throw error
+          }
+        }
+      }
+
+      if (isRemapped) {
+        remapped += 1
+        write(`Remapped local workspace ${ws.key} -> existing remote workspace ${targetKey}`)
+      } else {
+        skipped += 1
+      }
+      const existingUrls = new Set(existingRemote?.gitRemotes?.map((r) => r.remoteUrl) ?? [])
+      for (const remote of ws.gitRemotes) {
+        if (existingUrls.has(remote.remoteUrl)) continue
+        client.unwrap(
+          await client.raw.POST('/api/workspaces/{key}/repositories', {
+            params: { path: { key: targetKey } },
+            body: { remoteUrl: remote.remoteUrl },
+          }),
+        )
+        existingUrls.add(remote.remoteUrl)
+      }
+    }
+
     write(
-      `Push complete: ${imported} imported, ${skipped} already present, ${conflicts} conflicts. Local data was preserved.`,
+      `Push complete: ${imported} imported, ${remapped} remapped, ${skipped} already present. Local data was preserved.`,
     )
   } finally {
     await db.close()
   }
+}
+
+function parseWorkspaceMap(entries: string[]): Map<string, string> {
+  const map = new Map<string, string>()
+  for (const raw of entries) {
+    const eq = raw.indexOf('=')
+    if (eq <= 0 || eq === raw.length - 1) {
+      throw new DifflabError(`Invalid --map value "${raw}"; expected <LOCAL_KEY>=<REMOTE_KEY>`)
+    }
+    const localKey = validateWorkspaceKey(raw.slice(0, eq))
+    const remoteKey = validateWorkspaceKey(raw.slice(eq + 1))
+    map.set(localKey, remoteKey)
+  }
+  return map
+}
+
+async function mergeLocalWorkspaceStore(
+  workspacesRoot: string,
+  localKey: string,
+  targetKey: string,
+): Promise<void> {
+  const sourceDir = join(workspacesRoot, localKey)
+  const sourceStat = await lstatOrNull(sourceDir)
+  if (!sourceStat?.isDirectory()) return
+  const targetDir = join(workspacesRoot, targetKey)
+  await mkdir(targetDir, { recursive: true })
+  const entries = await readdir(sourceDir)
+  for (const entry of entries) {
+    await cp(join(sourceDir, entry), join(targetDir, entry), {
+      recursive: true,
+      force: false,
+      errorOnExist: false,
+    })
+  }
+}
+
+async function remapCurrentRepoIfMatching(
+  cwd: string,
+  workspacesRoot: string,
+  localKey: string,
+  targetKey: string,
+  write: (message: string) => void,
+): Promise<void> {
+  let gitRoot: string
+  let gitOrigin: string
+  try {
+    const git = discoverGitRepository(cwd)
+    gitRoot = git.root
+    gitOrigin = git.originUrl
+  } catch {
+    return
+  }
+  const repoCfg = await readRepoConfig(gitRoot, { autoMigrate: false })
+  if (!repoCfg || repoCfg.workspace.id !== localKey) return
+
+  await writeRepoConfig({ schemaVersion: 2, workspace: { id: targetKey } }, gitRoot, {
+    overwrite: true,
+  })
+  const slug = repositorySlug(canonicalGitUrl(gitOrigin))
+  const oldTarget = join(workspacesRoot, localKey, slug)
+  const newTarget = join(workspacesRoot, targetKey, slug)
+  await mkdir(newTarget, { recursive: true })
+  await repointLegacyRepoSymlink(gitRoot, oldTarget, newTarget)
+  write(`Updated ${join(gitRoot, 'difflab.yaml')} and .difflab (${localKey} -> ${targetKey})`)
 }

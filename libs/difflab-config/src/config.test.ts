@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
@@ -149,7 +149,7 @@ describe('given environment configuration', () => {
 })
 
 describe('given repository manifest compatibility', () => {
-  it('when reading a legacy v1 manifest, then workspace.id resolves and legacyProjectSchema is flagged', async () => {
+  it('when reading a legacy v1 manifest by default, then it atomically auto-migrates difflab.yaml to v2', async () => {
     // Arrange
     await writeFile(join(repo, 'difflab.yaml'), 'schemaVersion: 1\nproject:\n  id: DIFFLAB\n')
 
@@ -158,10 +158,56 @@ describe('given repository manifest compatibility', () => {
 
     // Assert
     expect(loaded).toEqual({
+      schemaVersion: 2,
+      workspace: { id: 'DIFFLAB' },
+      legacyProjectSchema: false,
+    })
+    const onDisk = await readFile(join(repo, 'difflab.yaml'), 'utf8')
+    expect(onDisk).toContain('schemaVersion: 2')
+    expect(onDisk).toContain('workspace:')
+  })
+
+  it('when reading a legacy v1 manifest with autoMigrate: false, then workspace.id resolves without mutating disk', async () => {
+    // Arrange
+    const original = 'schemaVersion: 1\nproject:\n  id: DIFFLAB\n'
+    await writeFile(join(repo, 'difflab.yaml'), original)
+
+    // Act
+    const loaded = await readRepoConfig(repo, { autoMigrate: false })
+
+    // Assert
+    expect(loaded).toEqual({
       schemaVersion: 1,
       workspace: { id: 'DIFFLAB' },
       legacyProjectSchema: true,
     })
+    expect(await readFile(join(repo, 'difflab.yaml'), 'utf8')).toBe(original)
+  })
+
+  it('when auto-migrating a v1 manifest fails on a read-only directory, then the original file stays intact and warns with repair guidance', async () => {
+    // Arrange
+    const original = 'schemaVersion: 1\nproject:\n  id: DIFFLAB\n'
+    await writeFile(join(repo, 'difflab.yaml'), original)
+    await chmod(repo, 0o555)
+    const warnings: string[] = []
+
+    // Act
+    let loaded
+    try {
+      loaded = await readRepoConfig(repo, { onMigrationWarning: (msg) => warnings.push(msg) })
+    } finally {
+      await chmod(repo, 0o755)
+    }
+
+    // Assert
+    expect(loaded).toEqual({
+      schemaVersion: 1,
+      workspace: { id: 'DIFFLAB' },
+      legacyProjectSchema: true,
+    })
+    expect(await readFile(join(repo, 'difflab.yaml'), 'utf8')).toBe(original)
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('/difflab-doctor --fix')
   })
 
   it('when writing and reading a current v2 manifest, then workspace.id resolves without legacy flag', async () => {

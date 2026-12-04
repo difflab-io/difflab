@@ -111,7 +111,7 @@ flowchart TD
   end
 
   subgraph Cloud["Hosted SaaS or Self-Hosted (PostgreSQL)"]
-    Browser["Browser User"] -->|"OIDC + JWE session cookie"| WebC["apps/difflab-web (/api/* 2026-12-01)"]
+    Browser["Browser User"] -->|"OIDC + JWE session cookie"| WebC["apps/difflab-web (/api/* 2.0.0)"]
     WebC --> Onboard{"User has org?"}
     Onboard -->|"no"| Claim["/onboarding: claim unique org handle -> create org + default team"]
     Onboard -->|"yes"| UIC["Web UI: Org/Team switcher + Workspaces"]
@@ -226,12 +226,12 @@ Unchanged local-only commands (`difflab templates`, `difflab mcp`, `difflab serv
 flowchart TD
   subgraph S1["Stage 1: Cloud DB + Dual-Version Server (DIFF-228)"]
     S1A["1. Snapshot Neon/PG DB"] --> S1B["2. Run migrations 0003..0005"]
-    S1B --> S1C["3. Cut over difflab-web serving 2026-12-01 + deprecated 2026-11-01"]
+    S1B --> S1C["3. Cut over difflab-web serving 2.0.0 + deprecated 2026-11-01"]
     S1C --> S1D["Safe state: existing v0.13-v0.17 CLIs keep working via /api/projects*"]
   end
 
   subgraph S2["Stage 2: CLI Upgrade + Local Rollout (DIFF-228)"]
-    S2A["1. Publish @difflab/difflab-cli (targets 2026-12-01)"] --> S2B["2. Bump DIFFLAB_LATEST_CLIENT_VERSION on web"]
+    S2A["1. Publish @difflab/difflab-cli (targets 2.0.0)"] --> S2B["2. Bump DIFFLAB_LATEST_CLIENT_VERSION on web"]
     S2B --> S2C["3. Upgraded CLIs auto-migrate local.sqlite + ~/.difflab/workspaces/"]
     S2C --> S2D["4. Repos upgrade difflab.yaml v1->v2 lazily via difflab migrate or doctor --fix"]
   end
@@ -245,7 +245,7 @@ flowchart TD
   S2D --> S3A
 ```
 
-- **Stage 1 -> Stage 2 gate:** Server must serve `2026-12-01` before publishing the new CLI so upgraded CLIs never hit an older server.
+- **Stage 1 -> Stage 2 gate:** Server must serve `2.0.0` before publishing the new CLI so upgraded CLIs never hit an older server.
 - **Stage 2 -> Stage 3 gate:** Wait until active CLIs have upgraded before raising `DIFFLAB_MIN_CLIENT_VERSION` and removing old-name aliases in `DIFF-333`.
 
 ### 2. Data Migration Matrix (Schema + Data)
@@ -344,8 +344,8 @@ After existing `v0.13.0`–`v0.17.0` users have had one release cycle to upgrade
 | :-- | :-- | :-- |
 | `libs/difflab-db` | `organizations`, `organization_members`, `teams`, `team_members`, `users` (cloud); `workspaces`, `git_remotes` (shared); `ActorContext.organizationId` | Shared tables only (`organizationId = 'local'`) |
 | `libs/difflab-config` | `DIFFLAB_ORG`, `paths.workspaces`, `difflab.yaml` `schemaVersion: 2` (`workspace.id`) | `DIFFLAB_ORG` unset; org-agnostic manifest and paths |
-| `apps/difflab-web` & `libs/ui` | API `2026-12-01`, `x-difflab-org`, `/api/organizations*`, `/api/organizations/:slug/teams*`, `/api/workspaces*`, `/onboarding` | Loopback bypass (`organizationId: 'local'`), no `/onboarding`, org/team UI hidden |
-| `libs/difflab-client-ts` | Generated OpenAPI types for `2026-12-01`, `x-difflab-org` header | Loopback URL validation unchanged |
+| `apps/difflab-web` & `libs/ui` | API `2.0.0`, `x-difflab-org`, `/api/organizations*`, `/api/organizations/:slug/teams*`, `/api/workspaces*`, `/onboarding` | Loopback bypass (`organizationId: 'local'`), no `/onboarding`, org/team UI hidden |
+| `libs/difflab-client-ts` | Generated OpenAPI types for `2.0.0`, `x-difflab-org` header | Loopback URL validation unchanged |
 | `apps/difflab-cli` & `skills/` | `difflab workspace list`, `difflab init`, `difflab migrate [--check] [--push]`, MCP `workspace_context`, updated `difflab-doctor` (workspace creation is API / Web UI only) | Direct `local.sqlite` + `~/.difflab/workspaces/`; no auth or org required |
 
 ## Follow-Ups

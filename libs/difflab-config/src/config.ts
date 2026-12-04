@@ -151,6 +151,14 @@ export type DifflabConfigLoadOptions = {
   env?: NodeJS.ProcessEnv
 }
 
+/** Options controlling `readRepoConfig` behavior. */
+export type ReadRepoConfigOptions = {
+  /** Automatically upgrade valid `schemaVersion: 1` manifests to `schemaVersion: 2` atomically (default `true`). */
+  autoMigrate?: boolean
+  /** Optional warning sink when automatic upgrade fails without corrupting the existing file. */
+  onMigrationWarning?: (message: string) => void
+}
+
 /** Options for writing `difflab.yaml`. */
 export type WriteRepoConfigOptions = {
   overwrite?: boolean
@@ -234,8 +242,11 @@ export function repoConfigPath(dir: string): string {
   return join(dir, REPO_CONFIG_FILE)
 }
 
-/** Load and validate `difflab.yaml` (`v1` or `v2`) from `dir` via `c12`, returning `null` when absent. */
-export async function readRepoConfig(dir: string): Promise<RepoConfig | null> {
+/** Load and validate `difflab.yaml` (`v1` or `v2`) from `dir` via `c12`, atomically upgrading `v1` to `v2` by default. */
+export async function readRepoConfig(
+  dir: string,
+  options: ReadRepoConfigOptions = {},
+): Promise<RepoConfig | null> {
   const file = repoConfigPath(dir)
   if (!(await lstatOrNull(file))) return null
   let raw: unknown
@@ -250,9 +261,10 @@ export async function readRepoConfig(dir: string): Promise<RepoConfig | null> {
     })
     raw = loaded.config
   } catch (error) {
-    throw new InvalidRepoConfig(`Invalid difflab.yaml (${file}): malformed YAML`, {
-      cause: error,
-    })
+    throw new InvalidRepoConfig(
+      `Invalid difflab.yaml (${file}): malformed YAML. Run \`difflab migrate\` or \`/difflab-doctor --fix\` to repair it.`,
+      { cause: error },
+    )
   }
 
   const version =
@@ -262,22 +274,45 @@ export async function readRepoConfig(dir: string): Promise<RepoConfig | null> {
   if (version === 1) {
     const v1 = tryValidate(repoConfigV1Schema, raw)
     if (!v1.ok) {
-      throw new InvalidRepoConfig(`Invalid difflab.yaml (${file}): ${v1.error}`, {
-        cause: v1.cause,
-      })
+      throw new InvalidRepoConfig(
+        `Invalid difflab.yaml (${file}): ${v1.error}. Run \`difflab migrate\` or \`/difflab-doctor --fix\` to repair it.`,
+        { cause: v1.cause },
+      )
+    }
+    const workspaceId = v1.data.project.id
+    if (options.autoMigrate !== false) {
+      try {
+        await writeRepoConfig({ schemaVersion: 2, workspace: { id: workspaceId } }, dir, {
+          overwrite: true,
+        })
+        return {
+          schemaVersion: 2,
+          workspace: { id: workspaceId },
+          legacyProjectSchema: false,
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        const warning = `Warning: could not auto-migrate ${file} from schemaVersion 1 to 2 (${reason}). Original file was left intact; run \`difflab migrate\` or \`/difflab-doctor --fix\` to repair it.`
+        if (options.onMigrationWarning) {
+          options.onMigrationWarning(warning)
+        } else {
+          process.stderr.write(`${warning}\n`)
+        }
+      }
     }
     return {
       schemaVersion: 1,
-      workspace: { id: v1.data.project.id },
+      workspace: { id: workspaceId },
       legacyProjectSchema: true,
     }
   }
 
   const v2 = tryValidate(repoConfigV2Schema, raw)
   if (!v2.ok) {
-    throw new InvalidRepoConfig(`Invalid difflab.yaml (${file}): ${v2.error}`, {
-      cause: v2.cause,
-    })
+    throw new InvalidRepoConfig(
+      `Invalid difflab.yaml (${file}): ${v2.error}. Run \`difflab migrate\` or \`/difflab-doctor --fix\` to repair it.`,
+      { cause: v2.cause },
+    )
   }
   return {
     schemaVersion: 2,

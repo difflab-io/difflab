@@ -9,7 +9,7 @@
 ### Functional
 
 - Callers can issue type-safe HTTP JSON requests to `apps/difflab-web` `/api/*` routes without hand-writing per-endpoint client methods.
-- Remote calls attach `Authorization: Bearer <token>`, `x-difflab-org`, `x-difflab-api-version` (`2026-12-01`), and `x-difflab-client-version` headers automatically.
+- Remote calls attach `Authorization: Bearer <token>`, `x-difflab-org`, `x-difflab-api-version` (`2.0.0`), and `x-difflab-client-version` headers automatically.
 - Local loopback targets reject non-loopback URLs before sending any request.
 - Responses with HTTP `426` throw `DifflabUpgradeRequiredError` with server version metadata, and newer `x-difflab-latest-client-version` or `deprecation`/`sunset` headers emit once-per-process notices on `stderr`.
 

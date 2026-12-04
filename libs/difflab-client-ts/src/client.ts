@@ -22,8 +22,8 @@ export const API_HEADERS = {
   sunset: 'sunset',
 } as const
 
-/** Default header-negotiated API contract version sent by this client. */
-export const ACTIVE_API_VERSION = '2026-12-01'
+/** Default header-negotiated semver API contract version sent by this client. */
+export const ACTIVE_API_VERSION = '2.0.0'
 
 // Types -----------------------------------------------------------------------
 /** Connection target for a local loopback or authenticated remote Difflab `/api/*` endpoint. */

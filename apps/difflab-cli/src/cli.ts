@@ -139,13 +139,20 @@ export function createProgram(
       '--push',
       'Idempotently import local SQLite workspaces into the signed-in remote organization',
     )
-    .action(async (flags: { check?: boolean; push?: boolean }) => {
+    .option(
+      '--map <local=remote>',
+      'Remap a local workspace key to an existing remote workspace key during --push (repeatable)',
+      (value: string, all: string[]) => [...all, value],
+      [],
+    )
+    .action(async (flags: { check?: boolean; push?: boolean; map: string[] }) => {
       const { runDifflabMigrate } = await import('./commands/migrate.js')
       await runDifflabMigrate({
         home: options.home,
         cwd: options.cwd,
         check: flags.check,
         push: flags.push,
+        workspaceMap: flags.map,
         client: options.client,
         clientVersion: version,
         write,

@@ -4,7 +4,8 @@ import { configureAppLogger, createAppLogger, resolveLogLevel } from 'utils/logx
 import { createAuthProvider, type AuthProvider } from './auth/index.js'
 
 // Constants -------------------------------------------------------------------
-export const API_VERSION = '2026-12-01'
+export const API_VERSION = '2.0.0'
+/** @deprecated Legacy date-based API version from v0.17.0 (removed in DIFF-333). */
 export const LEGACY_API_VERSION = '2026-11-01'
 export const SUPPORTED_API_VERSIONS = [API_VERSION, LEGACY_API_VERSION] as const
 export const DEFAULT_MIN_CLIENT_VERSION = '0.1.0'

@@ -21,6 +21,7 @@ export {
   type DifflabPaths,
   type OidcAuthConfig,
   type RemoteApiConfig,
+  type ReadRepoConfigOptions,
   type RepoConfig,
   type RepoConfigV1,
   type RepoConfigV2,
