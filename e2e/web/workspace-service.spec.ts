@@ -284,12 +284,27 @@ describe('given a cloud PostgreSQL difflab-web instance', () => {
         params: { path: { slug: 'acme' } },
       }),
     )
+    const otherOrgClient = createDifflabClient({
+      mode: 'remote',
+      apiUrl: server.apiUrl,
+      token: 'secret-cloud-token',
+      organizationId: 'other-org',
+    })
+    const crossTenantErr = await captureApiError(async () =>
+      otherOrgClient.unwrap(
+        await otherOrgClient.raw.GET('/api/organizations/{slug}/teams', {
+          params: { path: { slug: 'acme' } },
+        }),
+      ),
+    )
 
     // Assert
     expect(created.organization.slug).toBe('acme')
     expect(created.defaultTeam.isDefault).toBe(true)
     expect(team.team.slug).toBe('platform')
     expect(listedTeams.teams.map((t) => t.slug)).toEqual(['default', 'platform'])
+    expect(crossTenantErr.status).toBe(404)
+    expect(crossTenantErr.code).toBe('not_found')
   })
 })
 

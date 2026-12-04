@@ -83,9 +83,9 @@ export function createOrganizationRoutes(
       },
     }),
     async (c) => {
-      authService.requireSession(c)
+      const session = authService.requireSession(c)
       const slug = c.req.param('slug')
-      const organization = await orgService.getBySlug(slug)
+      const organization = await orgService.getBySlug(session, slug)
       return c.json({ organization })
     },
   )
@@ -103,9 +103,9 @@ export function createOrganizationRoutes(
       },
     }),
     async (c) => {
-      authService.requireSession(c)
+      const session = authService.requireSession(c)
       const slug = c.req.param('slug')
-      const teams = await orgService.listTeams(slug)
+      const teams = await orgService.listTeams(session, slug)
       return c.json({ teams })
     },
   )
@@ -126,11 +126,11 @@ export function createOrganizationRoutes(
     }),
     validator('json', createTeamRequestSchema, handleValidationFailure),
     async (c) => {
-      authService.requireSession(c)
+      const session = authService.requireSession(c)
       const slug = c.req.param('slug') ?? ''
       const body = c.req.valid('json')
       annotateWideEvent({ organization_slug: slug, team_slug: body.slug })
-      const team = await orgService.createTeam(slug, body)
+      const team = await orgService.createTeam(session, slug, body)
       return c.json({ team }, 201)
     },
   )
@@ -150,11 +150,11 @@ export function createOrganizationRoutes(
     }),
     validator('json', upsertTeamMemberRequestSchema, handleValidationFailure),
     async (c) => {
-      authService.requireSession(c)
+      const session = authService.requireSession(c)
       const slug = c.req.param('slug') ?? ''
       const teamSlug = c.req.param('teamSlug') ?? ''
       const body = c.req.valid('json')
-      const member = await orgService.upsertTeamMember(slug, teamSlug, body)
+      const member = await orgService.upsertTeamMember(session, slug, teamSlug, body)
       return c.json({ member })
     },
   )

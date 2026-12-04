@@ -1,4 +1,4 @@
-import { OrganizationNotFoundError, TeamNotFoundError } from 'difflab-db'
+import { OrganizationNotFoundError, TeamNotFoundError, type Organization } from 'difflab-db'
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 import type { AuthenticatedSession } from '../../auth/index.js'
 import { getWebRuntime } from '../../runtime.js'
@@ -64,25 +64,25 @@ export class OrganizationService {
     }
   }
 
-  async getBySlug(slug: string): Promise<ApiOrganization> {
-    const db = await getWebRuntime().getDb()
-    const org = await db.organizations.getOrganizationBySlug(slug)
-    if (!org) throw new OrganizationNotFoundError(slug)
+  async getBySlug(session: AuthenticatedSession, slug: string): Promise<ApiOrganization> {
+    const org = await this.requireAccessibleOrganization(session, slug)
     return organizationDTO.toDTO(org)
   }
 
-  async listTeams(orgSlug: string): Promise<ApiTeam[]> {
+  async listTeams(session: AuthenticatedSession, orgSlug: string): Promise<ApiTeam[]> {
     const db = await getWebRuntime().getDb()
-    const org = await db.organizations.getOrganizationBySlug(orgSlug)
-    if (!org) throw new OrganizationNotFoundError(orgSlug)
+    const org = await this.requireAccessibleOrganization(session, orgSlug)
     const teams = await db.teams.listTeams(org.id)
     return teams.map(teamDTO.toDTO)
   }
 
-  async createTeam(orgSlug: string, input: CreateTeamRequest): Promise<ApiTeam> {
+  async createTeam(
+    session: AuthenticatedSession,
+    orgSlug: string,
+    input: CreateTeamRequest,
+  ): Promise<ApiTeam> {
     const db = await getWebRuntime().getDb()
-    const org = await db.organizations.getOrganizationBySlug(orgSlug)
-    if (!org) throw new OrganizationNotFoundError(orgSlug)
+    const org = await this.requireAccessibleOrganization(session, orgSlug)
     const team = await db.teams.createTeam({
       organizationId: org.id,
       slug: input.slug,
@@ -95,13 +95,13 @@ export class OrganizationService {
   }
 
   async upsertTeamMember(
+    session: AuthenticatedSession,
     orgSlug: string,
     teamSlug: string,
     input: UpsertTeamMemberRequest,
   ): Promise<ApiTeamMember> {
     const db = await getWebRuntime().getDb()
-    const org = await db.organizations.getOrganizationBySlug(orgSlug)
-    if (!org) throw new OrganizationNotFoundError(orgSlug)
+    const org = await this.requireAccessibleOrganization(session, orgSlug)
     const team = await db.teams.getTeamBySlug(org.id, teamSlug)
     if (!team) throw new TeamNotFoundError(teamSlug)
     const member = await db.teams.upsertTeamMember({
@@ -111,5 +111,28 @@ export class OrganizationService {
       role: input.role,
     })
     return teamMemberDTO.toDTO(member)
+  }
+
+  private async requireAccessibleOrganization(
+    session: AuthenticatedSession,
+    orgSlug: string,
+  ): Promise<Organization> {
+    const db = await getWebRuntime().getDb()
+    const org = await db.organizations.getOrganizationBySlug(orgSlug)
+    if (!org) throw new OrganizationNotFoundError(orgSlug)
+    if (session.userId) {
+      const members = await db.organizations.listMembers(org.id)
+      const isMember = members.some((member) => member.userId === session.userId)
+      if (!isMember) throw new OrganizationNotFoundError(orgSlug)
+      return org
+    }
+    if (
+      session.via === 'bearer' &&
+      session.organizationId !== org.id &&
+      session.organizationId !== org.slug
+    ) {
+      throw new OrganizationNotFoundError(orgSlug)
+    }
+    return org
   }
 }
