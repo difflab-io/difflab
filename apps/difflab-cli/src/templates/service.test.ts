@@ -150,7 +150,7 @@ describe('TemplateService', () => {
   test('scaffoldFromTemplate preserves customized YAML rubrics and refuses project-store overwrites', async () => {
     // Arrange
     await configureGitRepo()
-    const store = join(userPaths(home).projects, 'DIFFLAB', 'github.com--example--repo')
+    const store = join(userPaths(home).workspaces, 'DIFFLAB', 'github.com--example--repo')
     await mkdir(store, { recursive: true })
     await symlink(store, join(cwd, '.difflab'))
     const catalog = await service.listTemplates()
@@ -237,7 +237,7 @@ describe('TemplateService', () => {
   test('scaffolds inside an initialized project symlink without following other symlinks', async () => {
     // Arrange
     await configureGitRepo()
-    const store = join(userPaths(home).projects, 'DIFFLAB', 'github.com--example--repo')
+    const store = join(userPaths(home).workspaces, 'DIFFLAB', 'github.com--example--repo')
     await mkdir(store, { recursive: true })
     await symlink(store, join(cwd, '.difflab'))
 
@@ -270,7 +270,7 @@ describe('TemplateService', () => {
   test('scaffolds optional exploration artifacts in an initialized store without overwriting', async () => {
     // Arrange
     await configureGitRepo()
-    const store = join(userPaths(home).projects, 'DIFFLAB', 'github.com--example--repo')
+    const store = join(userPaths(home).workspaces, 'DIFFLAB', 'github.com--example--repo')
     await mkdir(store, { recursive: true })
     await symlink(store, join(cwd, '.difflab'))
     const root = '.difflab/explore/embedded-search'
@@ -318,7 +318,7 @@ describe('TemplateService', () => {
     // Arrange
     await configureGitRepo()
     const global = join(home, '.difflab')
-    const store = join(userPaths(home).projects, 'DIFFLAB', 'github.com--example--repo')
+    const store = join(userPaths(home).workspaces, 'DIFFLAB', 'github.com--example--repo')
     await mkdir(store, { recursive: true })
     await symlink(store, join(cwd, '.difflab'))
     await service.listTemplates()
@@ -381,7 +381,7 @@ describe('TemplateService', () => {
       )
       await writeFile(join(root, 'difflab.yaml'), 'schemaVersion: 1\nproject:\n  id: DIFFLAB\n')
       const slug = root === cwd ? 'repo' : 'second'
-      const store = join(userPaths(home).projects, 'DIFFLAB', `github.com--example--${slug}`)
+      const store = join(userPaths(home).workspaces, 'DIFFLAB', `github.com--example--${slug}`)
       await mkdir(store, { recursive: true })
       await symlink(store, join(root, '.difflab'))
     }
@@ -432,7 +432,7 @@ describe('TemplateService', () => {
   test('rejects a link to another valid project store under the same home', async () => {
     // Arrange
     await configureGitRepo()
-    const projects = userPaths(home).projects
+    const projects = userPaths(home).workspaces
     const expected = join(projects, 'DIFFLAB', 'github.com--example--repo')
     const unrelated = join(projects, 'OTHER', 'github.com--example--other')
     await mkdir(expected, { recursive: true })

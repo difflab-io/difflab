@@ -4,15 +4,19 @@ import { DifflabApiError, DifflabUpgradeRequiredError, type DifflabClient } from
 import {
   readRepoConfig,
   resolveDifflabPaths,
-  validateProjectKey,
+  validateWorkspaceKey,
   writeRepoConfig,
 } from 'difflab-config'
 import { DifflabDbError } from 'difflab-db'
 import { canonicalGitUrl, discoverGitRepository, repositorySlug } from 'utils/gitx'
-import { getProjectContext, withProjectBackend } from './context.js'
+import { getWorkspaceContext, withWorkspaceBackend } from './context.js'
 import { ProjectSetupError, RepoStoreError } from './errors.js'
-import { ensureRepoStore, preflightRepoStore } from './projects/repo-store.js'
 import type { TemplateService } from './templates/service.js'
+import {
+  ensureRepoStore,
+  ensureWorkspaceStoreMigrated,
+  preflightRepoStore,
+} from './workspaces/repo-store.js'
 
 // Types -----------------------------------------------------------------------
 type ProgramOptions = {
@@ -106,10 +110,54 @@ export function createProgram(
       })
     })
 
-  const project = program.command('project').description('Manage projects')
+  const workspace = program.command('workspace').description('Inspect Difflab workspaces')
+  workspace
+    .command('list')
+    .description('List workspaces and associated Git repositories')
+    .action(async () => {
+      const workspaces = await withWorkspaceBackend(
+        { home: options.home, client: options.client, clientVersion: version },
+        (backend) => backend.listWorkspaces(),
+      )
+      if (!workspaces.length) {
+        write('No workspaces yet.')
+        return
+      }
+      for (const item of workspaces) {
+        write(`${item.key}\t${item.name}`)
+        for (const repo of item.gitRemotes) write(`  ${repo.remoteUrl}`)
+      }
+    })
+
+  program
+    .command('migrate')
+    .description(
+      'Inspect or apply local Difflab taxonomy migrations and push local workspaces to a remote org',
+    )
+    .option('--check', 'Report pending migrations without modifying disk')
+    .option(
+      '--push',
+      'Idempotently import local SQLite workspaces into the signed-in remote organization',
+    )
+    .action(async (flags: { check?: boolean; push?: boolean }) => {
+      const { runDifflabMigrate } = await import('./commands/migrate.js')
+      await runDifflabMigrate({
+        home: options.home,
+        cwd: options.cwd,
+        check: flags.check,
+        push: flags.push,
+        client: options.client,
+        clientVersion: version,
+        write,
+      })
+    })
+
+  const project = program
+    .command('project')
+    .description('Deprecated aliases for workspace commands (removed in DIFF-333)')
   project
     .command('add [project-key]')
-    .option('--name <name>', 'Project name when creating a project')
+    .option('--name <name>', 'Workspace name when creating a workspace')
     .option(
       '--repo <origin>',
       'Git repository origin (repeatable)',
@@ -117,90 +165,103 @@ export function createProgram(
       [],
     )
     .action(async (projectKey: string | undefined, flags: { name?: string; repo: string[] }) => {
+      process.stderr.write(
+        'Warning: `difflab project add` is deprecated (removed in DIFF-333); create workspaces via the Difflab API or Web UI.\n',
+      )
       const name = flags.name
       const repositories = flags.repo
       if (!projectKey || !name?.trim() || !repositories.length) {
         throw new ProjectSetupError(
-          'project add requires a project key, --name, and at least one --repo; use project add <key> --name <name> --repo <origin>',
+          'project add requires a workspace key, --name, and at least one --repo; use project add <key> --name <name> --repo <origin>',
         )
       }
-      const key = validateProjectKey(projectKey)
+      const key = validateWorkspaceKey(projectKey)
       repositories.forEach(canonicalGitUrl)
-      const created = await withProjectBackend(
+      const created = await withWorkspaceBackend(
         { home: options.home, client: options.client, clientVersion: version },
         (backend) =>
-          backend.createProject({
+          backend.createWorkspace({
             key,
             name: name.trim(),
             repositoryUrls: repositories,
           }),
       )
-      write(`Created project ${created.name} (${created.key})`)
+      write(`Created workspace ${created.name} (${created.key})`)
     })
 
   project
     .command('list')
-    .description('List projects and associated Git repositories')
+    .description('Deprecated alias for `difflab workspace list` (removed in DIFF-333)')
     .action(async () => {
-      const projects = await withProjectBackend(
-        { home: options.home, client: options.client, clientVersion: version },
-        (backend) => backend.listProjects(),
+      process.stderr.write(
+        'Warning: `difflab project list` is deprecated (removed in DIFF-333); use `difflab workspace list` instead.\n',
       )
-      if (!projects.length) {
-        write('No projects yet.')
+      const workspaces = await withWorkspaceBackend(
+        { home: options.home, client: options.client, clientVersion: version },
+        (backend) => backend.listWorkspaces(),
+      )
+      if (!workspaces.length) {
+        write('No workspaces yet.')
         return
       }
-      for (const item of projects) {
+      for (const item of workspaces) {
         write(`${item.key}\t${item.name}`)
         for (const repo of item.gitRemotes) write(`  ${repo.remoteUrl}`)
       }
     })
 
   program
-    .command('init <project>')
-    .description('Associate this Git repository with an existing project')
-    .action(async (projectId: string) => {
+    .command('init <workspace>')
+    .description('Associate this Git repository with an existing workspace')
+    .action(async (workspaceId: string) => {
       const cwd = options.cwd ?? process.cwd()
       const git = discoverGitRepository(cwd)
-      const key = validateProjectKey(projectId)
+      const key = validateWorkspaceKey(workspaceId)
       const config = await readRepoConfig(git.root)
-      if (config && config.project.id !== key) {
+      if (config && config.workspace.id !== key) {
         throw new RepoStoreError(
-          `Repository already belongs to project ${config.project.id}; requested ${key}`,
+          `Repository already belongs to workspace ${config.workspace.id}; requested ${key}`,
         )
       }
+      const paths = resolveDifflabPaths(options.home)
+      await ensureWorkspaceStoreMigrated(paths)
       const origin = canonicalGitUrl(git.originUrl)
-      const target = join(resolveDifflabPaths(options.home).projects, key, repositorySlug(origin))
-      await preflightRepoStore(git.root, target)
+      const slug = repositorySlug(origin)
+      const target = join(paths.workspaces, key, slug)
+      const legacyTarget = join(paths.legacyProjects, key, slug)
+      await preflightRepoStore(git.root, target, legacyTarget)
 
-      const foundProject = await withProjectBackend(
+      const foundWorkspace = await withWorkspaceBackend(
         { home: options.home, client: options.client, clientVersion: version },
         async (backend) => {
-          const existing = await backend.getProject(key)
-          if (!existing) throw new ProjectSetupError(`Project not found: ${key}`)
+          const existing = await backend.getWorkspace(key)
+          if (!existing) throw new ProjectSetupError(`Workspace not found: ${key}`)
           await backend.linkRepository({
-            projectKey: existing.key,
+            workspaceKey: existing.key,
             remoteUrl: origin,
           })
           return existing
         },
       )
 
-      await ensureRepoStore(git.root, target, git.excludePath)
+      await ensureRepoStore(git.root, target, git.excludePath, legacyTarget)
       if (!config) {
         try {
-          await writeRepoConfig({ schemaVersion: 1, project: { id: foundProject.key } }, git.root)
+          await writeRepoConfig(
+            { schemaVersion: 2, workspace: { id: foundWorkspace.key } },
+            git.root,
+          )
         } catch (error) {
           if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
           const existing = await readRepoConfig(git.root)
-          if (!existing || existing.project.id !== foundProject.key) {
+          if (!existing || existing.workspace.id !== foundWorkspace.key) {
             throw new RepoStoreError(`Repository config conflicts at ${git.root}`)
           }
         }
       }
-      const context = await getProjectContext(git, key, options.home, options.client)
+      const context = await getWorkspaceContext(git, key, options.home, options.client)
       write(
-        `Initialized ${context.repository.origin} in project ${context.project.name} (${context.project.id})`,
+        `Initialized ${context.repository.origin} in workspace ${context.workspace.name} (${context.workspace.id})`,
       )
     })
 

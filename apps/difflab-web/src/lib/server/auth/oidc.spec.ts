@@ -79,7 +79,7 @@ describe('when authenticating requests in difflab-web', () => {
         userId: 'user-123',
         email: 'alice@example.com',
         name: 'Alice',
-        workspaceId: 'default',
+        organizationId: 'default',
         via: 'session',
       })
 
@@ -167,7 +167,7 @@ describe('when authenticating requests in difflab-web', () => {
         userId: null,
         email: null,
         name: 'Local Developer',
-        workspaceId: 'local',
+        organizationId: 'local',
         via: 'loopback',
       })
     })

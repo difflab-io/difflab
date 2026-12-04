@@ -34,14 +34,17 @@ describe('when starting difflab-web', () => {
     // Act
     const server = await ctx.startApiServer({ mode: 'local' })
     const client = createDifflabClient({ mode: 'local', apiUrl: server.apiUrl })
-    const listResponse = client.unwrap(await client.raw.GET('/api/projects'))
+    const listResponse = client.unwrap(await client.raw.GET('/api/workspaces'))
     await server.stop()
 
     // Assert
     const localDbPath = join(ctx.difflabHome, 'local.sqlite')
     expect(await lstatOrNull(localDbPath)).not.toBeNull()
-    expect(listResponse.projects).toEqual([])
-    expect(readSqliteMigrationNames(localDbPath)).toEqual(['0001_initial'])
+    expect(listResponse.workspaces).toEqual([])
+    expect(readSqliteMigrationNames(localDbPath)).toEqual([
+      '0001_initial',
+      '0004_projects_to_workspaces',
+    ])
   })
 
   describe('given a legacy v0.13.0 difflab.sqlite exists without local.sqlite', () => {
@@ -60,14 +63,14 @@ describe('when starting difflab-web', () => {
       // Act
       const server = await ctx.startApiServer({ mode: 'local' })
       const client = createDifflabClient({ mode: 'local', apiUrl: server.apiUrl })
-      const { projects } = client.unwrap(await client.raw.GET('/api/projects'))
+      const { workspaces } = client.unwrap(await client.raw.GET('/api/workspaces'))
 
       // Assert
       expect(await lstatOrNull(join(ctx.difflabHome, 'local.sqlite'))).not.toBeNull()
-      expect(projects).toHaveLength(1)
-      expect(projects[0]?.key).toBe('LEGACY')
-      expect(projects[0]?.name).toBe('Legacy Imported Project')
-      expect(projects[0]?.gitRemotes.map((repo) => repo.remoteUrl)).toEqual([
+      expect(workspaces).toHaveLength(1)
+      expect(workspaces[0]?.key).toBe('LEGACY')
+      expect(workspaces[0]?.name).toBe('Legacy Imported Project')
+      expect(workspaces[0]?.gitRemotes.map((repo) => repo.remoteUrl)).toEqual([
         'https://github.com/acme/legacy-service',
       ])
     })
@@ -173,7 +176,13 @@ describe('when running difflab-db migrate on PostgreSQL', () => {
     // Assert
     expect(migrateResult.exitCode).toBe(0)
     const appliedNames = await readPostgresMigrationNames(pgServer.connectionString)
-    expect(appliedNames).toEqual(['0001_initial', '0002_cloud_tenancy'])
+    expect(appliedNames).toEqual([
+      '0001_initial',
+      '0002_cloud_tenancy',
+      '0003_orgs_and_teams',
+      '0004_projects_to_workspaces',
+      '0005_org_rls',
+    ])
   })
 })
 

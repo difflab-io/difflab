@@ -1,20 +1,23 @@
 import type { GitRemote } from './git-remote.js'
-import type { Project } from './project.js'
+import type { Organization, OrganizationMember } from './organization.js'
+import type { Team, TeamMember } from './team.js'
 import type { User } from './user.js'
-import type { Workspace, WorkspaceMember } from './workspace.js'
+import type { Workspace } from './workspace.js'
 
 // Types -----------------------------------------------------------------------
 /** Kysely table map for shared tables present on both SQLite and PostgreSQL. */
 export type CoreDatabase = {
-  projects: Project
+  workspaces: Workspace
   git_remotes: GitRemote
 }
 
 /** Kysely table map for cloud-only tenancy tables present on PostgreSQL. */
 export type CloudDatabase = {
-  workspaces: Workspace
+  organizations: Organization
+  organization_members: OrganizationMember
+  teams: Team
+  team_members: TeamMember
   users: User
-  workspace_members: WorkspaceMember
 }
 
 /** Complete Kysely table map across shared and cloud-only tables. */
@@ -25,24 +28,40 @@ export { defineModel, type Model } from 'utils/model'
 export {
   DEFAULT_ACTOR,
   isoTimestampSchema,
-  LOCAL_WORKSPACE_ID,
-  projectKeySchema,
-  validateProjectKey,
-  validateWorkspaceId,
-  workspaceIdSchema,
-  workspaceRoleSchema,
+  LOCAL_ORGANIZATION_ID,
+  organizationIdSchema,
+  organizationRoleSchema,
+  teamRoleSchema,
+  validateOrganizationId,
+  validateWorkspaceKey,
+  workspaceKeySchema,
   type ActorContext,
 } from './common.js'
 export { GitRemoteModel, gitRemoteSchema, type GitRemote } from './git-remote.js'
-export { ProjectModel, projectSchema, type Project, type ProjectWithRemotes } from './project.js'
+export {
+  OrganizationMemberModel,
+  OrganizationModel,
+  organizationMemberSchema,
+  organizationSchema,
+  organizationSlugSchema,
+  type Organization,
+  type OrganizationMember,
+  type OrganizationRole,
+} from './organization.js'
+export {
+  TeamMemberModel,
+  TeamModel,
+  teamMemberSchema,
+  teamSchema,
+  teamSlugSchema,
+  type Team,
+  type TeamMember,
+  type TeamRole,
+} from './team.js'
 export { UserModel, userSchema, type User } from './user.js'
 export {
-  WorkspaceMemberModel,
   WorkspaceModel,
-  workspaceMemberSchema,
   workspaceSchema,
-  workspaceSlugSchema,
   type Workspace,
-  type WorkspaceMember,
-  type WorkspaceRole,
+  type WorkspaceWithRemotes,
 } from './workspace.js'

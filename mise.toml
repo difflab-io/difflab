@@ -35,7 +35,7 @@ run = 'echo "Completed e2e/web suite."'
 [tasks."e2e:smoke"]
 description = "Run fast web and CLI smoke specs"
 depends = ["install"]
-run = "bun test --timeout 30000 e2e/web/project-service.spec.ts e2e/cli/help.spec.ts e2e/cli/projects.spec.ts"
+run = "bun test --timeout 30000 e2e/web/workspace-service.spec.ts e2e/cli/help.spec.ts e2e/cli/workspaces.spec.ts"
 
 [tasks."e2e:list"]
 description = "List all end-to-end spec files"

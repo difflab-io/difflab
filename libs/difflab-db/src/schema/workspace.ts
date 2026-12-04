@@ -1,47 +1,51 @@
 import { defineModel } from 'utils/model'
+import { tryValidate } from 'utils/zodx'
 import { z } from 'zod'
-import { isoTimestampSchema, workspaceIdSchema, workspaceRoleSchema } from './common.js'
+import { WorkspaceValidationError } from '../errors.js'
+import {
+  isoTimestampSchema,
+  organizationIdSchema,
+  validateWorkspaceKey,
+  workspaceKeySchema,
+} from './common.js'
+import type { GitRemote } from './git-remote.js'
 
 // Constants -------------------------------------------------------------------
-/** Zod schema for lowercase URL-safe workspace slugs (`2..63` chars). */
-export const workspaceSlugSchema = z
+const workspaceNameSchema = z
   .string()
   .trim()
-  .toLowerCase()
-  .regex(
-    /^[a-z0-9][a-z0-9-]{1,62}$/,
-    'Workspace slug must be 2-63 lowercase letters, digits, or hyphens',
-  )
+  .min(1, 'Workspace name must be nonempty and at most 100 characters')
+  .max(100, 'Workspace name must be nonempty and at most 100 characters')
 
 /** Zod schema for a `workspaces` record (mapped directly via Kysely `CamelCasePlugin`). */
 export const workspaceSchema = z.strictObject({
-  id: workspaceIdSchema,
-  slug: workspaceSlugSchema,
-  name: z.string().trim().min(1, 'Workspace name must be nonempty'),
-  createdAt: isoTimestampSchema,
-})
-
-/** Zod schema for a `workspace_members` record (mapped directly via Kysely `CamelCasePlugin`). */
-export const workspaceMemberSchema = z.strictObject({
-  workspaceId: workspaceIdSchema,
-  userId: z.string().min(1),
-  role: workspaceRoleSchema,
+  id: z.string().min(1),
+  organizationId: organizationIdSchema,
+  key: workspaceKeySchema,
+  name: workspaceNameSchema,
+  createdByUserId: z.string().min(1).nullable(),
   createdAt: isoTimestampSchema,
 })
 
 // Types -----------------------------------------------------------------------
-/** Supported role values for a workspace member. */
-export type WorkspaceRole = z.infer<typeof workspaceRoleSchema>
-
-/** Cloud `Workspace` model shared directly between Kysely (`CamelCasePlugin`) and application callers. */
+/** Persisted `Workspace` table model shared directly between Kysely and application callers. */
 export type Workspace = z.infer<typeof workspaceSchema>
 
-/** Cloud `WorkspaceMember` model shared directly between Kysely (`CamelCasePlugin`) and application callers. */
-export type WorkspaceMember = z.infer<typeof workspaceMemberSchema>
+/** `Workspace` model hydrated with its linked `gitRemotes`. */
+export type WorkspaceWithRemotes = Workspace & { gitRemotes: GitRemote[] }
 
 // API -------------------------------------------------------------------------
-/** Model definition for `Workspace` records with generic `parse` and `validate`. */
-export const WorkspaceModel = defineModel({ schema: workspaceSchema })
-
-/** Model definition for `WorkspaceMember` records with generic `parse` and `validate`. */
-export const WorkspaceMemberModel = defineModel({ schema: workspaceMemberSchema })
+/** Model definition for `Workspace` records and key/name validation. */
+export const WorkspaceModel = defineModel({
+  schema: workspaceSchema,
+  methods: {
+    /** Normalize and validate a workspace key. */
+    validateKey: validateWorkspaceKey,
+    /** Trim and validate a workspace display name (`1..100` chars). */
+    validateName(name: string): string {
+      const result = tryValidate(workspaceNameSchema, name)
+      if (!result.ok) throw new WorkspaceValidationError(result.error, { cause: result.cause })
+      return result.data
+    },
+  },
+})

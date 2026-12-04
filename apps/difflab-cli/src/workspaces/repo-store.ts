@@ -1,12 +1,51 @@
-import { mkdir, readlink, symlink } from 'node:fs/promises'
+import { mkdir, readlink, rename, symlink, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { RepoStoreError } from '../errors.js'
-import { addPathToGitExcludes } from 'utils/gitx'
+import type { DifflabPaths } from 'difflab-config'
 import { lstatOrNull } from 'utils/fsx'
+import { addPathToGitExcludes } from 'utils/gitx'
+import { RepoStoreError } from '../errors.js'
 
 // API -------------------------------------------------------------------------
+/** Automatically migrate `$DIFFLAB_HOME/projects` to `$DIFFLAB_HOME/workspaces` with a relative compatibility symlink. */
+export async function ensureWorkspaceStoreMigrated(paths: DifflabPaths): Promise<boolean> {
+  const legacyStat = await lstatOrNull(paths.legacyProjects)
+  const currentStat = await lstatOrNull(paths.workspaces)
+  if (!legacyStat || legacyStat.isSymbolicLink() || !legacyStat.isDirectory() || currentStat) {
+    return false
+  }
+  await rename(paths.legacyProjects, paths.workspaces)
+  try {
+    await symlink('workspaces', paths.legacyProjects)
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+  }
+  return true
+}
+
+/** Repoint an untracked `.difflab` symlink from a legacy `projects/` target to the matching `workspaces/` directory. */
+export async function repointLegacyRepoSymlink(
+  root: string,
+  legacyTarget: string,
+  target: string,
+): Promise<boolean> {
+  const link = join(root, '.difflab')
+  const entry = await lstatOrNull(link)
+  if (!entry?.isSymbolicLink()) return false
+  const currentResolved = resolve(root, await readlink(link))
+  if (currentResolved !== resolve(legacyTarget)) return false
+  const targetStat = await lstatOrNull(target)
+  if (!targetStat?.isDirectory()) return false
+  await unlink(link)
+  await symlink(target, link)
+  return true
+}
+
 /** Check that repository store paths are safe without creating or changing anything. */
-export async function preflightRepoStore(root: string, target: string): Promise<void> {
+export async function preflightRepoStore(
+  root: string,
+  target: string,
+  legacyTarget?: string,
+): Promise<void> {
   for (const path of [root, dirname(target)]) {
     const entry = await lstatOrNull(path)
     if (entry && !entry.isDirectory())
@@ -20,7 +59,10 @@ export async function preflightRepoStore(root: string, target: string): Promise<
   if (entry) {
     if (!entry.isSymbolicLink())
       throw new RepoStoreError(`Refusing to replace existing .difflab path: ${link}`)
-    if (resolve(root, await readlink(link)) !== resolve(target))
+    const resolved = resolve(root, await readlink(link))
+    const matchesTarget = resolved === resolve(target)
+    const matchesLegacy = legacyTarget ? resolved === resolve(legacyTarget) : false
+    if (!matchesTarget && !matchesLegacy)
       throw new RepoStoreError(`.difflab already links elsewhere: ${link}`)
   }
 }
@@ -49,14 +91,18 @@ export async function ensureRepoStore(
   root: string,
   target: string,
   excludePath?: string,
+  legacyTarget?: string,
 ): Promise<void> {
-  await preflightRepoStore(root, target)
+  await preflightRepoStore(root, target, legacyTarget)
   if (!(await lstatOrNull(target))) {
     try {
       await mkdir(target, { recursive: true, mode: 0o700 })
     } catch (error) {
       if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
     }
+  }
+  if (legacyTarget) {
+    await repointLegacyRepoSymlink(root, legacyTarget, target)
   }
   const link = join(root, '.difflab')
   if (!(await lstatOrNull(link))) {

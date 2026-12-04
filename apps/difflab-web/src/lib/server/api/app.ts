@@ -8,10 +8,14 @@ import {
   loggingMiddleware,
 } from './middleware/index.js'
 import { createHealthRoutes } from './routes/health.js'
+import { createOrganizationRoutes } from './routes/organizations.js'
 import { createProjectRoutes } from './routes/projects.js'
+import { createWorkspaceRoutes } from './routes/workspaces.js'
 import { AuthService } from './services/auth.js'
+import { OrganizationService } from './services/organizations.js'
 import { ProjectService } from './services/projects.js'
 import { VersionService } from './services/version.js'
+import { WorkspaceService } from './services/workspaces.js'
 import type { ApiEnv } from './types.js'
 
 // Constants -------------------------------------------------------------------
@@ -29,6 +33,8 @@ export const OPENAPI_DOCUMENTATION = {
 export function createApiApp(): Hono<ApiEnv> {
   const app = new Hono<ApiEnv>().basePath('/api')
   const authService = new AuthService()
+  const organizationService = new OrganizationService()
+  const workspaceService = new WorkspaceService()
   const projectService = new ProjectService()
   const versionService = new VersionService()
 
@@ -38,6 +44,8 @@ export function createApiApp(): Hono<ApiEnv> {
   app.onError(createErrorHandler(versionService))
 
   app.route('/health', createHealthRoutes(authService, versionService))
+  app.route('/organizations', createOrganizationRoutes(organizationService, authService))
+  app.route('/workspaces', createWorkspaceRoutes(workspaceService, authService))
   app.route('/projects', createProjectRoutes(projectService, authService))
 
   app.get(

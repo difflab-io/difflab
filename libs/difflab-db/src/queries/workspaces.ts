@@ -1,96 +1,133 @@
 import { randomUUID } from 'node:crypto'
 import type { Kysely } from 'kysely'
-import { isUniqueConstraintError, type DatabaseConfig } from '../db.js'
-import { DifflabDbError, ProjectConflictError, ProjectValidationError } from '../errors.js'
+import { isUniqueConstraintError } from '../db.js'
 import {
-  WorkspaceMemberModel,
+  WorkspaceConflictError,
+  WorkspaceNotFoundError,
+  WorkspaceValidationError,
+} from '../errors.js'
+import {
+  DEFAULT_ACTOR,
+  GitRemoteModel,
+  validateOrganizationId,
   WorkspaceModel,
+  type ActorContext,
   type DifflabDatabase,
-  type Workspace,
-  type WorkspaceMember,
-  type WorkspaceRole,
+  type GitRemote,
+  type WorkspaceWithRemotes,
 } from '../schema/index.js'
 
 // API -------------------------------------------------------------------------
-/** Create cloud workspace and membership queries bound to a PostgreSQL Kysely instance. */
-export function createWorkspaceQueries(
-  db: Kysely<DifflabDatabase>,
-  dialect: DatabaseConfig['dialect'],
-) {
-  const assertCloudDialect = () => {
-    if (dialect !== 'postgres') {
-      throw new DifflabDbError('Workspace queries require a PostgreSQL database')
-    }
-  }
-
+/** Create workspace CRUD queries bound to a Kysely database instance. */
+export function createWorkspaceQueries(db: Kysely<DifflabDatabase>) {
   return {
-    async createWorkspace(input: { id?: string; slug: string; name: string }): Promise<Workspace> {
-      assertCloudDialect()
+    async createWorkspace(
+      key: string,
+      name: string,
+      initialOrigins: string[] = [],
+      actor: ActorContext = DEFAULT_ACTOR,
+    ): Promise<WorkspaceWithRemotes> {
+      const organizationId = validateOrganizationId(actor.organizationId)
       const validated = WorkspaceModel.validate({
-        id: input.id ?? randomUUID(),
-        slug: input.slug,
-        name: input.name,
+        id: randomUUID(),
+        organizationId,
+        key,
+        name,
+        createdByUserId: actor.userId,
         createdAt: new Date().toISOString(),
       })
       if (!validated.ok) {
-        throw new ProjectValidationError(validated.error, { cause: validated.cause })
+        throw new WorkspaceValidationError(validated.error, { cause: validated.cause })
       }
       const workspace = validated.data
+      const normalizedRemotes = initialOrigins.map(GitRemoteModel.normalizeUrl)
+      const uniqueUrls = new Set(normalizedRemotes.map((item) => item.url))
+      if (uniqueUrls.size !== normalizedRemotes.length) {
+        throw new WorkspaceConflictError('Duplicate Git remote URLs')
+      }
+
       try {
-        await db.insertInto('workspaces').values(workspace).execute()
-        return workspace
+        return await db.transaction().execute(async (tx) => {
+          await tx.insertInto('workspaces').values(workspace).execute()
+          const gitRemotes: GitRemote[] = []
+          for (const remote of normalizedRemotes) {
+            const record: GitRemote = {
+              id: randomUUID(),
+              organizationId,
+              workspaceId: workspace.id,
+              workspaceKey: workspace.key,
+              remoteUrl: remote.url,
+              slug: remote.slug,
+              createdByUserId: actor.userId,
+              createdAt: new Date().toISOString(),
+            }
+            await tx.insertInto('git_remotes').values(record).execute()
+            gitRemotes.push(record)
+          }
+          return { ...workspace, gitRemotes }
+        })
       } catch (error) {
         if (isUniqueConstraintError(error)) {
-          throw new ProjectConflictError(`Workspace already exists: ${workspace.slug}`, {
-            cause: error,
-          })
+          throw new WorkspaceConflictError(
+            `Workspace key or Git remote already exists: ${workspace.key}`,
+            { cause: error },
+          )
         }
         throw error
       }
     },
 
-    async getWorkspaceBySlug(slug: string): Promise<Workspace | null> {
-      assertCloudDialect()
-      const row = await db
-        .selectFrom('workspaces')
-        .selectAll()
-        .where('slug', '=', slug.trim().toLowerCase())
-        .executeTakeFirst()
-      return row ?? null
-    },
+    async listWorkspaces(actor: ActorContext = DEFAULT_ACTOR): Promise<WorkspaceWithRemotes[]> {
+      const organizationId = validateOrganizationId(actor.organizationId)
+      return db.transaction().execute(async (tx) => {
+        const workspaces = await tx
+          .selectFrom('workspaces')
+          .selectAll()
+          .where('organizationId', '=', organizationId)
+          .orderBy('key', 'asc')
+          .execute()
 
-    async upsertMember(input: {
-      workspaceId: string
-      userId: string
-      role: WorkspaceRole
-    }): Promise<WorkspaceMember> {
-      assertCloudDialect()
-      const validated = WorkspaceMemberModel.validate({
-        workspaceId: input.workspaceId,
-        userId: input.userId,
-        role: input.role,
-        createdAt: new Date().toISOString(),
+        const remotes = await tx
+          .selectFrom('git_remotes')
+          .selectAll()
+          .where('organizationId', '=', organizationId)
+          .orderBy('createdAt', 'asc')
+          .orderBy('id', 'asc')
+          .execute()
+
+        return workspaces.map((workspace) => ({
+          ...workspace,
+          gitRemotes: remotes.filter((remote) => remote.workspaceId === workspace.id),
+        }))
       })
-      if (!validated.ok) {
-        throw new ProjectValidationError(validated.error, { cause: validated.cause })
-      }
-      const candidate = validated.data
-      return await db
-        .insertInto('workspace_members')
-        .values(candidate)
-        .onConflict((oc) => oc.columns(['workspaceId', 'userId']).doUpdateSet({ role: input.role }))
-        .returningAll()
-        .executeTakeFirstOrThrow()
     },
 
-    async listMembers(workspaceId: string): Promise<WorkspaceMember[]> {
-      assertCloudDialect()
-      return await db
-        .selectFrom('workspace_members')
-        .selectAll()
-        .where('workspaceId', '=', workspaceId)
-        .orderBy('createdAt', 'asc')
-        .execute()
+    async getWorkspaceById(
+      key: string,
+      actor: ActorContext = DEFAULT_ACTOR,
+    ): Promise<WorkspaceWithRemotes> {
+      const organizationId = validateOrganizationId(actor.organizationId)
+      const workspaceKey = WorkspaceModel.validateKey(key)
+      return db.transaction().execute(async (tx) => {
+        const workspace = await tx
+          .selectFrom('workspaces')
+          .selectAll()
+          .where('organizationId', '=', organizationId)
+          .where('key', '=', workspaceKey)
+          .executeTakeFirst()
+        if (!workspace) throw new WorkspaceNotFoundError(workspaceKey)
+
+        const gitRemotes = await tx
+          .selectFrom('git_remotes')
+          .selectAll()
+          .where('organizationId', '=', organizationId)
+          .where('workspaceId', '=', workspace.id)
+          .orderBy('createdAt', 'asc')
+          .orderBy('id', 'asc')
+          .execute()
+
+        return { ...workspace, gitRemotes }
+      })
     },
   }
 }

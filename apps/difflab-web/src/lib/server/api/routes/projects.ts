@@ -25,6 +25,10 @@ export function createProjectRoutes(
   const router = new Hono<ApiEnv>()
 
   router.use('*', createRequireAuthMiddleware(authService))
+  router.use('*', async (c, next) => {
+    await next()
+    c.res.headers.set('deprecation', 'true')
+  })
 
   router.get(
     '/',

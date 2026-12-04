@@ -1,4 +1,4 @@
-import type { GitRemote, ProjectWithRemotes } from 'difflab-db'
+import type { GitRemote, WorkspaceWithRemotes } from 'difflab-db'
 import { defineDTO } from 'utils/dto'
 import { z } from 'zod'
 
@@ -70,8 +70,8 @@ export const gitRemoteDTO = defineDTO<GitRemote, typeof gitRemoteSchema>({
   toDTO(remote) {
     return {
       id: remote.id,
-      workspaceId: remote.workspaceId,
-      projectKey: remote.projectKey,
+      workspaceId: remote.organizationId,
+      projectKey: remote.workspaceKey,
       remoteUrl: remote.remoteUrl,
       slug: remote.slug,
       createdAt: toIsoString(remote.createdAt),
@@ -79,16 +79,16 @@ export const gitRemoteDTO = defineDTO<GitRemote, typeof gitRemoteSchema>({
   },
 })
 
-/** Contract mapper between domain `ProjectWithRemotes` records and JSON API `ApiProject` payloads. */
-export const projectDTO = defineDTO<ProjectWithRemotes, typeof projectSchema>({
+/** @deprecated Contract mapper for legacy `/api/projects*` payloads (removed in DIFF-333). */
+export const projectDTO = defineDTO<WorkspaceWithRemotes, typeof projectSchema>({
   schema: projectSchema,
-  toDTO(project) {
-    const createdAt = toIsoString(project.createdAt)
+  toDTO(workspace) {
+    const createdAt = toIsoString(workspace.createdAt)
     return {
-      workspaceId: project.workspaceId,
-      key: project.key,
-      name: project.name,
-      gitRemotes: project.gitRemotes.map(gitRemoteDTO.toDTO),
+      workspaceId: workspace.organizationId,
+      key: workspace.key,
+      name: workspace.name,
+      gitRemotes: workspace.gitRemotes.map(gitRemoteDTO.toDTO),
       createdAt,
       updatedAt: createdAt,
     }

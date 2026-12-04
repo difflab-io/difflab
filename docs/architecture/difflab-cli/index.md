@@ -163,7 +163,7 @@ When `DIFFLAB_MODE=local` is set without `DIFFLAB_API_URL`, `withProjectBackend`
 #### Command and MCP Tool Boundary
 
 | Surface | Command or Tool | Local Filesystem | Workspace State (`local.sqlite` or `/api/*`) | Works Offline Without Remote |
-| :--- | :--- | :--- | :--- | :--- |
+| :-- | :-- | :-- | :-- | :-- |
 | CLI | `difflab setup` | Reads tools, templates, hooks | None | Yes |
 | CLI | `difflab templates list`, `scaffold` | Reads/writes `$DIFFLAB_HOME/templates/` and target files | None | Yes |
 | CLI | `difflab mcp serve`, `mcp setup` | Reads/writes local agent MCP configs | None | Yes |
@@ -177,7 +177,7 @@ When `DIFFLAB_MODE=local` is set without `DIFFLAB_API_URL`, `withProjectBackend`
 #### Deployment Model Matrix
 
 | Model | CLI Configuration | Server Process | Auth | Database |
-| :--- | :--- | :--- | :--- | :--- |
+| :-- | :-- | :-- | :-- | :-- |
 | 1. Hosted Cloud (Default) | Default remote Difflab API (+ token + workspace) | Vercel (`apps/difflab-web`, `VERCEL=1`) | OIDC (UI) + Bearer token (CLI) | Neon PostgreSQL |
 | 2. Self-Hosted / Local Server | `DIFFLAB_API_URL=http://127.0.0.1:<port>` or custom URL | `difflab server up` (embedded `dist/web/`) | Disabled by default on loopback; `token` or `oidc` when env vars set | `$DIFFLAB_HOME/local.sqlite` or `DATABASE_URL` |
 | 3. Offline Direct SQLite | `DIFFLAB_MODE=local` (no `DIFFLAB_API_URL`) | None | None | `$DIFFLAB_HOME/local.sqlite` (WAL) |

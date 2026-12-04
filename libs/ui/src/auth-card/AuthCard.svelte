@@ -71,9 +71,11 @@
               {#if user.email}
                 <div class="text-xs text-muted-foreground">{user.email}</div>
               {/if}
-              <div class="text-xs text-muted-foreground">
-                Workspace: {user.workspaceId} · Auth: {user.via}
-              </div>
+              {#if mode !== 'local'}
+                <div class="text-xs text-muted-foreground">
+                  Organization: {user.organizationId} · Auth: {user.via}
+                </div>
+              {/if}
             </VStack>
           </div>
         {:else}

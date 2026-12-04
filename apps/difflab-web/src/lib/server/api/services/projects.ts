@@ -26,16 +26,16 @@ export class ProjectService {
 
   async list(session: AuthenticatedSession): Promise<ApiProject[]> {
     const db = await getWebRuntime().getDb()
-    const projects = await db.projects.listProjects(toActor(session))
+    const workspaces = await db.workspaces.listWorkspaces(toActor(session))
     this.logger
-      .withMetadata({ workspace: session.workspaceId, count: projects.length })
+      .withMetadata({ organization: session.organizationId, count: workspaces.length })
       .debug('api.projects.listed')
-    return projects.map(projectDTO.toDTO)
+    return workspaces.map(projectDTO.toDTO)
   }
 
   async create(session: AuthenticatedSession, input: CreateProjectRequest): Promise<ApiProject> {
     const db = await getWebRuntime().getDb()
-    const project = await db.projects.createProject(
+    const workspace = await db.workspaces.createWorkspace(
       input.key,
       input.name,
       input.repositoryUrls,
@@ -43,25 +43,25 @@ export class ProjectService {
     )
     this.logger
       .withMetadata({
-        workspace: session.workspaceId,
-        project_key: project.key,
-        remotes: project.gitRemotes.length,
+        organization: session.organizationId,
+        workspace_key: workspace.key,
+        remotes: workspace.gitRemotes.length,
       })
       .debug('api.projects.created')
-    return projectDTO.toDTO(project)
+    return projectDTO.toDTO(workspace)
   }
 
   async get(session: AuthenticatedSession, key: string): Promise<ApiProject> {
     const db = await getWebRuntime().getDb()
-    const project = await db.projects.getProjectById(key, toActor(session))
+    const workspace = await db.workspaces.getWorkspaceById(key, toActor(session))
     this.logger
       .withMetadata({
-        workspace: session.workspaceId,
-        project_key: project.key,
-        remotes: project.gitRemotes.length,
+        organization: session.organizationId,
+        workspace_key: workspace.key,
+        remotes: workspace.gitRemotes.length,
       })
       .debug('api.projects.fetched')
-    return projectDTO.toDTO(project)
+    return projectDTO.toDTO(workspace)
   }
 
   async linkRepository(
@@ -70,15 +70,15 @@ export class ProjectService {
     remoteUrl: string,
   ): Promise<ApiGitRemote> {
     const db = await getWebRuntime().getDb()
-    const remote = await db.gitRemotes.linkGitRemoteToProject(
+    const remote = await db.gitRemotes.linkGitRemoteToWorkspace(
       projectKey,
       remoteUrl,
       toActor(session),
     )
     this.logger
       .withMetadata({
-        workspace: session.workspaceId,
-        project_key: remote.projectKey,
+        organization: session.organizationId,
+        workspace_key: remote.workspaceKey,
         slug: remote.slug,
       })
       .debug('api.projects.repository_linked')
@@ -89,7 +89,7 @@ export class ProjectService {
 // Helpers ---------------------------------------------------------------------
 function toActor(session: AuthenticatedSession) {
   return {
-    workspaceId: session.workspaceId,
+    organizationId: session.organizationId,
     userId: session.userId,
   }
 }

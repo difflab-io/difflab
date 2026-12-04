@@ -138,28 +138,28 @@ flowchart TD
 
 #### Deployment Targets
 
-| Dimension          | Vercel Hosted                                                                           | Generic Self-Hosted                                    | Purely Local (`difflab ui`)                     |
-| :----------------- | :-------------------------------------------------------------------------------------- | :----------------------------------------------------- | :---------------------------------------------- |
-| SvelteKit adapter  | `@sveltejs/adapter-vercel`                                                              | `@sveltejs/adapter-node`                               | `@sveltejs/adapter-node`                        |
-| Artifact           | Vercel serverless bundle                                                                | OCI image (`ghcr.io/difflab-io/difflab-web:<version>`) | `@difflab/difflab-web@<cliVersion>` npm package |
-| Database           | Neon PostgreSQL (`neon.Database`)                                                       | Any PostgreSQL 15+                                     | `$DIFFLAB_HOME/local.sqlite` (WAL)              |
-| Migration trigger  | `mise run //apps/difflab-web:migrate <env>`                                             | One-shot `migrate` service in `docker-compose.yml`     | Automatic on `DifflabDb.openLocal`              |
-| UI authentication  | Generic OIDC (`DIFFLAB_AUTH_PROVIDER=oidc`, wired to Kinde in `cloudvoyant/difflab-io`) | Generic OIDC or static token                           | Loopback bypass (`DIFFLAB_MODE=local`)          |
-| CLI authentication | Bearer token + `x-difflab-workspace`                                                    | Bearer token + `x-difflab-workspace`                   | Direct SQLite (no HTTP)                         |
+| Dimension | Vercel Hosted | Generic Self-Hosted | Purely Local (`difflab ui`) |
+| :-- | :-- | :-- | :-- |
+| SvelteKit adapter | `@sveltejs/adapter-vercel` | `@sveltejs/adapter-node` | `@sveltejs/adapter-node` |
+| Artifact | Vercel serverless bundle | OCI image (`ghcr.io/difflab-io/difflab-web:<version>`) | `@difflab/difflab-web@<cliVersion>` npm package |
+| Database | Neon PostgreSQL (`neon.Database`) | Any PostgreSQL 15+ | `$DIFFLAB_HOME/local.sqlite` (WAL) |
+| Migration trigger | `mise run //apps/difflab-web:migrate <env>` | One-shot `migrate` service in `docker-compose.yml` | Automatic on `DifflabDb.openLocal` |
+| UI authentication | Generic OIDC (`DIFFLAB_AUTH_PROVIDER=oidc`, wired to Kinde in `cloudvoyant/difflab-io`) | Generic OIDC or static token | Loopback bypass (`DIFFLAB_MODE=local`) |
+| CLI authentication | Bearer token + `x-difflab-workspace` | Bearer token + `x-difflab-workspace` | Direct SQLite (no HTTP) |
 
 #### Environment Variables
 
-| Environment Variable                                                        | Modes               | Purpose                                                                                                                                            |
-| :-------------------------------------------------------------------------- | :------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DIFFLAB_MODE`                                                              | All                 | Selects `local` (SQLite, loopback bypass) or `cloud` (PostgreSQL, auth required). Defaults to `cloud` when `DATABASE_URL` is set.                  |
-| `DATABASE_URL`                                                              | Hosted, self-hosted | PostgreSQL connection string (`postgres://...`). Required when `DIFFLAB_MODE=cloud`.                                                               |
-| `DIFFLAB_HOME`                                                              | Local               | Local state directory for `local.sqlite`, `templates/`, and `projects/`. Defaults to `~/.difflab`.                                                 |
-| `DIFFLAB_AUTH_PROVIDER`                                                     | Hosted, self-hosted | Selects `oidc` (generic OIDC issuer), `token` (shared secret only), or `local` (loopback bypass).                                                  |
-| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `SESSION_SECRET` | Hosted, self-hosted | Generic OIDC discovery, PKCE client credentials, and session cookie encryption key required when `DIFFLAB_AUTH_PROVIDER=oidc`.                     |
-| `DIFFLAB_API_TOKEN`                                                         | Hosted, self-hosted | Bearer secret for remote `difflab-cli` calls to `/api/*`.                                                                                          |
-| `DIFFLAB_IMAGE_TAG`                                                         | Self-hosted         | OCI image tag used by both `migrate` and `web` services in `docker-compose.yml`. Defaults to the CLI version when invoked through the CLI wrapper. |
-| `HOST` and `PORT`                                                           | Self-hosted, local  | Bind address and port for `build/index.js`. Local mode forces `127.0.0.1` and defaults `PORT` to `0` (ephemeral free port).                        |
-| `VERCEL`                                                                    | Hosted build        | Set automatically during Vercel builds to switch `svelte.config.js` to `@sveltejs/adapter-vercel`.                                                 |
+| Environment Variable | Modes | Purpose |
+| :-- | :-- | :-- |
+| `DIFFLAB_MODE` | All | Selects `local` (SQLite, loopback bypass) or `cloud` (PostgreSQL, auth required). Defaults to `cloud` when `DATABASE_URL` is set. |
+| `DATABASE_URL` | Hosted, self-hosted | PostgreSQL connection string (`postgres://...`). Required when `DIFFLAB_MODE=cloud`. |
+| `DIFFLAB_HOME` | Local | Local state directory for `local.sqlite`, `templates/`, and `projects/`. Defaults to `~/.difflab`. |
+| `DIFFLAB_AUTH_PROVIDER` | Hosted, self-hosted | Selects `oidc` (generic OIDC issuer), `token` (shared secret only), or `local` (loopback bypass). |
+| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `SESSION_SECRET` | Hosted, self-hosted | Generic OIDC discovery, PKCE client credentials, and session cookie encryption key required when `DIFFLAB_AUTH_PROVIDER=oidc`. |
+| `DIFFLAB_API_TOKEN` | Hosted, self-hosted | Bearer secret for remote `difflab-cli` calls to `/api/*`. |
+| `DIFFLAB_IMAGE_TAG` | Self-hosted | OCI image tag used by both `migrate` and `web` services in `docker-compose.yml`. Defaults to the CLI version when invoked through the CLI wrapper. |
+| `HOST` and `PORT` | Self-hosted, local | Bind address and port for `build/index.js`. Local mode forces `127.0.0.1` and defaults `PORT` to `0` (ephemeral free port). |
+| `VERCEL` | Hosted build | Set automatically during Vercel builds to switch `svelte.config.js` to `@sveltejs/adapter-vercel`. |
 
 ## Implementation
 

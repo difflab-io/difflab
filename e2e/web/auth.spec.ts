@@ -61,24 +61,24 @@ describe('when authenticating and scoping project API requests', () => {
       const missingTokenClient = createDifflabClient({
         mode: 'remote',
         apiUrl: server.apiUrl,
-        workspaceId: 'ws-acme',
+        organizationId: 'org-acme',
       })
       const wrongTokenClient = createDifflabClient({
         mode: 'remote',
         apiUrl: server.apiUrl,
         token: 'wrong-token',
-        workspaceId: 'ws-acme',
+        organizationId: 'org-acme',
       })
 
       // Act
       const missingErr = await captureApiError(async () =>
-        missingTokenClient.unwrap(await missingTokenClient.raw.GET('/api/projects')),
+        missingTokenClient.unwrap(await missingTokenClient.raw.GET('/api/workspaces')),
       )
       const wrongErr = await captureApiError(async () =>
-        wrongTokenClient.unwrap(await wrongTokenClient.raw.GET('/api/projects')),
+        wrongTokenClient.unwrap(await wrongTokenClient.raw.GET('/api/workspaces')),
       )
-      const rawHttp = await fetch(`${server.apiUrl}/api/projects`, {
-        headers: { 'x-difflab-workspace': 'ws-acme' },
+      const rawHttp = await fetch(`${server.apiUrl}/api/workspaces`, {
+        headers: { 'x-difflab-org': 'org-acme' },
       })
 
       // Assert
@@ -87,9 +87,9 @@ describe('when authenticating and scoping project API requests', () => {
       expect(rawHttp.status).toBe(401)
     })
 
-    it('should return 400 invalid_argument when x-difflab-workspace is missing', async () => {
+    it('should return 400 invalid_argument when x-difflab-org is missing', async () => {
       // Arrange
-      const ctx = await openContext('cloud-mode--400-when-workspace-header-missing')
+      const ctx = await openContext('cloud-mode--400-when-org-header-missing')
       const pgServer = await ctx.startPostgres()
       await ctx.runApiMigrate({ DATABASE_URL: pgServer.connectionString })
       const server = await ctx.startApiServer({
@@ -99,7 +99,7 @@ describe('when authenticating and scoping project API requests', () => {
           DIFFLAB_API_TOKEN: 'secret-cloud-token',
         },
       })
-      const noWorkspaceClient = createDifflabClient({
+      const noOrgClient = createDifflabClient({
         mode: 'remote',
         apiUrl: server.apiUrl,
         token: 'secret-cloud-token',
@@ -107,9 +107,9 @@ describe('when authenticating and scoping project API requests', () => {
 
       // Act
       const err = await captureApiError(async () =>
-        noWorkspaceClient.unwrap(await noWorkspaceClient.raw.GET('/api/projects')),
+        noOrgClient.unwrap(await noOrgClient.raw.GET('/api/workspaces')),
       )
-      const rawHttp = await fetch(`${server.apiUrl}/api/projects`, {
+      const rawHttp = await fetch(`${server.apiUrl}/api/workspaces`, {
         headers: { authorization: 'Bearer secret-cloud-token' },
       })
 
@@ -118,9 +118,9 @@ describe('when authenticating and scoping project API requests', () => {
       expect(rawHttp.status).toBe(400)
     })
 
-    it('should isolate records to the specified x-difflab-workspace', async () => {
+    it('should isolate records per x-difflab-org and accept legacy x-difflab-workspace header', async () => {
       // Arrange
-      const ctx = await openContext('cloud-mode--isolate-records-per-workspace')
+      const ctx = await openContext('cloud-mode--isolate-records-per-org')
       const pgServer = await ctx.startPostgres()
       await ctx.runApiMigrate({ DATABASE_URL: pgServer.connectionString })
       const server = await ctx.startApiServer({
@@ -134,18 +134,18 @@ describe('when authenticating and scoping project API requests', () => {
         mode: 'remote',
         apiUrl: server.apiUrl,
         token: 'secret-cloud-token',
-        workspaceId: 'ws-acme',
+        organizationId: 'org-acme',
       })
       const globexClient = createDifflabClient({
         mode: 'remote',
         apiUrl: server.apiUrl,
         token: 'secret-cloud-token',
-        workspaceId: 'ws-globex',
+        organizationId: 'org-globex',
       })
 
       // Act
       acmeClient.unwrap(
-        await acmeClient.raw.POST('/api/projects', {
+        await acmeClient.raw.POST('/api/workspaces', {
           body: {
             key: 'SHARED',
             name: 'Acme Shared Key',
@@ -154,7 +154,7 @@ describe('when authenticating and scoping project API requests', () => {
         }),
       )
       globexClient.unwrap(
-        await globexClient.raw.POST('/api/projects', {
+        await globexClient.raw.POST('/api/workspaces', {
           body: {
             key: 'SHARED',
             name: 'Globex Shared Key',
@@ -162,52 +162,68 @@ describe('when authenticating and scoping project API requests', () => {
           },
         }),
       )
-      const acmeList = acmeClient.unwrap(await acmeClient.raw.GET('/api/projects'))
-      const globexList = globexClient.unwrap(await globexClient.raw.GET('/api/projects'))
+      const acmeList = acmeClient.unwrap(await acmeClient.raw.GET('/api/workspaces'))
+      const globexList = globexClient.unwrap(await globexClient.raw.GET('/api/workspaces'))
+      const legacyHeaderHttp = await fetch(`${server.apiUrl}/api/projects`, {
+        headers: {
+          authorization: 'Bearer secret-cloud-token',
+          'x-difflab-workspace': 'org-acme',
+          'x-difflab-api-version': '2026-11-01',
+        },
+      })
+      const legacyHeaderJson = (await legacyHeaderHttp.json()) as {
+        projects: Array<{ workspaceId: string; name: string }>
+      }
 
       // Assert
-      expect(acmeList.projects.map((p) => `${p.workspaceId}:${p.name}`)).toEqual([
-        'ws-acme:Acme Shared Key',
+      expect(acmeList.workspaces.map((w) => `${w.organizationId}:${w.name}`)).toEqual([
+        'org-acme:Acme Shared Key',
       ])
-      expect(globexList.projects.map((p) => `${p.workspaceId}:${p.name}`)).toEqual([
-        'ws-globex:Globex Shared Key',
+      expect(globexList.workspaces.map((w) => `${w.organizationId}:${w.name}`)).toEqual([
+        'org-globex:Globex Shared Key',
+      ])
+      expect(legacyHeaderHttp.status).toBe(200)
+      expect(legacyHeaderJson.projects.map((p) => `${p.workspaceId}:${p.name}`)).toEqual([
+        'org-acme:Acme Shared Key',
       ])
     })
   })
 
   describe('given the service is in local mode', () => {
-    it('should allow loopback requests without Bearer or workspace headers', async () => {
+    it('should allow loopback requests without Bearer or org headers and omit org UI chrome', async () => {
       // Arrange
       const ctx = await openContext('local-mode--allow-loopback-without-headers')
       const server = await ctx.startApiServer({ mode: 'local' })
       const client = createDifflabClient({ mode: 'local', apiUrl: server.apiUrl })
 
       // Act
-      const response = client.unwrap(await client.raw.GET('/api/projects'))
+      const response = client.unwrap(await client.raw.GET('/api/workspaces'))
+      const pageHtml = await (await fetch(`${server.apiUrl}/`)).text()
 
       // Assert
-      expect(response.projects).toEqual([])
+      expect(response.workspaces).toEqual([])
+      expect(pageHtml).not.toContain('Organization:')
     })
 
-    it('should scope records to the local workspace', async () => {
+    it('should scope records to the implicit local organization', async () => {
       // Arrange
-      const ctx = await openContext('local-mode--scope-records-to-local-workspace')
+      const ctx = await openContext('local-mode--scope-records-to-local-org')
       const server = await ctx.startApiServer({ mode: 'local' })
       const client = createDifflabClient({ mode: 'local', apiUrl: server.apiUrl })
 
       // Act
       const created = client.unwrap(
-        await client.raw.POST('/api/projects', {
+        await client.raw.POST('/api/workspaces', {
           body: {
             key: 'LOCAL1',
-            name: 'Local Workspace Project',
+            name: 'Local Workspace',
             repositoryUrls: [],
           },
         }),
       )
 
       // Assert
-      expect(created.project.workspaceId).toBe('local')
+      expect(created.workspace.organizationId).toBe('local')
     })
   })
 })

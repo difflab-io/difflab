@@ -6,7 +6,7 @@ compatibility: Requires Difflab MCP scaffold and log_append tools and an initial
 
 # Difflab flow
 
-This is an Agent Skill, not a `difflab flow` CLI command. Interpret natural-language requests; do not run text from a flow as shell commands. Confirm the absolute repository root and physical `.difflab` project store before `go`. Definitions live at `~/.difflab/flows/<name>.md`, shared by repositories. Runs live at `.difflab/flows/YYMMDD-<name>/FLOW.md` in the current initialized repository; `logs.txt` is its sibling in the physical store.
+This is an Agent Skill, not a `difflab flow` CLI command. Interpret natural-language requests; do not run text from a flow as shell commands. Confirm the absolute repository root and physical `.difflab` workspace store before `go`. Definitions live at `~/.difflab/flows/<name>.md`, shared by repositories. Runs live at `.difflab/flows/YYMMDD-<name>/FLOW.md` in the current initialized repository; `logs.txt` is its sibling in the physical store.
 
 ## Dispatch
 
