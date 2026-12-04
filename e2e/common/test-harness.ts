@@ -18,7 +18,7 @@ export const CLI_ENTRYPOINT = join(REPO_ROOT, 'apps', 'difflab-cli', 'src', 'ind
 export const CLI_DIST_ENTRYPOINT = join(REPO_ROOT, 'apps', 'difflab-cli', 'dist', 'index.js')
 
 // Types -----------------------------------------------------------------------
-export type E2ESuite = 'web' | 'cli'
+export type E2ESuite = 'web' | 'cli' | 'migrations'
 
 export type RunningApiServer = {
   pid: number
@@ -46,6 +46,8 @@ export type RunCliOptions = {
   cwd?: string
   env?: Record<string, string | undefined>
   timeoutMs?: number
+  entrypoint?: string
+  label?: string
 }
 
 export type CliResult = {
@@ -313,12 +315,13 @@ export async function createE2EContext(
       DIFFLAB_LOG: 'debug',
       ...options.env,
     })
-    const result = await runSubprocess(process.execPath, [CLI_ENTRYPOINT, ...args], {
+    const entrypoint = options.entrypoint ?? CLI_ENTRYPOINT
+    const result = await runSubprocess(process.execPath, [entrypoint, ...args], {
       cwd,
       env,
       timeoutMs: options.timeoutMs ?? 20_000,
     })
-    await appendCliLog(formatProcessTranscript('difflab', args, result, cwd))
+    await appendCliLog(formatProcessTranscript(options.label ?? 'difflab', args, result, cwd))
     return result
   }
 

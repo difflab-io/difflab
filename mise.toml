@@ -11,16 +11,21 @@ DIFFLAB_HOME = "{{config_root}}/.tmp/difflab-home"
 bun = "1.4.2"
 
 [monorepo]
-config_roots = ["apps/*", "libs/*", "e2e/cli", "e2e/web"]
+config_roots = ["apps/*", "libs/*", "e2e/cli", "e2e/web", "e2e/migrations"]
 
 [tasks.install]
 description = "Install workspace Bun dependencies"
 run = "bun install"
 
 [tasks.e2e]
-description = "Run all web and CLI end-to-end test suites"
-depends = ["//e2e/web:test", "//e2e/cli:test"]
+description = "Run all web, CLI, and migration end-to-end test suites"
+depends = ["//e2e/web:test", "//e2e/cli:test", "//e2e/migrations:test"]
 run = 'echo "Completed all E2E suites. Inspect retained artifacts under e2e/outputs/."'
+
+[tasks."e2e:migrations"]
+description = "Run old-CLI-to-current migration end-to-end specs"
+depends = ["//e2e/migrations:test"]
+run = 'echo "Completed e2e/migrations suite. Inspect before/after artifacts under e2e/outputs/migrations/."'
 
 [tasks."e2e:cli"]
 description = "Run difflab-cli and MCP end-to-end specs"
@@ -39,4 +44,4 @@ run = "bun test --timeout 30000 e2e/web/workspace-service.spec.ts e2e/cli/help.s
 
 [tasks."e2e:list"]
 description = "List all end-to-end spec files"
-run = "find e2e/web e2e/cli -name '*.spec.ts' | sort"
+run = "find e2e/web e2e/cli e2e/migrations -name '*.spec.ts' | sort"
