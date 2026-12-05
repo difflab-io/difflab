@@ -200,9 +200,9 @@ async function connectSqlite(
     plugins: [new CamelCasePlugin()],
   })
   try {
+    await sql`PRAGMA busy_timeout = 5000`.execute(db)
     await sql`PRAGMA journal_mode = WAL`.execute(db)
     await sql`PRAGMA foreign_keys = ON`.execute(db)
-    await sql`PRAGMA busy_timeout = 5000`.execute(db)
     return db
   } catch (error) {
     await db.destroy()
