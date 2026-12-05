@@ -136,6 +136,14 @@ export class OrganizationService {
     const org = await this.requireAccessibleOrganization(session, orgSlug)
     const team = await db.teams.getTeamBySlug(org.id, teamSlug)
     if (!team) throw new TeamNotFoundError(teamSlug)
+    const existingOrgRole = await db.organizations.getMemberRole(org.id, input.userId)
+    if (!existingOrgRole) {
+      await db.organizations.upsertMember({
+        organizationId: org.id,
+        userId: input.userId,
+        role: 'member',
+      })
+    }
     const member = await db.teams.upsertTeamMember({
       teamId: team.id,
       userId: input.userId,
