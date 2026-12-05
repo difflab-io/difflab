@@ -39,6 +39,25 @@ describe('given apps/difflab-web with configured version bounds', () => {
     expect(response.headers.get(API_HEADERS.deprecation)).toBeNull()
   })
 
+  it('when sending a compatible patch within the active pre-1.0 minor range, then it succeeds, while a different minor returns 426', async () => {
+    // Arrange
+    const ctx = await openContext('semver-breaking-range-negotiation')
+    const server = await ctx.startApiServer({ mode: 'local' })
+
+    // Act
+    const compatible = await fetch(`${server.apiUrl}/api/workspaces`, {
+      headers: { [API_HEADERS.apiVersion]: '0.18.4' },
+    })
+    const incompatibleMinor = await fetch(`${server.apiUrl}/api/workspaces`, {
+      headers: { [API_HEADERS.apiVersion]: '0.19.0' },
+    })
+
+    // Assert
+    expect(compatible.status).toBe(200)
+    expect(compatible.headers.get(API_HEADERS.apiVersion)).toBe('0.18.4')
+    expect(incompatibleMinor.status).toBe(426)
+  })
+
   it('when sending the deprecated 2026-11-01 API version header, then it succeeds and returns deprecation and sunset headers', async () => {
     // Arrange
     const ctx = await openContext('deprecated-api-version-headers')

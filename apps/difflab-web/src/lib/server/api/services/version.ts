@@ -1,5 +1,5 @@
 import { createAppLogger, type ILogLayer } from 'utils/logx'
-import { compareSemver } from 'utils/semver'
+import { compareSemver, isSemverCompatible } from 'utils/semver'
 import {
   API_VERSION,
   getWebRuntime,
@@ -94,7 +94,10 @@ export class VersionService {
 
     const requestedApiVersion = input.apiVersion?.trim()
     if (requestedApiVersion) {
-      if (!this.supportedApiVersions.includes(requestedApiVersion)) {
+      const matched = this.supportedApiVersions.find((supported) =>
+        isSemverCompatible(requestedApiVersion, supported),
+      )
+      if (!matched) {
         const message = `Unsupported API version: ${requestedApiVersion}`
         this.logger
           .withMetadata({
@@ -138,7 +141,10 @@ export class VersionService {
     const bounds = this.getClientBounds()
     response.headers.set('x-difflab-api-version', apiVersion)
     response.headers.set('x-difflab-latest-client-version', bounds.latestClientVersion)
-    const retiring = this.retiringApiVersions[apiVersion]
+    const retiringKey = Object.keys(this.retiringApiVersions).find((candidate) =>
+      isSemverCompatible(apiVersion, candidate),
+    )
+    const retiring = retiringKey ? this.retiringApiVersions[retiringKey] : undefined
     if (retiring) {
       response.headers.set('deprecation', retiring.deprecation)
       response.headers.set('sunset', retiring.sunset)
