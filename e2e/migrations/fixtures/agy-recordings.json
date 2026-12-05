@@ -1,15 +1,16 @@
 {
   "recordings": {
     "hello-difflab-pre-migration": {
-      "prompt": "Implement the hello-difflab plan and complete the pre-migration flow",
+      "prompt": "Implement the hello-difflab plan, review, and flow before migration",
       "exitCode": 0,
       "stdout": [
         "[agy recording: hello-difflab-pre-migration]",
         "Reading .difflab/plans/261204-hello-difflab/PLAN.md",
         "Writing src/hello.js -> console.log('hello difflab')",
         "Updating .difflab/plans/261204-hello-difflab/PLAN.md (status: completed)",
+        "Updating .difflab/reviews/261204-hello-review/REVIEW.md (0 findings)",
         "Updating .difflab/flows/261204-hello-flow/FLOW.md (status: completed)",
-        "Done: hello difflab program implemented under legacy projects/ store."
+        "Done: hello difflab program, review, and flow completed under legacy projects/ store."
       ],
       "stderr": [],
       "files": [
@@ -22,29 +23,26 @@
           "content": "# Plan: Hello Difflab (pre-migration)\n\n- **Status:** completed\n\n## Intent\n\nCreate a small JavaScript program that logs `hello difflab` to stdout.\n\n## Phases\n\n### Phase 1: Implement greeting script\n\n- [x] Create `src/hello.js` with `console.log('hello difflab')`.\n- [x] Run `bun src/hello.js` and confirm it prints `hello difflab`.\n"
         },
         {
-          "path": ".difflab/plans/261204-hello-difflab/logs.txt",
-          "content": "[261204 08:40:00]: Created plan 261204-hello-difflab via difflab@0.17.0.\n[261204 08:40:01]: Implemented src/hello.js and verified stdout.\n"
+          "path": ".difflab/reviews/261204-hello-review/REVIEW.md",
+          "content": "# Review: Hello Difflab (pre-migration)\n\n- **Intent:** Verify `src/hello.js` prints `hello difflab`.\n- **Overall Assessment:** Clean; zero findings.\n"
         },
         {
           "path": ".difflab/flows/261204-hello-flow/FLOW.md",
-          "content": "# Flow run: hello-difflab (pre-migration)\n\n- **Status:** completed\n- **Plan:** .difflab/plans/261204-hello-difflab/PLAN.md\n\n## Steps\n\n- [x] 1. draft-plan — scaffolded via difflab@0.17.0\n- [x] 2. implement — replayed agy recording hello-difflab-pre-migration\n"
-        },
-        {
-          "path": ".difflab/flows/261204-hello-flow/logs.txt",
-          "content": "[261204 08:40:00]: Step 1 complete: draft-plan.\n[261204 08:40:01]: Step 2 complete: implement (src/hello.js).\n"
+          "content": "# Flow run: hello-difflab (pre-migration)\n\n- **Status:** completed\n- **Plan:** .difflab/plans/261204-hello-difflab/PLAN.md\n- **Review:** .difflab/reviews/261204-hello-review/REVIEW.md\n\n## Steps\n\n- [x] 1. draft-plan — scaffolded via difflab@0.17.0 MCP\n- [x] 2. implement — replayed agy recording hello-difflab-pre-migration\n- [x] 3. review — scaffolded and completed REVIEW.md\n"
         }
       ]
     },
     "hello-difflab-post-migration": {
-      "prompt": "Repeat the hello-difflab plan and flow after migrating to workspaces",
+      "prompt": "Repeat the hello-difflab plan, review, and flow after migrating to workspaces",
       "exitCode": 0,
       "stdout": [
         "[agy recording: hello-difflab-post-migration]",
         "Reading .difflab/plans/261204-hello-workspace/PLAN.md",
         "Writing src/hello-workspace.js -> console.log('hello difflab from workspace')",
         "Updating .difflab/plans/261204-hello-workspace/PLAN.md (status: completed)",
+        "Updating .difflab/reviews/261204-hello-workspace-review/REVIEW.md (0 findings)",
         "Updating .difflab/flows/261204-hello-workspace-flow/FLOW.md (status: completed)",
-        "Done: post-migration workspace plan and flow completed."
+        "Done: post-migration workspace plan, review, and flow completed."
       ],
       "stderr": [],
       "files": [
@@ -57,16 +55,12 @@
           "content": "# Plan: Hello Difflab Workspace (post-migration)\n\n- **Status:** completed\n\n## Intent\n\nRepeat the greeting workflow after migrating from `projects/` to `workspaces/`.\n\n## Phases\n\n### Phase 1: Implement workspace greeting script\n\n- [x] Create `src/hello-workspace.js` with `console.log('hello difflab from workspace')`.\n- [x] Run `bun src/hello-workspace.js` and confirm it prints `hello difflab from workspace`.\n"
         },
         {
-          "path": ".difflab/plans/261204-hello-workspace/logs.txt",
-          "content": "[261204 08:41:00]: Created plan 261204-hello-workspace after difflab migrate.\n[261204 08:41:01]: Implemented src/hello-workspace.js and verified stdout.\n"
+          "path": ".difflab/reviews/261204-hello-workspace-review/REVIEW.md",
+          "content": "# Review: Hello Difflab Workspace (post-migration)\n\n- **Intent:** Verify `src/hello-workspace.js` prints `hello difflab from workspace`.\n- **Overall Assessment:** Clean; zero findings.\n"
         },
         {
           "path": ".difflab/flows/261204-hello-workspace-flow/FLOW.md",
-          "content": "# Flow run: hello-difflab-workspace (post-migration)\n\n- **Status:** completed\n- **Plan:** .difflab/plans/261204-hello-workspace/PLAN.md\n\n## Steps\n\n- [x] 1. draft-plan — scaffolded via current difflab CLI\n- [x] 2. implement — replayed agy recording hello-difflab-post-migration\n"
-        },
-        {
-          "path": ".difflab/flows/261204-hello-workspace-flow/logs.txt",
-          "content": "[261204 08:41:00]: Step 1 complete: draft-plan.\n[261204 08:41:01]: Step 2 complete: implement (src/hello-workspace.js).\n"
+          "content": "# Flow run: hello-difflab-workspace (post-migration)\n\n- **Status:** completed\n- **Plan:** .difflab/plans/261204-hello-workspace/PLAN.md\n- **Review:** .difflab/reviews/261204-hello-workspace-review/REVIEW.md\n\n## Steps\n\n- [x] 1. draft-plan — scaffolded via current difflab MCP\n- [x] 2. implement — replayed agy recording hello-difflab-post-migration\n- [x] 3. review — scaffolded and completed REVIEW.md\n"
         }
       ]
     }

@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { cp, lstat, mkdir, readdir, readlink, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -9,17 +10,22 @@ export type MigrationSnapshotInput = {
   repoDir: string
 }
 
-/** Captured directory trees for root `difflab-home` and project-specific `repo`. */
+/** Table-by-table dump of `$DIFFLAB_HOME/local.sqlite`. */
+export type SqliteDump = Record<string, Array<Record<string, unknown>>>
+
+/** Captured directory trees and SQLite dump for root `difflab-home` and project-specific `repo`. */
 export type MigrationSnapshotResult = {
   snapshotDir: string
   difflabHomeSnapshot: string
   repoSnapshot: string
   difflabHomeTree: string
   repoTree: string
+  dbDumpPath: string
+  dbDump: SqliteDump
 }
 
 // API -------------------------------------------------------------------------
-/** Copy root `difflab-home` and project-specific `repo` artifacts into `outputs/.../<label>/` with tree dumps. */
+/** Copy root `difflab-home`, `local.sqlite` dump, and project-specific `repo` artifacts into `outputs/.../<label>/`. */
 export async function snapshotMigrationState(
   label: 'before' | 'after',
   input: MigrationSnapshotInput,
@@ -27,6 +33,7 @@ export async function snapshotMigrationState(
   const snapshotDir = join(input.rootDir, label)
   const difflabHomeSnapshot = join(snapshotDir, 'difflab-home')
   const repoSnapshot = join(snapshotDir, 'repo')
+  const dbDumpPath = join(snapshotDir, 'db-dump.json')
 
   await rm(snapshotDir, { recursive: true, force: true })
   await mkdir(snapshotDir, { recursive: true })
@@ -54,6 +61,9 @@ export async function snapshotMigrationState(
     })
   }
 
+  const dbDump = await dumpLocalSqlite(join(input.difflabHome, 'local.sqlite'))
+  await writeFile(dbDumpPath, `${JSON.stringify(dbDump, null, 2)}\n`, 'utf8')
+
   const difflabHomeTree = await renderTree(input.difflabHome, 'difflab-home')
   const repoTree = await renderTree(input.repoDir, 'repo', new Set(['.git']))
 
@@ -66,10 +76,12 @@ export async function snapshotMigrationState(
     repoSnapshot,
     difflabHomeTree,
     repoTree,
+    dbDumpPath,
+    dbDump,
   }
 }
 
-/** Write a human-readable `summary.md` comparing `before` and `after` root and project-specific trees. */
+/** Write a human-readable `summary.md` comparing `before` and `after` root, repo, and SQLite DB state. */
 export async function writeMigrationSummary(
   rootDir: string,
   before: MigrationSnapshotResult,
@@ -79,7 +91,13 @@ export async function writeMigrationSummary(
   const content = [
     '# Migration E2E Artifact Summary',
     '',
-    '## Before Migration (published `difflab@0.17.0`)',
+    '## Before Migration (published `difflab@0.17.0` + MCP)',
+    '',
+    '### SQLite `local.sqlite` (`before/db-dump.json`)',
+    '',
+    '```json',
+    JSON.stringify(before.dbDump, null, 2),
+    '```',
     '',
     '### Root `difflab-home/`',
     '',
@@ -93,7 +111,13 @@ export async function writeMigrationSummary(
     before.repoTree,
     '```',
     '',
-    '## After Migration (current `difflab` + repeated ops)',
+    '## After Migration (current `difflab` + MCP + repeated ops)',
+    '',
+    '### SQLite `local.sqlite` (`after/db-dump.json`)',
+    '',
+    '```json',
+    JSON.stringify(after.dbDump, null, 2),
+    '```',
     '',
     '### Root `difflab-home/`',
     '',
@@ -113,6 +137,25 @@ export async function writeMigrationSummary(
 }
 
 // Helpers ---------------------------------------------------------------------
+async function dumpLocalSqlite(dbPath: string): Promise<SqliteDump> {
+  if (!(await lstatOrNull(dbPath))) return {}
+  const db = new Database(dbPath, { readonly: true })
+  try {
+    const tables = db
+      .query<{ name: string }, []>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      )
+      .all()
+    const dump: SqliteDump = {}
+    for (const { name } of tables) {
+      dump[name] = db.query<Record<string, unknown>, []>(`SELECT * FROM "${name}"`).all()
+    }
+    return dump
+  } finally {
+    db.close()
+  }
+}
+
 async function renderTree(
   dir: string,
   rootLabel: string,
