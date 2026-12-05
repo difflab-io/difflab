@@ -1,5 +1,24 @@
 // API -------------------------------------------------------------------------
 export {
+  AppShell,
+  iconRailClass,
+  railLinkVariants,
+  topBarClass,
+  type AppShellProps,
+  type ShellAccountOption,
+  type ShellSection,
+  type ShellWorkspaceOption,
+} from './app-shell/index.js'
+export {
+  ArtifactView,
+  artifactItemVariants,
+  filterPillVariants,
+  markdownBodyClass,
+  type ArtifactViewProps,
+  type UiArtifactFile,
+  type UiArtifactItem,
+} from './artifacts/index.js'
+export {
   AuthCard,
   authCardVariants,
   authErrorClass,

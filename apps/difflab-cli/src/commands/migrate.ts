@@ -155,13 +155,34 @@ async function runPushToRemote(
     return
   }
 
+  let organizationId = config.remote?.organizationId
+  if (!options.client && !organizationId && config.remote) {
+    const discoveryClient = createDifflabClient({
+      mode: 'remote',
+      apiUrl: config.remote.apiUrl,
+      token: config.remote.token,
+      clientVersion: options.clientVersion ?? process.env.PREMISE_PACKAGE_VERSION ?? '0.1.0',
+    })
+    try {
+      const { organizations } = discoveryClient.unwrap(
+        await discoveryClient.raw.GET('/api/organizations'),
+      )
+      const personal = organizations.find((org) => org.kind === 'personal')
+      if (personal) {
+        organizationId = personal.id
+      }
+    } catch {
+      // Fall back to explicit DIFFLAB_ORG validation on the workspace call below.
+    }
+  }
+
   const client =
     options.client ??
     createDifflabClient({
       mode: 'remote',
       apiUrl: config.remote!.apiUrl,
       token: config.remote!.token,
-      organizationId: config.remote!.organizationId,
+      organizationId,
       clientVersion: options.clientVersion ?? process.env.PREMISE_PACKAGE_VERSION ?? '0.1.0',
     })
 

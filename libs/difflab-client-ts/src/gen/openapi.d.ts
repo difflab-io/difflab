@@ -17,6 +17,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/me/personal-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim a globally unique personal handle for the authenticated user */
+        post: operations["createPersonalAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/namespaces/{handle}/workspaces/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch a workspace by owner handle and key (allows unauthenticated read if public) */
+        get: operations["getNamespaceWorkspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/organizations": {
         parameters: {
             query?: never;
@@ -119,6 +153,24 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /** Update workspace display name or public/private visibility */
+        patch: operations["updateWorkspace"];
+        trace?: never;
+    };
+    "/api/workspaces/{key}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer a workspace from a personal account or org into a target organization */
+        post: operations["transferWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -133,6 +185,74 @@ export interface paths {
         put?: never;
         /** Link a canonical Git remote URL to an existing workspace */
         post: operations["linkWorkspaceRepository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{key}/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List synced or local artifacts in a workspace with optional filters */
+        get: operations["listWorkspaceArtifacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{key}/artifacts/{kind}/{repoSlug}/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch full file contents for one workspace artifact */
+        get: operations["getWorkspaceArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{key}/sync/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compute two-way sync plan and issue short-lived presigned S3/GCS URLs */
+        post: operations["planWorkspaceSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{key}/sync/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify uploaded presigned objects and commit artifact metadata rows */
+        post: operations["commitWorkspaceSync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -251,7 +371,245 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createPersonalAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    handle: string;
+                    displayName?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created personal account */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        organization: {
+                            id: string;
+                            slug: string;
+                            name: string;
+                            /** @enum {string} */
+                            kind: "personal" | "org";
+                            ownerUserId: string | null;
+                            createdAt: string;
+                        };
+                        defaultTeam: {
+                            id: string;
+                            organizationId: string;
+                            slug: string;
+                            name: string;
+                            isDefault: boolean;
+                            createdAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Validation or reserved handle error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Handle already taken or user already has a personal account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getNamespaceWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                handle: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace details */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        workspace: {
+                            organizationId: string;
+                            key: string;
+                            name: string;
+                            /** @enum {string} */
+                            visibility: "private" | "public";
+                            gitRemotes: {
+                                id: string;
+                                organizationId: string;
+                                workspaceKey: string;
+                                remoteUrl: string;
+                                slug: string;
+                                createdAt: string;
+                            }[];
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid workspace key */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Authentication required for private workspace */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Workspace not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -283,6 +641,9 @@ export interface operations {
                             id: string;
                             slug: string;
                             name: string;
+                            /** @enum {string} */
+                            kind: "personal" | "org";
+                            ownerUserId: string | null;
                             createdAt: string;
                         }[];
                     };
@@ -297,7 +658,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -316,7 +677,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -355,6 +716,9 @@ export interface operations {
                             id: string;
                             slug: string;
                             name: string;
+                            /** @enum {string} */
+                            kind: "personal" | "org";
+                            ownerUserId: string | null;
                             createdAt: string;
                         };
                         defaultTeam: {
@@ -377,7 +741,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -396,7 +760,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -415,7 +779,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -434,7 +798,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -468,6 +832,9 @@ export interface operations {
                             id: string;
                             slug: string;
                             name: string;
+                            /** @enum {string} */
+                            kind: "personal" | "org";
+                            ownerUserId: string | null;
                             createdAt: string;
                         };
                     };
@@ -482,7 +849,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -501,7 +868,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -520,7 +887,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -570,7 +937,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -589,7 +956,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -608,7 +975,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -665,7 +1032,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -684,7 +1051,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -703,7 +1070,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -722,7 +1089,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -741,7 +1108,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -803,7 +1170,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -822,7 +1189,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -841,7 +1208,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -860,7 +1227,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -892,6 +1259,8 @@ export interface operations {
                             organizationId: string;
                             key: string;
                             name: string;
+                            /** @enum {string} */
+                            visibility: "private" | "public";
                             gitRemotes: {
                                 id: string;
                                 organizationId: string;
@@ -915,7 +1284,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -934,7 +1303,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -953,7 +1322,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -977,6 +1346,11 @@ export interface operations {
                 "application/json": {
                     key: string;
                     name: string;
+                    /**
+                     * @default private
+                     * @enum {string}
+                     */
+                    visibility?: "private" | "public";
                     /** @default [] */
                     repositoryUrls?: string[];
                 };
@@ -994,6 +1368,8 @@ export interface operations {
                             organizationId: string;
                             key: string;
                             name: string;
+                            /** @enum {string} */
+                            visibility: "private" | "public";
                             gitRemotes: {
                                 id: string;
                                 organizationId: string;
@@ -1017,7 +1393,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1036,7 +1412,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1055,7 +1431,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1074,7 +1450,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1108,6 +1484,8 @@ export interface operations {
                             organizationId: string;
                             key: string;
                             name: string;
+                            /** @enum {string} */
+                            visibility: "private" | "public";
                             gitRemotes: {
                                 id: string;
                                 organizationId: string;
@@ -1131,7 +1509,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1150,7 +1528,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1169,7 +1547,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1188,7 +1566,310 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    updateWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    /** @enum {string} */
+                    visibility?: "private" | "public";
+                };
+            };
+        };
+        responses: {
+            /** @description Updated workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        workspace: {
+                            organizationId: string;
+                            key: string;
+                            name: string;
+                            /** @enum {string} */
+                            visibility: "private" | "public";
+                            gitRemotes: {
+                                id: string;
+                                organizationId: string;
+                                workspaceKey: string;
+                                remoteUrl: string;
+                                slug: string;
+                                createdAt: string;
+                            }[];
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Workspace not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    transferWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    targetOrganizationSlug: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Transferred workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        workspace: {
+                            organizationId: string;
+                            key: string;
+                            name: string;
+                            /** @enum {string} */
+                            visibility: "private" | "public";
+                            gitRemotes: {
+                                id: string;
+                                organizationId: string;
+                                workspaceKey: string;
+                                remoteUrl: string;
+                                slug: string;
+                                createdAt: string;
+                            }[];
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden role or org-to-personal transfer blocked */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Workspace or target organization not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Target organization workspace key or Git remote conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1244,7 +1925,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1263,7 +1944,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1282,7 +1963,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1301,7 +1982,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1320,7 +2001,558 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listWorkspaceArtifacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace artifacts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        artifacts: {
+                            id: string;
+                            workspaceKey: string;
+                            repoSlug: string;
+                            /** @enum {string} */
+                            kind: "plan" | "flow" | "review" | "explore";
+                            slug: string;
+                            title: string;
+                            status: string | null;
+                            createdByUserId: string | null;
+                            updatedAt: string;
+                            fileCount: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Workspace not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getWorkspaceArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                kind: string;
+                repoSlug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Artifact detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        artifact: {
+                            id: string;
+                            workspaceKey: string;
+                            repoSlug: string;
+                            /** @enum {string} */
+                            kind: "plan" | "flow" | "review" | "explore";
+                            slug: string;
+                            title: string;
+                            status: string | null;
+                            createdByUserId: string | null;
+                            updatedAt: string;
+                            fileCount: number;
+                            files: {
+                                relativePath: string;
+                                content: string;
+                                sizeBytes: number;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid artifact parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Artifact or workspace not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    planWorkspaceSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    repoSlug: string;
+                    /** @enum {string} */
+                    prefer?: "local" | "remote";
+                    files: {
+                        /** @enum {string} */
+                        kind: "plan" | "flow" | "review" | "explore";
+                        slug: string;
+                        relativePath: string;
+                        sha256: string;
+                        sizeBytes: number;
+                        baseSha256?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Sync plan with presigned URLs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        uploads: {
+                            /** @enum {string} */
+                            kind: "plan" | "flow" | "review" | "explore";
+                            slug: string;
+                            relativePath: string;
+                            key: string;
+                            url: string;
+                            headers: {
+                                [key: string]: string;
+                            };
+                            expiresAt: string;
+                        }[];
+                        downloads: {
+                            /** @enum {string} */
+                            kind: "plan" | "flow" | "review" | "explore";
+                            slug: string;
+                            relativePath: string;
+                            sha256: string;
+                            sizeBytes: number;
+                            key: string;
+                            url: string;
+                            headers: {
+                                [key: string]: string;
+                            };
+                            expiresAt: string;
+                        }[];
+                        conflicts: {
+                            /** @enum {string} */
+                            kind: "plan" | "flow" | "review" | "explore";
+                            slug: string;
+                            relativePath: string;
+                            localSha256: string;
+                            remoteSha256: string;
+                        }[];
+                        unchanged: string[];
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Workspace not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Remote sync disabled in local mode */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    commitWorkspaceSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    repoSlug: string;
+                    artifacts: {
+                        /** @enum {string} */
+                        kind: "plan" | "flow" | "review" | "explore";
+                        slug: string;
+                        title: string;
+                        status: string | null;
+                        files: {
+                            relativePath: string;
+                            sha256: string;
+                            sizeBytes: number;
+                        }[];
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Committed artifacts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        committed: {
+                            id: string;
+                            workspaceKey: string;
+                            repoSlug: string;
+                            /** @enum {string} */
+                            kind: "plan" | "flow" | "review" | "explore";
+                            slug: string;
+                            title: string;
+                            status: string | null;
+                            createdByUserId: string | null;
+                            updatedAt: string;
+                            fileCount: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Workspace not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Referenced object missing in storage */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Remote sync disabled in local mode */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1375,7 +2607,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1394,7 +2626,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1413,7 +2645,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1477,7 +2709,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1496,7 +2728,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1515,7 +2747,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1534,7 +2766,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1591,7 +2823,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1610,7 +2842,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1629,7 +2861,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1648,7 +2880,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1704,7 +2936,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1723,7 +2955,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1742,7 +2974,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1761,7 +2993,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];
@@ -1780,7 +3012,7 @@ export interface operations {
                     "application/json": {
                         error: {
                             /** @enum {string} */
-                            code: "invalid_argument" | "unauthenticated" | "not_found" | "already_exists" | "upgrade_required" | "internal";
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
                             message: string;
                             minClientVersion?: string;
                             supportedApiVersions?: string[];

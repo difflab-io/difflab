@@ -56,6 +56,19 @@ export const difflabEnvSchema = z.object({
   OIDC_CLIENT_ID: optionalText,
   OIDC_CLIENT_SECRET: optionalText,
   SESSION_SECRET: optionalText,
+  DIFFLAB_STORAGE_PROVIDER: optionalText.pipe(z.enum(['none', 's3', 'gcs']).optional()),
+  DIFFLAB_S3_BUCKET: optionalText,
+  DIFFLAB_S3_REGION: optionalText,
+  DIFFLAB_S3_ENDPOINT: optionalText.pipe(
+    z.url('DIFFLAB_S3_ENDPOINT must be a valid URL').optional(),
+  ),
+  DIFFLAB_S3_ACCESS_KEY_ID: optionalText,
+  DIFFLAB_S3_SECRET_ACCESS_KEY: optionalText,
+  DIFFLAB_S3_FORCE_PATH_STYLE: optionalText.pipe(z.enum(['true', 'false']).optional()),
+  DIFFLAB_GCS_BUCKET: optionalText,
+  DIFFLAB_GCS_PROJECT_ID: optionalText,
+  DIFFLAB_GCS_CLIENT_EMAIL: optionalText,
+  DIFFLAB_GCS_PRIVATE_KEY: optionalText,
   HOST: optionalText,
   PORT: optionalText
     .transform((value) => (value === undefined ? undefined : Number(value)))
@@ -89,6 +102,33 @@ export type ApiMode = 'local' | 'cloud'
 
 /** Authentication provider mode for `difflab-web`. */
 export type AuthProviderKind = 'local' | 'token' | 'oidc'
+
+/** Object storage backend provider for remote `.difflab/` artifact sync. */
+export type StorageProviderKind = 'none' | 's3' | 'gcs'
+
+/** S3-compatible object storage configuration (self-hosted MinIO, RustFS, R2, or emulator). */
+export type S3StorageConfig = {
+  readonly bucket: string
+  readonly region: string
+  readonly endpoint?: string
+  readonly accessKeyId: string
+  readonly secretAccessKey: string
+  readonly forcePathStyle: boolean
+}
+
+/** Google Cloud Storage configuration (SaaS `difflab.io`). */
+export type GcsStorageConfig = {
+  readonly bucket: string
+  readonly projectId?: string
+  readonly clientEmail?: string
+  readonly privateKey?: string
+}
+
+/** Resolved artifact object storage configuration. */
+export type ArtifactStorageConfig =
+  | { readonly provider: 'none' }
+  | { readonly provider: 's3'; readonly s3: S3StorageConfig }
+  | { readonly provider: 'gcs'; readonly gcs: GcsStorageConfig }
 
 /** Generic OpenID Connect provider configuration resolved from `OIDC_*` environment variables. */
 export type OidcAuthConfig = {
@@ -128,6 +168,7 @@ export type DifflabConfig = {
   readonly apiToken?: string
   readonly minClientVersion?: string
   readonly latestClientVersion?: string
+  readonly storage: ArtifactStorageConfig
   readonly remote: RemoteApiConfig | null
 }
 
@@ -186,6 +227,7 @@ export function loadDifflabConfig(options: DifflabConfigLoadOptions = {}): Diffl
           ? 'local'
           : 'token')
   const oidc = resolveOidcConfig(authProviderKind, parsed)
+  const storage = resolveStorageConfig(parsed)
   const useLocalDirect = parsed.DIFFLAB_MODE === 'local' && !parsed.DIFFLAB_API_URL
   const organizationId = parsed.DIFFLAB_ORG ?? parsed.DIFFLAB_WORKSPACE
   const deprecatedWorkspaceEnv = !parsed.DIFFLAB_ORG && Boolean(parsed.DIFFLAB_WORKSPACE)
@@ -208,6 +250,7 @@ export function loadDifflabConfig(options: DifflabConfigLoadOptions = {}): Diffl
     apiToken: parsed.DIFFLAB_API_TOKEN,
     minClientVersion: parsed.DIFFLAB_MIN_CLIENT_VERSION,
     latestClientVersion: parsed.DIFFLAB_LATEST_CLIENT_VERSION,
+    storage,
     remote: useLocalDirect
       ? null
       : {
@@ -362,6 +405,54 @@ export async function writeRepoConfig(
 }
 
 // Helpers ---------------------------------------------------------------------
+function resolveStorageConfig(parsed: DifflabEnv): ArtifactStorageConfig {
+  const provider: StorageProviderKind = parsed.DIFFLAB_STORAGE_PROVIDER ?? 'none'
+  if (provider === 'none') {
+    return { provider: 'none' }
+  }
+  if (provider === 's3') {
+    const missing: string[] = []
+    if (!parsed.DIFFLAB_S3_BUCKET) {
+      missing.push('DIFFLAB_S3_BUCKET is required when DIFFLAB_STORAGE_PROVIDER=s3')
+    }
+    if (!parsed.DIFFLAB_S3_ACCESS_KEY_ID) {
+      missing.push('DIFFLAB_S3_ACCESS_KEY_ID is required when DIFFLAB_STORAGE_PROVIDER=s3')
+    }
+    if (!parsed.DIFFLAB_S3_SECRET_ACCESS_KEY) {
+      missing.push('DIFFLAB_S3_SECRET_ACCESS_KEY is required when DIFFLAB_STORAGE_PROVIDER=s3')
+    }
+    if (missing.length > 0) {
+      throw new DifflabConfigError(`Invalid Difflab configuration: ${missing.join('; ')}`)
+    }
+    return {
+      provider: 's3',
+      s3: {
+        bucket: parsed.DIFFLAB_S3_BUCKET!,
+        region: parsed.DIFFLAB_S3_REGION ?? 'us-east-1',
+        endpoint: parsed.DIFFLAB_S3_ENDPOINT,
+        accessKeyId: parsed.DIFFLAB_S3_ACCESS_KEY_ID!,
+        secretAccessKey: parsed.DIFFLAB_S3_SECRET_ACCESS_KEY!,
+        forcePathStyle:
+          parsed.DIFFLAB_S3_FORCE_PATH_STYLE === 'true' || Boolean(parsed.DIFFLAB_S3_ENDPOINT),
+      },
+    }
+  }
+  if (!parsed.DIFFLAB_GCS_BUCKET) {
+    throw new DifflabConfigError(
+      'Invalid Difflab configuration: DIFFLAB_GCS_BUCKET is required when DIFFLAB_STORAGE_PROVIDER=gcs',
+    )
+  }
+  return {
+    provider: 'gcs',
+    gcs: {
+      bucket: parsed.DIFFLAB_GCS_BUCKET,
+      projectId: parsed.DIFFLAB_GCS_PROJECT_ID,
+      clientEmail: parsed.DIFFLAB_GCS_CLIENT_EMAIL,
+      privateKey: parsed.DIFFLAB_GCS_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+    },
+  }
+}
+
 function resolveOidcConfig(
   authProviderKind: AuthProviderKind,
   parsed: DifflabEnv,

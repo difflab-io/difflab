@@ -10,6 +10,7 @@ import {
   type ApiTeam,
   type ApiTeamMember,
   type CreateOrganizationRequest,
+  type CreatePersonalAccountRequest,
   type CreateTeamRequest,
   type UpsertTeamMemberRequest,
 } from '../dtos/organizations.js'
@@ -64,6 +65,37 @@ export class OrganizationService {
     }
   }
 
+  async createPersonalAccount(
+    session: AuthenticatedSession,
+    input: CreatePersonalAccountRequest,
+  ): Promise<{ organization: ApiOrganization; defaultTeam: ApiTeam }> {
+    const db = await getWebRuntime().getDb()
+    let userId = session.userId
+    if (session.email) {
+      const user = await db.users.upsertUserByEmail({
+        id: session.userId ?? undefined,
+        email: session.email,
+        displayName: input.displayName?.trim() || session.name?.trim() || session.email,
+      })
+      userId = user.id
+    }
+    if (!userId) {
+      throw new OrganizationNotFoundError('Authenticated user identity is required')
+    }
+    const created = await db.organizations.createPersonalAccount({
+      userId,
+      handle: input.handle,
+      displayName: input.displayName ?? session.name ?? input.handle,
+    })
+    this.logger
+      .withMetadata({ personal_handle: created.organization.slug, owner: userId })
+      .debug('api.personal_account.created')
+    return {
+      organization: organizationDTO.toDTO(created.organization),
+      defaultTeam: teamDTO.toDTO(created.defaultTeam),
+    }
+  }
+
   async getBySlug(session: AuthenticatedSession, slug: string): Promise<ApiOrganization> {
     const org = await this.requireAccessibleOrganization(session, slug)
     return organizationDTO.toDTO(org)
@@ -104,6 +136,14 @@ export class OrganizationService {
     const org = await this.requireAccessibleOrganization(session, orgSlug)
     const team = await db.teams.getTeamBySlug(org.id, teamSlug)
     if (!team) throw new TeamNotFoundError(teamSlug)
+    const existingOrgRole = await db.organizations.getMemberRole(org.id, input.userId)
+    if (!existingOrgRole) {
+      await db.organizations.upsertMember({
+        organizationId: org.id,
+        userId: input.userId,
+        role: 'member',
+      })
+    }
     const member = await db.teams.upsertTeamMember({
       teamId: team.id,
       userId: input.userId,

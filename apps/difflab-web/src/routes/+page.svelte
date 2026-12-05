@@ -6,7 +6,7 @@
   let { data }: { data: PageData } = $props()
 
   async function handleSignIn() {
-    await authClient.signIn.social({ provider: 'oidc', callbackURL: '/' })
+    await authClient.signIn.social({ provider: 'oidc', callbackURL: '/', errorCallbackURL: '/' })
   }
 
   async function handleSignOut() {

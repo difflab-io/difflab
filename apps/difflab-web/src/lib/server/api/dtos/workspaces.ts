@@ -18,6 +18,7 @@ export const workspaceSchema = z.object({
   organizationId: z.string(),
   key: z.string(),
   name: z.string(),
+  visibility: z.enum(['private', 'public']),
   gitRemotes: z.array(workspaceGitRemoteSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -29,7 +30,36 @@ export const createWorkspaceRequestSchema = z.object({
     .string()
     .regex(/^[A-Za-z][A-Za-z0-9]{2,15}$/, 'Workspace key must be 3-16 letters or digits'),
   name: z.string().min(1, 'Workspace name is required').max(100),
+  visibility: z.enum(['private', 'public']).default('private'),
   repositoryUrls: z.array(z.string().min(1)).default([]),
+})
+
+/** Zod schema for `PATCH /api/workspaces/:key` request bodies. */
+export const updateWorkspaceRequestSchema = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  visibility: z.enum(['private', 'public']).optional(),
+})
+
+/** Zod schema for `PATCH /api/workspaces/:key` responses. */
+export const updateWorkspaceResponseSchema = z.object({
+  workspace: workspaceSchema,
+})
+
+/** Zod schema for `POST /api/workspaces/:key/transfer` request bodies. */
+export const transferWorkspaceRequestSchema = z.object({
+  targetOrganizationSlug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(
+      /^[a-z0-9][a-z0-9-]{1,47}$/,
+      'Target organization handle must be 2-48 lowercase letters, digits, or hyphens',
+    ),
+})
+
+/** Zod schema for `POST /api/workspaces/:key/transfer` responses. */
+export const transferWorkspaceResponseSchema = z.object({
+  workspace: workspaceSchema,
 })
 
 /** Zod schema for `POST /api/workspaces` responses. */
@@ -61,6 +91,8 @@ export const linkWorkspaceRepositoryResponseSchema = z.object({
 export type ApiWorkspaceGitRemote = z.infer<typeof workspaceGitRemoteSchema>
 export type ApiWorkspace = z.infer<typeof workspaceSchema>
 export type CreateWorkspaceRequest = z.infer<typeof createWorkspaceRequestSchema>
+export type UpdateWorkspaceRequest = z.infer<typeof updateWorkspaceRequestSchema>
+export type TransferWorkspaceRequest = z.infer<typeof transferWorkspaceRequestSchema>
 export type LinkWorkspaceRepositoryRequest = z.infer<typeof linkWorkspaceRepositoryRequestSchema>
 
 // API -------------------------------------------------------------------------
@@ -88,6 +120,7 @@ export const workspaceDTO = defineDTO<WorkspaceWithRemotes, typeof workspaceSche
       organizationId: workspace.organizationId,
       key: workspace.key,
       name: workspace.name,
+      visibility: workspace.visibility,
       gitRemotes: workspace.gitRemotes.map(workspaceGitRemoteDTO.toDTO),
       createdAt,
       updatedAt: createdAt,

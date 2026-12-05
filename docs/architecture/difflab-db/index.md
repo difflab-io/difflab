@@ -152,3 +152,10 @@ export type DatabaseConfig =
 - Project and Git remote queries and indexes: [projects.md](./projects.md)
 - Cloud workspace, user, and membership queries and RLS: [workspaces-and-users.md](./workspaces-and-users.md)
 - CLI consumer architecture: [../difflab-cli/index.md](../difflab-cli/index.md)
+
+## Namespaces, Visibility, Local Profile, and Artifacts Index (Migrations 0006–0008)
+
+- `0006_namespaces_and_visibility` (`cloud`): adds `organizations.kind` (`personal | org`), `organizations.owner_user_id`, and `users.username`. `RESERVED_HANDLES` (`difflab-db/handles`) blocks reserved platform, taxonomy, VCS, and wiki slugs.
+- `0007_workspace_visibility_local` (`shared`): adds `workspaces.visibility` (`private | public`) and the single-row `local_profile` table for Git-derived local handles.
+- `0008_artifacts_index` (`cloud`): creates the RLS-protected `artifacts` metadata index table keyed by `(organization_id, workspace_key, repo_slug, created_by_user_id, kind, slug)`.
+- `transferWorkspace` moves `workspaces`, `git_remotes`, and `artifacts` atomically for `personal -> org` and `org -> org` transfers and rejects `org -> personal` transfers with `WorkspaceTransferForbiddenError`.

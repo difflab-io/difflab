@@ -6,6 +6,7 @@ Records use a [MADR](https://adr.github.io/madr/)-derived format that compares o
 | --- | --- | --- |
 | [0001](0001-self-contained-web-vs-composable-containers/ADR.md) | proposed | Self-contained `difflab-web` with injected execution adapters vs. composable containers |
 | [0002](0002-org-team-workspace-taxonomy/ADR.md) | proposed | Organization, Team, and Workspace taxonomy with zero-ceremony local mode and seamless local-to-cloud crossover |
+| [0003](0003-namespaces-object-storage-and-sync/ADR.md) | proposed | Unified personal and org namespaces, UUID-scoped object storage with per-user org isolation, and brokered two-way sync |
 
 ## References
 

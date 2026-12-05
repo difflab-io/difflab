@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import {
   createDifflabClient,
@@ -82,6 +83,7 @@ export async function withWorkspaceBackend<T>(
   }
   const db = await DifflabDb.open({ mode: 'local', stateDir: config.paths.root })
   try {
+    await db.localProfile.ensureLocalProfile(readLocalGitUserProfile())
     return await fn(createLocalBackend(db))
   } finally {
     await db.close()
@@ -170,6 +172,24 @@ export async function getWorkspaceContext(
 }
 
 // Helpers ---------------------------------------------------------------------
+function readLocalGitUserProfile(): { name?: string | null; email?: string | null } {
+  const readGitConfig = (key: string): string | null => {
+    try {
+      const value = execFileSync('git', ['config', '--get', key], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim()
+      return value || null
+    } catch {
+      return null
+    }
+  }
+  return {
+    name: readGitConfig('user.name'),
+    email: readGitConfig('user.email'),
+  }
+}
+
 function createLocalBackend(db: DifflabDb): WorkspaceBackend {
   return {
     async createWorkspace({ key, name, repositoryUrls }) {

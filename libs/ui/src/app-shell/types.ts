@@ -1,0 +1,33 @@
+import type { Snippet } from 'svelte'
+
+// Types -----------------------------------------------------------------------
+/** Navigation section active in the minimal Difflab read-only shell. */
+export type ShellSection = 'home' | 'plans' | 'flows' | 'reviews'
+
+/** Minimal account/organization option rendered in the cloud account switcher. */
+export type ShellAccountOption = {
+  readonly slug: string
+  readonly name: string
+  readonly kind: 'personal' | 'org'
+}
+
+/** Minimal workspace option rendered in the workspace switcher. */
+export type ShellWorkspaceOption = {
+  readonly key: string
+  readonly name: string
+  readonly visibility: 'private' | 'public'
+}
+
+/** Props for `AppShell`. */
+export type AppShellProps = {
+  readonly mode: 'local' | 'cloud'
+  readonly owner: string
+  readonly workspaceKey: string
+  readonly workspaceName: string
+  readonly visibility: 'private' | 'public'
+  readonly activeSection: ShellSection
+  readonly accounts?: ShellAccountOption[]
+  readonly workspaces?: ShellWorkspaceOption[]
+  readonly userLabel?: string | null
+  readonly children: Snippet
+}

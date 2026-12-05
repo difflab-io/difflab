@@ -2,6 +2,7 @@ import { loadDifflabConfig, type DifflabConfig } from 'difflab-config'
 import { DifflabDb } from 'difflab-db'
 import { configureAppLogger, createAppLogger, resolveLogLevel } from 'utils/logx'
 import { createAuthProvider, type AuthProvider } from './auth/index.js'
+import { createObjectStorageAdapter, type ObjectStorageAdapter } from './storage/adapter.js'
 
 // Constants -------------------------------------------------------------------
 export const API_VERSION = '0.18.0'
@@ -31,6 +32,7 @@ export type WebRuntime = {
   readonly minClientVersion: string
   readonly latestClientVersion: string
   getDb(): Promise<DifflabDb>
+  getStorage(): Promise<ObjectStorageAdapter | null>
   close(): Promise<void>
 }
 
@@ -53,6 +55,7 @@ export function getWebRuntime(env: NodeJS.ProcessEnv = process.env): WebRuntime 
     const minClientVersion = config.minClientVersion ?? DEFAULT_MIN_CLIENT_VERSION
     const latestClientVersion = config.latestClientVersion ?? DEFAULT_LATEST_CLIENT_VERSION
     let dbPromise: Promise<DifflabDb> | null = null
+    let storagePromise: Promise<ObjectStorageAdapter | null> | null = null
 
     cachedRuntime = {
       config,
@@ -72,7 +75,17 @@ export function getWebRuntime(env: NodeJS.ProcessEnv = process.env): WebRuntime 
         }
         return dbPromise
       },
+      getStorage(): Promise<ObjectStorageAdapter | null> {
+        if (!storagePromise) {
+          storagePromise = createObjectStorageAdapter(config.storage).catch((error) => {
+            storagePromise = null
+            throw error
+          })
+        }
+        return storagePromise
+      },
       async close(): Promise<void> {
+        storagePromise = null
         if (!dbPromise) return
         const db = await dbPromise.catch(() => null)
         dbPromise = null

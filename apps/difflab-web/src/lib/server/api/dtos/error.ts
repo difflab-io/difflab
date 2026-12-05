@@ -5,8 +5,10 @@ import { z } from 'zod'
 export const apiErrorCodeSchema = z.enum([
   'invalid_argument',
   'unauthenticated',
+  'forbidden',
   'not_found',
   'already_exists',
+  'not_implemented',
   'upgrade_required',
   'internal',
 ])

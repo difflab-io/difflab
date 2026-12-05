@@ -8,8 +8,10 @@ import {
   loggingMiddleware,
 } from './middleware/index.js'
 import { createHealthRoutes } from './routes/health.js'
+import { createNamespaceRoutes } from './routes/namespaces.js'
 import { createOrganizationRoutes } from './routes/organizations.js'
 import { createProjectRoutes } from './routes/projects.js'
+import { createUserRoutes } from './routes/users.js'
 import { createWorkspaceRoutes } from './routes/workspaces.js'
 import { AuthService } from './services/auth.js'
 import { OrganizationService } from './services/organizations.js'
@@ -44,6 +46,8 @@ export function createApiApp(): Hono<ApiEnv> {
   app.onError(createErrorHandler(versionService))
 
   app.route('/health', createHealthRoutes(authService, versionService))
+  app.route('/users', createUserRoutes(organizationService, authService))
+  app.route('/namespaces', createNamespaceRoutes(workspaceService))
   app.route('/organizations', createOrganizationRoutes(organizationService, authService))
   app.route('/workspaces', createWorkspaceRoutes(workspaceService, authService))
   app.route('/projects', createProjectRoutes(projectService, authService))

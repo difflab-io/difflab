@@ -1,10 +1,12 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { AuthProviderKind, DifflabConfig } from 'difflab-config'
 import { DifflabWebAuthError } from '../../../errors.js'
+import { getWebRuntime } from '../runtime.js'
 import { createOidcAuthProvider, type BetterAuthInstance } from './oidc.js'
 
 // Constants -------------------------------------------------------------------
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Types -----------------------------------------------------------------------
 /** Authenticated caller identity attached to SvelteKit `event.locals`. */
@@ -39,7 +41,9 @@ export function createAuthProvider(config: DifflabConfig): AuthProvider {
       async resolveRequest(request: Request): Promise<AuthenticatedSession | null> {
         const bearer = resolveBearerToken(request, config.apiToken)
         if (bearer) return bearer
-        return await oidcProvider.resolveRequest(request)
+        const session = await oidcProvider.resolveRequest(request)
+        if (!session) return null
+        return await enrichOidcSession(request, session, config)
       },
     }
   }
@@ -85,8 +89,9 @@ function resolveBearerToken(request: Request, expectedToken?: string): Authentic
   if (!organizationId || organizationId.length > 64) {
     throw new DifflabWebAuthError('Missing or invalid x-difflab-org header', 400)
   }
+  const userId = request.headers.get('x-difflab-user')?.trim() || null
   return {
-    userId: null,
+    userId,
     email: null,
     name: null,
     organizationId,
@@ -99,4 +104,42 @@ function constantTimeEquals(a: string, b: string): boolean {
   const bufB = Buffer.from(b)
   if (bufA.length !== bufB.length) return false
   return timingSafeEqual(bufA, bufB)
+}
+
+async function enrichOidcSession(
+  request: Request,
+  session: AuthenticatedSession,
+  config: DifflabConfig,
+): Promise<AuthenticatedSession> {
+  if (config.mode !== 'cloud' || !config.databaseUrl) return session
+  const runtime = getWebRuntime()
+  if (runtime.config.mode !== 'cloud' || !runtime.config.databaseUrl) return session
+  const db = await runtime.getDb()
+  let userId = session.userId
+  if (session.email) {
+    const user = await db.users.upsertUserByEmail({
+      id: userId && UUID_REGEX.test(userId) ? userId : undefined,
+      email: session.email,
+      displayName: session.name?.trim() || session.email,
+    })
+    userId = user.id
+  }
+  const requestedOrg = request.headers.get('x-difflab-org')?.trim()
+  if (!requestedOrg) {
+    return { ...session, userId }
+  }
+  if (!userId) {
+    throw new DifflabWebAuthError('Forbidden organization access', 403)
+  }
+  const org =
+    (await db.organizations.getOrganizationById(requestedOrg)) ??
+    (await db.organizations.getOrganizationBySlug(requestedOrg))
+  if (!org) {
+    throw new DifflabWebAuthError('Forbidden organization access', 403)
+  }
+  const role = await db.organizations.getMemberRole(org.id, userId)
+  if (!role) {
+    throw new DifflabWebAuthError('Forbidden organization access', 403)
+  }
+  return { ...session, userId, organizationId: org.id }
 }

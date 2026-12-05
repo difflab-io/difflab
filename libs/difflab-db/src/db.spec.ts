@@ -15,6 +15,8 @@ import {
   OrganizationConflictError,
   TeamConflictError,
   WorkspaceConflictError,
+  WorkspaceTransferForbiddenError,
+  WorkspaceValidationError,
   type DatabaseConfig,
 } from './index.js'
 
@@ -361,6 +363,200 @@ describe('given workspaces and Git remotes across organizations', () => {
       })
     })
   }
+})
+
+describe('given unified namespaces, local_profile, visibility, and workspace transfer', () => {
+  it('when saving local_profile and a public workspace on SQLite, then handle and visibility persist across restarts', async () => {
+    // Arrange
+    const config = await openSqliteConfig()
+    await DifflabDb.migrate(config)
+    const db1 = await DifflabDb.fromConfig(config)
+    await db1.localProfile.ensureLocalProfile({ name: 'Sid Kapoor', email: 'sid@example.com' })
+    await db1.workspaces.createWorkspace(
+      'PUBWS',
+      'Public Local',
+      [],
+      { organizationId: 'local', userId: null },
+      'public',
+    )
+    await db1.close()
+
+    // Act
+    const db2 = await DifflabDb.fromConfig(config)
+    cleanups.push(() => db2.close())
+    const profile = await db2.localProfile.getLocalProfile()
+    const workspace = await db2.workspaces.getWorkspaceById('PUBWS', {
+      organizationId: 'local',
+      userId: null,
+    })
+
+    // Assert
+    expect(profile?.handle).toBe('sid-kapoor')
+    expect(profile?.source).toBe('git')
+    expect(workspace.visibility).toBe('public')
+  })
+
+  it('when creating an org with a reserved slug or an existing personal handle, then it rejects appropriately', async () => {
+    // Arrange
+    const db = await openMigratedDb('postgres')
+    const alice = await db.users.createUser({ email: 'alice@example.com', displayName: 'Alice' })
+    await db.organizations.createPersonalAccount({ userId: alice.id, handle: 'alice' })
+
+    // Act / Assert
+    await expect(
+      db.organizations.createOrganization({ slug: 'wiki', name: 'Reserved Wiki' }),
+    ).rejects.toBeInstanceOf(WorkspaceValidationError)
+    await expect(
+      db.organizations.createOrganization({ slug: 'git', name: 'Reserved Git' }),
+    ).rejects.toBeInstanceOf(WorkspaceValidationError)
+    await expect(
+      db.organizations.createOrganization({ slug: 'alice', name: 'Duplicate Handle' }),
+    ).rejects.toBeInstanceOf(OrganizationConflictError)
+  })
+
+  it('when creating multiple workspaces under a personal account and transferring one to a team org, then workspace and remotes move atomically', async () => {
+    // Arrange
+    const db = await openMigratedDb('postgres')
+    const alice = await db.users.createUser({ email: 'alice@example.com', displayName: 'Alice' })
+    const personal = await db.organizations.createPersonalAccount({
+      userId: alice.id,
+      handle: 'alice',
+    })
+    const teamOrg = await db.organizations.createOrganization({
+      slug: 'cloudvoyant',
+      name: 'Cloudvoyant',
+      ownerUserId: alice.id,
+    })
+    const personalActor = { organizationId: personal.organization.id, userId: alice.id }
+    await db.workspaces.createWorkspace(
+      'PROJ1',
+      'Project One',
+      ['https://github.com/difflab-io/proj1'],
+      personalActor,
+    )
+    await db.workspaces.createWorkspace('PROJ2', 'Project Two', [], personalActor)
+
+    // Act
+    const transferred = await db.workspaces.transferWorkspace({
+      workspaceKey: 'PROJ1',
+      sourceOrganizationId: personal.organization.id,
+      targetOrganizationId: teamOrg.organization.id,
+    })
+
+    // Assert
+    expect(transferred.organizationId).toBe(teamOrg.organization.id)
+    expect(transferred.gitRemotes).toHaveLength(1)
+    expect(transferred.gitRemotes[0]?.organizationId).toBe(teamOrg.organization.id)
+    const remainingPersonal = await db.workspaces.listWorkspaces(personalActor)
+    expect(remainingPersonal.map((w) => w.key)).toEqual(['PROJ2'])
+  })
+
+  it('when attempting to transfer a team org workspace into a personal account, then it throws WorkspaceTransferForbiddenError', async () => {
+    // Arrange
+    const db = await openMigratedDb('postgres')
+    const alice = await db.users.createUser({ email: 'alice@example.com', displayName: 'Alice' })
+    const personal = await db.organizations.createPersonalAccount({
+      userId: alice.id,
+      handle: 'alice',
+    })
+    const teamOrg = await db.organizations.createOrganization({
+      slug: 'cloudvoyant',
+      name: 'Cloudvoyant',
+      ownerUserId: alice.id,
+    })
+    await db.workspaces.createWorkspace('DIFF', 'Difflab', [], {
+      organizationId: teamOrg.organization.id,
+      userId: alice.id,
+    })
+
+    // Act / Assert
+    await expect(
+      db.workspaces.transferWorkspace({
+        workspaceKey: 'DIFF',
+        sourceOrganizationId: teamOrg.organization.id,
+        targetOrganizationId: personal.organization.id,
+      }),
+    ).rejects.toBeInstanceOf(WorkspaceTransferForbiddenError)
+  })
+
+  it('when upserting artifacts in org A and filtering by createdByUserId, then org B sees zero rows and author filter returns only matching user', async () => {
+    // Arrange
+    const db = await openMigratedDb('postgres')
+    const alice = await db.users.createUser({ email: 'alice@example.com', displayName: 'Alice' })
+    const bob = await db.users.createUser({ email: 'bob@example.com', displayName: 'Bob' })
+    const orgA = await db.organizations.createOrganization({
+      slug: 'org-alpha',
+      name: 'Org Alpha',
+      ownerUserId: alice.id,
+    })
+    const orgB = await db.organizations.createOrganization({
+      slug: 'org-beta',
+      name: 'Org Beta',
+      ownerUserId: bob.id,
+    })
+    const wsA = await db.workspaces.createWorkspace('DIFF', 'Difflab', [], {
+      organizationId: orgA.organization.id,
+      userId: alice.id,
+    })
+    const hash = 'a'.repeat(64)
+    await db.artifacts.upsertArtifact({
+      organizationId: orgA.organization.id,
+      workspaceId: wsA.id,
+      workspaceKey: 'DIFF',
+      repoSlug: 'github.com--difflab-io--difflab',
+      kind: 'plan',
+      slug: '261205-alice-plan',
+      title: 'Alice Plan',
+      status: 'in progress',
+      createdByUserId: alice.id,
+      updatedByUserId: alice.id,
+      files: [
+        {
+          relativePath: 'PLAN.md',
+          sha256: hash,
+          sizeBytes: 120,
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+    })
+    await db.artifacts.upsertArtifact({
+      organizationId: orgA.organization.id,
+      workspaceId: wsA.id,
+      workspaceKey: 'DIFF',
+      repoSlug: 'github.com--difflab-io--difflab',
+      kind: 'plan',
+      slug: '261205-bob-plan',
+      title: 'Bob Plan',
+      status: 'draft',
+      createdByUserId: bob.id,
+      updatedByUserId: bob.id,
+      files: [
+        {
+          relativePath: 'PLAN.md',
+          sha256: hash,
+          sizeBytes: 80,
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+    })
+
+    // Act
+    const orgBList = await db.artifacts.listArtifacts({
+      organizationId: orgB.organization.id,
+      workspaceKey: 'DIFF',
+    })
+    const aliceOnly = await db.artifacts.listArtifacts({
+      organizationId: orgA.organization.id,
+      workspaceKey: 'DIFF',
+      kind: 'plan',
+      createdByUserId: alice.id,
+    })
+
+    // Assert
+    expect(orgBList).toEqual([])
+    expect(aliceOnly).toHaveLength(1)
+    expect(aliceOnly[0]?.slug).toBe('261205-alice-plan')
+  })
 })
 
 // Cleanup ---------------------------------------------------------------------

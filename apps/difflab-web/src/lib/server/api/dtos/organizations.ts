@@ -1,4 +1,4 @@
-import type { Organization, Team, TeamMember } from 'difflab-db'
+import { isReservedHandle, type Organization, type Team, type TeamMember } from 'difflab-db'
 import { defineDTO } from 'utils/dto'
 import { z } from 'zod'
 
@@ -8,6 +8,8 @@ export const organizationSchema = z.object({
   id: z.string(),
   slug: z.string(),
   name: z.string(),
+  kind: z.enum(['personal', 'org']),
+  ownerUserId: z.string().nullable(),
   createdAt: z.string(),
 })
 
@@ -30,15 +32,32 @@ export const teamMemberSchema = z.object({
   createdAt: z.string(),
 })
 
+const handleSlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(
+    /^[a-z0-9][a-z0-9-]{1,47}$/,
+    'Organization handle must be 2-48 lowercase letters, digits, or hyphens',
+  )
+  .refine((value) => !isReservedHandle(value), 'Organization handle is reserved')
+
 /** Zod schema for `POST /api/organizations` request bodies. */
 export const createOrganizationRequestSchema = z.object({
-  slug: z
-    .string()
-    .regex(
-      /^[a-z0-9][a-z0-9-]{1,47}$/,
-      'Organization handle must be 2-48 lowercase letters, digits, or hyphens',
-    ),
+  slug: handleSlugSchema,
   name: z.string().min(1, 'Organization name is required').max(100),
+})
+
+/** Zod schema for `POST /api/users/me/personal-account` request bodies. */
+export const createPersonalAccountRequestSchema = z.object({
+  handle: handleSlugSchema,
+  displayName: z.string().trim().min(1).max(100).optional(),
+})
+
+/** Zod schema for `POST /api/users/me/personal-account` responses. */
+export const createPersonalAccountResponseSchema = z.object({
+  organization: organizationSchema,
+  defaultTeam: teamSchema,
 })
 
 /** Zod schema for `POST /api/organizations` responses. */
@@ -94,6 +113,7 @@ export type ApiOrganization = z.infer<typeof organizationSchema>
 export type ApiTeam = z.infer<typeof teamSchema>
 export type ApiTeamMember = z.infer<typeof teamMemberSchema>
 export type CreateOrganizationRequest = z.infer<typeof createOrganizationRequestSchema>
+export type CreatePersonalAccountRequest = z.infer<typeof createPersonalAccountRequestSchema>
 export type CreateTeamRequest = z.infer<typeof createTeamRequestSchema>
 export type UpsertTeamMemberRequest = z.infer<typeof upsertTeamMemberRequestSchema>
 
@@ -106,6 +126,8 @@ export const organizationDTO = defineDTO<Organization, typeof organizationSchema
       id: org.id,
       slug: org.slug,
       name: org.name,
+      kind: org.kind,
+      ownerUserId: org.ownerUserId,
       createdAt: org.createdAt,
     }
   },

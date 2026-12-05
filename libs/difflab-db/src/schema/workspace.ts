@@ -17,17 +17,24 @@ const workspaceNameSchema = z
   .min(1, 'Workspace name must be nonempty and at most 100 characters')
   .max(100, 'Workspace name must be nonempty and at most 100 characters')
 
+/** Zod schema for workspace visibility (`private` or `public`). */
+export const workspaceVisibilitySchema = z.enum(['private', 'public'])
+
 /** Zod schema for a `workspaces` record (mapped directly via Kysely `CamelCasePlugin`). */
 export const workspaceSchema = z.strictObject({
   id: z.string().min(1),
   organizationId: organizationIdSchema,
   key: workspaceKeySchema,
   name: workspaceNameSchema,
+  visibility: workspaceVisibilitySchema.default('private'),
   createdByUserId: z.string().min(1).nullable(),
   createdAt: isoTimestampSchema,
 })
 
 // Types -----------------------------------------------------------------------
+/** Visibility setting for a workspace (`private` or `public`). */
+export type WorkspaceVisibility = z.infer<typeof workspaceVisibilitySchema>
+
 /** Persisted `Workspace` table model shared directly between Kysely and application callers. */
 export type Workspace = z.infer<typeof workspaceSchema>
 

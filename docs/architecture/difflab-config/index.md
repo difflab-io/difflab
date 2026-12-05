@@ -71,3 +71,7 @@ export function writeRepoConfig(config: RepoConfig, dir: string): Promise<string
 - Environment variable reference: [../../environment.md](../../environment.md)
 - CLI consumer: [../difflab-cli/index.md](../difflab-cli/index.md)
 - Database consumer: [../difflab-db/index.md](../difflab-db/index.md)
+
+## Artifact Storage Configuration
+
+`difflabEnvSchema` validates `DIFFLAB_STORAGE_PROVIDER` (`none | s3 | gcs`) alongside `DIFFLAB_S3_*` and `DIFFLAB_GCS_*` variables in one pass and exposes the typed union on `DifflabConfig.storage`.

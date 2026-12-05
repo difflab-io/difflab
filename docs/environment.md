@@ -44,3 +44,14 @@ Running `difflab server up` launches the embedded `difflab-web` server on `127.0
 | `DIFFLAB_LATEST_CLIENT_VERSION` | `0.1.0` | Advertised in `x-difflab-latest-client-version` so remote CLIs print a non-blocking update notice on `stderr`. |
 | `HOST` | `127.0.0.1` | Interface address bound by `difflab server up` or `adapter-node`. |
 | `PORT` | `0` (`local`) or `8787` (`cloud`) | TCP port bound by `difflab server up` or `adapter-node`. |
+| `DIFFLAB_STORAGE_PROVIDER` | `none` | Object storage backend for remote sync: `none`, `s3` (self-hosted S3/MinIO/R2), or `gcs` (SaaS). |
+| `DIFFLAB_S3_BUCKET` | unset | S3 bucket name (required when `DIFFLAB_STORAGE_PROVIDER=s3`). |
+| `DIFFLAB_S3_REGION` | `us-east-1` | S3 region for SigV4 signing. |
+| `DIFFLAB_S3_ENDPOINT` | unset | Custom S3-compatible endpoint URL (MinIO, RustFS, R2, or local emulator). |
+| `DIFFLAB_S3_ACCESS_KEY_ID` | unset | S3 access key ID (required when `DIFFLAB_STORAGE_PROVIDER=s3`). |
+| `DIFFLAB_S3_SECRET_ACCESS_KEY` | unset | S3 secret access key (required when `DIFFLAB_STORAGE_PROVIDER=s3`). |
+| `DIFFLAB_S3_FORCE_PATH_STYLE` | `true` when endpoint set | Force path-style S3 URLs (`true` or `false`). |
+| `DIFFLAB_GCS_BUCKET` | unset | Google Cloud Storage bucket name (required when `DIFFLAB_STORAGE_PROVIDER=gcs`). |
+| `DIFFLAB_GCS_PROJECT_ID` | unset | Optional GCP project ID for GCS V4 signed URLs. |
+| `DIFFLAB_GCS_CLIENT_EMAIL` | unset | Optional service account email for GCS V4 signed URLs (falls back to ADC). |
+| `DIFFLAB_GCS_PRIVATE_KEY` | unset | Optional service account private key for GCS V4 signed URLs. |
