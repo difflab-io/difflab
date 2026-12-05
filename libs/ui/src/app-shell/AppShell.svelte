@@ -78,7 +78,12 @@
       {/if}
       <Badge variant="outline">Read-only</Badge>
       {#if userLabel}
-        <span class="text-xs text-muted-foreground">{userLabel}</span>
+        <a
+          href="/user/profile"
+          class="rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          {userLabel}
+        </a>
       {/if}
     </HStack>
   </header>
