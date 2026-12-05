@@ -1,0 +1,30 @@
+<script lang="ts">
+  import { page } from '$app/state'
+  import { AppShell, type ShellSection } from '@difflab/ui'
+  import type { Snippet } from 'svelte'
+  import type { LayoutData } from './$types.js'
+
+  let { data, children }: { data: LayoutData; children: Snippet } = $props()
+
+  const activeSection = $derived.by((): ShellSection => {
+    const pathname = page.url.pathname
+    if (pathname.endsWith('/plans')) return 'plans'
+    if (pathname.endsWith('/flows')) return 'flows'
+    if (pathname.endsWith('/reviews')) return 'reviews'
+    return 'home'
+  })
+</script>
+
+<AppShell
+  mode={data.mode}
+  owner={data.owner}
+  workspaceKey={data.workspace.key}
+  workspaceName={data.workspace.name}
+  visibility={data.workspace.visibility}
+  {activeSection}
+  accounts={data.accounts}
+  workspaces={data.workspaces}
+  userLabel={data.userLabel}
+>
+  {@render children()}
+</AppShell>

@@ -49,3 +49,13 @@ ls -la difflab-home/ workspace/
 ```
 
 See [../e2e/README.md](../e2e/README.md) for the full E2E directory layout and smoke commands.
+
+## Local self-hosted validation (Docker Compose)
+
+To validate full cloud OIDC auth, PostgreSQL RLS, S3 presigned sync, and the read-only PRD UI locally before deploying to `difflab-io`, start the self-hosted Compose stack in `apps/difflab-web/`:
+
+```sh
+docker compose -f apps/difflab-web/docker-compose.yml up --build
+```
+
+The stack starts PostgreSQL (`:5432`), runs database migrations, boots MinIO (`:9000`, console `:9001`), boots Dex OIDC (`:5556`, pre-seeded with `alice@example.com` and `bob@example.com`, password `password`), and serves `difflab-web` at `http://localhost:8787`. Automated E2E tests (`mise run e2e`) use `PGlite` and an in-process S3 emulator writing to `e2e/outputs/<suite>/<spec>/<slug>/s3-store/`.

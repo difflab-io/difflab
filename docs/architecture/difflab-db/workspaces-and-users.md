@@ -114,3 +114,7 @@ Query modules always filter explicitly by `.where('organization_id', '=', organi
 
 - Dual-dialect database overview and ERD: [index.md](./index.md)
 - Cloud tenancy migrations: `libs/difflab-db/migrations/0002_cloud_tenancy.ts`, `0003_orgs_and_teams.ts`, `0005_org_rls.ts`
+
+## Unified Handles, Visibility, and Transfers
+
+Personal accounts (`kind = 'personal'`) and team organizations (`kind = 'org'`) share `organizations.slug` with no workspace count limit. Workspaces support `private` (default) or `public` visibility. Transfers are API-only (`POST /api/workspaces/:key/transfer`), require the `owner` role in the source account, and forbid `org -> personal` transfers (`403`).

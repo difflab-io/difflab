@@ -37,6 +37,63 @@ describe('given environment configuration', () => {
     }
   })
 
+  describe('when storage environment variables are configured', () => {
+    it('then provider defaults to none in local mode', () => {
+      // Arrange / Act
+      const config = loadDifflabConfig({ env: { DIFFLAB_MODE: 'local' } })
+
+      // Assert
+      expect(config.storage).toEqual({ provider: 'none' })
+    })
+
+    it('then S3 configuration parses with custom endpoint and path style', () => {
+      // Arrange
+      const env = {
+        DIFFLAB_STORAGE_PROVIDER: 's3',
+        DIFFLAB_S3_BUCKET: 'difflab-dev',
+        DIFFLAB_S3_ENDPOINT: 'http://127.0.0.1:9000',
+        DIFFLAB_S3_ACCESS_KEY_ID: 'minioadmin',
+        DIFFLAB_S3_SECRET_ACCESS_KEY: 'minioadmin',
+      }
+
+      // Act
+      const config = loadDifflabConfig({ env })
+
+      // Assert
+      expect(config.storage).toEqual({
+        provider: 's3',
+        s3: {
+          bucket: 'difflab-dev',
+          region: 'us-east-1',
+          endpoint: 'http://127.0.0.1:9000',
+          accessKeyId: 'minioadmin',
+          secretAccessKey: 'minioadmin',
+          forcePathStyle: true,
+        },
+      })
+    })
+
+    it('then S3 without bucket throws DifflabConfigError', () => {
+      // Arrange / Act / Assert
+      expect(() => loadDifflabConfig({ env: { DIFFLAB_STORAGE_PROVIDER: 's3' } })).toThrow(
+        DifflabConfigError,
+      )
+    })
+
+    it('then GCS configuration parses with bucket', () => {
+      // Arrange / Act
+      const config = loadDifflabConfig({
+        env: { DIFFLAB_STORAGE_PROVIDER: 'gcs', DIFFLAB_GCS_BUCKET: 'difflab-saas' },
+      })
+
+      // Assert
+      expect(config.storage.provider).toBe('gcs')
+      if (config.storage.provider === 'gcs') {
+        expect(config.storage.gcs.bucket).toBe('difflab-saas')
+      }
+    })
+  })
+
   describe('when OIDC auth is selected', () => {
     it('then missing OIDC variables are reported together in one error', () => {
       // Arrange

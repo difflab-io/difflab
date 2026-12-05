@@ -85,8 +85,9 @@ function resolveBearerToken(request: Request, expectedToken?: string): Authentic
   if (!organizationId || organizationId.length > 64) {
     throw new DifflabWebAuthError('Missing or invalid x-difflab-org header', 400)
   }
+  const userId = request.headers.get('x-difflab-user')?.trim() || null
   return {
-    userId: null,
+    userId,
     email: null,
     name: null,
     organizationId,

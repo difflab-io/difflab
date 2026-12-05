@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { assertIsolatedTestHome } from 'utils/testx'
+import { startS3Emulator as bootS3Emulator, type RunningS3Emulator } from './s3-emulator.js'
 
 // Constants -------------------------------------------------------------------
 const CURRENT_DIR = dirname(fileURLToPath(import.meta.url))
@@ -77,6 +78,7 @@ export type E2ETestContext = {
   readApiLog: () => Promise<string>
   readCliLog: () => Promise<string>
   startPostgres: () => Promise<RunningPostgres>
+  startS3Emulator: (bucket?: string) => Promise<RunningS3Emulator>
   runApiMigrate: (env?: Record<string, string | undefined>) => Promise<CliResult>
   startApiServer: (options?: StartApiOptions) => Promise<RunningApiServer>
   startApiExpectingFailure: (options?: StartApiOptions) => Promise<FailedApiStartup>
@@ -154,6 +156,22 @@ export async function createE2EContext(
     cleanupCallbacks.push(stop)
 
     return { connectionString, stop }
+  }
+
+  const startS3Emulator = async (bucket?: string): Promise<RunningS3Emulator> => {
+    const storeDir = join(rootDir, 's3-store')
+    const emulator = await bootS3Emulator({ storeDir, bucket })
+    await appendApiLog(
+      `${JSON.stringify({ event: 'e2e.s3_emulator.started', endpoint: emulator.endpoint, bucket: emulator.bucket, store_dir: emulator.storeDir })}\n`,
+    )
+    let stopped = false
+    const stop = async () => {
+      if (stopped) return
+      stopped = true
+      await emulator.stop()
+    }
+    cleanupCallbacks.push(stop)
+    return { ...emulator, stop }
   }
 
   const runApiMigrate = async (
@@ -351,6 +369,7 @@ export async function createE2EContext(
     readApiLog,
     readCliLog,
     startPostgres,
+    startS3Emulator,
     runApiMigrate,
     startApiServer,
     startApiExpectingFailure,

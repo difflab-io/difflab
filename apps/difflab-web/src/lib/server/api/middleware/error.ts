@@ -5,6 +5,7 @@ import {
   TeamNotFoundError,
   WorkspaceConflictError,
   WorkspaceNotFoundError,
+  WorkspaceTransferForbiddenError,
   WorkspaceValidationError,
 } from 'difflab-db'
 import type { Context, ErrorHandler } from 'hono'
@@ -12,6 +13,7 @@ import { annotateWideEvent } from 'utils/logx'
 import { ZodError } from 'zod'
 import { DifflabWebAuthError } from '../../../../errors.js'
 import type { ApiErrorCode, ApiErrorResponse } from '../dtos/error.js'
+import { SyncMissingObjectError, SyncNotImplementedError } from '../services/sync.js'
 import type { VersionService } from '../services/version.js'
 import type { ApiEnv } from '../types.js'
 
@@ -40,9 +42,26 @@ export function createErrorHandler(versionService: VersionService): ErrorHandler
 // Helpers ---------------------------------------------------------------------
 function mapErrorToResponse(error: unknown): Response {
   if (error instanceof DifflabWebAuthError) {
-    const code: ApiErrorCode = error.status === 401 ? 'unauthenticated' : 'invalid_argument'
+    const code: ApiErrorCode =
+      error.status === 401
+        ? 'unauthenticated'
+        : error.status === 403
+          ? 'forbidden'
+          : 'invalid_argument'
     annotateWideEvent({ error_code: code, status: error.status })
     return errorJson(error.status, code, error.message)
+  }
+  if (error instanceof SyncNotImplementedError) {
+    annotateWideEvent({ error_code: 'not_implemented', status: 501 })
+    return errorJson(501, 'not_implemented', error.message)
+  }
+  if (error instanceof SyncMissingObjectError) {
+    annotateWideEvent({ error_code: 'already_exists', status: 409 })
+    return errorJson(409, 'already_exists', error.message)
+  }
+  if (error instanceof WorkspaceTransferForbiddenError) {
+    annotateWideEvent({ error_code: 'forbidden', status: 403 })
+    return errorJson(403, 'forbidden', error.message)
   }
   if (error instanceof ZodError) {
     const message = error.issues.map((issue) => issue.message).join('; ')

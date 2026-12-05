@@ -10,6 +10,7 @@ import {
   type ApiTeam,
   type ApiTeamMember,
   type CreateOrganizationRequest,
+  type CreatePersonalAccountRequest,
   type CreateTeamRequest,
   type UpsertTeamMemberRequest,
 } from '../dtos/organizations.js'
@@ -58,6 +59,37 @@ export class OrganizationService {
     this.logger
       .withMetadata({ organization_slug: created.organization.slug, owner: ownerUserId })
       .debug('api.organizations.created')
+    return {
+      organization: organizationDTO.toDTO(created.organization),
+      defaultTeam: teamDTO.toDTO(created.defaultTeam),
+    }
+  }
+
+  async createPersonalAccount(
+    session: AuthenticatedSession,
+    input: CreatePersonalAccountRequest,
+  ): Promise<{ organization: ApiOrganization; defaultTeam: ApiTeam }> {
+    const db = await getWebRuntime().getDb()
+    let userId = session.userId
+    if (session.email) {
+      const user = await db.users.upsertUserByEmail({
+        id: session.userId ?? undefined,
+        email: session.email,
+        displayName: input.displayName?.trim() || session.name?.trim() || session.email,
+      })
+      userId = user.id
+    }
+    if (!userId) {
+      throw new OrganizationNotFoundError('Authenticated user identity is required')
+    }
+    const created = await db.organizations.createPersonalAccount({
+      userId,
+      handle: input.handle,
+      displayName: input.displayName ?? session.name ?? input.handle,
+    })
+    this.logger
+      .withMetadata({ personal_handle: created.organization.slug, owner: userId })
+      .debug('api.personal_account.created')
     return {
       organization: organizationDTO.toDTO(created.organization),
       defaultTeam: teamDTO.toDTO(created.defaultTeam),

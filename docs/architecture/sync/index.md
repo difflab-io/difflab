@@ -1,0 +1,44 @@
+# Remote Store Sync, Object Storage, and Read-Only UI
+
+This document describes how Difflab synchronizes local `.difflab/` artifacts to remote object storage and serves read-only workspace views across `local`, self-hosted, and SaaS (`difflab.io`) modes. See [ADR 0003](../../../adr/0003-namespaces-object-storage-and-sync/ADR.md) for the decision record.
+
+## Object storage layout
+
+Remote object keys use immutable UUIDs (never mutable handles or slugs) so handle renames never relocate objects:
+
+```text
+bucket/
+├── users/<userUuid>/
+│   └── workspaces/<workspaceKey>/
+│       └── repos/<repoSlug>/
+│           └── {plans,flows,reviews,explore}/<slug>/<file>
+└── orgs/<orgUuid>/
+    └── workspaces/<workspaceKey>/
+        └── repos/<repoSlug>/
+            └── users/<userUuid>/
+                └── {plans,flows,reviews,explore}/<slug>/<file>
+```
+
+- Personal accounts (`organizations.kind = 'personal'`) store files under `users/<userUuid>/`.
+- Team organizations (`organizations.kind = 'org'`) isolate each member under `orgs/<orgUuid>/.../users/<userUuid>/`.
+- `difflab-web` validates every segment and asserts UUID syntax in `apps/difflab-web/src/lib/server/storage/keys.ts`.
+
+## Brokered two-way sync
+
+`apps/difflab-cli` runs bare two-way `difflab sync` (`--dry-run`, `--prefer local|remote`, `--org <handle>`, `--json`). In `local` mode, `difflab sync` prints a local-only notice and exits `0` without network calls.
+
+In `cloud` mode:
+
+1. The CLI hashes `.difflab/{plans,flows,reviews,explore}/` files (SHA-256), skips escaping symlinks, and rejects files larger than 10 MiB.
+2. The CLI calls `POST /api/workspaces/:key/sync/plan` with local hashes and its last synced `.sync-manifest.json`.
+3. `difflab-web` compares hashes against the PostgreSQL `artifacts` table scoped to the caller's `userUuid` and returns 5-minute presigned S3 or GCS PUT and GET URLs.
+4. The CLI transfers files directly with S3 or GCS (writing downloads atomically) and calls `POST /api/workspaces/:key/sync/commit`.
+5. `difflab-web` runs `headObject` on each uploaded key (returning `409` if missing) before upserting `artifacts` rows.
+
+## Read-only UI and query mechanics
+
+`apps/difflab-web` serves minimal read-only views (`Home`, `Plans`, `Flows`, and `Reviews`) at `/<owner>/<workspace>` using `@cloudvoyant/helical-svelte` and `@difflab/ui`. Reserved platform, taxonomy, VCS, and wiki handles are rejected at the router level by `apps/difflab-web/src/params/owner.ts`.
+
+- Sidebar lists read from the PostgreSQL `artifacts` table (or `$DIFFLAB_HOME/workspaces/` in `local` mode) with zero S3 or GCS calls.
+- `Plans` and `Flows` default the cloud author filter to `Mine` (with an `All` toggle); `Reviews` defaults to `All`.
+- Opening a specific artifact triggers one targeted `GET` per file from S3 or GCS and renders sanitized Markdown HTML.

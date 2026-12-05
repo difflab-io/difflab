@@ -13,14 +13,19 @@
     "start": "node build/index.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@aws-sdk/s3-request-presigner": "^3.1185.0",
     "@cloudvoyant/helical-svelte": "^0.24.0",
     "@cloudvoyant/helical-ui": "^0.24.0",
     "@difflab/ui": "workspace:*",
+    "@google-cloud/storage": "^9.0.0",
     "better-auth": "^1.7.28",
     "difflab-config": "workspace:*",
     "difflab-db": "workspace:*",
     "hono": "^4.12.0",
     "hono-openapi": "^1.2.0",
+    "marked": "^18.4.0",
+    "sanitize-html": "^2.18.2",
     "utils": "workspace:*",
     "zod": "4.6.5"
   },
@@ -31,6 +36,7 @@
     "@sveltejs/vite-plugin-svelte": "7.3.0",
     "@tailwindcss/vite": "4.3.3",
     "@types/bun": "1.4.2",
+    "@types/sanitize-html": "^2.16.2",
     "jose": "^6.2.18",
     "openapi-typescript": "^7.13.0",
     "prettier": "3.9.8",

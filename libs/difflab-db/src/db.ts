@@ -7,7 +7,9 @@ import { lstatOrNull } from 'utils/fsx'
 import { createLibLogger } from 'utils/logx'
 import { DifflabDbError } from './errors.js'
 import { assertSchemaReady, migrateDatabase, MigrationError } from './migrations.js'
+import { createArtifactQueries } from './queries/artifacts.js'
 import { createGitRemoteQueries } from './queries/git-remotes.js'
+import { createLocalProfileQueries } from './queries/local-profile.js'
 import { createOrganizationQueries } from './queries/organizations.js'
 import { createTeamQueries } from './queries/teams.js'
 import { createUserQueries } from './queries/users.js'
@@ -34,6 +36,8 @@ export type OpenDifflabDbOptions = {
 export class DifflabDb {
   readonly workspaces: ReturnType<typeof createWorkspaceQueries>
   readonly gitRemotes: ReturnType<typeof createGitRemoteQueries>
+  readonly localProfile: ReturnType<typeof createLocalProfileQueries>
+  readonly artifacts: ReturnType<typeof createArtifactQueries>
   readonly organizations: ReturnType<typeof createOrganizationQueries>
   readonly teams: ReturnType<typeof createTeamQueries>
   readonly users: ReturnType<typeof createUserQueries>
@@ -41,8 +45,10 @@ export class DifflabDb {
 
   private constructor(kysely: Kysely<DifflabDatabase>, dialect: DatabaseConfig['dialect']) {
     this.kysely = kysely
-    this.workspaces = createWorkspaceQueries(kysely)
+    this.workspaces = createWorkspaceQueries(kysely, dialect)
     this.gitRemotes = createGitRemoteQueries(kysely)
+    this.localProfile = createLocalProfileQueries(kysely)
+    this.artifacts = createArtifactQueries(kysely, dialect)
     this.organizations = createOrganizationQueries(kysely, dialect)
     this.teams = createTeamQueries(kysely, dialect)
     this.users = createUserQueries(kysely, dialect)

@@ -5,6 +5,9 @@ import { migration0002CloudTenancy } from '../migrations/0002_cloud_tenancy.js'
 import { migration0003OrgsAndTeams } from '../migrations/0003_orgs_and_teams.js'
 import { migration0004ProjectsToWorkspaces } from '../migrations/0004_projects_to_workspaces.js'
 import { migration0005OrgRls } from '../migrations/0005_org_rls.js'
+import { migration0006NamespacesAndVisibility } from '../migrations/0006_namespaces_and_visibility.js'
+import { migration0007WorkspaceVisibilityLocal } from '../migrations/0007_workspace_visibility_local.js'
+import { migration0008ArtifactsIndex } from '../migrations/0008_artifacts_index.js'
 import { DifflabDb, type DatabaseConfig } from './db.js'
 import { DifflabDbError } from './errors.js'
 import type { CoreDatabase, DifflabDatabase } from './schema/index.js'
@@ -113,6 +116,9 @@ function getAllMigrations(): readonly TaggedMigration[] {
     migration0003OrgsAndTeams,
     migration0004ProjectsToWorkspaces,
     migration0005OrgRls,
+    migration0006NamespacesAndVisibility,
+    migration0007WorkspaceVisibilityLocal,
+    migration0008ArtifactsIndex,
   ]
 }
 

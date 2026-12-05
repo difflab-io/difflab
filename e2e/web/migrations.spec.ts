@@ -44,6 +44,7 @@ describe('when starting difflab-web', () => {
     expect(readSqliteMigrationNames(localDbPath)).toEqual([
       '0001_initial',
       '0004_projects_to_workspaces',
+      '0007_workspace_visibility_local',
     ])
   })
 
@@ -182,6 +183,9 @@ describe('when running difflab-db migrate on PostgreSQL', () => {
       '0003_orgs_and_teams',
       '0004_projects_to_workspaces',
       '0005_org_rls',
+      '0006_namespaces_and_visibility',
+      '0007_workspace_visibility_local',
+      '0008_artifacts_index',
     ])
   })
 })

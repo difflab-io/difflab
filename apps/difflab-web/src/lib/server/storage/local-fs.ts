@@ -1,0 +1,184 @@
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { ArtifactKind } from 'difflab-db'
+import { lstatOrNull } from 'utils/fsx'
+import { artifactKindToDir, assertSafeRelativePath } from './keys.js'
+
+// Constants -------------------------------------------------------------------
+const ALL_KINDS: readonly ArtifactKind[] = ['plan', 'flow', 'review', 'explore']
+
+const PRIMARY_DOC_BY_KIND: Record<ArtifactKind, string> = {
+  plan: 'PLAN.md',
+  flow: 'FLOW.md',
+  review: 'REVIEW.md',
+  explore: 'SUMMARY.md',
+}
+
+// Types -----------------------------------------------------------------------
+/** Summary metadata for one artifact scanned from local `$DIFFLAB_HOME/workspaces/`. */
+export type LocalArtifactSummary = {
+  readonly id: string
+  readonly workspaceKey: string
+  readonly repoSlug: string
+  readonly kind: ArtifactKind
+  readonly slug: string
+  readonly title: string
+  readonly status: string | null
+  readonly createdByUserId: string | null
+  readonly updatedAt: string
+  readonly fileCount: number
+}
+
+/** Detailed artifact payload including text content of all files inside the artifact directory. */
+export type LocalArtifactDetail = LocalArtifactSummary & {
+  readonly files: Array<{
+    readonly relativePath: string
+    readonly content: string
+    readonly sizeBytes: number
+  }>
+}
+
+// API -------------------------------------------------------------------------
+/** Extract the first H1 title and optional `Status:` metadata line from a Markdown document. */
+export function parseArtifactMarkdownMeta(
+  content: string,
+  fallbackTitle: string,
+): { title: string; status: string | null } {
+  const titleMatch = content.match(/^#\s+(.+)$/m)
+  const statusMatch = content.match(/^-\s+\*\*Status:\*\*\s*(.+)$/im)
+  return {
+    title: titleMatch?.[1]?.trim() || fallbackTitle,
+    status: statusMatch?.[1]?.trim() || null,
+  }
+}
+
+/** Scan `$DIFFLAB_HOME/workspaces/<workspaceKey>` and return matching local artifact summaries. */
+export async function listLocalWorkspaceArtifacts(
+  workspacesRoot: string,
+  workspaceKey: string,
+  filter: {
+    kind?: ArtifactKind
+    repoSlug?: string
+    status?: string
+    query?: string
+  } = {},
+): Promise<LocalArtifactSummary[]> {
+  const wsDir = join(workspacesRoot, workspaceKey)
+  const wsStat = await lstatOrNull(wsDir)
+  if (!wsStat?.isDirectory()) return []
+
+  const repoEntries = await readdir(wsDir, { withFileTypes: true })
+  const kinds = filter.kind ? [filter.kind] : ALL_KINDS
+  const results: LocalArtifactSummary[] = []
+
+  for (const repoEntry of repoEntries) {
+    if (!repoEntry.isDirectory()) continue
+    const repoSlug = repoEntry.name
+    if (filter.repoSlug && repoSlug !== filter.repoSlug) continue
+
+    for (const kind of kinds) {
+      const kindDir = join(wsDir, repoSlug, artifactKindToDir(kind))
+      const kindStat = await lstatOrNull(kindDir)
+      if (!kindStat?.isDirectory()) continue
+
+      const slugEntries = await readdir(kindDir, { withFileTypes: true })
+      for (const slugEntry of slugEntries) {
+        if (!slugEntry.isDirectory()) continue
+        const slug = slugEntry.name
+        const artifactDir = join(kindDir, slug)
+        const files = await collectRelativeFiles(artifactDir)
+        if (files.length === 0) continue
+
+        const primaryPath = join(artifactDir, PRIMARY_DOC_BY_KIND[kind])
+        const primaryText = await readFile(primaryPath, 'utf8').catch(() => '')
+        const meta = parseArtifactMarkdownMeta(primaryText, slug)
+        const dirStat = await stat(artifactDir)
+
+        if (filter.status && meta.status?.toLowerCase() !== filter.status.toLowerCase()) {
+          continue
+        }
+        const q = filter.query?.trim().toLowerCase()
+        if (q && !meta.title.toLowerCase().includes(q) && !slug.toLowerCase().includes(q)) {
+          continue
+        }
+
+        results.push({
+          id: `local:${workspaceKey}:${repoSlug}:${kind}:${slug}`,
+          workspaceKey,
+          repoSlug,
+          kind,
+          slug,
+          title: meta.title,
+          status: meta.status,
+          createdByUserId: null,
+          updatedAt: dirStat.mtime.toISOString(),
+          fileCount: files.length,
+        })
+      }
+    }
+  }
+
+  return results.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+/** Read full file contents for one local artifact directory. */
+export async function readLocalArtifactDetail(
+  workspacesRoot: string,
+  workspaceKey: string,
+  kind: ArtifactKind,
+  repoSlug: string,
+  slug: string,
+): Promise<LocalArtifactDetail | null> {
+  const artifactDir = join(workspacesRoot, workspaceKey, repoSlug, artifactKindToDir(kind), slug)
+  const dirStat = await lstatOrNull(artifactDir)
+  if (!dirStat?.isDirectory()) return null
+
+  const relativePaths = await collectRelativeFiles(artifactDir)
+  const files: Array<{ relativePath: string; content: string; sizeBytes: number }> = []
+  let primaryText = ''
+
+  for (const relativePath of relativePaths) {
+    assertSafeRelativePath(relativePath)
+    const fullPath = join(artifactDir, relativePath)
+    const content = await readFile(fullPath, 'utf8')
+    if (relativePath === PRIMARY_DOC_BY_KIND[kind]) {
+      primaryText = content
+    }
+    files.push({
+      relativePath,
+      content,
+      sizeBytes: Buffer.byteLength(content, 'utf8'),
+    })
+  }
+
+  const meta = parseArtifactMarkdownMeta(primaryText, slug)
+  return {
+    id: `local:${workspaceKey}:${repoSlug}:${kind}:${slug}`,
+    workspaceKey,
+    repoSlug,
+    kind,
+    slug,
+    title: meta.title,
+    status: meta.status,
+    createdByUserId: null,
+    updatedAt: dirStat.mtime.toISOString(),
+    fileCount: files.length,
+    files,
+  }
+}
+
+// Helpers ---------------------------------------------------------------------
+async function collectRelativeFiles(rootDir: string, prefix = ''): Promise<string[]> {
+  const entries = await readdir(join(rootDir, prefix), { withFileTypes: true })
+  const out: string[] = []
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+    if (entry.isDirectory()) {
+      out.push(...(await collectRelativeFiles(rootDir, rel)))
+    } else if (entry.isFile()) {
+      out.push(rel)
+    }
+  }
+  return out.sort()
+}

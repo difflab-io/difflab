@@ -166,3 +166,7 @@ This repository stays vendor-neutral and ships no cloud infrastructure code. The
 - CLI architecture: [./difflab-cli/index.md](./difflab-cli/index.md)
 - Client SDK architecture: [./difflab-client-ts/index.md](./difflab-client-ts/index.md)
 - OpenBase Vercel provider architecture: `github.com/cloudvoyant/openbase/docs/architecture/providers/vercel/index.md`
+
+## Namespaces, Remote Sync, and Read-Only UI (ADR 0003)
+
+`difflab-web` includes `ObjectStorageAdapter` (`s3` for self-hosted, `gcs` for SaaS), `ArtifactService` (local filesystem in `local` mode, PostgreSQL `artifacts` index plus object storage in `cloud` mode), and minimal Helical UI read-only views at `/[owner=owner]/[workspace]/{,plans,flows,reviews}`. See [./sync/index.md](./sync/index.md) and [ADR 0003](../../adr/0003-namespaces-object-storage-and-sync/ADR.md).
