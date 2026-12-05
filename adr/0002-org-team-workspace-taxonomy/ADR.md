@@ -281,21 +281,22 @@ flowchart TD
   Run["Any upgraded difflab CLI or MCP/skill call"] --> AutoGlobal["Auto in-process (Global $DIFFLAB_HOME): migrate local.sqlite + move projects/ to workspaces/ + compat symlink"]
   AutoGlobal --> AutoRepo["Auto in-process (Repo untracked): repoint .difflab symlink to ~/.difflab/workspaces/KEY/slug"]
   AutoRepo --> ReadManifest["readRepoConfig(): dual-read difflab.yaml v1 (project.id) or v2 (workspace.id)"]
-  ReadManifest -->|"v1 manifest (Git-tracked)"| Hint["Keep working + hint: run difflab migrate or doctor --fix"]
-  ReadManifest -->|"v2 manifest"| Done["Workspace context ready"]
-  Hint --> Explicit["Explicit only (never silent): difflab migrate / doctor --fix rewrites difflab.yaml v1->v2"]
+  ReadManifest -->|"v1 manifest"| AtomicUpgrade["Atomic temp-file + rename upgrade to v2"]
+  AtomicUpgrade -->|"write succeeds"| Done["Workspace context ready"]
+  AtomicUpgrade -->|"write fails (e.g. read-only)"| FallbackWarn["Keep original intact + warn: run difflab migrate or /difflab-doctor --fix"]
+  ReadManifest -->|"v2 manifest"| Done
 ```
 
-- **Automatic vs. explicit boundary:** All untracked machine-local state (`local.sqlite`, `~/.difflab/projects -> workspaces`, and `.difflab` symlinks in `.git/info/exclude`) upgrades **automatically in-process** on the first CLI or MCP/skill invocation. Git-tracked `difflab.yaml` (`v1 -> v2`) is **only** rewritten explicitly via `difflab migrate` or `difflab doctor --fix` so read-only skill runs never dirty `git status`.
+- **Safe automatic upgrade boundary:** Machine-local state (`local.sqlite`, `~/.difflab/projects -> workspaces`, and `.difflab` symlinks) and valid `difflab.yaml` `v1` manifests upgrade **automatically in-process** using atomic temp-file + rename writes so failures never corrupt existing files. If automatic `difflab.yaml` upgrade fails (for example on a read-only directory), the original file stays intact and Difflab warns the user to run `difflab migrate` or `/difflab-doctor --fix`. `difflab migrate --check` stays strictly read-only (`autoMigrate: false`).
 - **One-release transition aliases:** During the transition release, the server keeps API `2026-11-01` (`/api/projects*` and `x-difflab-workspace` with HTTP `deprecation` headers), config keeps `DIFFLAB_WORKSPACE` and `difflab.yaml` `v1` dual-read, and CLI/MCP keep `difflab project add|list` and `project_context` with `stderr` deprecation hints.
 - **`difflab migrate` CLI command (global `$DIFFLAB_HOME` + optional current repo):**
 
 | Command | Scope | Trigger | Behavior |
 | :-- | :-- | :-- | :-- |
-| _(any CLI / MCP call)_ | Global + untracked repo `.difflab` | Automatic in-process | Auto-applies `0004` on `local.sqlite`, moves `~/.difflab/projects` -> `~/.difflab/workspaces` with relative compat symlink, and repoints untracked `.difflab` symlink. |
+| _(any CLI / MCP call)_ | Global + repo | Automatic in-process | Auto-applies `0004` on `local.sqlite`, moves `~/.difflab/projects` -> `~/.difflab/workspaces` with relative compat symlink, repoints `.difflab` symlink, and atomically upgrades valid `difflab.yaml` `v1` -> `v2` (warning with repair guidance on failure). |
 | `difflab migrate --check` | Global + current repo | Explicit (read-only) | Reports pending `local.sqlite` migrations, `~/.difflab/projects` status, `difflab.yaml` `v1`, legacy `.difflab` symlink targets, and `DIFFLAB_WORKSPACE` without modifying disk. |
-| `difflab migrate` | Global + current repo | Explicit | Runs global `$DIFFLAB_HOME` upgrades if pending and, when run inside a Git checkout, rewrites Git-tracked `difflab.yaml` `v1` -> `v2` (`workspace.id`). Leaves plan/review/flow files untouched. |
-| `difflab migrate --push` | Global (`$DIFFLAB_HOME`) | Explicit | Reads `local.sqlite` (`organization_id = 'local'`) read-only and idempotently upserts all local workspaces and Git remotes into the signed-in remote organization (`DIFFLAB_ORG`) without deleting local files. |
+| `difflab migrate` | Global + current repo | Explicit | Runs any pending global `$DIFFLAB_HOME` upgrades, upgrades `difflab.yaml` `v1` -> `v2`, and repoints `.difflab`. Leaves plan/review/flow files untouched. |
+| `difflab migrate --push [--map LOCAL=REMOTE]` | Global (`$DIFFLAB_HOME`) | Explicit | Preflights remote workspaces and blocks the push with zero remote mutations if any local workspace key conflicts with an existing remote repo owner. Resolves via `--map LOCAL=REMOTE` (merging `~/.difflab/workspaces/LOCAL/<slug>` -> `REMOTE/<slug>`, updating `difflab.yaml`/`.difflab`) or pushing to a personal org (`DIFFLAB_ORG=<personal-org>`). Local data is preserved. |
 
 `skills/difflab-doctor` runs `difflab migrate --check` during `doctor` and runs `difflab migrate` during `doctor --fix`.
 

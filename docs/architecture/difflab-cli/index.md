@@ -10,8 +10,8 @@
 
 - Developers and coding agents can run machine-local workflows (`setup`, `templates`, `scaffold`, `log_append`, `mcp setup`, and repository `.difflab` symlinks) with no network connection or remote server.
 - For workspace-backed operations (`workspace list`, `init`, `workspace_context`), the CLI targets the remote Difflab API scoped by `DIFFLAB_ORG` (falling back to deprecated `DIFFLAB_WORKSPACE`) unless the user overrides `DIFFLAB_API_URL` or selects direct offline SQLite mode (`DIFFLAB_MODE=local`).
-- Untracked machine-local state (`local.sqlite` shared migrations, `~/.difflab/projects -> ~/.difflab/workspaces` with a relative compatibility symlink, and untracked `.difflab` symlinks) upgrades automatically in-process without dirtying Git-tracked `difflab.yaml`.
-- Explicit `difflab migrate [--check] [--push]` upgrades Git-tracked `difflab.yaml` (`schemaVersion: 1 -> 2`) and promotes local SQLite workspaces and Git remotes into a signed-in remote organization without deleting local data.
+- Machine-local state (`local.sqlite` shared migrations, `~/.difflab/projects -> ~/.difflab/workspaces` with a relative compatibility symlink, `.difflab` symlinks, and valid `difflab.yaml` `schemaVersion: 1 -> 2`) upgrades automatically in-process using atomic writes; if upgrading `difflab.yaml` fails, the original file stays intact and the CLI warns the user to run `difflab migrate` or `/difflab-doctor --fix`.
+- Explicit `difflab migrate [--check] [--push] [--map <LOCAL>=<REMOTE>]` diagnoses pending upgrades without mutating disk (`--check`), applies local upgrades, or promotes local SQLite workspaces and Git remotes into a signed-in remote organization—blocking org push on workspace-key mismatches until resolved via `--map` remap or a personal-org push (`DIFFLAB_ORG=<personal-org>`).
 - Developers can run `difflab server up` to launch the embedded `apps/difflab-web` server with no auth on loopback (`127.0.0.1`) and `$DIFFLAB_HOME/local.sqlite` by default, and enable `token` or `oidc` auth and PostgreSQL automatically when the corresponding environment variables are configured.
 - Remote CLI callers fail fast with an explicit upgrade message when the target server rejects their client version with `426 Upgrade Required`, and receive non-blocking update notices on `stderr` when a newer CLI exists.
 
@@ -178,7 +178,7 @@ When `DIFFLAB_MODE=local` is set without `DIFFLAB_API_URL`, `withWorkspaceBacken
 | CLI | `difflab mcp serve`, `mcp setup` | Reads/writes local agent MCP configs | None | Yes |
 | CLI | `difflab server up` | Launches embedded `dist/web/index.js` | `local.sqlite` (no auth) by default; honors auth/DB env vars | Yes |
 | CLI | `difflab migrate [--check]` | Moves `projects/ -> workspaces/` (+ compat symlink), upgrades `difflab.yaml` v1 -> v2, repoints `.difflab` | Runs pending shared SQLite migrations on `local.sqlite` | Yes |
-| CLI | `difflab migrate --push` | Reads `$DIFFLAB_HOME/local.sqlite` (preserves local data) | Pushes local workspaces & remotes to remote `/api/workspaces` | No |
+| CLI | `difflab migrate --push [--map LOCAL=REMOTE]` | Reads `$DIFFLAB_HOME/local.sqlite` (preserves local data; merges local store on `--map`) | Preflights remote workspaces, blocks on key mismatch, and pushes/remaps local workspaces into remote `/api/workspaces` | No |
 | CLI | `difflab workspace list` | Auto-migrates untracked global store if needed | Default remote API, `DIFFLAB_API_URL` override, or `local.sqlite` (`DIFFLAB_MODE=local`) | Yes (with `DIFFLAB_MODE=local`) |
 | CLI | `difflab init <workspace>` | Writes `difflab.yaml` v2, `.difflab` symlink, `.git/info/exclude` | Default remote API, `DIFFLAB_API_URL` override, or `local.sqlite` (`DIFFLAB_MODE=local`) | Yes (with `DIFFLAB_MODE=local`) |
 | MCP | `template_list`, `scaffold` | Reads/writes `$DIFFLAB_HOME/templates/` and repo files | None | Yes |
