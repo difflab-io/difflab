@@ -187,18 +187,25 @@ export class WorkspaceService {
     })
 
     const syncService = new SyncService()
-    await syncService.relocateWorkspaceObjects({
+    const relocation = await syncService.prepareWorkspaceObjectTransfer({
       sourceOrg,
       targetOrg,
       workspaceKey,
       artifacts: existingArtifacts,
     })
 
-    const transferred = await db.workspaces.transferWorkspace({
-      workspaceKey,
-      sourceOrganizationId: session.organizationId,
-      targetOrganizationId: targetOrg.id,
-    })
+    let transferred
+    try {
+      transferred = await db.workspaces.transferWorkspace({
+        workspaceKey,
+        sourceOrganizationId: session.organizationId,
+        targetOrganizationId: targetOrg.id,
+      })
+    } catch (error) {
+      await relocation.cleanupTarget()
+      throw error
+    }
+    await relocation.cleanupSource()
     this.logger
       .withMetadata({
         source_organization: session.organizationId,

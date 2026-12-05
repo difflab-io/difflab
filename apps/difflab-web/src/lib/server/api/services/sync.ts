@@ -295,49 +295,68 @@ export class SyncService {
     return { committed }
   }
 
-  async relocateWorkspaceObjects(input: {
+  async prepareWorkspaceObjectTransfer(input: {
     sourceOrg: Organization
     targetOrg: Organization
     workspaceKey: string
     artifacts: ArtifactRecord[]
-  }): Promise<void> {
+  }): Promise<{ cleanupSource: () => Promise<void>; cleanupTarget: () => Promise<void> }> {
     const runtime = getWebRuntime()
     const storage = await runtime.getStorage()
-    if (!storage || input.artifacts.length === 0) return
-
-    const copiedKeys: Array<{ sourceKey: string; targetKey: string }> = []
-    for (const artifact of input.artifacts) {
-      const sourceOwner = resolveStorageOwner(input.sourceOrg, artifact.createdByUserId)
-      const targetOwner = resolveStorageOwner(input.targetOrg, artifact.createdByUserId)
-      for (const file of artifact.files) {
-        const sourceKey = buildArtifactObjectKey({
-          owner: sourceOwner,
-          workspaceKey: input.workspaceKey,
-          repoSlug: artifact.repoSlug,
-          kind: artifact.kind,
-          slug: artifact.slug,
-          relativePath: file.relativePath,
-        })
-        const targetKey = buildArtifactObjectKey({
-          owner: targetOwner,
-          workspaceKey: input.workspaceKey,
-          repoSlug: artifact.repoSlug,
-          kind: artifact.kind,
-          slug: artifact.slug,
-          relativePath: file.relativePath,
-        })
-        if (sourceKey === targetKey) continue
-        await storage.copyObject(sourceKey, targetKey)
-        const verified = await storage.headObject(targetKey)
-        if (!verified) {
-          throw new SyncMissingObjectError(targetKey)
-        }
-        copiedKeys.push({ sourceKey, targetKey })
-      }
+    const noop = async () => {}
+    if (!storage || input.artifacts.length === 0) {
+      return { cleanupSource: noop, cleanupTarget: noop }
     }
 
-    for (const pair of copiedKeys) {
-      await storage.deleteObject(pair.sourceKey)
+    const copiedKeys: Array<{ sourceKey: string; targetKey: string }> = []
+    try {
+      for (const artifact of input.artifacts) {
+        const sourceOwner = resolveStorageOwner(input.sourceOrg, artifact.createdByUserId)
+        const targetOwner = resolveStorageOwner(input.targetOrg, artifact.createdByUserId)
+        for (const file of artifact.files) {
+          const sourceKey = buildArtifactObjectKey({
+            owner: sourceOwner,
+            workspaceKey: input.workspaceKey,
+            repoSlug: artifact.repoSlug,
+            kind: artifact.kind,
+            slug: artifact.slug,
+            relativePath: file.relativePath,
+          })
+          const targetKey = buildArtifactObjectKey({
+            owner: targetOwner,
+            workspaceKey: input.workspaceKey,
+            repoSlug: artifact.repoSlug,
+            kind: artifact.kind,
+            slug: artifact.slug,
+            relativePath: file.relativePath,
+          })
+          if (sourceKey === targetKey) continue
+          await storage.copyObject(sourceKey, targetKey)
+          const verified = await storage.headObject(targetKey)
+          if (!verified) {
+            throw new SyncMissingObjectError(targetKey)
+          }
+          copiedKeys.push({ sourceKey, targetKey })
+        }
+      }
+    } catch (error) {
+      for (const pair of copiedKeys) {
+        await storage.deleteObject(pair.targetKey).catch(() => undefined)
+      }
+      throw error
+    }
+
+    return {
+      async cleanupSource() {
+        for (const pair of copiedKeys) {
+          await storage.deleteObject(pair.sourceKey)
+        }
+      },
+      async cleanupTarget() {
+        for (const pair of copiedKeys) {
+          await storage.deleteObject(pair.targetKey).catch(() => undefined)
+        }
+      },
     }
   }
 
