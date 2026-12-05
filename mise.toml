@@ -45,3 +45,11 @@ run = "bun test --timeout 30000 e2e/web/workspace-service.spec.ts e2e/cli/help.s
 [tasks."e2e:list"]
 description = "List all end-to-end spec files"
 run = "find e2e/web e2e/cli e2e/migrations -name '*.spec.ts' | sort"
+
+[tasks."selfhost:up"]
+description = "Start the local self-hosted Docker Compose stack (Postgres, MinIO, Dex OIDC, difflab-web)"
+run = "docker compose -f apps/difflab-web/docker-compose.yml up --build"
+
+[tasks."selfhost:down"]
+description = "Stop the local self-hosted Docker Compose stack and remove its volumes"
+run = "docker compose -f apps/difflab-web/docker-compose.yml down -v"

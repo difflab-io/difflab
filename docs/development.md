@@ -16,6 +16,7 @@ Root `mise.toml` sets `DIFFLAB_HOME = "{{config_root}}/.tmp/difflab-home"`. Any 
 | Check formatting across workspace                      | `mise run '//...:format:check'`    |
 | Run all unit, integration, and E2E tests               | `mise run '//...:test'`            |
 | Run only end-to-end suites (`e2e/web` + `e2e/cli`)     | `mise run e2e`                     |
+| Start/stop local self-hosted Compose stack             | `mise run selfhost:up` / `selfhost:down` |
 
 ## OpenAPI Code Generation
 
@@ -55,7 +56,9 @@ See [../e2e/README.md](../e2e/README.md) for the full E2E directory layout and s
 To validate full cloud OIDC auth, PostgreSQL RLS, S3 presigned sync, and the read-only PRD UI locally before deploying to `difflab-io`, start the self-hosted Compose stack in `apps/difflab-web/`:
 
 ```sh
-docker compose -f apps/difflab-web/docker-compose.yml up --build
+mise run selfhost:up
+# When finished, stop and remove containers and volumes:
+mise run selfhost:down
 ```
 
 The stack starts PostgreSQL (`:5432`), runs database migrations, boots MinIO (`:9000`, console `:9001`), boots Dex OIDC (`:5556`, pre-seeded with `alice@example.com` and `bob@example.com`, password `password`), and serves `difflab-web` at `http://localhost:8787`. Automated E2E tests (`mise run e2e`) use `PGlite` and an in-process S3 emulator writing to `e2e/outputs/<suite>/<spec>/<slug>/s3-store/`.
