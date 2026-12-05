@@ -45,23 +45,3 @@ run = "bun test --timeout 30000 e2e/web/workspace-service.spec.ts e2e/cli/help.s
 [tasks."e2e:list"]
 description = "List all end-to-end spec files"
 run = "find e2e/web e2e/cli e2e/migrations -name '*.spec.ts' | sort"
-
-[tasks.compose]
-description = "Manage the local self-hosted Docker Compose stack (up | down)"
-run = '''
-set -eu
-case "${1:-}" in
-  up)
-    shift
-    exec docker compose -f apps/difflab-web/docker-compose.yml up --build "$@"
-    ;;
-  down)
-    shift
-    exec docker compose -f apps/difflab-web/docker-compose.yml down -v "$@"
-    ;;
-  *)
-    echo "Usage: mise run compose <up|down> [docker compose args...]" >&2
-    exit 1
-    ;;
-esac
-'''
