@@ -13,45 +13,57 @@ services:
       timeout: 3s
       retries: 10
 
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
+  rustfs:
+    image: rustfs/rustfs:latest
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin-dev-password
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: 'true'
+      RUSTFS_ACCESS_KEY: difflab-dev-access
+      RUSTFS_SECRET_KEY: difflab-dev-secret-key
     ports:
+      - '${DIFFLAB_WEB_PORT:-4878}:${DIFFLAB_WEB_PORT:-4878}'
+      - '5556:5556'
       - '9000:9000'
       - '9001:9001'
+    volumes:
+      - rustfs-data:/data
     healthcheck:
-      test: ['CMD', 'mc', 'ready', 'local']
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:9000/health']
       interval: 5s
       timeout: 3s
-      retries: 10
-
-  minio-init:
-    image: minio/mc:latest
-    depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint: >
-      /bin/sh -c "
-        mc alias set local http://minio:9000 minioadmin minioadmin-dev-password &&
-        mc mb --ignore-existing local/difflab
-      "
-    restart: 'no'
+      retries: 15
 
   dex:
     image: ghcr.io/dexidp/dex:v2.41.1
+    network_mode: service:rustfs
+    depends_on:
+      rustfs:
+        condition: service_started
     command: ['dex', 'serve', '/etc/dex/config.yaml']
     volumes:
       - ./dex-config.yaml:/etc/dex/config.yaml:ro
-    ports:
-      - '5556:5556'
+
+  s3-init:
+    image: difflab-web:local
+    pull_policy: never
+    working_dir: /app/apps/difflab-web
+    network_mode: service:rustfs
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    command:
+      [
+        'bun',
+        '-e',
+        "import { S3Client, CreateBucketCommand } from '@aws-sdk/client-s3'; const client = new S3Client({ region: 'us-east-1', endpoint: 'http://127.0.0.1:9000', forcePathStyle: true, credentials: { accessKeyId: 'difflab-dev-access', secretAccessKey: 'difflab-dev-secret-key' } }); try { await client.send(new CreateBucketCommand({ Bucket: 'difflab' })); console.log('Created bucket difflab'); } catch (e) { if (e?.name === 'BucketAlreadyOwnedByYou' || e?.name === 'BucketAlreadyExists' || e?.$$metadata?.httpStatusCode === 409) { console.log('Bucket difflab already exists'); } else { throw e; } }",
+      ]
+    restart: 'no'
 
   migrate:
-    build:
-      context: ../..
-      dockerfile: apps/difflab-web/Dockerfile
+    image: difflab-web:local
+    pull_policy: never
     command: ['bun', 'run', '--cwd', 'libs/difflab-db', 'migrate']
     environment:
       DATABASE_URL: postgres://difflab:difflab-dev-password@postgres:5432/difflab
@@ -61,22 +73,23 @@ services:
     restart: 'no'
 
   web:
+    image: difflab-web:local
     build:
       context: ../..
       dockerfile: apps/difflab-web/Dockerfile
+    network_mode: service:rustfs
     depends_on:
       migrate:
         condition: service_completed_successfully
-      minio-init:
+      s3-init:
         condition: service_completed_successfully
       dex:
         condition: service_started
-    ports:
-      - '8787:8787'
     environment:
       HOST: 0.0.0.0
-      PORT: '8787'
-      ORIGIN: http://localhost:8787
+      PORT: '${DIFFLAB_WEB_PORT:-4878}'
+      ORIGIN: http://localhost:${DIFFLAB_WEB_PORT:-4878}
+      BETTER_AUTH_URL: http://localhost:${DIFFLAB_WEB_PORT:-4878}
       DIFFLAB_MODE: cloud
       DATABASE_URL: postgres://difflab:difflab-dev-password@postgres:5432/difflab
       DIFFLAB_AUTH_PROVIDER: oidc
@@ -89,6 +102,9 @@ services:
       DIFFLAB_S3_BUCKET: difflab
       DIFFLAB_S3_REGION: us-east-1
       DIFFLAB_S3_ENDPOINT: http://localhost:9000
-      DIFFLAB_S3_ACCESS_KEY_ID: minioadmin
-      DIFFLAB_S3_SECRET_ACCESS_KEY: minioadmin-dev-password
+      DIFFLAB_S3_ACCESS_KEY_ID: difflab-dev-access
+      DIFFLAB_S3_SECRET_ACCESS_KEY: difflab-dev-secret-key
       DIFFLAB_S3_FORCE_PATH_STYLE: 'true'
+
+volumes:
+  rustfs-data:

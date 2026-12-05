@@ -61,4 +61,4 @@ mise run //apps/difflab-web:compose:up
 mise run //apps/difflab-web:compose:down
 ```
 
-The stack starts PostgreSQL (`:5432`), runs database migrations, boots MinIO (`:9000`, console `:9001`), boots Dex OIDC (`:5556`, pre-seeded with `alice@example.com` and `bob@example.com`, password `password`), and serves `difflab-web` at `http://localhost:8787`. Automated E2E tests (`mise run e2e`) use `PGlite` and an in-process S3 emulator writing to `e2e/outputs/<suite>/<spec>/<slug>/s3-store/`.
+The stack starts PostgreSQL (`:5432`), runs database migrations, boots RustFS S3-compatible storage (`:9000`, console `:9001`), boots Dex OIDC (`:5556`, pre-seeded with `alice@example.com` and `bob@example.com`, password `password`), and serves `difflab-web` at `http://localhost:4878` (override with `DIFFLAB_WEB_PORT`). Automated E2E tests (`mise run e2e`) use `PGlite` and an in-process S3 emulator writing to `e2e/outputs/<suite>/<spec>/<slug>/s3-store/`.

@@ -9,6 +9,7 @@ staticClients:
     secret: difflab-dex-dev-secret
     name: Difflab Self-Hosted Dev
     redirectURIs:
+      - http://localhost:4878/api/auth/callback/oidc
       - http://localhost:8787/api/auth/callback/oidc
 staticPasswords:
   # Password for both dev accounts: "password"
