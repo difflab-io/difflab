@@ -8,7 +8,7 @@ import { createE2EContext, type E2ETestContext } from '../common/test-harness.js
 let activeCtx: E2ETestContext | null = null
 
 async function openContext(label: string): Promise<E2ETestContext> {
-  const ctx = await createE2EContext('cli', 'migrate', label)
+  const ctx = await createE2EContext('migrations', 'migrate', label)
   activeCtx = ctx
   return ctx
 }

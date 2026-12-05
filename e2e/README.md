@@ -23,8 +23,10 @@ e2e/
 │   └── mcp.spec.ts              mcp setup and all four stdio MCP tools
 ├── migrations/
 │   ├── fixtures/                recorded agy CLI session transcripts for deterministic replay
-│   ├── helpers/                 published old-CLI installer, recorded agy mock, and before/after snapshots
-│   └── local-upgrade.spec.ts    real old difflab CLI -> migration -> repeated ops with before/after artifacts
+│   ├── helpers/                 published old-CLI installer, stdio MCP client, recorded agy mock, and before/after snapshots
+│   ├── local-upgrade.spec.ts    real published old difflab CLI -> migration -> repeated MCP/CLI ops with before/after artifacts
+│   ├── migrate.spec.ts          difflab migrate --check, local upgrade, --push mismatch blocking, --map remap, and personal-org push
+│   └── cutover.spec.ts          two-worktree seamless upgrade and local-to-remote org cutover journeys
 └── outputs/<suite>/<spec>/<test-slug>/   retained git-ignored artifacts per test
     ├── cli.log                  CLI commands, exit codes, stdout/stderr, and MCP JSON-RPC payloads
     ├── api.log                  difflab-web startup events and wide-event HTTP JSONL logs
