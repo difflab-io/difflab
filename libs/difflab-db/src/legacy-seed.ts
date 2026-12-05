@@ -19,7 +19,7 @@ export async function seedFromLegacyIfPresent(
     await legacyDb.assertCurrentSchema()
     const legacyProjects = await legacyDb.projects.listProjects()
     for (const project of legacyProjects) {
-      await db.projects.createProject(
+      await db.workspaces.createWorkspace(
         project.id,
         project.name,
         project.repositories.map((repo) => repo.url),

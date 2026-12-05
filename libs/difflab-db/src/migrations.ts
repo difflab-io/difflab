@@ -2,13 +2,15 @@ import { sql, type Kysely } from 'kysely'
 import { Migrator, type Migration } from 'kysely/migration'
 import { migration0001Initial } from '../migrations/0001_initial.js'
 import { migration0002CloudTenancy } from '../migrations/0002_cloud_tenancy.js'
+import { migration0003OrgsAndTeams } from '../migrations/0003_orgs_and_teams.js'
+import { migration0004ProjectsToWorkspaces } from '../migrations/0004_projects_to_workspaces.js'
+import { migration0005OrgRls } from '../migrations/0005_org_rls.js'
 import { DifflabDb, type DatabaseConfig } from './db.js'
 import { DifflabDbError } from './errors.js'
 import type { CoreDatabase, DifflabDatabase } from './schema/index.js'
 
 // Constants -------------------------------------------------------------------
 const MIGRATION_TABLE = 'kysely_migration'
-const ALL_MIGRATIONS: readonly TaggedMigration[] = [migration0001Initial, migration0002CloudTenancy]
 
 // Types -----------------------------------------------------------------------
 /** Scope tag indicating whether a migration runs on both dialects (`shared`) or PostgreSQL only (`cloud`). */
@@ -104,8 +106,18 @@ export async function assertSchemaReady(
 }
 
 // Helpers ---------------------------------------------------------------------
+function getAllMigrations(): readonly TaggedMigration[] {
+  return [
+    migration0001Initial,
+    migration0002CloudTenancy,
+    migration0003OrgsAndTeams,
+    migration0004ProjectsToWorkspaces,
+    migration0005OrgRls,
+  ]
+}
+
 function getApplicableMigrations(dialect: DatabaseConfig['dialect']): TaggedMigration[] {
-  return ALL_MIGRATIONS.filter(
+  return getAllMigrations().filter(
     (entry) => dialect === 'postgres' || entry.migrationType === 'shared',
   )
 }

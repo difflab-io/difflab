@@ -11,7 +11,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
           id: locals.session.userId,
           email: locals.session.email ?? null,
           name: locals.session.name ?? null,
-          workspaceId: locals.session.workspaceId,
+          organizationId: locals.session.organizationId,
           via: locals.session.via,
         }
       : null,

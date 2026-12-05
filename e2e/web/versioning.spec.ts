@@ -30,12 +30,49 @@ describe('given apps/difflab-web with configured version bounds', () => {
     })
 
     // Act
-    const response = await fetch(`${server.apiUrl}/api/projects`)
+    const response = await fetch(`${server.apiUrl}/api/workspaces`)
 
     // Assert
     expect(response.status).toBe(200)
     expect(response.headers.get(API_HEADERS.apiVersion)).toBe(ACTIVE_API_VERSION)
     expect(response.headers.get(API_HEADERS.latestClientVersion)).toBe('0.18.0')
+    expect(response.headers.get(API_HEADERS.deprecation)).toBeNull()
+  })
+
+  it('when sending a compatible patch within the active pre-1.0 minor range, then it succeeds, while a different minor returns 426', async () => {
+    // Arrange
+    const ctx = await openContext('semver-breaking-range-negotiation')
+    const server = await ctx.startApiServer({ mode: 'local' })
+
+    // Act
+    const compatible = await fetch(`${server.apiUrl}/api/workspaces`, {
+      headers: { [API_HEADERS.apiVersion]: '0.18.4' },
+    })
+    const incompatibleMinor = await fetch(`${server.apiUrl}/api/workspaces`, {
+      headers: { [API_HEADERS.apiVersion]: '0.19.0' },
+    })
+
+    // Assert
+    expect(compatible.status).toBe(200)
+    expect(compatible.headers.get(API_HEADERS.apiVersion)).toBe('0.18.4')
+    expect(incompatibleMinor.status).toBe(426)
+  })
+
+  it('when sending the deprecated 2026-11-01 API version header, then it succeeds and returns deprecation and sunset headers', async () => {
+    // Arrange
+    const ctx = await openContext('deprecated-api-version-headers')
+    const server = await ctx.startApiServer({ mode: 'local' })
+
+    // Act
+    const response = await fetch(`${server.apiUrl}/api/projects`, {
+      headers: { [API_HEADERS.apiVersion]: '2026-11-01' },
+    })
+
+    // Assert
+    expect(response.status).toBe(200)
+    expect(response.headers.get(API_HEADERS.apiVersion)).toBe('2026-11-01')
+    expect(response.headers.get(API_HEADERS.deprecation)).toBe('true')
+    expect(response.headers.get(API_HEADERS.sunset)).toBeTruthy()
   })
 
   it('when sending an unsupported x-difflab-api-version header, then it returns 426 Upgrade Required', async () => {
@@ -99,6 +136,8 @@ describe('given apps/difflab-web with configured version bounds', () => {
     // Assert
     expect(response.status).toBe(200)
     expect(doc.openapi).toBe('3.1.0')
+    expect(Object.keys(doc.paths)).toContain('/api/workspaces')
+    expect(Object.keys(doc.paths)).toContain('/api/organizations')
     expect(Object.keys(doc.paths)).toContain('/api/projects')
   })
 })

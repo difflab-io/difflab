@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { open, rm } from 'node:fs/promises'
+import { open, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { loadConfig } from 'c12'
@@ -21,9 +21,9 @@ const optionalText = z
   .optional()
   .transform((value) => value?.trim() || undefined)
 
-const strictProjectKeySchema = z
+const strictWorkspaceKeySchema = z
   .string()
-  .regex(/^[A-Z][A-Z0-9]{2,15}$/, 'Project key must be 3-16 uppercase letters or digits')
+  .regex(/^[A-Z][A-Z0-9]{2,15}$/, 'Workspace key must be 3-16 uppercase letters or digits')
 
 const portNumberSchema = z
   .number({ message: 'Port must be an integer between 0 and 65535' })
@@ -31,11 +31,14 @@ const portNumberSchema = z
   .min(0, 'Port must be an integer between 0 and 65535')
   .max(65535, 'Port must be an integer between 0 and 65535')
 
-/** Zod schema for canonical uppercase Difflab project keys (`3..16` alphanumeric chars). */
-export const projectKeySchema = z
+/** Zod schema for canonical uppercase Difflab workspace keys (`3..16` alphanumeric chars). */
+export const workspaceKeySchema = z
   .string()
   .transform((value) => value.trim().toUpperCase())
-  .pipe(strictProjectKeySchema)
+  .pipe(strictWorkspaceKeySchema)
+
+/** @deprecated Temporary alias for `workspaceKeySchema` (removed in DIFF-333). */
+export const projectKeySchema = workspaceKeySchema
 
 /** Zod schema validating all Difflab environment variables in one pass. */
 export const difflabEnvSchema = z.object({
@@ -44,6 +47,7 @@ export const difflabEnvSchema = z.object({
   DATABASE_URL: optionalText,
   DIFFLAB_API_URL: optionalText,
   DIFFLAB_API_TOKEN: optionalText,
+  DIFFLAB_ORG: optionalText,
   DIFFLAB_WORKSPACE: optionalText,
   DIFFLAB_MIN_CLIENT_VERSION: optionalText,
   DIFFLAB_LATEST_CLIENT_VERSION: optionalText,
@@ -58,13 +62,24 @@ export const difflabEnvSchema = z.object({
     .pipe(portNumberSchema.optional()),
 })
 
-/** Zod schema for repository-local `difflab.yaml` manifests. */
-export const repoConfigSchema = z.strictObject({
+/** Zod schema for legacy `schemaVersion: 1` `difflab.yaml` manifests (`project.id`). */
+export const repoConfigV1Schema = z.strictObject({
   schemaVersion: z.literal(1),
   project: z.strictObject({
-    id: strictProjectKeySchema,
+    id: strictWorkspaceKeySchema,
   }),
 })
+
+/** Zod schema for canonical `schemaVersion: 2` `difflab.yaml` manifests (`workspace.id`). */
+export const repoConfigV2Schema = z.strictObject({
+  schemaVersion: z.literal(2),
+  workspace: z.strictObject({
+    id: strictWorkspaceKeySchema,
+  }),
+})
+
+/** Zod schema accepting both `schemaVersion: 1` and `schemaVersion: 2` `difflab.yaml` manifests. */
+export const repoConfigSchema = z.union([repoConfigV2Schema, repoConfigV1Schema])
 
 // Types -----------------------------------------------------------------------
 type DifflabEnv = z.infer<typeof difflabEnvSchema>
@@ -86,7 +101,8 @@ export type OidcAuthConfig = {
 /** Resolved filesystem paths under a Difflab state root directory. */
 export type DifflabPaths = {
   root: string
-  projects: string
+  workspaces: string
+  legacyProjects: string
   templates: string
   database: string
   legacyDatabase: string
@@ -96,7 +112,8 @@ export type DifflabPaths = {
 export type RemoteApiConfig = {
   apiUrl: string
   token?: string
-  workspaceId?: string
+  organizationId?: string
+  deprecatedWorkspaceEnv?: boolean
 }
 
 /** Strongly typed Difflab runtime configuration loaded from environment variables. */
@@ -114,14 +131,37 @@ export type DifflabConfig = {
   readonly remote: RemoteApiConfig | null
 }
 
-/** Parsed repository-local `difflab.yaml` configuration. */
-export type RepoConfig = z.infer<typeof repoConfigSchema>
+/** Canonical `schemaVersion: 2` repository manifest written by `difflab init` and `difflab migrate`. */
+export type RepoConfigV2 = z.infer<typeof repoConfigV2Schema>
+
+/** Legacy `schemaVersion: 1` repository manifest accepted during the transition window. */
+export type RepoConfigV1 = z.infer<typeof repoConfigV1Schema>
+
+/** Normalized repository-local `difflab.yaml` configuration returned by `readRepoConfig`. */
+export type RepoConfig = {
+  schemaVersion: 1 | 2
+  workspace: { id: string }
+  legacyProjectSchema: boolean
+}
 
 /** Options for loading a `DifflabConfig` snapshot. */
 export type DifflabConfigLoadOptions = {
   home?: string
   root?: string
   env?: NodeJS.ProcessEnv
+}
+
+/** Options controlling `readRepoConfig` behavior. */
+export type ReadRepoConfigOptions = {
+  /** Automatically upgrade valid `schemaVersion: 1` manifests to `schemaVersion: 2` atomically (default `true`). */
+  autoMigrate?: boolean
+  /** Optional warning sink when automatic upgrade fails without corrupting the existing file. */
+  onMigrationWarning?: (message: string) => void
+}
+
+/** Options for writing `difflab.yaml`. */
+export type WriteRepoConfigOptions = {
+  overwrite?: boolean
 }
 
 // API -------------------------------------------------------------------------
@@ -147,6 +187,8 @@ export function loadDifflabConfig(options: DifflabConfigLoadOptions = {}): Diffl
           : 'token')
   const oidc = resolveOidcConfig(authProviderKind, parsed)
   const useLocalDirect = parsed.DIFFLAB_MODE === 'local' && !parsed.DIFFLAB_API_URL
+  const organizationId = parsed.DIFFLAB_ORG ?? parsed.DIFFLAB_WORKSPACE
+  const deprecatedWorkspaceEnv = !parsed.DIFFLAB_ORG && Boolean(parsed.DIFFLAB_WORKSPACE)
 
   return {
     mode,
@@ -154,7 +196,8 @@ export function loadDifflabConfig(options: DifflabConfigLoadOptions = {}): Diffl
     oidc,
     paths: {
       root,
-      projects: join(root, 'projects'),
+      workspaces: join(root, 'workspaces'),
+      legacyProjects: join(root, 'projects'),
       templates: join(root, 'templates'),
       database: join(root, 'local.sqlite'),
       legacyDatabase: join(root, 'difflab.sqlite'),
@@ -170,7 +213,8 @@ export function loadDifflabConfig(options: DifflabConfigLoadOptions = {}): Diffl
       : {
           apiUrl: parsed.DIFFLAB_API_URL ?? DEFAULT_DIFFLAB_API_URL,
           token: parsed.DIFFLAB_API_TOKEN,
-          workspaceId: parsed.DIFFLAB_WORKSPACE,
+          organizationId,
+          ...(deprecatedWorkspaceEnv ? { deprecatedWorkspaceEnv: true } : {}),
         },
   }
 }
@@ -183,20 +227,26 @@ export function resolveDifflabPaths(
   return loadDifflabConfig({ home, env }).paths
 }
 
-/** Normalize and validate a canonical uppercase Difflab project key. */
-export function validateProjectKey(raw: string): string {
-  const result = tryValidate(projectKeySchema, raw)
+/** Normalize and validate a canonical uppercase Difflab workspace key. */
+export function validateWorkspaceKey(raw: string): string {
+  const result = tryValidate(workspaceKeySchema, raw)
   if (!result.ok) throw new DifflabConfigError(result.error, { cause: result.cause })
   return result.data
 }
+
+/** @deprecated Temporary alias for `validateWorkspaceKey` (removed in DIFF-333). */
+export const validateProjectKey = validateWorkspaceKey
 
 /** Return the expected path to `difflab.yaml` inside repository root `dir`. */
 export function repoConfigPath(dir: string): string {
   return join(dir, REPO_CONFIG_FILE)
 }
 
-/** Load and validate `difflab.yaml` from `dir` via `c12`, returning `null` when absent. */
-export async function readRepoConfig(dir: string): Promise<RepoConfig | null> {
+/** Load and validate `difflab.yaml` (`v1` or `v2`) from `dir` via `c12`, atomically upgrading `v1` to `v2` by default. */
+export async function readRepoConfig(
+  dir: string,
+  options: ReadRepoConfigOptions = {},
+): Promise<RepoConfig | null> {
   const file = repoConfigPath(dir)
   if (!(await lstatOrNull(file))) return null
   let raw: unknown
@@ -211,33 +261,96 @@ export async function readRepoConfig(dir: string): Promise<RepoConfig | null> {
     })
     raw = loaded.config
   } catch (error) {
-    throw new InvalidRepoConfig(`Invalid difflab.yaml (${file}): malformed YAML`, {
-      cause: error,
-    })
+    throw new InvalidRepoConfig(
+      `Invalid difflab.yaml (${file}): malformed YAML. Run \`difflab migrate\` or \`/difflab-doctor --fix\` to repair it.`,
+      { cause: error },
+    )
   }
-  const result = tryValidate(repoConfigSchema, raw)
-  if (!result.ok) {
-    throw new InvalidRepoConfig(`Invalid difflab.yaml (${file}): ${result.error}`, {
-      cause: result.cause,
-    })
+
+  const version =
+    raw && typeof raw === 'object' && 'schemaVersion' in raw
+      ? (raw as { schemaVersion?: unknown }).schemaVersion
+      : undefined
+  if (version === 1) {
+    const v1 = tryValidate(repoConfigV1Schema, raw)
+    if (!v1.ok) {
+      throw new InvalidRepoConfig(
+        `Invalid difflab.yaml (${file}): ${v1.error}. Run \`difflab migrate\` or \`/difflab-doctor --fix\` to repair it.`,
+        { cause: v1.cause },
+      )
+    }
+    const workspaceId = v1.data.project.id
+    if (options.autoMigrate !== false) {
+      try {
+        await writeRepoConfig({ schemaVersion: 2, workspace: { id: workspaceId } }, dir, {
+          overwrite: true,
+        })
+        return {
+          schemaVersion: 2,
+          workspace: { id: workspaceId },
+          legacyProjectSchema: false,
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        const warning = `Warning: could not auto-migrate ${file} from schemaVersion 1 to 2 (${reason}). Original file was left intact; run \`difflab migrate\` or \`/difflab-doctor --fix\` to repair it.`
+        if (options.onMigrationWarning) {
+          options.onMigrationWarning(warning)
+        } else {
+          process.stderr.write(`${warning}\n`)
+        }
+      }
+    }
+    return {
+      schemaVersion: 1,
+      workspace: { id: workspaceId },
+      legacyProjectSchema: true,
+    }
   }
-  return result.data
+
+  const v2 = tryValidate(repoConfigV2Schema, raw)
+  if (!v2.ok) {
+    throw new InvalidRepoConfig(
+      `Invalid difflab.yaml (${file}): ${v2.error}. Run \`difflab migrate\` or \`/difflab-doctor --fix\` to repair it.`,
+      { cause: v2.cause },
+    )
+  }
+  return {
+    schemaVersion: 2,
+    workspace: { id: v2.data.workspace.id },
+    legacyProjectSchema: false,
+  }
 }
 
-/** Atomically create `difflab.yaml` in `dir`, failing with `EEXIST` if it already exists. */
-export async function writeRepoConfig(config: RepoConfig, dir: string): Promise<string> {
-  const result = tryValidate(repoConfigSchema, config)
+/** Write canonical `schemaVersion: 2` `difflab.yaml` in `dir` (exclusive by default; atomic replace when `overwrite: true`). */
+export async function writeRepoConfig(
+  config: RepoConfigV2,
+  dir: string,
+  options: WriteRepoConfigOptions = {},
+): Promise<string> {
+  const result = tryValidate(repoConfigV2Schema, config)
   if (!result.ok) {
     throw new InvalidRepoConfig(`Invalid difflab.yaml: ${result.error}`, { cause: result.cause })
   }
   const file = repoConfigPath(dir)
+  const content = stringify(result.data)
+  if (options.overwrite) {
+    const tmp = `${file}.tmp.${process.pid}.${Date.now()}`
+    await writeFile(tmp, content, { encoding: 'utf8', mode: 0o644 })
+    try {
+      await rename(tmp, file)
+    } catch (error) {
+      await rm(tmp, { force: true })
+      throw error
+    }
+    return file
+  }
   const handle = await open(
     file,
     constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
     0o644,
   )
   try {
-    await handle.writeFile(stringify(result.data), 'utf8')
+    await handle.writeFile(content, 'utf8')
   } catch (error) {
     await handle.close()
     await rm(file, { force: true })

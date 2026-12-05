@@ -4,15 +4,22 @@ import { configureAppLogger, createAppLogger, resolveLogLevel } from 'utils/logx
 import { createAuthProvider, type AuthProvider } from './auth/index.js'
 
 // Constants -------------------------------------------------------------------
-export const API_VERSION = '2026-11-01'
-export const SUPPORTED_API_VERSIONS = [API_VERSION] as const
+export const API_VERSION = '0.18.0'
+/** @deprecated Legacy date-based API version from v0.17.0 (removed in DIFF-333). */
+export const LEGACY_API_VERSION = '2026-11-01'
+export const SUPPORTED_API_VERSIONS = [API_VERSION, LEGACY_API_VERSION] as const
 export const DEFAULT_MIN_CLIENT_VERSION = '0.1.0'
 export const DEFAULT_LATEST_CLIENT_VERSION = '0.1.0'
 
 /** Retiring API versions mapped to RFC 8594 `Deprecation` / `Sunset` header values. */
 export const RETIRING_API_VERSIONS: Readonly<
   Record<string, { deprecation: string; sunset: string }>
-> = {}
+> = {
+  [LEGACY_API_VERSION]: {
+    deprecation: 'true',
+    sunset: 'Wed, 01 Apr 2027 00:00:00 GMT',
+  },
+}
 
 export const webLogger = createAppLogger(['web', 'http'])
 

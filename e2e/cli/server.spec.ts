@@ -27,9 +27,9 @@ describe('given a built @difflab/difflab-cli with embedded dist/web/', () => {
       ok: boolean
       mode: string
       authProvider: string
-      auth: { authenticated: boolean; user: { workspaceId: string; via: string } | null }
+      auth: { authenticated: boolean; user: { organizationId: string; via: string } | null }
     }
-    const projectsRes = await fetch(`${url}/api/projects`)
+    const workspacesRes = await fetch(`${url}/api/workspaces`)
     await writeFile(join(ctx.rootDir, 'health-local.json'), JSON.stringify(healthJson, null, 2))
 
     // Assert
@@ -38,9 +38,9 @@ describe('given a built @difflab/difflab-cli with embedded dist/web/', () => {
     expect(healthJson.mode).toBe('local')
     expect(healthJson.authProvider).toBe('local')
     expect(healthJson.auth.authenticated).toBe(true)
-    expect(healthJson.auth.user?.workspaceId).toBe('local')
+    expect(healthJson.auth.user?.organizationId).toBe('local')
     expect(healthJson.auth.user?.via).toBe('loopback')
-    expect(projectsRes.status).toBe(200)
+    expect(workspacesRes.status).toBe(200)
   }, 20000)
 
   it('when starting the server with token auth env vars, then /api/projects enforces Bearer auth', async () => {

@@ -12,7 +12,7 @@ export type AuthenticatedSession = {
   readonly userId: string | null
   readonly email?: string | null
   readonly name?: string | null
-  readonly workspaceId: string
+  readonly organizationId: string
   readonly via: 'loopback' | 'bearer' | 'session'
 }
 
@@ -57,7 +57,7 @@ function createLocalAuthProvider(): AuthProvider {
         userId: null,
         email: null,
         name: 'Local Developer',
-        workspaceId: 'local',
+        organizationId: 'local',
         via: 'loopback',
       }
     },
@@ -79,15 +79,17 @@ function resolveBearerToken(request: Request, expectedToken?: string): Authentic
   if (!header?.startsWith('Bearer ')) return null
   const presented = header.slice('Bearer '.length).trim()
   if (!constantTimeEquals(presented, expectedToken)) return null
-  const workspaceId = request.headers.get('x-difflab-workspace')?.trim()
-  if (!workspaceId || workspaceId.length > 64) {
-    throw new DifflabWebAuthError('Missing or invalid x-difflab-workspace header', 400)
+  const organizationId =
+    request.headers.get('x-difflab-org')?.trim() ||
+    request.headers.get('x-difflab-workspace')?.trim()
+  if (!organizationId || organizationId.length > 64) {
+    throw new DifflabWebAuthError('Missing or invalid x-difflab-org header', 400)
   }
   return {
     userId: null,
     email: null,
     name: null,
-    workspaceId,
+    organizationId,
     via: 'bearer',
   }
 }

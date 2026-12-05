@@ -16,13 +16,14 @@ export const API_HEADERS = {
   apiVersion: 'x-difflab-api-version',
   clientVersion: 'x-difflab-client-version',
   latestClientVersion: 'x-difflab-latest-client-version',
+  organization: 'x-difflab-org',
   workspace: 'x-difflab-workspace',
   deprecation: 'deprecation',
   sunset: 'sunset',
 } as const
 
-/** Default header-negotiated API contract version sent by this client. */
-export const ACTIVE_API_VERSION = '2026-11-01'
+/** Default header-negotiated semver API contract version sent by this client. */
+export const ACTIVE_API_VERSION = '0.18.0'
 
 // Types -----------------------------------------------------------------------
 /** Connection target for a local loopback or authenticated remote Difflab `/api/*` endpoint. */
@@ -32,6 +33,8 @@ export type DifflabClientTarget =
       mode: 'remote'
       apiUrl: string
       token?: string
+      organizationId?: string
+      /** @deprecated Use `organizationId` (removed in DIFF-333). */
       workspaceId?: string
       clientVersion?: string
     }
@@ -91,12 +94,12 @@ export function createDifflabClient(
       }
       if (target.mode === 'remote') {
         const token = target.token?.trim()
-        const workspaceId = target.workspaceId?.trim()
+        const organizationId = target.organizationId?.trim() || target.workspaceId?.trim()
         if (token && !request.headers.has('authorization')) {
           request.headers.set('authorization', `Bearer ${token}`)
         }
-        if (workspaceId && !request.headers.has(API_HEADERS.workspace)) {
-          request.headers.set(API_HEADERS.workspace, workspaceId)
+        if (organizationId && !request.headers.has(API_HEADERS.organization)) {
+          request.headers.set(API_HEADERS.organization, organizationId)
         }
       }
       return request

@@ -8,7 +8,8 @@ import { createLibLogger } from 'utils/logx'
 import { DifflabDbError } from './errors.js'
 import { assertSchemaReady, migrateDatabase, MigrationError } from './migrations.js'
 import { createGitRemoteQueries } from './queries/git-remotes.js'
-import { createProjectQueries } from './queries/projects.js'
+import { createOrganizationQueries } from './queries/organizations.js'
+import { createTeamQueries } from './queries/teams.js'
 import { createUserQueries } from './queries/users.js'
 import { createWorkspaceQueries } from './queries/workspaces.js'
 import type { DifflabDatabase } from './schema/index.js'
@@ -29,19 +30,21 @@ export type OpenDifflabDbOptions = {
 }
 
 // API -------------------------------------------------------------------------
-/** Dual-dialect Difflab database client grouping projects, Git remotes, workspaces, and users queries. */
+/** Dual-dialect Difflab database client grouping workspaces, Git remotes, organizations, teams, and users queries. */
 export class DifflabDb {
-  readonly projects: ReturnType<typeof createProjectQueries>
-  readonly gitRemotes: ReturnType<typeof createGitRemoteQueries>
   readonly workspaces: ReturnType<typeof createWorkspaceQueries>
+  readonly gitRemotes: ReturnType<typeof createGitRemoteQueries>
+  readonly organizations: ReturnType<typeof createOrganizationQueries>
+  readonly teams: ReturnType<typeof createTeamQueries>
   readonly users: ReturnType<typeof createUserQueries>
   private readonly kysely: Kysely<DifflabDatabase>
 
   private constructor(kysely: Kysely<DifflabDatabase>, dialect: DatabaseConfig['dialect']) {
     this.kysely = kysely
-    this.projects = createProjectQueries(kysely)
+    this.workspaces = createWorkspaceQueries(kysely)
     this.gitRemotes = createGitRemoteQueries(kysely)
-    this.workspaces = createWorkspaceQueries(kysely, dialect)
+    this.organizations = createOrganizationQueries(kysely, dialect)
+    this.teams = createTeamQueries(kysely, dialect)
     this.users = createUserQueries(kysely, dialect)
   }
 
@@ -139,6 +142,30 @@ async function openLocalDatabase(stateDir?: string): Promise<DifflabDb> {
     } catch (error) {
       await db.close()
       throw error
+    }
+  }
+  const existingKysely = await DifflabDb.connect(
+    { dialect: 'sqlite', path: paths.database },
+    { createSqlite: false },
+  )
+  if (existingKysely) {
+    let hasMigrationTable: boolean
+    try {
+      const tables = await existingKysely.introspection.getTables({
+        withInternalKyselyTables: true,
+      })
+      hasMigrationTable = tables.some((table) => table.name === 'kysely_migration')
+    } finally {
+      await existingKysely.destroy()
+    }
+    if (hasMigrationTable) {
+      const applied = await DifflabDb.migrate({ dialect: 'sqlite', path: paths.database })
+      if (applied.length > 0) {
+        logger.info('difflab-db.local.migrated', {
+          path: paths.database,
+          applied,
+        })
+      }
     }
   }
   return await DifflabDb.fromConfig({ dialect: 'sqlite', path: paths.database })

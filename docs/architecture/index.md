@@ -8,16 +8,17 @@ Difflab is a developer platform for agent-assisted planning, code review, and wo
 
 ### Functional
 
-- Developers can manage projects, plans, reviews, and workflows locally through the CLI, agent tools, and a browser UI without creating a cloud account or running external services.
-- Teams can access the same web experience and remote CLI operations against a hosted cloud deployment or a self-hosted instance.
+- Developers can manage workspaces, plans, reviews, and workflows locally through the CLI, agent tools, and a browser UI without creating a cloud account or running external services.
+- Teams can access the same web experience and remote CLI operations against a hosted cloud deployment or a self-hosted instance, scoped by organization.
+- Every signed-up user defines a unique organization handle/slug and automatically receives an org-level default team alongside their organization.
 - Remote CLI callers receive an explicit upgrade error when their client version is incompatible with the target server.
-- Hosted deployments restrict every workspace operation to authenticated callers and authorized workspace members.
+- Hosted deployments restrict every organization and workspace operation to authenticated callers and authorized organization members.
 
 ### Non-Functional
 
 - Local CLI and agent tool invocations complete in milliseconds and allow concurrent local readers and writers alongside a local browser session.
 - Older installed CLI clients continue working across routine server releases without requiring immediate upgrades.
-- Hosted deployments scale on demand without idle compute overhead and keep tenant data strictly isolated per workspace.
+- Hosted deployments scale on demand without idle compute overhead and keep tenant data strictly isolated per organization.
 - Uninitialized or misconfigured hosted instances refuse traffic before serving requests.
 
 ## Design
@@ -72,23 +73,23 @@ sequenceDiagram
   participant Auth as "Auth & Version Gate"
   participant DB as "libs/difflab-db (PostgreSQL)"
 
-  CLI->>Web: HTTP JSON + x-difflab-api-version + x-difflab-client-version + Authorization + x-difflab-workspace
-  Web->>Auth: Inspect API version, client version, credentials, and workspace
+  CLI->>Web: HTTP JSON + x-difflab-api-version + x-difflab-client-version + Authorization + x-difflab-org
+  Web->>Auth: Inspect API version, client version, credentials, and organization
   alt Unsupported API version or outdated client
     Auth-->>CLI: 426 Upgrade Required (minClientVersion, supportedApiVersions)
   else Missing or invalid credentials
     Auth-->>CLI: 401 Unauthorized
   else Authorized
     Auth->>Web: Parse payload with shared Zod schema
-    Web->>DB: Run workspace-scoped query
+    Web->>DB: Run organization-scoped query
     DB-->>Web: Domain entity or semantic error
     Web-->>CLI: HTTP JSON + x-difflab-api-version + x-difflab-latest-client-version (+ deprecation if retiring)
   end
 ```
 
-In local mode, `apps/difflab-cli` and a local `difflab ui` process open `$DIFFLAB_HOME/local.sqlite` directly through `libs/difflab-db` in WAL (write-ahead logging, a mode that lets readers and writers run together) mode. Authentication is bypassed on loopback and workspace scope defaults to `local`.
+In local mode, `apps/difflab-cli` and a local `difflab server up` process open `$DIFFLAB_HOME/local.sqlite` directly through `libs/difflab-db` in WAL (write-ahead logging, a mode that lets readers and writers run together) mode. Authentication is bypassed on loopback and organization scope defaults to `local`.
 
-In hosted and self-hosted modes, browser sessions authenticate through SvelteKit server hooks and cookies, while remote CLI requests send `Authorization: Bearer <token>`, `x-difflab-workspace`, `x-difflab-api-version`, and `x-difflab-client-version` to `/api/*`. Both paths call the same server domain services backed by `libs/difflab-db` over PostgreSQL.
+In hosted and self-hosted modes, browser sessions authenticate through SvelteKit server hooks and cookies (completing organization handle onboarding on first sign-in), while remote CLI requests send `Authorization: Bearer <token>`, `x-difflab-org` (with deprecated fallback `x-difflab-workspace` on API version `2026-11-01`), `x-difflab-api-version`, and `x-difflab-client-version` to `/api/*`. Both paths call the same server domain services backed by `libs/difflab-db` over PostgreSQL.
 
 ### Interfaces and Contracts
 
@@ -116,7 +117,7 @@ In hosted and self-hosted modes, browser sessions authenticate through SvelteKit
 | `x-difflab-latest-client-version` | Response (all `/api/*`) | Latest published CLI version so `difflab-cli` prints a non-blocking update notice on `stderr`. |
 | `deprecation` and `sunset` | Response (retiring version) | Standard HTTP headers warning `difflab-cli` before an API version is removed. |
 | `Authorization: Bearer <token>` | Request (hosted, self-hosted) | Required on remote CLI requests. Compared in constant time or parsed as a signed token. |
-| `x-difflab-workspace` | Request (hosted, self-hosted) | Required workspace identifier (`1..64` characters) for tenant scoping. |
+| `x-difflab-org` | Request (hosted, self-hosted) | Required organization identifier/handle (`1..64` characters) for tenant scoping. (`x-difflab-workspace` remains accepted as a deprecated alias for API version `2026-11-01`.) |
 
 ## Implementation
 

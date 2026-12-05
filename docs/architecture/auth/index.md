@@ -8,9 +8,10 @@
 
 ### Functional
 
-- Local `difflab ui` sessions on loopback (`127.0.0.1`, `localhost`, `::1`) work without accounts, cookies, or tokens.
+- Local `difflab server up` sessions on loopback (`127.0.0.1`, `localhost`, `::1`) work without accounts, cookies, tokens, or org/team setup under the implicit `local` organization, and hide all organization, team, and onboarding UI.
 - Hosted and self-hosted deployments authenticate browser users against any standard OIDC provider via `.well-known/openid-configuration` discovery without vendor-specific SDKs in this repository.
-- Remote CLI clients authenticate with `Authorization: Bearer <token>` and `x-difflab-workspace` alongside OIDC browser sessions.
+- On first sign-in in cloud mode, authenticated users who do not yet belong to an organization complete an onboarding step to claim a unique organization handle (`slug`) and name, which creates their organization and default team.
+- Remote CLI clients authenticate with `Authorization: Bearer <token>` and `x-difflab-org` (or deprecated `x-difflab-workspace` on API `2026-11-01`) alongside OIDC browser sessions.
 - External OIDC providers register Better Auth's native callback path `/api/auth/callback/oidc` across local Docker, preview deployments, and production.
 
 ### Non-Functional
@@ -92,7 +93,7 @@ sequenceDiagram
 
 ### Local Development and OIDC E2E Testing
 
-- **Local development (`mise run //apps/difflab-web:dev` or `difflab ui`):** Defaults to `DIFFLAB_MODE=local` (SQLite under `$DIFFLAB_HOME/local.sqlite`) and `DIFFLAB_AUTH_PROVIDER=local`. Loopback requests (`127.0.0.1`, `localhost`, `::1`) resolve directly to a synthetic `Local Developer` session (`workspaceId: 'local'`, `via: 'loopback'`) without instantiating Better Auth or requiring OIDC credentials.
+- **Local development (`mise run //apps/difflab-web:dev` or `difflab server up`):** Defaults to `DIFFLAB_MODE=local` (SQLite under `$DIFFLAB_HOME/local.sqlite`) and `DIFFLAB_AUTH_PROVIDER=local`. Loopback requests (`127.0.0.1`, `localhost`, `::1`) resolve directly to a synthetic `Local Developer` session (`organizationId: 'local'`, `via: 'loopback'`) without instantiating Better Auth or requiring OIDC credentials.
 - **Local and CI OIDC E2E (`mise run e2e:web`):** Uses `dexidp/dex` (a lightweight CNCF open-source OIDC identity provider) via `e2e/web/docker-compose.test.yml` and `e2e/web/dex-config.yaml`. Dex runs in memory with a static client (`difflab-web-e2e`) and test user (`admin@example.com`) so CI verifies real OIDC discovery, PKCE, JWKS ID-token validation, JWE cookies, and logout without external cloud accounts. Dex is strictly for E2E testing and is never used in hosted deployments.
 
 ## References

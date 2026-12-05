@@ -106,7 +106,7 @@ describe('given a difflab mcp serve session on an uninitialized workspace', () =
 
     // Assert
     expect(tools.map((tool) => tool.name).sort()).toEqual(
-      ['log_append', 'project_context', 'scaffold', 'template_list'].sort(),
+      ['log_append', 'project_context', 'scaffold', 'template_list', 'workspace_context'].sort(),
     )
   })
 
@@ -219,11 +219,21 @@ describe('given a difflab mcp serve session on an initialized repository', () =>
     const mcp = await connectMcp(ctx)
 
     // Act
-    const response = await mcp.callTool('project_context', { cwd: await realpath(repoDir) })
+    const wsResponse = await mcp.callTool('workspace_context', { cwd: await realpath(repoDir) })
+    const legacyResponse = await mcp.callTool('project_context', { cwd: await realpath(repoDir) })
 
     // Assert
-    expect(response.isError).toBeUndefined()
-    expect(parseMcpJson(response)).toMatchObject({
+    expect(wsResponse.isError).toBeUndefined()
+    expect(parseMcpJson(wsResponse)).toMatchObject({
+      workspace: { id: 'MCPD', name: 'MCP Demo Project' },
+      repository: {
+        origin: 'https://github.com/difflab-io/mcp-demo',
+        slug: 'github.com--difflab-io--mcp-demo',
+        localPath: await realpath(repoDir),
+      },
+    })
+    expect(legacyResponse.isError).toBeUndefined()
+    expect(parseMcpJson(legacyResponse)).toMatchObject({
       project: { id: 'MCPD', name: 'MCP Demo Project' },
       repository: {
         origin: 'https://github.com/difflab-io/mcp-demo',
@@ -266,8 +276,8 @@ describe('given a difflab mcp serve session on an initialized repository', () =>
     await symlink(ctx.workspaceDir, join(repoDir, '.difflab'))
     const wrongLink = await mcp.callTool('project_context', { cwd: await realpath(repoDir) })
 
-    // Act: manifest pointing to another project without registered origin
-    const secStore = join(ctx.difflabHome, 'projects', 'SEC', 'github.com--difflab-io--mcp-first')
+    // Act: manifest pointing to another workspace without registered origin
+    const secStore = join(ctx.difflabHome, 'workspaces', 'SEC', 'github.com--difflab-io--mcp-first')
     await mkdir(secStore, { recursive: true })
     await rm(join(repoDir, '.difflab'))
     await symlink(secStore, join(repoDir, '.difflab'))

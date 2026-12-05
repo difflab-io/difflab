@@ -6,7 +6,11 @@ import { canonicalGitUrl, discoverGitRepository, repositorySlug } from 'utils/gi
 import { hasErrorCode, resolveHomeDirectory } from 'utils/osx'
 import { resolvePath } from 'utils/pathx'
 import { readRepoConfig, resolveDifflabPaths, type DifflabPaths } from 'difflab-config'
-import { checkRepoStore } from '../projects/repo-store.js'
+import {
+  checkRepoStore,
+  ensureWorkspaceStoreMigrated,
+  repointLegacyRepoSymlink,
+} from '../workspaces/repo-store.js'
 import { embeddedSource, type TemplateInfo, type TemplateSource } from './source.js'
 
 // Types -----------------------------------------------------------------------
@@ -112,11 +116,11 @@ export class TemplateService {
     const config = await readRepoConfig(git.root)
     if (!config)
       throw new TemplateError(`Initialize this repository with difflab init: ${git.root}`)
-    const target = join(
-      this.paths.projects,
-      config.project.id,
-      repositorySlug(canonicalGitUrl(git.originUrl)),
-    )
+    await ensureWorkspaceStoreMigrated(this.paths)
+    const slug = repositorySlug(canonicalGitUrl(git.originUrl))
+    const target = join(this.paths.workspaces, config.workspace.id, slug)
+    const legacyTarget = join(this.paths.legacyProjects, config.workspace.id, slug)
+    await repointLegacyRepoSymlink(git.root, legacyTarget, target)
     await checkRepoStore(git.root, target)
     return ensurePathDirsExist(join(path, filename), target)
   }

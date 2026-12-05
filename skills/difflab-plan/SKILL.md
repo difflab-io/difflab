@@ -8,7 +8,7 @@ compatibility: Requires Difflab MCP or CLI scaffolding for init and new. Executi
 
 Interpret ordinary requests such as "plan this feature", "update the plan", and "go ahead in the background" as planning requests. Explicit `plan init`, `plan new`, `plan update`, and `plan go` phrases also work. This skill defines agent behavior, not a CLI parser. Do not invent a new command or require rigid argument syntax.
 
-Make sure that you resolve the absolute repository root of the current checkout before acting. Pass the repository root as `cwd` and the relative `.difflab/` directory as `path` to MCP `scaffold` (`{name,cwd:absolute,path:relative directory,filename}`). Make sure that the repository is initialized with `difflab init` before creating artifacts. Resolve the `.difflab` symlink to the physical project-store path when calling `log_append`.
+Make sure that you resolve the absolute repository root of the current checkout before acting. Pass the repository root as `cwd` and the relative `.difflab/` directory as `path` to MCP `scaffold` (`{name,cwd:absolute,path:relative directory,filename}`). Make sure that the repository is initialized with `difflab init` before creating artifacts. Resolve the `.difflab` symlink to the physical workspace-store path when calling `log_append`.
 
 Use local date `YYMMDD` and a short lower-case hyphenated slug. Use a supplied name first, or infer a slug from the request. Never overwrite an existing `INTENT.md` or `PLAN.md`. If a directory holds `INTENT.md` without `PLAN.md`, `new` can use that directory. If a target artifact already exists or several plans match, ask the user. Keep `PLAN.md` headings and phase checkboxes intact because planning stays separate from execution.
 

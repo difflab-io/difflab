@@ -7,7 +7,7 @@ export type AuthCardUser = {
   readonly id?: string | null
   readonly email?: string | null
   readonly name?: string | null
-  readonly workspaceId: string
+  readonly organizationId: string
   readonly via: 'loopback' | 'bearer' | 'session'
 }
 

@@ -17,7 +17,7 @@ export const healthResponseSchema = z.object({
         id: z.string().nullable(),
         email: z.string().nullable(),
         name: z.string().nullable(),
-        workspaceId: z.string(),
+        organizationId: z.string(),
         via: z.enum(['loopback', 'bearer', 'session']),
       })
       .nullable(),

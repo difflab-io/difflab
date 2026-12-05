@@ -13,7 +13,7 @@ export async function loggingMiddleware(c: Context<ApiEnv>, next: Next): Promise
     annotateWideEvent({
       api_version: c.get('apiVersion') ?? null,
       authenticated: session !== null,
-      workspace: session?.workspaceId ?? null,
+      organization: session?.organizationId ?? null,
       duration_ms: Math.round(performance.now() - startedAt),
     })
   }

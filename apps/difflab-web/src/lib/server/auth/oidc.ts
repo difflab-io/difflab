@@ -85,7 +85,7 @@ export function createOidcAuthProvider(config: OidcAuthConfig): AuthProvider {
         userId: oidcSub || session.user.id,
         email: session.user.email ?? null,
         name: session.user.name ?? null,
-        workspaceId: 'default',
+        organizationId: 'default',
         via: 'session',
       }
     },

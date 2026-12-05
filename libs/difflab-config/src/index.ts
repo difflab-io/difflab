@@ -7,8 +7,12 @@ export {
   readRepoConfig,
   repoConfigPath,
   repoConfigSchema,
+  repoConfigV1Schema,
+  repoConfigV2Schema,
   resolveDifflabPaths,
   validateProjectKey,
+  validateWorkspaceKey,
+  workspaceKeySchema,
   writeRepoConfig,
   type ApiMode,
   type AuthProviderKind,
@@ -17,6 +21,10 @@ export {
   type DifflabPaths,
   type OidcAuthConfig,
   type RemoteApiConfig,
+  type ReadRepoConfigOptions,
   type RepoConfig,
+  type RepoConfigV1,
+  type RepoConfigV2,
+  type WriteRepoConfigOptions,
 } from './config.js'
 export { DifflabConfigError, InvalidRepoConfig, MissingRepoConfig } from './errors.js'

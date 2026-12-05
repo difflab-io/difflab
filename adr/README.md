@@ -2,9 +2,10 @@
 
 Records use a [MADR](https://adr.github.io/madr/)-derived format that compares options before stating the decision; see [template.md](template.md). Each new record lives at `NNNN-kebab-title/ADR.md`, numbered sequentially. Put diagrams and other static resources in the same directory and link to them relative to `ADR.md` (for example, `./topology.svg`). Existing flat `NNNN-kebab-title.md` records remain at their original paths and count toward numbering. A proposed record describes a decision under discussion, not an implemented contract. Add a linked row below only after authoring a record; link to `NNNN-kebab-title/ADR.md` for new records or the original flat path for legacy records.
 
-| ADR | Status | Summary      |
-| --- | ------ | ------------ |
+| ADR | Status | Summary |
+| --- | --- | --- |
 | [0001](0001-self-contained-web-vs-composable-containers/ADR.md) | proposed | Self-contained `difflab-web` with injected execution adapters vs. composable containers |
+| [0002](0002-org-team-workspace-taxonomy/ADR.md) | proposed | Organization, Team, and Workspace taxonomy with zero-ceremony local mode and seamless local-to-cloud crossover |
 
 ## References
 

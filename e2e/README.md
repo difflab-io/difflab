@@ -21,6 +21,12 @@ e2e/
 │   ├── init.spec.ts             repository linking, .difflab symlinks, Git excludes, and worktrees
 │   ├── templates.spec.ts        template installation, scaffolding, and path/overwrite guards
 │   └── mcp.spec.ts              mcp setup and all four stdio MCP tools
+├── migrations/
+│   ├── fixtures/                recorded agy CLI session transcripts for deterministic replay
+│   ├── helpers/                 published old-CLI installer, stdio MCP client, recorded agy mock, and before/after snapshots
+│   ├── local-upgrade.spec.ts    real published old difflab CLI -> migration -> repeated MCP/CLI ops with before/after artifacts
+│   ├── migrate.spec.ts          difflab migrate --check, local upgrade, --push mismatch blocking, --map remap, and personal-org push
+│   └── cutover.spec.ts          two-worktree seamless upgrade and local-to-remote org cutover journeys
 └── outputs/<suite>/<spec>/<test-slug>/   retained git-ignored artifacts per test
     ├── cli.log                  CLI commands, exit codes, stdout/stderr, and MCP JSON-RPC payloads
     ├── api.log                  difflab-web startup events and wide-event HTTP JSONL logs
@@ -32,9 +38,10 @@ e2e/
 
 | Task | Command | Purpose |
 | --- | --- | --- |
-| Full E2E suite | `mise run e2e` | Run all `e2e/web` and `e2e/cli` specs. |
-| API suite | `mise run e2e:api` | Run `/api/*` JSON, versioning, auth, and migration specs. |
+| Full E2E suite | `mise run e2e` | Run all `e2e/web`, `e2e/cli`, and `e2e/migrations` specs. |
+| Web suite | `mise run e2e:web` | Run `/api/*` JSON, versioning, auth, and migration specs. |
 | CLI suite | `mise run e2e:cli` | Run CLI subcommand and `stdio` MCP specs. |
+| Migrations suite | `mise run e2e:migrations` | Run published old-CLI upgrade specs with retained `before/` and `after/` artifact snapshots. |
 | Smoke check | `mise run e2e:smoke` | Run fast help, projects, and project-service smoke specs. |
 | List specs | `mise run e2e:list` | Print all E2E `.spec.ts` files. |
 

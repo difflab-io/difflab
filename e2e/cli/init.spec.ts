@@ -2,7 +2,7 @@ import { lstat, mkdir, readFile, realpath, readdir, rm, symlink, writeFile } fro
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { lstatOrNull } from 'utils/fsx'
-import { readProjectContext } from '../../apps/difflab-cli/src/context.js'
+import { readWorkspaceContext } from '../../apps/difflab-cli/src/context.js'
 import { createGitRepository, createGitWorktree } from '../common/fixtures.js'
 import { createE2EContext, type E2ETestContext } from '../common/test-harness.js'
 
@@ -46,7 +46,7 @@ describe('when running difflab init', () => {
     expect(result.exitCode).toBe(1)
     expect(await lstatOrNull(join(repoDir, 'difflab.yaml'))).toBeNull()
     expect(await lstatOrNull(join(repoDir, '.difflab'))).toBeNull()
-    expect(await lstatOrNull(join(ctx.difflabHome, 'projects', 'MISSING'))).toBeNull()
+    expect(await lstatOrNull(join(ctx.difflabHome, 'workspaces', 'MISSING'))).toBeNull()
   })
 
   it('should exit 1 before mutating ProjectService given malformed difflab.yaml or a conflicting .difflab path', async () => {
@@ -112,10 +112,12 @@ describe('when running difflab init', () => {
     // Assert
     expect(initResult.exitCode).toBe(0)
     expect(initResult.stdout).toContain(
-      'Initialized https://github.com/acme/nested-init in project Nested Project (NEST)',
+      'Initialized https://github.com/acme/nested-init in workspace Nested Project (NEST)',
     )
     expect(scaffoldResult.exitCode).toBe(0)
-    expect(await readFile(join(repoDir, 'difflab.yaml'), 'utf8')).toContain('id: NEST')
+    const manifest = await readFile(join(repoDir, 'difflab.yaml'), 'utf8')
+    expect(manifest).toContain('schemaVersion: 2')
+    expect(manifest).toContain('id: NEST')
     expect(await lstatOrNull(join(nestedDir, 'difflab.yaml'))).toBeNull()
     expect((await lstat(join(repoDir, '.difflab'))).isSymbolicLink()).toBe(true)
     expect(await readFile(join(repoDir, '.git', 'info', 'exclude'), 'utf8')).toContain('/.difflab')
@@ -188,7 +190,7 @@ describe('when running difflab init', () => {
 
     // Assert
     expect(conflict.exitCode).toBe(1)
-    expect(conflict.stderr).toContain('already belongs to project FIRST')
+    expect(conflict.stderr).toContain('already belongs to workspace FIRST')
     expect(await readFile(join(repoDir, 'difflab.yaml'), 'utf8')).toBe(originalYaml)
   })
 
@@ -236,8 +238,8 @@ describe('when running difflab init', () => {
     process.env.DIFFLAB_HOME = ctx.difflabHome
     process.env.DIFFLAB_MODE = 'local'
     try {
-      const mainCtx = await readProjectContext(mainRepoDir)
-      const wtCtx = await readProjectContext(worktreeDir)
+      const mainCtx = await readWorkspaceContext(mainRepoDir)
+      const wtCtx = await readWorkspaceContext(worktreeDir)
       expect(mainCtx.repository.localPath).toBe(await realpath(mainRepoDir))
       expect(wtCtx.repository.localPath).toBe(await realpath(worktreeDir))
       expect(mainCtx.repository.id).toBe(wtCtx.repository.id)

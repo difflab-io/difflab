@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
@@ -8,6 +8,7 @@ import {
   InvalidRepoConfig,
   loadDifflabConfig,
   readRepoConfig,
+  writeRepoConfig,
 } from './index.js'
 
 // Setup -----------------------------------------------------------------------
@@ -20,8 +21,8 @@ beforeEach(async () => {
 })
 
 // Tests -----------------------------------------------------------------------
-describe('loadDifflabConfig', () => {
-  it('should validate all environment variables in one pass and report bulk errors', () => {
+describe('given environment configuration', () => {
+  it('when invalid variables are provided, then all issues are reported in one error', () => {
     // Arrange
     const badEnv = { DIFFLAB_MODE: 'invalid', PORT: '99999' }
 
@@ -36,8 +37,8 @@ describe('loadDifflabConfig', () => {
     }
   })
 
-  describe('given DIFFLAB_AUTH_PROVIDER=oidc', () => {
-    it('should reject with all missing OIDC variables in one error', () => {
+  describe('when OIDC auth is selected', () => {
+    it('then missing OIDC variables are reported together in one error', () => {
       // Arrange
       const env = { DIFFLAB_AUTH_PROVIDER: 'oidc' }
 
@@ -54,7 +55,7 @@ describe('loadDifflabConfig', () => {
       }
     })
 
-    it('should parse typed OIDC configuration when all variables are provided', () => {
+    it('then typed OIDC configuration is resolved when complete', () => {
       // Arrange
       const env = {
         DIFFLAB_MODE: 'cloud',
@@ -79,8 +80,8 @@ describe('loadDifflabConfig', () => {
     })
   })
 
-  describe('given remote API URL and local mode resolution', () => {
-    it('should default remote apiUrl to DEFAULT_DIFFLAB_API_URL when DIFFLAB_MODE is unset', () => {
+  describe('when resolving remote API and organization scope', () => {
+    it('then remote apiUrl defaults to DEFAULT_DIFFLAB_API_URL when DIFFLAB_MODE is unset', () => {
       // Arrange / Act
       const config = loadDifflabConfig({ env: {} })
 
@@ -88,11 +89,11 @@ describe('loadDifflabConfig', () => {
       expect(config.remote).toEqual({
         apiUrl: DEFAULT_DIFFLAB_API_URL,
         token: undefined,
-        workspaceId: undefined,
+        organizationId: undefined,
       })
     })
 
-    it('should return null remote when DIFFLAB_MODE=local and DIFFLAB_API_URL is unset', () => {
+    it('then remote is null in offline local mode without DIFFLAB_API_URL', () => {
       // Arrange / Act
       const config = loadDifflabConfig({ env: { DIFFLAB_MODE: 'local' } })
 
@@ -101,12 +102,13 @@ describe('loadDifflabConfig', () => {
       expect(config.authProvider).toBe('local')
     })
 
-    it('should honor DIFFLAB_API_URL override and version env vars', () => {
+    it('then DIFFLAB_ORG takes precedence over deprecated DIFFLAB_WORKSPACE', () => {
       // Arrange
       const env = {
         DIFFLAB_API_URL: 'http://127.0.0.1:4321',
         DIFFLAB_API_TOKEN: 'secret-token',
-        DIFFLAB_WORKSPACE: 'ws-dev',
+        DIFFLAB_ORG: 'acme-org',
+        DIFFLAB_WORKSPACE: 'legacy-ws',
         DIFFLAB_MIN_CLIENT_VERSION: '0.16.0',
         DIFFLAB_LATEST_CLIENT_VERSION: '0.17.0',
       }
@@ -118,17 +120,125 @@ describe('loadDifflabConfig', () => {
       expect(config.remote).toEqual({
         apiUrl: 'http://127.0.0.1:4321',
         token: 'secret-token',
-        workspaceId: 'ws-dev',
+        organizationId: 'acme-org',
       })
       expect(config.authProvider).toBe('token')
       expect(config.minClientVersion).toBe('0.16.0')
       expect(config.latestClientVersion).toBe('0.17.0')
     })
+
+    it('then deprecated DIFFLAB_WORKSPACE falls back cleanly when DIFFLAB_ORG is unset', () => {
+      // Arrange
+      const env = {
+        DIFFLAB_API_URL: 'http://127.0.0.1:4321',
+        DIFFLAB_WORKSPACE: 'legacy-org',
+      }
+
+      // Act
+      const config = loadDifflabConfig({ env })
+
+      // Assert
+      expect(config.remote).toEqual({
+        apiUrl: 'http://127.0.0.1:4321',
+        token: undefined,
+        organizationId: 'legacy-org',
+        deprecatedWorkspaceEnv: true,
+      })
+    })
   })
 })
 
-describe('readRepoConfig', () => {
-  it('should report malformed YAML as InvalidRepoConfig', async () => {
+describe('given repository manifest compatibility', () => {
+  it('when reading a legacy v1 manifest by default, then it atomically auto-migrates difflab.yaml to v2', async () => {
+    // Arrange
+    await writeFile(join(repo, 'difflab.yaml'), 'schemaVersion: 1\nproject:\n  id: DIFFLAB\n')
+
+    // Act
+    const loaded = await readRepoConfig(repo)
+
+    // Assert
+    expect(loaded).toEqual({
+      schemaVersion: 2,
+      workspace: { id: 'DIFFLAB' },
+      legacyProjectSchema: false,
+    })
+    const onDisk = await readFile(join(repo, 'difflab.yaml'), 'utf8')
+    expect(onDisk).toContain('schemaVersion: 2')
+    expect(onDisk).toContain('workspace:')
+  })
+
+  it('when reading a legacy v1 manifest with autoMigrate: false, then workspace.id resolves without mutating disk', async () => {
+    // Arrange
+    const original = 'schemaVersion: 1\nproject:\n  id: DIFFLAB\n'
+    await writeFile(join(repo, 'difflab.yaml'), original)
+
+    // Act
+    const loaded = await readRepoConfig(repo, { autoMigrate: false })
+
+    // Assert
+    expect(loaded).toEqual({
+      schemaVersion: 1,
+      workspace: { id: 'DIFFLAB' },
+      legacyProjectSchema: true,
+    })
+    expect(await readFile(join(repo, 'difflab.yaml'), 'utf8')).toBe(original)
+  })
+
+  it('when auto-migrating a v1 manifest fails on a read-only directory, then the original file stays intact and warns with repair guidance', async () => {
+    // Arrange
+    const original = 'schemaVersion: 1\nproject:\n  id: DIFFLAB\n'
+    await writeFile(join(repo, 'difflab.yaml'), original)
+    await chmod(repo, 0o555)
+    const warnings: string[] = []
+
+    // Act
+    let loaded
+    try {
+      loaded = await readRepoConfig(repo, { onMigrationWarning: (msg) => warnings.push(msg) })
+    } finally {
+      await chmod(repo, 0o755)
+    }
+
+    // Assert
+    expect(loaded).toEqual({
+      schemaVersion: 1,
+      workspace: { id: 'DIFFLAB' },
+      legacyProjectSchema: true,
+    })
+    expect(await readFile(join(repo, 'difflab.yaml'), 'utf8')).toBe(original)
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('/difflab-doctor --fix')
+  })
+
+  it('when writing and reading a current v2 manifest, then workspace.id resolves without legacy flag', async () => {
+    // Arrange / Act
+    await writeRepoConfig({ schemaVersion: 2, workspace: { id: 'DIFFLAB' } }, repo)
+    const loaded = await readRepoConfig(repo)
+
+    // Assert
+    expect(loaded).toEqual({
+      schemaVersion: 2,
+      workspace: { id: 'DIFFLAB' },
+      legacyProjectSchema: false,
+    })
+  })
+
+  it('when overwriting a legacy v1 manifest with overwrite: true, then it atomically upgrades to v2', async () => {
+    // Arrange
+    await writeFile(join(repo, 'difflab.yaml'), 'schemaVersion: 1\nproject:\n  id: DIFFLAB\n')
+
+    // Act
+    await writeRepoConfig({ schemaVersion: 2, workspace: { id: 'DIFFLAB' } }, repo, {
+      overwrite: true,
+    })
+    const loaded = await readRepoConfig(repo)
+
+    // Assert
+    expect(loaded?.schemaVersion).toBe(2)
+    expect(loaded?.legacyProjectSchema).toBe(false)
+  })
+
+  it('when YAML is malformed, then InvalidRepoConfig is raised', async () => {
     // Arrange
     await writeFile(join(repo, 'difflab.yaml'), 'schemaVersion: [')
 
@@ -136,11 +246,11 @@ describe('readRepoConfig', () => {
     await expect(readRepoConfig(repo)).rejects.toBeInstanceOf(InvalidRepoConfig)
   })
 
-  it('should group all schema issues into one InvalidRepoConfig', async () => {
+  it('when manifest fields are invalid, then all schema issues are grouped in one InvalidRepoConfig', async () => {
     // Arrange
     await writeFile(
       join(repo, 'difflab.yaml'),
-      'schemaVersion: 2\nproject:\n  id: bad\nextra: true\n',
+      'schemaVersion: 3\nworkspace:\n  id: bad\nextra: true\n',
     )
 
     // Act / Assert
@@ -150,7 +260,7 @@ describe('readRepoConfig', () => {
     } catch (error) {
       expect(error).toBeInstanceOf(InvalidRepoConfig)
       expect((error as Error).message).toContain('schemaVersion')
-      expect((error as Error).message).toContain('project.id')
+      expect((error as Error).message).toContain('workspace.id')
       expect((error as Error).message).toContain('Unrecognized key')
     }
   })

@@ -26,7 +26,7 @@ export class AuthService {
       .withMetadata({
         authenticated: session !== null,
         via: session?.via ?? null,
-        workspace: session?.workspaceId ?? null,
+        organization: session?.organizationId ?? null,
       })
       .debug('api.auth.resolved')
     return session

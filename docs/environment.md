@@ -9,23 +9,23 @@ Difflab centralizes path and environment variable parsing in `libs/difflab-confi
 ├── difflab.sqlite                      untouched v0.13.0 database (read-only seed source)
 ├── local.sqlite                        v2 SQLite database used in local mode (WAL)
 ├── templates/                          installed document templates and examples
-└── projects/<KEY>/<repo-slug>/         plans, reviews, explorations, and flows
+└── workspaces/<KEY>/<repo-slug>/       plans, reviews, explorations, and flows
 ```
 
-When `DifflabDb.open` creates `local.sqlite` for the first time and `difflab.sqlite` exists in the same directory, it opens `difflab.sqlite` read-only through `libs/difflab-db-legacy`, imports existing projects and Git remote links once, and leaves `difflab.sqlite` untouched so older `v0.13.0` CLI or MCP binaries continue working safely.
+When `DifflabDb.open` creates `local.sqlite` for the first time and `difflab.sqlite` exists in the same directory, it opens `difflab.sqlite` read-only through `libs/difflab-db-legacy`, imports existing projects as workspaces once, and leaves `difflab.sqlite` untouched so older `v0.13.0` CLI or MCP binaries continue working safely. Existing `~/.difflab/projects/` directories migrate automatically in-process to `~/.difflab/workspaces/` with a relative compatibility symlink.
 
 ## Variables
 
 ### CLI and Client SDK (`libs/difflab-config`, `libs/difflab-client-ts`)
 
-By default, workspace-backed CLI commands (`project add`, `project list`, `init`, and MCP `project_context`) target the remote Difflab API (`https://app.difflab.io`). Override `DIFFLAB_API_URL` to point at a self-hosted or local `difflab server up` instance, or set `DIFFLAB_MODE=local` without `DIFFLAB_API_URL` to use `$DIFFLAB_HOME/local.sqlite` directly offline. Local-only commands (`setup`, `templates`, `scaffold`, `log_append`, `mcp`) always work offline without a server.
+By default, workspace-backed CLI commands (`workspace list`, `init`, and MCP `workspace_context`) target the remote Difflab API (`https://app.difflab.io`). Override `DIFFLAB_API_URL` to point at a self-hosted or local `difflab server up` instance, or set `DIFFLAB_MODE=local` without `DIFFLAB_API_URL` to use `$DIFFLAB_HOME/local.sqlite` directly offline. Local-only commands (`setup`, `templates`, `scaffold`, `log_append`, `mcp`) always work offline without a server.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DIFFLAB_HOME` | `~/.difflab` | State directory for `local.sqlite`, `templates/`, and `projects/`. Root `mise.toml` sets this to `{{config_root}}/.tmp/difflab-home` inside repository checkouts. |
+| `DIFFLAB_HOME` | `~/.difflab` | State directory for `local.sqlite`, `templates/`, and `workspaces/`. Root `mise.toml` sets this to `{{config_root}}/.tmp/difflab-home` inside repository checkouts. |
 | `DIFFLAB_API_URL` | `https://app.difflab.io` (unless `DIFFLAB_MODE=local`) | HTTP JSON API base URL. Override this to target a self-hosted deployment or a local `difflab server up` server. |
 | `DIFFLAB_API_TOKEN` | unset | Bearer token sent in `Authorization: Bearer <token>` when calling an authenticated `/api/*` server. |
-| `DIFFLAB_WORKSPACE` | unset | Workspace identifier (`1..64` characters) sent in `x-difflab-workspace` when calling an authenticated `/api/*` server. |
+| `DIFFLAB_ORG` | unset | Organization identifier/handle (`1..64` characters) sent in `x-difflab-org` when calling an authenticated `/api/*` server. (`DIFFLAB_WORKSPACE` remains a deprecated fallback until `DIFF-333`.) |
 | `DIFFLAB_MODE` | `cloud` if `DATABASE_URL` is set, else `local` | Set `DIFFLAB_MODE=local` without `DIFFLAB_API_URL` for direct offline `local.sqlite` access in the CLI. |
 | `DIFFLAB_LOG` | `warning` (`cli`), `info` (`web`) | LogTape level threshold (`debug`, `info`, `warn`, `warning`, `error`, or `fatal`) written to `stderr` so `stdout` stays clean for CLI and MCP output. |
 

@@ -23,7 +23,8 @@ export async function runSetupReport(
   options: SetupReportOptions = {},
 ): Promise<void> {
   const env = options.env ?? process.env
-  const root = resolveDifflabPaths(options.home, env).root
+  const paths = resolveDifflabPaths(options.home, env)
+  const root = paths.root
   let hasMissing = false
 
   write('Prerequisites:')
@@ -94,6 +95,31 @@ export async function runSetupReport(
       write(`  [ok] ${name} (${hookFile})`)
     } else {
       write(`  [optional] ${name} (${hookFile} not configured)`)
+    }
+  }
+
+  const legacyProjects = await lstatOrNull(paths.legacyProjects)
+  const workspacesDir = await lstatOrNull(paths.workspaces)
+  if (
+    (legacyProjects &&
+      !legacyProjects.isSymbolicLink() &&
+      legacyProjects.isDirectory() &&
+      !workspacesDir) ||
+    (!env.DIFFLAB_ORG && Boolean(env.DIFFLAB_WORKSPACE))
+  ) {
+    write('Taxonomy:')
+    if (
+      legacyProjects &&
+      !legacyProjects.isSymbolicLink() &&
+      legacyProjects.isDirectory() &&
+      !workspacesDir
+    ) {
+      write(
+        `  [legacy] ${paths.legacyProjects} should migrate to ${paths.workspaces} (run \`difflab migrate\`)`,
+      )
+    }
+    if (!env.DIFFLAB_ORG && Boolean(env.DIFFLAB_WORKSPACE)) {
+      write('  [deprecated] DIFFLAB_WORKSPACE is set; switch to DIFFLAB_ORG')
     }
   }
 

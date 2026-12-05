@@ -1,21 +1,23 @@
-# Difflab DB Workspaces and Users: software architecture
+# Difflab DB Organizations, Teams, and Users: software architecture
 
 ## Overview
 
-The `workspaces` and `users` query modules, Zod entity schemas (`WorkspaceEntity`, `WorkspaceMemberEntity`, and `UserEntity`), and the `0002_cloud_tenancy` cloud migration provide tenant identity, user directory records, role-based workspace membership, and PostgreSQL row-level security (RLS) for cloud deployments. These tables exist only on PostgreSQL and are never created on local SQLite.
+The `organizations`, `teams`, and `users` query modules, Zod entity schemas (`OrganizationModel`, `OrganizationMemberModel`, `TeamModel`, `TeamMemberModel`, and `UserModel`), and cloud migrations (`0002_cloud_tenancy`, `0003_orgs_and_teams`, `0005_org_rls`) provide top-level tenant identity, SSO-ready organization boundaries, org-level default and custom teams, user directory records, and PostgreSQL row-level security (RLS) for cloud deployments. These tables exist only on PostgreSQL and are never created on local SQLite.
 
 ## Requirement
 
 ### Functional
 
-- Cloud services create and fetch workspaces by ID or lowercase URL-safe slug (`2..48` characters) and manage `owner`, `admin`, and `member` memberships.
-- Updating an existing workspace member's role keeps their original membership join timestamp unchanged.
-- Cloud services upsert users by normalized lowercase email address, updating their display name on repeat sign-in while preserving their stable user identity and creation timestamp.
+- Every signed-up user creates or joins an organization with a globally unique lowercase handle/slug (`2..48` characters) and display name.
+- Creating an organization atomically creates an org-level default team (`is_default = true`) and adds the founding user as organization `owner` and default team member.
+- Organizations can create additional teams (`slug` unique per organization) and manage team memberships (`lead | member`) to drive future work assignments and group visibility.
+- Updating an existing organization or team member's role keeps their original join timestamp unchanged.
+- Cloud services upsert users by normalized lowercase email address (or OIDC `sub`), updating their display name on repeat sign-in while preserving stable identity and creation timestamp.
 
 ### Non-Functional
 
-- Database-enforced tenant isolation restricts non-superuser queries on projects, Git remotes, and memberships to the active workspace.
-- Concurrent user sign-ins and workspace creation calls never create duplicate accounts for the same email or duplicate workspaces for the same slug.
+- Database-enforced tenant isolation restricts non-superuser queries on workspaces, Git remotes, organization memberships, teams, and team memberships to the active organization.
+- Concurrent user sign-ins, organization handle claims, and team creation calls never create duplicate emails, duplicate org handles, duplicate default teams, or duplicate team slugs within an organization.
 
 ## Design
 
@@ -23,34 +25,57 @@ The `workspaces` and `users` query modules, Zod entity schemas (`WorkspaceEntity
 
 ```mermaid
 flowchart LR
-  Cloud["Cloud Auth / Provisioning"] --> WS["createWorkspaceQueries<br/>(src/queries/workspaces.ts)"]
+  Cloud["Cloud Auth / Onboarding"] --> OS["createOrganizationQueries<br/>(src/queries/organizations.ts)"]
+  Cloud --> TS["createTeamQueries<br/>(src/queries/teams.ts)"]
   Cloud --> US["createUserQueries<br/>(src/queries/users.ts)"]
-  WS --> Entities["WorkspaceEntity & UserEntity<br/>(src/schema/{workspace,user}.ts)"]
+  OS --> Entities["OrganizationModel, TeamModel, UserModel<br/>(src/schema/{organization,team,user}.ts)"]
+  TS --> Entities
   US --> Entities
-  WS --> WSTables[("workspaces & workspace_members")]
-  US --> USTable[("users")]
-  RLS["migrations/0002_cloud_tenancy.ts<br/>(PostgreSQL RLS Policies)"] -.->|"difflab.workspace_id"| Scoped[("projects, git_remotes, workspace_members")]
+  OS --> OrgTables[("organizations & organization_members")]
+  TS --> TeamTables[("teams & team_members")]
+  US --> UserTable[("users")]
+  RLS["migrations/0005_org_rls.ts<br/>(PostgreSQL RLS Policies)"] -.->|"difflab.organization_id"| Scoped[("workspaces, git_remotes, organization_members, teams, team_members")]
 ```
 
-- `migrations/0002_cloud_tenancy.ts` (`migrationType: 'cloud'`) creates `workspaces`, `users`, and `workspace_members` and enables PostgreSQL RLS policies.
-- `src/schema/workspace.ts` and `src/schema/user.ts` colocated entity objects (`WorkspaceEntity`, `WorkspaceMemberEntity`, and `UserEntity`) validate slugs, roles, emails, and display names and map database rows to typed domain records.
-- `src/queries/workspaces.ts` exposes `createWorkspace`, `getWorkspaceById`, `getWorkspaceBySlug`, `upsertMember`, and `listMembers`.
-- `src/queries/users.ts` exposes `upsertUserByEmail` and `getUserById`.
+- `migrations/0003_orgs_and_teams.ts` (`migrationType: 'cloud'`) renames the legacy `workspaces` tenant table to `organizations` and `workspace_members` to `organization_members`, creates `teams` and `team_members`, and backfills a default team for every existing organization.
+- `migrations/0005_org_rls.ts` (`migrationType: 'cloud'`) binds PostgreSQL RLS policies across `workspaces`, `git_remotes`, `organization_members`, `teams`, and `team_members` to `current_setting('difflab.organization_id', true)`.
+- `src/queries/organizations.ts` exposes `createOrganization` (transactional org + default team + optional founding owner membership), `getOrganizationById`, `getOrganizationBySlug`, `listOrganizationsForUser`, `upsertMember`, and `listMembers`.
+- `src/queries/teams.ts` exposes `createTeam`, `listTeams`, `getTeamBySlug`, `getDefaultTeam`, `upsertTeamMember`, and `listTeamMembers`.
+- `src/queries/users.ts` exposes `createUser`, `upsertUserByEmail`, `getUserByEmail`, and `getUserById`.
 
 ### Data and Control Flow
 
-1. `upsertUserByEmail` normalizes the email via `UserEntity.normalizeEmail`, validates `displayName` via `UserEntity.validateDisplayName`, inserts the candidate row, and updates `display_name` via `ON CONFLICT (email) DO UPDATE` before returning `UserEntity.fromRow(row)`.
-2. `upsertMember` validates `role` (`owner | admin | member`) via `WorkspaceMemberEntity.validateRole`, inserts into `workspace_members`, and updates `role` on `(workspace_id, user_id)` conflict without touching `created_at`.
+1. On first OIDC sign-in, `upsertUserByEmail` creates or updates the `users` row keyed by normalized email and stable identity.
+2. During onboarding, `createOrganization(slug, name, ownerUserId)` validates the handle, inserts the `organizations` row, inserts the `organization_members` row (`role: 'owner'`), creates the default `teams` row (`slug: 'default'`, `is_default: true`), and inserts the owner into `team_members` inside one transaction.
+3. Adding a new member to an organization via `upsertMember` also ensures membership in the organization's default team.
 
 ### Interfaces and Contracts
 
 ```ts
-export type WorkspaceRole = 'owner' | 'admin' | 'member'
+export type OrganizationRole = 'owner' | 'admin' | 'member'
+export type TeamRole = 'lead' | 'member'
 
-export type Workspace = {
+export type Organization = {
   id: string
   slug: string
   name: string
+  createdAt: string
+}
+
+export type Team = {
+  id: string
+  organizationId: string
+  slug: string
+  name: string
+  isDefault: boolean
+  createdAt: string
+}
+
+export type TeamMember = {
+  teamId: string
+  userId: string
+  organizationId: string
+  role: TeamRole
   createdAt: string
 }
 
@@ -61,28 +86,31 @@ export type User = {
   createdAt: string
 }
 
-export type WorkspaceMember = {
-  workspaceId: string
+export type OrganizationMember = {
+  organizationId: string
   userId: string
-  role: WorkspaceRole
+  role: OrganizationRole
   createdAt: string
 }
 ```
 
 | Constraint / Policy | Target | Rule |
 | --- | --- | --- |
-| `workspaces.slug` unique | `workspaces` | Lowercase alphanumeric + hyphen slug (`^[a-z0-9][a-z0-9-]{1,47}$`). |
+| `organizations.slug` unique | `organizations` | Globally unique lowercase handle (`^[a-z0-9][a-z0-9-]{1,47}$`). |
+| `teams_org_slug_unique` | `teams` | Unique `(organization_id, slug)`. |
+| `teams_org_default_unique` | `teams` | Partial unique index on `(organization_id) WHERE is_default = true`. |
 | `users.email` unique | `users` | Normalized lowercase email address. |
-| `workspace_members_pk` | `workspace_members` | Primary key `(workspace_id, user_id)` with cascading foreign keys to `workspaces` and `users`. |
-| `*_workspace_isolation` RLS | `projects`, `git_remotes`, `workspace_members` | `USING` and `WITH CHECK` require `workspace_id = current_setting('difflab.workspace_id', true)`. |
+| `organization_members_pk` | `organization_members` | Primary key `(organization_id, user_id)` with cascading FKs. |
+| `team_members_pk` | `team_members` | Primary key `(team_id, user_id)` with cascading FKs. |
+| `org_isolation_*` RLS | `workspaces`, `git_remotes`, `organization_members`, `teams`, `team_members` | `USING` and `WITH CHECK` require `organization_id = current_setting('difflab.organization_id', true)`. |
 
 ## Implementation
 
 ### Defense-in-Depth Tenant Isolation
 
-Query modules always filter explicitly by `.where('workspace_id', '=', workspaceId)` on both SQLite and PostgreSQL, while PostgreSQL RLS policies in `migrations/0002_cloud_tenancy.ts` add database-enforced tenant isolation whenever sessions bind `SET LOCAL difflab.workspace_id`.
+Query modules always filter explicitly by `.where('organization_id', '=', organizationId)` on both SQLite and PostgreSQL, while PostgreSQL RLS policies in `migrations/0005_org_rls.ts` add database-enforced tenant isolation whenever sessions bind `SET LOCAL difflab.organization_id`.
 
 ## References
 
 - Dual-dialect database overview and ERD: [index.md](./index.md)
-- Cloud tenancy migration: `libs/difflab-db/migrations/0002_cloud_tenancy.ts`
+- Cloud tenancy migrations: `libs/difflab-db/migrations/0002_cloud_tenancy.ts`, `0003_orgs_and_teams.ts`, `0005_org_rls.ts`

@@ -1,16 +1,16 @@
 import { canonicalGitUrl, repositorySlug } from 'utils/gitx'
 import { defineModel } from 'utils/model'
 import { z } from 'zod'
-import { ProjectValidationError } from '../errors.js'
-import { isoTimestampSchema, projectKeySchema, workspaceIdSchema } from './common.js'
+import { WorkspaceValidationError } from '../errors.js'
+import { isoTimestampSchema, organizationIdSchema, workspaceKeySchema } from './common.js'
 
 // Constants -------------------------------------------------------------------
 /** Zod schema for a `git_remotes` record (mapped directly via Kysely `CamelCasePlugin`). */
 export const gitRemoteSchema = z.strictObject({
   id: z.string().min(1),
-  workspaceId: workspaceIdSchema,
-  projectId: z.string().min(1),
-  projectKey: projectKeySchema,
+  organizationId: organizationIdSchema,
+  workspaceId: z.string().min(1),
+  workspaceKey: workspaceKeySchema,
   remoteUrl: z.url(),
   slug: z.string().min(1),
   createdByUserId: z.string().min(1).nullable(),
@@ -32,7 +32,7 @@ export const GitRemoteModel = defineModel({
         const url = canonicalGitUrl(rawOrigin)
         return { url, slug: repositorySlug(url) }
       } catch (error) {
-        throw new ProjectValidationError(
+        throw new WorkspaceValidationError(
           error instanceof Error ? error.message : `Invalid Git URL: ${rawOrigin}`,
           { cause: error },
         )

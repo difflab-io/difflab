@@ -46,7 +46,7 @@ export function createHealthRoutes(
                 id: session.userId,
                 email: session.email ?? null,
                 name: session.name ?? null,
-                workspaceId: session.workspaceId,
+                organizationId: session.organizationId,
                 via: session.via,
               }
             : null,

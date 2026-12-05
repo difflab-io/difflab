@@ -1,4 +1,12 @@
-import { ProjectConflictError, ProjectNotFoundError, ProjectValidationError } from 'difflab-db'
+import {
+  OrganizationConflictError,
+  OrganizationNotFoundError,
+  TeamConflictError,
+  TeamNotFoundError,
+  WorkspaceConflictError,
+  WorkspaceNotFoundError,
+  WorkspaceValidationError,
+} from 'difflab-db'
 import type { Context, ErrorHandler } from 'hono'
 import { annotateWideEvent } from 'utils/logx'
 import { ZodError } from 'zod'
@@ -41,15 +49,23 @@ function mapErrorToResponse(error: unknown): Response {
     annotateWideEvent({ error_code: 'invalid_argument', status: 400 })
     return errorJson(400, 'invalid_argument', message || 'Invalid request payload')
   }
-  if (error instanceof ProjectValidationError) {
+  if (error instanceof WorkspaceValidationError) {
     annotateWideEvent({ error_code: 'invalid_argument', status: 400 })
     return errorJson(400, 'invalid_argument', error.message)
   }
-  if (error instanceof ProjectNotFoundError) {
+  if (
+    error instanceof WorkspaceNotFoundError ||
+    error instanceof OrganizationNotFoundError ||
+    error instanceof TeamNotFoundError
+  ) {
     annotateWideEvent({ error_code: 'not_found', status: 404 })
     return errorJson(404, 'not_found', error.message)
   }
-  if (error instanceof ProjectConflictError) {
+  if (
+    error instanceof WorkspaceConflictError ||
+    error instanceof OrganizationConflictError ||
+    error instanceof TeamConflictError
+  ) {
     annotateWideEvent({ error_code: 'already_exists', status: 409 })
     return errorJson(409, 'already_exists', error.message)
   }

@@ -30,7 +30,7 @@ flowchart LR
   Config --> Errors["DifflabConfigError hierarchy<br/>(src/errors.ts)"]
 ```
 
-- `src/config.ts` defines `loadDifflabConfig`, `resolveDifflabPaths`, `readRepoConfig`, `writeRepoConfig`, `validateProjectKey`, `difflabEnvSchema`, `repoConfigSchema`, `projectKeySchema`, and all colocated configuration types.
+- `src/config.ts` defines `loadDifflabConfig`, `resolveDifflabPaths`, `readRepoConfig`, `writeRepoConfig`, `validateWorkspaceKey`, `difflabEnvSchema`, `repoConfigSchema` (`schemaVersion: 2` `workspace.id` + legacy `schemaVersion: 1` `project.id`), `workspaceKeySchema`, and all colocated configuration types.
 - `src/errors.ts` defines `DifflabConfigError` as the base exception class with `MissingRepoConfig` and `InvalidRepoConfig` subclasses.
 - `src/index.ts` re-exports the public API without implementation code.
 
