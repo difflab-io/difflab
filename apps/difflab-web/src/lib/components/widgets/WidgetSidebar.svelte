@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { widgetDockContainerClass, widgetHeaderClass, widgetSwitcherVariants } from './styles.js'
+  import { FolderTree, ScrollText, X } from 'lucide-svelte'
+  import { widgetStyles } from './styles.js'
   import type { WidgetIconKind, WidgetSidebarProps } from './types.js'
 
   let {
@@ -45,45 +46,9 @@
 
 {#snippet widgetIcon(kind: WidgetIconKind)}
   {#if kind === 'explorer'}
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.75"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      class="size-3.5 shrink-0"
-      aria-hidden="true"
-    >
-      <path
-        d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"
-      />
-      <path
-        d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"
-      />
-      <path d="M3 5a2 2 0 0 0 2 2h3" />
-      <path d="M3 3v13a2 2 0 0 0 2 2h3" />
-    </svg>
+    <FolderTree class="size-3.5 shrink-0" aria-hidden="true" />
   {:else}
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.75"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      class="size-3.5 shrink-0"
-      aria-hidden="true"
-    >
-      <path d="M15 12h-5" />
-      <path d="M15 8h-5" />
-      <path d="M19 17V5a2 2 0 0 0-2-2H4" />
-      <path
-        d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"
-      />
-    </svg>
+    <ScrollText class="size-3.5 shrink-0" aria-hidden="true" />
   {/if}
 {/snippet}
 
@@ -93,7 +58,7 @@
   aria-hidden={!open}
   inert={!open ? true : undefined}
   style="width: {open ? `${width}px` : '0px'}"
-  class="{widgetDockContainerClass} {open ? 'border-l border-border' : ''} {!resizing
+  class="{widgetStyles.dockContainer} {open ? 'border-l border-border' : ''} {!resizing
     ? 'transition-[width] duration-150 ease-linear'
     : ''}"
 >
@@ -106,13 +71,13 @@
       onpointerdown={startResize}
     ></div>
 
-    <div class={widgetHeaderClass}>
+    <div class={widgetStyles.header}>
       <div class="flex min-w-0 items-center gap-0.5">
         {#if widgets.length > 1}
           {#each widgets as widget (widget.id)}
             <button
               type="button"
-              class={widgetSwitcherVariants({ active: widget.id === activeWidget?.id })}
+              class={widgetStyles.switcher({ active: widget.id === activeWidget?.id })}
               aria-label={widget.label}
               title={widget.label}
               aria-pressed={widget.id === activeWidget?.id}
@@ -139,20 +104,7 @@
         title="Close widgets"
         onclick={onClose}
       >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="size-3.5"
-          aria-hidden="true"
-        >
-          <path d="M18 6 6 18" />
-          <path d="m6 6 12 12" />
-        </svg>
+        <X class="size-3.5" aria-hidden="true" />
       </button>
     </div>
 

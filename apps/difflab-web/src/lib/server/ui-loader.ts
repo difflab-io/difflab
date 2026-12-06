@@ -5,7 +5,7 @@ import type {
   ShellWorkspaceOption,
   UiArtifactFile,
   UiArtifactItem,
-} from '@difflab/ui'
+} from '$lib/components/index.js'
 import { ArtifactService } from './api/services/artifacts.js'
 import type { AuthenticatedSession } from './auth/index.js'
 import { renderSafeMarkdown, renderSafeMarkdownBlocks } from './markdown.js'

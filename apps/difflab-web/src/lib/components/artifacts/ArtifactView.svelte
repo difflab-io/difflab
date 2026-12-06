@@ -2,14 +2,15 @@
   import { Badge, HStack, Prose, VStack } from '@cloudvoyant/helical-svelte'
   import { CodeBlock } from '@cloudvoyant/helical-svelte/code-block'
   import { Mermaid } from '@cloudvoyant/helical-svelte/mermaid'
-  import { Inbox, inboxFileTabVariants, type InboxGroup } from '../inbox/index.js'
+  import { Inbox, inboxStyles, type InboxGroup } from '@difflab/ui'
+  import { Blocks, X } from 'lucide-svelte'
   import {
     FileExplorerWidget,
     LogsWidget,
     WidgetSidebar,
     type WidgetDefinition,
   } from '../widgets/index.js'
-  import { filterPillVariants } from './styles.js'
+  import { artifactViewStyles } from './styles.js'
   import type { ArtifactViewProps, UiArtifactFile } from './types.js'
 
   let {
@@ -171,10 +172,15 @@
   {#snippet listToolbarActions()}
     {#if mode === 'cloud'}
       <HStack class="ml-1 gap-1 border-l border-border pl-2" data-testid="author-filter">
-        <a href={mineHref} class={filterPillVariants({ active: authorFilter === 'mine' })}>
+        <a
+          href={mineHref}
+          class={artifactViewStyles.filterPill({ active: authorFilter === 'mine' })}
+        >
           Mine
         </a>
-        <a href={allHref} class={filterPillVariants({ active: authorFilter === 'all' })}> All </a>
+        <a href={allHref} class={artifactViewStyles.filterPill({ active: authorFilter === 'all' })}>
+          All
+        </a>
       </HStack>
     {/if}
   {/snippet}
@@ -190,7 +196,7 @@
       >
         <button
           type="button"
-          class={inboxFileTabVariants({ active: isActive })}
+          class={inboxStyles.fileTab({ active: isActive })}
           title={tabPath}
           aria-current={isActive ? 'page' : undefined}
           onclick={() => (activeTabPath = tabPath)}
@@ -204,20 +210,7 @@
             aria-label={`Close ${tabPath}`}
             onclick={() => closeFileTab(tabPath)}
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              class="size-2.5"
-              aria-hidden="true"
-            >
-              <path d="M18 6 6 18" />
-              <path d="m6 6 12 12" />
-            </svg>
+            <X class="size-2.5" aria-hidden="true" />
           </button>
         {/if}
       </div>
@@ -236,22 +229,7 @@
         : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
       onclick={() => (widgetSidebarOpen = !widgetSidebarOpen)}
     >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.65"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        class="size-3.5"
-        aria-hidden="true"
-      >
-        <rect width="7" height="7" x="14" y="3" rx="1" />
-        <path
-          d="M10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3"
-        />
-      </svg>
+      <Blocks class="size-3.5" aria-hidden="true" />
     </button>
   {/snippet}
 

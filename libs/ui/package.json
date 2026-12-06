@@ -19,7 +19,8 @@
   "dependencies": {
     "@cloudvoyant/helical-svelte": "^0.25.1",
     "@cloudvoyant/helical-ui": "^0.25.1",
-    "class-variance-authority": "0.7.1"
+    "class-variance-authority": "0.7.1",
+    "lucide-svelte": "^0.577.0"
   },
   "peerDependencies": {
     "svelte": "^5.57.0"

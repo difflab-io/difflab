@@ -7,15 +7,8 @@
     SelectItemText,
     SelectTrigger,
   } from '@cloudvoyant/helical-svelte'
-  import {
-    inboxContainerClass,
-    inboxDetailColumnClass,
-    inboxDetailPaneClass,
-    inboxFilterPillVariants,
-    inboxListPaneClass,
-    inboxRowVariants,
-    inboxToolbarClass,
-  } from './styles.js'
+  import { ArrowUpDown, List } from 'lucide-svelte'
+  import { inboxStyles } from './styles.js'
   import type { InboxFilterMode, InboxItem, InboxProps, InboxSortMode } from './types.js'
 
   let {
@@ -97,9 +90,9 @@
   }
 </script>
 
-<div class={inboxContainerClass} data-slot="inbox">
+<div class={inboxStyles.container} data-slot="inbox">
   <aside
-    class="{inboxListPaneClass} {listOpen ? 'border-r border-border' : ''} {!resizingList
+    class="{inboxStyles.listPane} {listOpen ? 'border-r border-border' : ''} {!resizingList
       ? 'transition-[width] duration-150 ease-linear'
       : ''}"
     style="width: {listOpen ? `${listWidth}px` : '0px'}"
@@ -108,11 +101,11 @@
     inert={!listOpen ? true : undefined}
   >
     {#if listOpen}
-      <div class={inboxToolbarClass} data-testid="inbox-list-toolbar">
+      <div class={inboxStyles.toolbar} data-testid="inbox-list-toolbar">
         <div class="flex items-center gap-0.5" role="group" aria-label="Filter items">
           <button
             type="button"
-            class={inboxFilterPillVariants({ active: filterMode === 'all' })}
+            class={inboxStyles.filterPill({ active: filterMode === 'all' })}
             aria-pressed={filterMode === 'all'}
             onclick={() => (filterMode = 'all')}
           >
@@ -120,7 +113,7 @@
           </button>
           <button
             type="button"
-            class={inboxFilterPillVariants({ active: filterMode === 'active' })}
+            class={inboxStyles.filterPill({ active: filterMode === 'active' })}
             aria-pressed={filterMode === 'active'}
             onclick={() => (filterMode = 'active')}
           >
@@ -143,22 +136,7 @@
             title={`Sort: ${sortItems.find((item) => item.value === sortMode)?.label ?? 'Newest'}`}
             class="inline-flex size-6 items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.75"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              class="size-3.5"
-              aria-hidden="true"
-            >
-              <path d="m3 16 4 4 4-4" />
-              <path d="M7 20V4" />
-              <path d="m21 8-4-4-4 4" />
-              <path d="M17 4v16" />
-            </svg>
+            <ArrowUpDown class="size-3.5" aria-hidden="true" />
           </SelectTrigger>
           <SelectContent>
             {#each sortItems as item (item.value)}
@@ -178,7 +156,7 @@
           {#each visibleItems as item (item.id)}
             <a
               href={item.href}
-              class={inboxRowVariants({ selected: item.id === selectedId })}
+              class={inboxStyles.row({ selected: item.id === selectedId })}
               aria-current={item.id === selectedId ? 'page' : undefined}
             >
               <div class="truncate">{item.title}</div>
@@ -209,7 +187,7 @@
     {/if}
   </aside>
 
-  <div class={inboxDetailColumnClass}>
+  <div class={inboxStyles.detailColumn}>
     <div
       class="flex h-8 shrink-0 items-stretch justify-between border-b border-border bg-sidebar select-none"
       data-testid="inbox-content-toolbar"
@@ -228,24 +206,7 @@
             : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
           onclick={() => (listOpen = !listOpen)}
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="size-3.5"
-            aria-hidden="true"
-          >
-            <path d="M8 6h13" />
-            <path d="M8 12h13" />
-            <path d="M8 18h13" />
-            <path d="M3 6h.01" />
-            <path d="M3 12h.01" />
-            <path d="M3 18h.01" />
-          </svg>
+          <List class="size-3.5" aria-hidden="true" />
         </button>
 
         {#if contentTabs}
@@ -260,7 +221,7 @@
       {/if}
     </div>
 
-    <section class={inboxDetailPaneClass}>
+    <section class={inboxStyles.detailPane}>
       {@render children()}
     </section>
   </div>

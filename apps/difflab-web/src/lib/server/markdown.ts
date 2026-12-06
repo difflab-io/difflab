@@ -1,6 +1,6 @@
 import { marked, type Token } from 'marked'
 import sanitizeHtml from 'sanitize-html'
-import type { UiMarkdownBlock } from '@difflab/ui'
+import type { UiMarkdownBlock } from '$lib/components/index.js'
 
 // Constants -------------------------------------------------------------------
 const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {

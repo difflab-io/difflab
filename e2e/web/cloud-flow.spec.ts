@@ -70,12 +70,12 @@ describe('given a target-agnostic cloud difflab-web instance', () => {
           DATABASE_URL: pgServer.connectionString,
           DIFFLAB_API_TOKEN: API_TOKEN,
           DIFFLAB_STORAGE_PROVIDER: 's3',
-          DIFFLAB_S3_BUCKET: s3.bucket,
-          DIFFLAB_S3_REGION: s3.region,
-          DIFFLAB_S3_ENDPOINT: s3.endpoint,
-          DIFFLAB_S3_ACCESS_KEY_ID: s3.accessKeyId,
-          DIFFLAB_S3_SECRET_ACCESS_KEY: s3.secretAccessKey,
-          DIFFLAB_S3_FORCE_PATH_STYLE: 'true',
+          DIFFLAB_STORAGE_BUCKET: s3.bucket,
+          DIFFLAB_STORAGE_REGION: s3.region,
+          DIFFLAB_STORAGE_ENDPOINT: s3.endpoint,
+          DIFFLAB_STORAGE_ACCESS_KEY_ID: s3.accessKeyId,
+          DIFFLAB_STORAGE_SECRET_ACCESS_KEY: s3.secretAccessKey,
+          DIFFLAB_STORAGE_FORCE_PATH_STYLE: 'true',
         },
       })
       serverUrl = server.serverUrl

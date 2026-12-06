@@ -1,4 +1,4 @@
-import type { ShellAccountOption, ShellWorkspaceOption } from '@difflab/ui'
+import type { ShellAccountOption, ShellWorkspaceOption } from '$lib/components/index.js'
 import { ArtifactService } from '$lib/server/api/services/artifacts.js'
 import { getWebRuntime } from '$lib/server/runtime.js'
 import type { PageServerLoad } from './$types.js'

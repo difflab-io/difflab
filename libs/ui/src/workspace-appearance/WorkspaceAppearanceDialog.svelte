@@ -15,6 +15,7 @@
     ToggleGroup,
     ToggleGroupItem,
   } from '@cloudvoyant/helical-svelte'
+  import { X } from 'lucide-svelte'
   import {
     WORKSPACE_COLORS,
     WORKSPACE_ICONS,
@@ -180,20 +181,7 @@
         </DialogFooter>
       </form>
       <DialogDismiss>
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="size-4"
-          aria-hidden="true"
-        >
-          <path d="M18 6 6 18" />
-          <path d="m6 6 12 12" />
-        </svg>
+        <X class="size-4" aria-hidden="true" />
       </DialogDismiss>
     </DialogContent>
   </Dialog>

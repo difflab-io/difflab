@@ -1,5 +1,5 @@
 import type { VariantProps } from 'class-variance-authority'
-import type { authCardVariants } from './styles.js'
+import type { authCardStyles } from './styles.js'
 
 // Types -----------------------------------------------------------------------
 /** Displayable identity snapshot for the authenticated Difflab user. */
@@ -12,7 +12,7 @@ export type AuthCardUser = {
 }
 
 /** Props for `AuthCard`, following helical-ui orthogonal variant conventions. */
-export interface AuthCardProps extends VariantProps<typeof authCardVariants> {
+export interface AuthCardProps extends VariantProps<typeof authCardStyles.root> {
   readonly mode: 'local' | 'cloud'
   readonly authProvider: 'local' | 'token' | 'oidc'
   readonly authenticated: boolean

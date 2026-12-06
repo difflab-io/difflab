@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state'
-  import { AppShell, type ShellSection } from '@difflab/ui'
+  import { AppShell, type ShellSection } from '$lib/components/index.js'
   import type { Snippet } from 'svelte'
   import type { LayoutData } from './$types.js'
 

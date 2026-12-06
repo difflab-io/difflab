@@ -57,18 +57,15 @@ export const difflabEnvSchema = z.object({
   OIDC_CLIENT_SECRET: optionalText,
   SESSION_SECRET: optionalText,
   DIFFLAB_STORAGE_PROVIDER: optionalText.pipe(z.enum(['none', 's3', 'gcs']).optional()),
-  DIFFLAB_S3_BUCKET: optionalText,
-  DIFFLAB_S3_REGION: optionalText,
-  DIFFLAB_S3_ENDPOINT: optionalText.pipe(
-    z.url('DIFFLAB_S3_ENDPOINT must be a valid URL').optional(),
+  DIFFLAB_STORAGE_BUCKET: optionalText,
+  DIFFLAB_STORAGE_REGION: optionalText,
+  DIFFLAB_STORAGE_ENDPOINT: optionalText.pipe(
+    z.url('DIFFLAB_STORAGE_ENDPOINT must be a valid URL').optional(),
   ),
-  DIFFLAB_S3_ACCESS_KEY_ID: optionalText,
-  DIFFLAB_S3_SECRET_ACCESS_KEY: optionalText,
-  DIFFLAB_S3_FORCE_PATH_STYLE: optionalText.pipe(z.enum(['true', 'false']).optional()),
-  DIFFLAB_GCS_BUCKET: optionalText,
-  DIFFLAB_GCS_PROJECT_ID: optionalText,
-  DIFFLAB_GCS_CLIENT_EMAIL: optionalText,
-  DIFFLAB_GCS_PRIVATE_KEY: optionalText,
+  DIFFLAB_STORAGE_ACCESS_KEY_ID: optionalText,
+  DIFFLAB_STORAGE_SECRET_ACCESS_KEY: optionalText,
+  DIFFLAB_STORAGE_FORCE_PATH_STYLE: optionalText.pipe(z.enum(['true', 'false']).optional()),
+  DIFFLAB_STORAGE_PROJECT_ID: optionalText,
   HOST: optionalText,
   PORT: optionalText
     .transform((value) => (value === undefined ? undefined : Number(value)))
@@ -412,14 +409,14 @@ function resolveStorageConfig(parsed: DifflabEnv): ArtifactStorageConfig {
   }
   if (provider === 's3') {
     const missing: string[] = []
-    if (!parsed.DIFFLAB_S3_BUCKET) {
-      missing.push('DIFFLAB_S3_BUCKET is required when DIFFLAB_STORAGE_PROVIDER=s3')
+    if (!parsed.DIFFLAB_STORAGE_BUCKET) {
+      missing.push('DIFFLAB_STORAGE_BUCKET is required when DIFFLAB_STORAGE_PROVIDER=s3')
     }
-    if (!parsed.DIFFLAB_S3_ACCESS_KEY_ID) {
-      missing.push('DIFFLAB_S3_ACCESS_KEY_ID is required when DIFFLAB_STORAGE_PROVIDER=s3')
+    if (!parsed.DIFFLAB_STORAGE_ACCESS_KEY_ID) {
+      missing.push('DIFFLAB_STORAGE_ACCESS_KEY_ID is required when DIFFLAB_STORAGE_PROVIDER=s3')
     }
-    if (!parsed.DIFFLAB_S3_SECRET_ACCESS_KEY) {
-      missing.push('DIFFLAB_S3_SECRET_ACCESS_KEY is required when DIFFLAB_STORAGE_PROVIDER=s3')
+    if (!parsed.DIFFLAB_STORAGE_SECRET_ACCESS_KEY) {
+      missing.push('DIFFLAB_STORAGE_SECRET_ACCESS_KEY is required when DIFFLAB_STORAGE_PROVIDER=s3')
     }
     if (missing.length > 0) {
       throw new DifflabConfigError(`Invalid Difflab configuration: ${missing.join('; ')}`)
@@ -427,28 +424,29 @@ function resolveStorageConfig(parsed: DifflabEnv): ArtifactStorageConfig {
     return {
       provider: 's3',
       s3: {
-        bucket: parsed.DIFFLAB_S3_BUCKET!,
-        region: parsed.DIFFLAB_S3_REGION ?? 'us-east-1',
-        endpoint: parsed.DIFFLAB_S3_ENDPOINT,
-        accessKeyId: parsed.DIFFLAB_S3_ACCESS_KEY_ID!,
-        secretAccessKey: parsed.DIFFLAB_S3_SECRET_ACCESS_KEY!,
+        bucket: parsed.DIFFLAB_STORAGE_BUCKET!,
+        region: parsed.DIFFLAB_STORAGE_REGION ?? 'us-east-1',
+        endpoint: parsed.DIFFLAB_STORAGE_ENDPOINT,
+        accessKeyId: parsed.DIFFLAB_STORAGE_ACCESS_KEY_ID!,
+        secretAccessKey: parsed.DIFFLAB_STORAGE_SECRET_ACCESS_KEY!,
         forcePathStyle:
-          parsed.DIFFLAB_S3_FORCE_PATH_STYLE === 'true' || Boolean(parsed.DIFFLAB_S3_ENDPOINT),
+          parsed.DIFFLAB_STORAGE_FORCE_PATH_STYLE === 'true' ||
+          Boolean(parsed.DIFFLAB_STORAGE_ENDPOINT),
       },
     }
   }
-  if (!parsed.DIFFLAB_GCS_BUCKET) {
+  if (!parsed.DIFFLAB_STORAGE_BUCKET) {
     throw new DifflabConfigError(
-      'Invalid Difflab configuration: DIFFLAB_GCS_BUCKET is required when DIFFLAB_STORAGE_PROVIDER=gcs',
+      'Invalid Difflab configuration: DIFFLAB_STORAGE_BUCKET is required when DIFFLAB_STORAGE_PROVIDER=gcs',
     )
   }
   return {
     provider: 'gcs',
     gcs: {
-      bucket: parsed.DIFFLAB_GCS_BUCKET,
-      projectId: parsed.DIFFLAB_GCS_PROJECT_ID,
-      clientEmail: parsed.DIFFLAB_GCS_CLIENT_EMAIL,
-      privateKey: parsed.DIFFLAB_GCS_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+      bucket: parsed.DIFFLAB_STORAGE_BUCKET,
+      projectId: parsed.DIFFLAB_STORAGE_PROJECT_ID,
+      clientEmail: parsed.DIFFLAB_STORAGE_ACCESS_KEY_ID,
+      privateKey: parsed.DIFFLAB_STORAGE_SECRET_ACCESS_KEY?.replace(/\\n/g, '\n'),
     },
   }
 }

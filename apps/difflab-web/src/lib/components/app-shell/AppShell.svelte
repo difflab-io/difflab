@@ -21,9 +21,10 @@
     SidebarProvider,
     themeService,
   } from '@cloudvoyant/helical-svelte'
-  import { ForgeIcon, parseRepoRemote } from '../repo-forge/index.js'
-  import { WorkspaceIcon } from '../workspace-appearance/index.js'
-  import { topBarClass } from './styles.js'
+  import { ForgeIcon, WorkspaceIcon, parseRepoRemote } from '@difflab/ui'
+  import { FileText, GitPullRequest, User, Workflow } from 'lucide-svelte'
+  import { DifflabLogo } from '../icons/index.js'
+  import { appShellStyles } from './styles.js'
   import type { AppShellProps, ShellSection } from './types.js'
 
   let {
@@ -87,107 +88,18 @@
 
 {#snippet sectionIcon(section: ShellSection)}
   {#if section === 'home'}
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="var(--primary-foreground)"
-      stroke-width="1.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      class="size-6! shrink-0"
-      aria-hidden="true"
-    >
-      <rect
-        x="2.75"
-        y="2.75"
-        width="18.5"
-        height="18.5"
-        rx="3.25"
-        transform="rotate(45 12 12)"
-        fill="var(--primary)"
-        stroke="none"
-      />
-      <line x1="7.4" y1="9.25" x2="10.2" y2="9.25" />
-      <line x1="12.6" y1="9.25" x2="13.7" y2="9.25" />
-      <line x1="16.1" y1="9.25" x2="18.8" y2="9.25" />
-      <path d="M7.5 15.5c2.2 0 3.9-1.5 3.9-5.05" />
-      <path d="M14.9 10.45v3.4a1.65 1.65 0 0 0 1.65 1.65h.35" />
-      <circle cx="6.2" cy="9.25" r="1.15" fill="var(--primary)" />
-      <circle cx="6.2" cy="15.5" r="1.15" fill="var(--primary)" />
-      <circle cx="11.4" cy="9.25" r="1.15" fill="var(--primary)" />
-      <circle cx="14.9" cy="9.25" r="1.15" fill="var(--primary)" />
-      <circle cx="18.1" cy="15.5" r="1.15" fill="var(--primary)" />
-    </svg>
+    <DifflabLogo class="size-6!" />
   {:else if section === 'plans'}
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      class="size-4 shrink-0"
-      aria-hidden="true"
-    >
-      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
-      <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-      <path d="M10 9H8" />
-      <path d="M16 13H8" />
-      <path d="M16 17H8" />
-    </svg>
+    <FileText class="size-4 shrink-0" aria-hidden="true" />
   {:else if section === 'flows'}
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      class="size-4 shrink-0"
-      aria-hidden="true"
-    >
-      <rect width="8" height="8" x="3" y="3" rx="2" />
-      <path d="M7 11v4a2 2 0 0 0 2 2h4" />
-      <rect width="8" height="8" x="13" y="13" rx="2" />
-    </svg>
+    <Workflow class="size-4 shrink-0" aria-hidden="true" />
   {:else}
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      class="size-4 shrink-0"
-      aria-hidden="true"
-    >
-      <circle cx="18" cy="18" r="3" />
-      <circle cx="6" cy="6" r="3" />
-      <path d="M13 6h3a2 2 0 0 1 2 2v7" />
-      <line x1="6" x2="6" y1="9" y2="21" />
-    </svg>
+    <GitPullRequest class="size-4 shrink-0" aria-hidden="true" />
   {/if}
 {/snippet}
 
 {#snippet profileIcon()}
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    class="size-4 shrink-0"
-    aria-hidden="true"
-  >
-    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-    <circle cx="12" cy="7" r="4" />
-  </svg>
+  <User class="size-4 shrink-0" aria-hidden="true" />
 {/snippet}
 
 <SidebarProvider
@@ -239,7 +151,7 @@
   </Sidebar>
 
   <SidebarInset class="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
-    <header class={topBarClass}>
+    <header class={appShellStyles.topBar}>
       <HStack class="items-center gap-2">
         <a
           href={ownerPath}

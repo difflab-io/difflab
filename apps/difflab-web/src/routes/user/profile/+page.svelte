@@ -9,7 +9,8 @@
     HStack,
     VStack,
   } from '@cloudvoyant/helical-svelte'
-  import { AppShell, AuthCard } from '@difflab/ui'
+  import { AuthCard } from '@difflab/ui'
+  import { AppShell } from '$lib/components/index.js'
   import { authClient } from '$lib/auth-client.js'
   import type { PageData } from './$types.js'
 

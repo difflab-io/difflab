@@ -1,5 +1,6 @@
+// API -------------------------------------------------------------------------
 export { default as AppShell } from './AppShell.svelte'
-export { iconRailClass, railLinkVariants, topBarClass } from './styles.js'
+export { appShellStyles } from './styles.js'
 export type {
   AppShellProps,
   ShellAccountOption,

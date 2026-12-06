@@ -11,7 +11,7 @@
     Input,
     Notice,
   } from '@cloudvoyant/helical-svelte'
-  import { AppShell, LandingPage } from '@difflab/ui'
+  import { AppShell, LandingPage } from '$lib/components/index.js'
   import { authClient } from '$lib/auth-client.js'
   import type { PageData } from './$types.js'
 

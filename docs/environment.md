@@ -45,13 +45,10 @@ Running `difflab server up` launches the embedded `difflab-web` server on `127.0
 | `HOST` | `127.0.0.1` | Interface address bound by `difflab server up` or `adapter-node`. |
 | `PORT` | `0` (`local`) or `8787` (`cloud`) | TCP port bound by `difflab server up` or `adapter-node`. |
 | `DIFFLAB_STORAGE_PROVIDER` | `none` | Object storage backend for remote sync: `none`, `s3` (self-hosted S3/MinIO/R2), or `gcs` (SaaS). |
-| `DIFFLAB_S3_BUCKET` | unset | S3 bucket name (required when `DIFFLAB_STORAGE_PROVIDER=s3`). |
-| `DIFFLAB_S3_REGION` | `us-east-1` | S3 region for SigV4 signing. |
-| `DIFFLAB_S3_ENDPOINT` | unset | Custom S3-compatible endpoint URL (MinIO, RustFS, R2, or local emulator). |
-| `DIFFLAB_S3_ACCESS_KEY_ID` | unset | S3 access key ID (required when `DIFFLAB_STORAGE_PROVIDER=s3`). |
-| `DIFFLAB_S3_SECRET_ACCESS_KEY` | unset | S3 secret access key (required when `DIFFLAB_STORAGE_PROVIDER=s3`). |
-| `DIFFLAB_S3_FORCE_PATH_STYLE` | `true` when endpoint set | Force path-style S3 URLs (`true` or `false`). |
-| `DIFFLAB_GCS_BUCKET` | unset | Google Cloud Storage bucket name (required when `DIFFLAB_STORAGE_PROVIDER=gcs`). |
-| `DIFFLAB_GCS_PROJECT_ID` | unset | Optional GCP project ID for GCS V4 signed URLs. |
-| `DIFFLAB_GCS_CLIENT_EMAIL` | unset | Optional service account email for GCS V4 signed URLs (falls back to ADC). |
-| `DIFFLAB_GCS_PRIVATE_KEY` | unset | Optional service account private key for GCS V4 signed URLs. |
+| `DIFFLAB_STORAGE_BUCKET` | unset | Object storage bucket name (required when `DIFFLAB_STORAGE_PROVIDER` is `s3` or `gcs`). |
+| `DIFFLAB_STORAGE_REGION` | `us-east-1` | Region for S3 SigV4 signing (optional for `gcs`). |
+| `DIFFLAB_STORAGE_ENDPOINT` | unset | Custom object storage endpoint URL (MinIO, RustFS, R2, or local emulator). |
+| `DIFFLAB_STORAGE_ACCESS_KEY_ID` | unset | Storage credential identifier: S3 access key ID (required for `s3`) or GCS service account email (optional, falls back to ADC). |
+| `DIFFLAB_STORAGE_SECRET_ACCESS_KEY` | unset | Storage credential secret: S3 secret access key (required for `s3`) or GCS service account private key (optional, falls back to ADC). |
+| `DIFFLAB_STORAGE_FORCE_PATH_STYLE` | `true` when endpoint set | Force path-style S3 URLs (`true` or `false`). |
+| `DIFFLAB_STORAGE_PROJECT_ID` | unset | Optional cloud project ID for GCS V4 signed URLs. |

@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { ChevronRight, File, Folder, FolderOpen } from 'lucide-svelte'
   import { SvelteSet } from 'svelte/reactivity'
-  import { explorerRowVariants } from './styles.js'
+  import { widgetStyles } from './styles.js'
   import type { FileExplorerNode, FileExplorerWidgetProps } from './types.js'
 
   let {
@@ -78,47 +79,22 @@
       <div>
         <button
           type="button"
-          class={explorerRowVariants({ selected: false })}
+          class={widgetStyles.explorerRow({ selected: false })}
           style="padding-left: {10 + depth * 14}px"
           aria-expanded={isExpanded}
           onclick={() => toggleDir(node.path)}
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+          <ChevronRight
             class="size-3 shrink-0 text-muted-foreground transition-transform {isExpanded
               ? 'rotate-90'
               : ''}"
             aria-hidden="true"
-          >
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="size-3.5 shrink-0 text-muted-foreground"
-            aria-hidden="true"
-          >
-            {#if isExpanded}
-              <path
-                d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"
-              />
-            {:else}
-              <path
-                d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
-              />
-            {/if}
-          </svg>
+          />
+          {#if isExpanded}
+            <FolderOpen class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          {:else}
+            <Folder class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          {/if}
           <span class="truncate">{node.name}</span>
           {#if node.children && node.children.length > 0}
             <span class="ml-auto font-mono text-[10px] text-muted-foreground">
@@ -135,26 +111,13 @@
     {:else}
       <button
         type="button"
-        class={explorerRowVariants({ selected: activePath === node.path })}
+        class={widgetStyles.explorerRow({ selected: activePath === node.path })}
         style="padding-left: {24 + depth * 14}px"
         title={node.path}
         aria-current={activePath === node.path ? 'true' : undefined}
         onclick={() => onSelect(node.path)}
       >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.75"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="size-3.5 shrink-0 text-muted-foreground"
-          aria-hidden="true"
-        >
-          <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
-          <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-        </svg>
+        <File class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span class="truncate">{node.name}</span>
       </button>
     {/if}

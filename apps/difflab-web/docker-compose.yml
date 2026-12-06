@@ -99,12 +99,12 @@ services:
       OIDC_CLIENT_SECRET: difflab-dex-dev-secret
       SESSION_SECRET: difflab-self-hosted-dev-session-secret-32chars
       DIFFLAB_STORAGE_PROVIDER: s3
-      DIFFLAB_S3_BUCKET: difflab
-      DIFFLAB_S3_REGION: us-east-1
-      DIFFLAB_S3_ENDPOINT: http://localhost:9000
-      DIFFLAB_S3_ACCESS_KEY_ID: difflab-dev-access
-      DIFFLAB_S3_SECRET_ACCESS_KEY: difflab-dev-secret-key
-      DIFFLAB_S3_FORCE_PATH_STYLE: 'true'
+      DIFFLAB_STORAGE_BUCKET: difflab
+      DIFFLAB_STORAGE_REGION: us-east-1
+      DIFFLAB_STORAGE_ENDPOINT: http://localhost:9000
+      DIFFLAB_STORAGE_ACCESS_KEY_ID: difflab-dev-access
+      DIFFLAB_STORAGE_SECRET_ACCESS_KEY: difflab-dev-secret-key
+      DIFFLAB_STORAGE_FORCE_PATH_STYLE: 'true'
 
 volumes:
   rustfs-data:

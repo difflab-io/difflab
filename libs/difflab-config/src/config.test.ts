@@ -50,10 +50,10 @@ describe('given environment configuration', () => {
       // Arrange
       const env = {
         DIFFLAB_STORAGE_PROVIDER: 's3',
-        DIFFLAB_S3_BUCKET: 'difflab-dev',
-        DIFFLAB_S3_ENDPOINT: 'http://127.0.0.1:9000',
-        DIFFLAB_S3_ACCESS_KEY_ID: 'minioadmin',
-        DIFFLAB_S3_SECRET_ACCESS_KEY: 'minioadmin',
+        DIFFLAB_STORAGE_BUCKET: 'difflab-dev',
+        DIFFLAB_STORAGE_ENDPOINT: 'http://127.0.0.1:9000',
+        DIFFLAB_STORAGE_ACCESS_KEY_ID: 'minioadmin',
+        DIFFLAB_STORAGE_SECRET_ACCESS_KEY: 'minioadmin',
       }
 
       // Act
@@ -83,7 +83,7 @@ describe('given environment configuration', () => {
     it('then GCS configuration parses with bucket', () => {
       // Arrange / Act
       const config = loadDifflabConfig({
-        env: { DIFFLAB_STORAGE_PROVIDER: 'gcs', DIFFLAB_GCS_BUCKET: 'difflab-saas' },
+        env: { DIFFLAB_STORAGE_PROVIDER: 'gcs', DIFFLAB_STORAGE_BUCKET: 'difflab-saas' },
       })
 
       // Assert

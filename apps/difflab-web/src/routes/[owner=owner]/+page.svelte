@@ -22,12 +22,9 @@
     Notice,
     VStack,
   } from '@cloudvoyant/helical-svelte'
-  import {
-    AppShell,
-    WorkspaceAppearanceDialog,
-    WorkspaceIcon,
-    type ShellWorkspaceOption,
-  } from '@difflab/ui'
+  import { WorkspaceAppearanceDialog, WorkspaceIcon } from '@difflab/ui'
+  import { AppShell, type ShellWorkspaceOption } from '$lib/components/index.js'
+  import { Pencil, X } from 'lucide-svelte'
   import type { PageData } from './$types.js'
 
   let { data }: { data: PageData } = $props()
@@ -178,21 +175,7 @@
                     title="Customize workspace icon & color"
                     onclick={() => (editingWorkspace = ws)}
                   >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.75"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      class="size-3.5"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
-                      />
-                    </svg>
+                    <Pencil class="size-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -366,20 +349,7 @@
           </DialogFooter>
         </form>
         <DialogDismiss>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="size-4"
-            aria-hidden="true"
-          >
-            <path d="M18 6 6 18" />
-            <path d="m6 6 12 12" />
-          </svg>
+          <X class="size-4" aria-hidden="true" />
         </DialogDismiss>
       </DialogContent>
     </Dialog>

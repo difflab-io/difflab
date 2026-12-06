@@ -9,45 +9,11 @@
     PageSection,
     themeService,
   } from '@cloudvoyant/helical-svelte'
+  import { DifflabLogo } from '../icons/index.js'
   import type { LandingPageProps } from './types.js'
 
   let { authProvider, errorMessage = null, onSignIn }: LandingPageProps = $props()
 </script>
-
-{#snippet difflabLogo(sizeClass = 'size-6')}
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="var(--primary-foreground)"
-    stroke-width="1.5"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    class="{sizeClass} shrink-0"
-    aria-hidden="true"
-  >
-    <rect
-      x="2.75"
-      y="2.75"
-      width="18.5"
-      height="18.5"
-      rx="3.25"
-      transform="rotate(45 12 12)"
-      fill="var(--primary)"
-      stroke="none"
-    />
-    <line x1="7.4" y1="9.25" x2="10.2" y2="9.25" />
-    <line x1="12.6" y1="9.25" x2="13.7" y2="9.25" />
-    <line x1="16.1" y1="9.25" x2="18.8" y2="9.25" />
-    <path d="M7.5 15.5c2.2 0 3.9-1.5 3.9-5.05" />
-    <path d="M14.9 10.45v3.4a1.65 1.65 0 0 0 1.65 1.65h.35" />
-    <circle cx="6.2" cy="9.25" r="1.15" fill="var(--primary)" />
-    <circle cx="6.2" cy="15.5" r="1.15" fill="var(--primary)" />
-    <circle cx="11.4" cy="9.25" r="1.15" fill="var(--primary)" />
-    <circle cx="14.9" cy="9.25" r="1.15" fill="var(--primary)" />
-    <circle cx="18.1" cy="15.5" r="1.15" fill="var(--primary)" />
-  </svg>
-{/snippet}
 
 <Page variant="landing" class="min-h-screen bg-background text-foreground">
   <header
@@ -56,7 +22,7 @@
   >
     <div class="flex h-14 w-full items-center justify-between px-4 sm:px-6">
       <a href="/" class="inline-flex items-center gap-2.5 text-sm font-semibold tracking-tight">
-        {@render difflabLogo('size-6')}
+        <DifflabLogo class="size-6" />
         <span>Difflab</span>
         <Badge variant="outline" class="font-mono text-[10px] uppercase tracking-wider">
           Alpha
@@ -351,7 +317,7 @@
       class="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-4 text-xs text-muted-foreground sm:flex-row"
     >
       <div class="inline-flex items-center gap-2">
-        {@render difflabLogo('size-5')}
+        <DifflabLogo class="size-5" />
         <span class="font-medium text-foreground">Difflab</span>
         <span>·</span>
         <span>Alpha — work in progress</span>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AppShell, ArtifactView } from '@difflab/ui'
+  import { AppShell, ArtifactView } from '$lib/components/index.js'
   import type { PageData } from './$types.js'
 
   let { data }: { data: PageData } = $props()
