@@ -2,6 +2,7 @@
   import {
     Badge,
     HStack,
+    LightSwitch,
     Sidebar,
     SidebarContent,
     SidebarFooter,
@@ -159,6 +160,7 @@
               isActive={activeSection === item.id}
               tooltip={item.label}
               aria-label={item.label}
+              class={item.id === 'home' ? 'group-data-[collapsible=icon]:p-1!' : undefined}
             >
               {#snippet icon()}
                 {@render sectionIcon(item.id)}
@@ -262,6 +264,7 @@
           <Badge variant="outline">{visibility}</Badge>
         {/if}
         <Badge variant="outline">Read-only</Badge>
+        <LightSwitch />
       </HStack>
     </header>
 
