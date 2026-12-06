@@ -208,11 +208,13 @@
             <line x1="5.25" y1="6" x2="8.75" y2="6" />
             <line x1="12.25" y1="6" x2="13.75" y2="6" />
             <line x1="17.25" y1="6" x2="21.5" y2="6" />
-            <path d="M3.5 18H5c3.5 0 5.5-2.5 5.5-10.25" />
-            <path d="M15.5 7.75v7.75a2.5 2.5 0 0 0 2.5 2.5h3.5" />
+            <path d="M5.25 18c3.25 0 5.25-2.5 5.25-10.25" />
+            <path d="M15.5 7.75v7.75a2.5 2.5 0 0 0 2.5 2.5h.75" />
             <circle cx="3.5" cy="6" r="1.75" fill="currentColor" />
+            <circle cx="3.5" cy="18" r="1.75" fill="currentColor" />
             <circle cx="10.5" cy="6" r="1.75" fill="currentColor" />
             <circle cx="15.5" cy="6" r="1.75" />
+            <circle cx="20.5" cy="18" r="1.75" />
           </svg>
         </a>
 
