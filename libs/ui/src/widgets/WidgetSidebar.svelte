@@ -105,28 +105,27 @@
     ></div>
 
     <div class={widgetHeaderClass}>
-      <div class="flex min-w-0 items-center gap-1">
+      <div class="flex min-w-0 items-center gap-0.5">
         {#if widgets.length > 1}
           {#each widgets as widget (widget.id)}
             <button
               type="button"
               class={widgetSwitcherVariants({ active: widget.id === activeWidget?.id })}
+              aria-label={widget.label}
+              title={widget.label}
               aria-pressed={widget.id === activeWidget?.id}
               onclick={() => onSelectWidget(widget.id)}
             >
               {@render widgetIcon(widget.icon)}
-              <span>{widget.label}</span>
-              {#if widget.badge != null && widget.badge > 0}
-                <span class="font-mono text-[10px] opacity-70">{widget.badge}</span>
-              {/if}
             </button>
           {/each}
         {:else if activeWidget}
           <span
-            class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+            class="inline-flex size-6 items-center justify-center text-muted-foreground"
+            title={activeWidget.label}
+            aria-label={activeWidget.label}
           >
             {@render widgetIcon(activeWidget.icon)}
-            <span>{activeWidget.label}</span>
           </span>
         {/if}
       </div>

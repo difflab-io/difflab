@@ -9,9 +9,9 @@ export const widgetDockContainerClass =
 export const widgetHeaderClass =
   'flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar px-2.5'
 
-/** Widget switcher pill variants inside the right widget pane header. */
+/** Icon-only widget switcher button variants inside the right widget pane header. */
 export const widgetSwitcherVariants = cva(
-  'inline-flex items-center gap-1.5 rounded px-2 py-1 text-[11px] font-medium transition-colors',
+  'inline-flex size-6 items-center justify-center rounded-sm transition-colors',
   {
     variants: {
       active: {
