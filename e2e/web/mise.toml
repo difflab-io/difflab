@@ -16,6 +16,12 @@ description = "Remove retained E2E web outputs"
 dir = "{{ config_root }}"
 run = "rm -rf ../outputs/web"
 
+[tasks."playwright:install"]
+description = "Install Playwright Chromium browser binary for headless UI E2E tests"
+depends = ["install"]
+dir = "{{ config_root }}"
+run = "bunx --no-install playwright install chromium"
+
 [tasks.test]
 description = "Run outside-in E2E specs for difflab-web (including /api/* and deployed web)"
 depends = ["install", "//apps/difflab-web:build"]
