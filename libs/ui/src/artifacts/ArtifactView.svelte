@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { Badge, Card, CardBody, HStack, VStack } from '@cloudvoyant/helical-svelte'
+  import { Badge, Card, CardBody, HStack, Prose, VStack } from '@cloudvoyant/helical-svelte'
   import { Inbox, inboxFileTabVariants, type InboxGroup } from '../inbox/index.js'
-  import { filterPillVariants, markdownBodyClass } from './styles.js'
+  import { filterPillVariants } from './styles.js'
   import type { ArtifactViewProps } from './types.js'
 
   let {
@@ -111,9 +111,9 @@
               {file.relativePath}
             </div>
             {#if file.html}
-              <div class={markdownBodyClass}>
+              <Prose size="sm" class="max-w-none">
                 {@html file.html}
-              </div>
+              </Prose>
             {:else}
               <pre
                 class="overflow-x-auto rounded-md bg-muted/60 p-4 font-mono text-xs text-foreground">{file.rawText}</pre>
