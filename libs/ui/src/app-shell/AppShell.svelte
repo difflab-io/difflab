@@ -196,23 +196,23 @@
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 32 24"
+            viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            stroke-width="2"
+            stroke-width="1.8"
             stroke-linecap="round"
             stroke-linejoin="round"
-            class="h-4 w-5 shrink-0"
+            class="size-5 shrink-0"
             aria-hidden="true"
           >
-            <line x1="6" y1="6" x2="11" y2="6" />
-            <line x1="15" y1="6" x2="17" y2="6" />
-            <line x1="21" y1="6" x2="29" y2="6" />
-            <path d="M4 8v10h2c4.5 0 7-3 7-10" />
-            <path d="M19 8v7a3 3 0 0 0 3 3h6" />
-            <circle cx="4" cy="6" r="2" fill="currentColor" />
-            <circle cx="13" cy="6" r="2" fill="currentColor" />
-            <circle cx="19" cy="6" r="2" />
+            <line x1="5.25" y1="6" x2="8.75" y2="6" />
+            <line x1="12.25" y1="6" x2="13.75" y2="6" />
+            <line x1="17.25" y1="6" x2="21.5" y2="6" />
+            <path d="M3.5 7.75V18H5c3.5 0 5.5-2.5 5.5-10.25" />
+            <path d="M15.5 7.75v7.75a2.5 2.5 0 0 0 2.5 2.5h3.5" />
+            <circle cx="3.5" cy="6" r="1.75" fill="currentColor" />
+            <circle cx="10.5" cy="6" r="1.75" fill="currentColor" />
+            <circle cx="15.5" cy="6" r="1.75" />
           </svg>
         </a>
 
