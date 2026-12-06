@@ -26,3 +26,14 @@ export {
   type AuthCardProps,
   type AuthCardUser,
 } from './auth-card/index.js'
+export {
+  Inbox,
+  inboxContainerClass,
+  inboxDetailPaneClass,
+  inboxFileTabVariants,
+  inboxListPaneClass,
+  inboxRowVariants,
+  type InboxGroup,
+  type InboxItem,
+  type InboxProps,
+} from './inbox/index.js'

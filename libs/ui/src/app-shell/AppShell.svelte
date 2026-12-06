@@ -49,23 +49,33 @@
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 24 24"
       fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
+      stroke="var(--background)"
+      stroke-width="1.35"
       stroke-linecap="round"
       stroke-linejoin="round"
-      class="size-4 shrink-0"
+      class="size-5 shrink-0"
       aria-hidden="true"
     >
-      <line x1="5.25" y1="6" x2="8.75" y2="6" />
-      <line x1="12.25" y1="6" x2="13.75" y2="6" />
-      <line x1="17.25" y1="6" x2="21.5" y2="6" />
-      <path d="M5.25 18c3.25 0 5.25-2.5 5.25-10.25" />
-      <path d="M15.5 7.75v7.75a2.5 2.5 0 0 0 2.5 2.5h.75" />
-      <circle cx="3.5" cy="6" r="1.75" fill="currentColor" />
-      <circle cx="3.5" cy="18" r="1.75" fill="currentColor" />
-      <circle cx="10.5" cy="6" r="1.75" fill="currentColor" />
-      <circle cx="15.5" cy="6" r="1.75" />
-      <circle cx="20.5" cy="18" r="1.75" />
+      <rect
+        x="3.75"
+        y="3.75"
+        width="16.5"
+        height="16.5"
+        rx="3"
+        transform="rotate(45 12 12)"
+        fill="currentColor"
+        stroke="none"
+      />
+      <line x1="7.8" y1="9.5" x2="10.4" y2="9.5" />
+      <line x1="12.6" y1="9.5" x2="13.6" y2="9.5" />
+      <line x1="15.9" y1="9.5" x2="18.2" y2="9.5" />
+      <path d="M7.9 15.2c2.1 0 3.6-1.4 3.6-4.6" />
+      <path d="M14.75 10.6v3.1a1.5 1.5 0 0 0 1.5 1.5h.45" />
+      <circle cx="6.7" cy="9.5" r="1.1" fill="var(--background)" stroke="none" />
+      <circle cx="6.7" cy="15.2" r="1.1" fill="var(--background)" stroke="none" />
+      <circle cx="11.5" cy="9.5" r="1.1" fill="var(--background)" stroke="none" />
+      <circle cx="14.75" cy="9.5" r="1.1" fill="currentColor" />
+      <circle cx="17.8" cy="15.2" r="1.1" fill="currentColor" />
     </svg>
   {:else if section === 'plans'}
     <svg
