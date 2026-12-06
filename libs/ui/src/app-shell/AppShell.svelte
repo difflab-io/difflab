@@ -19,8 +19,6 @@
     SidebarMenu,
     SidebarMenuLink,
     SidebarProvider,
-    SidebarRail,
-    SidebarTrigger,
     themeService,
   } from '@cloudvoyant/helical-svelte'
   import { topBarClass } from './styles.js'
@@ -37,6 +35,7 @@
     accounts = [],
     workspaces = [],
     userLabel = null,
+    flush = false,
     children,
   }: AppShellProps = $props()
 
@@ -52,7 +51,8 @@
     { id: 'flows', label: 'Flows', suffix: '/flows' },
   ]
 
-  const activeSuffix = $derived(navItems.find((item) => item.id === activeSection)?.suffix ?? '')
+  const activeNavItem = $derived(navItems.find((item) => item.id === activeSection) ?? navItems[0])
+  const activeSuffix = $derived(activeNavItem?.suffix ?? '')
 
   const workspaceSelectItems = $derived(
     workspaces.map((ws) => ({
@@ -173,7 +173,11 @@
   </svg>
 {/snippet}
 
-<SidebarProvider defaultOpen={false} class="h-screen overflow-hidden bg-background text-foreground">
+<SidebarProvider
+  open={false}
+  onOpenChange={() => {}}
+  class="h-screen overflow-hidden bg-background text-foreground"
+>
   <Sidebar side="left" collapsible="icon" aria-label="Workspace sections">
     <SidebarContent>
       <SidebarGroup>
@@ -208,30 +212,11 @@
         </SidebarMenu>
       </SidebarFooter>
     {/if}
-
-    <SidebarRail />
   </Sidebar>
 
   <SidebarInset class="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
     <header class={topBarClass}>
       <HStack class="items-center gap-2">
-        <SidebarTrigger aria-label="Toggle sidebar">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="size-4 shrink-0"
-            aria-hidden="true"
-          >
-            <rect width="18" height="18" x="3" y="3" rx="2" />
-            <path d="M9 3v18" />
-          </svg>
-        </SidebarTrigger>
-
         <a
           href={ownerPath}
           class="text-sm font-medium text-foreground hover:underline"
@@ -289,6 +274,14 @@
           <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
           <span class="font-mono text-xs text-foreground">{repoSlug}</span>
         {/if}
+
+        {#if activeSection !== 'home' && activeNavItem}
+          <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
+          <span class="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
+            {@render sectionIcon(activeSection)}
+            <span>{activeNavItem.label}</span>
+          </span>
+        {/if}
       </HStack>
 
       <HStack class="items-center gap-2">
@@ -303,7 +296,7 @@
       </HStack>
     </header>
 
-    <div class="min-h-0 flex-1 overflow-auto p-6">
+    <div class={flush ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-auto p-6'}>
       {@render children()}
     </div>
   </SidebarInset>

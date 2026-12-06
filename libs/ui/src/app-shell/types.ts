@@ -31,5 +31,6 @@ export type AppShellProps = {
   readonly accounts?: ShellAccountOption[]
   readonly workspaces?: ShellWorkspaceOption[]
   readonly userLabel?: string | null
+  readonly flush?: boolean
   readonly children: Snippet
 }

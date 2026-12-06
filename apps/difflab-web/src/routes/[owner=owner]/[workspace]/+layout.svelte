@@ -23,6 +23,7 @@
   repoSlug={page.url.searchParams.get('repoFilter')}
   visibility={data.workspace?.visibility ?? null}
   {activeSection}
+  flush={activeSection !== 'home'}
   accounts={data.accounts}
   workspaces={data.workspaces}
   userLabel={data.userLabel}

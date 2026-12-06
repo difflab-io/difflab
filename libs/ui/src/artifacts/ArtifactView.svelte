@@ -3,8 +3,14 @@
   import { CodeBlock } from '@cloudvoyant/helical-svelte/code-block'
   import { Mermaid } from '@cloudvoyant/helical-svelte/mermaid'
   import { Inbox, inboxFileTabVariants, type InboxGroup } from '../inbox/index.js'
+  import {
+    FileExplorerWidget,
+    LogsWidget,
+    WidgetSidebar,
+    type WidgetDefinition,
+  } from '../widgets/index.js'
   import { filterPillVariants } from './styles.js'
-  import type { ArtifactViewProps } from './types.js'
+  import type { ArtifactViewProps, UiArtifactFile } from './types.js'
 
   let {
     heading,
@@ -21,21 +27,85 @@
     emptyMessage,
   }: ArtifactViewProps = $props()
 
-  let selectedFile = $state<string | null>(null)
+  const sectionKind = $derived.by((): 'plans' | 'reviews' | 'flows' => {
+    const normalized = heading.toLowerCase()
+    if (normalized === 'reviews') return 'reviews'
+    if (normalized === 'flows') return 'flows'
+    return 'plans'
+  })
 
   const revisionCount = $derived(
     files.filter((file) => file.relativePath.startsWith('revisions/')).length,
   )
-  const mainFiles = $derived(files.filter((file) => !file.relativePath.startsWith('revisions/')))
-  const primaryPlanFile = $derived(
-    mainFiles.find((file) => file.relativePath === 'PLAN.md') ?? mainFiles[0] ?? null,
+
+  const logFile = $derived(
+    files.find(
+      (file) =>
+        /(^|\/)logs?\.txt$/i.test(file.relativePath) ||
+        /(^|\/)logs?\.jsonl?$/i.test(file.relativePath),
+    ) ?? null,
   )
-  const isPlanView = $derived(heading.toLowerCase() === 'plans')
+
+  const logEntryCount = $derived.by(() => {
+    if (!logFile?.rawText) return 0
+    return logFile.rawText
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .filter((line) => line.trim().length > 0).length
+  })
+
+  const primaryFile = $derived.by((): UiArtifactFile | null => {
+    const preferredName =
+      sectionKind === 'plans' ? 'PLAN.md' : sectionKind === 'reviews' ? 'REVIEW.md' : 'FLOW.md'
+    return (
+      files.find((file) => file.relativePath === preferredName) ??
+      files.find(
+        (file) =>
+          !file.relativePath.startsWith('revisions/') &&
+          file.relativePath !== logFile?.relativePath,
+      ) ??
+      files[0] ??
+      null
+    )
+  })
+
+  let openTabs = $state<string[]>([])
+  let activeTabPath = $state<string | null>(null)
+  let widgetSidebarOpen = $state(false)
+  let activeWidgetId = $state<string>('explorer')
 
   $effect(() => {
     void selectedId
-    selectedFile = null
+    const initial = primaryFile?.relativePath ?? null
+    openTabs = initial ? [initial] : []
+    activeTabPath = initial
   })
+
+  const widgets = $derived.by((): WidgetDefinition[] => {
+    if (sectionKind === 'plans') {
+      return [
+        { id: 'explorer', label: 'Files', icon: 'explorer', badge: files.length },
+        { id: 'logs', label: 'Logs', icon: 'logs', badge: logEntryCount },
+      ]
+    }
+    if (sectionKind === 'reviews') {
+      return [{ id: 'explorer', label: 'Files', icon: 'explorer', badge: files.length }]
+    }
+    return [
+      { id: 'logs', label: 'Logs', icon: 'logs', badge: logEntryCount },
+      { id: 'explorer', label: 'Files', icon: 'explorer', badge: files.length },
+    ]
+  })
+
+  const resolvedWidgetId = $derived(
+    widgets.some((w) => w.id === activeWidgetId) ? activeWidgetId : (widgets[0]?.id ?? 'explorer'),
+  )
+
+  const activeFile = $derived(
+    files.find((file) => file.relativePath === activeTabPath) ?? primaryFile,
+  )
+
+  const explorerPaths = $derived(files.map((file) => file.relativePath))
 
   const groups = $derived.by((): InboxGroup[] => {
     const active = items
@@ -46,6 +116,7 @@
         subtitle: item.repoSlug,
         status: item.status ?? 'draft',
         href: item.href,
+        sortKey: item.id,
       }))
     const completed = items
       .filter((item) => (item.status ?? '').toLowerCase() === 'completed')
@@ -55,6 +126,7 @@
         subtitle: item.repoSlug,
         status: 'completed',
         href: item.href,
+        sortKey: item.id,
       }))
     return [
       { id: 'active', label: 'Active', items: active },
@@ -62,22 +134,31 @@
     ]
   })
 
-  const visibleFiles = $derived.by(() => {
-    if (isPlanView) {
-      return primaryPlanFile ? [primaryPlanFile] : []
+  function openFileTab(relativePath: string) {
+    if (!openTabs.includes(relativePath)) {
+      openTabs = [...openTabs, relativePath]
     }
-    if (selectedFile) {
-      return mainFiles.filter((f) => f.relativePath === selectedFile)
-    }
-    return mainFiles
-  })
+    activeTabPath = relativePath
+  }
 
-  const searchPlaceholder = $derived(`Find ${heading.toLowerCase().replace(/s$/, '')}...`)
+  function closeFileTab(relativePath: string) {
+    if (relativePath === primaryFile?.relativePath) return
+    const nextTabs = openTabs.filter((tab) => tab !== relativePath)
+    openTabs = nextTabs
+    if (activeTabPath === relativePath) {
+      activeTabPath = nextTabs[nextTabs.length - 1] ?? primaryFile?.relativePath ?? null
+    }
+  }
+
+  function tabLabel(relativePath: string): string {
+    const parts = relativePath.split('/')
+    return parts[parts.length - 1] ?? relativePath
+  }
 
   function inferLanguage(relativePath: string): string {
     const ext = relativePath.split('.').pop()?.toLowerCase()
     if (ext === 'yaml' || ext === 'yml') return 'yaml'
-    if (ext === 'json') return 'json'
+    if (ext === 'json' || ext === 'jsonl') return 'json'
     if (ext === 'ts') return 'ts'
     if (ext === 'js') return 'js'
     if (ext === 'sh') return 'bash'
@@ -86,10 +167,10 @@
   }
 </script>
 
-<Inbox {heading} {searchPlaceholder} {groups} {selectedId} {emptyMessage}>
-  {#snippet headerActions()}
+<Inbox {heading} {groups} {selectedId} {emptyMessage}>
+  {#snippet listToolbarActions()}
     {#if mode === 'cloud'}
-      <HStack class="gap-1" data-testid="author-filter">
+      <HStack class="ml-1 gap-1 border-l border-border pl-2" data-testid="author-filter">
         <a href={mineHref} class={filterPillVariants({ active: authorFilter === 'mine' })}>
           Mine
         </a>
@@ -98,7 +179,103 @@
     {/if}
   {/snippet}
 
-  {#if selectedTitle && files.length > 0}
+  {#snippet contentTabs()}
+    {#each openTabs as tabPath (tabPath)}
+      {@const isActive = tabPath === activeTabPath}
+      {@const isPrimary = tabPath === primaryFile?.relativePath}
+      <div class="inline-flex shrink-0 items-center border-r border-border/60">
+        <button
+          type="button"
+          class={inboxFileTabVariants({ active: isActive })}
+          title={tabPath}
+          aria-current={isActive ? 'page' : undefined}
+          onclick={() => (activeTabPath = tabPath)}
+        >
+          <span>{tabLabel(tabPath)}</span>
+        </button>
+        {#if !isPrimary}
+          <button
+            type="button"
+            class="-ml-1.5 mr-1.5 inline-flex size-4 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+            aria-label={`Close ${tabPath}`}
+            onclick={() => closeFileTab(tabPath)}
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="size-2.5"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        {/if}
+      </div>
+    {/each}
+  {/snippet}
+
+  {#snippet contentToolbarActions()}
+    <button
+      type="button"
+      data-testid="toggle-widget-sidebar"
+      aria-label="Toggle widget sidebar"
+      title={widgetSidebarOpen ? 'Hide widgets' : 'Show widgets'}
+      aria-pressed={widgetSidebarOpen}
+      class="inline-flex size-7 items-center justify-center rounded transition-colors {widgetSidebarOpen
+        ? 'bg-accent text-accent-foreground'
+        : 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+      onclick={() => (widgetSidebarOpen = !widgetSidebarOpen)}
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="size-4"
+        aria-hidden="true"
+      >
+        <rect width="18" height="18" x="3" y="3" rx="2" />
+        <path d="M15 3v18" />
+      </svg>
+    </button>
+  {/snippet}
+
+  {#snippet rightSidebar()}
+    <WidgetSidebar
+      open={widgetSidebarOpen}
+      {widgets}
+      activeWidgetId={resolvedWidgetId}
+      onSelectWidget={(id) => (activeWidgetId = id)}
+      onClose={() => (widgetSidebarOpen = false)}
+    >
+      {#snippet children(widgetId)}
+        {#if widgetId === 'logs'}
+          <LogsWidget
+            content={logFile?.rawText ?? null}
+            sourcePath={logFile?.relativePath ?? null}
+          />
+        {:else}
+          <FileExplorerWidget
+            paths={explorerPaths}
+            activePath={activeTabPath}
+            rootLabel={selectedRepoSlug}
+            onSelect={openFileTab}
+          />
+        {/if}
+      {/snippet}
+    </WidgetSidebar>
+  {/snippet}
+
+  {#if selectedTitle && activeFile}
     <VStack class="gap-5">
       <header class="flex flex-col gap-1">
         <HStack class="flex-wrap items-center gap-2.5">
@@ -111,73 +288,41 @@
           {#if selectedRepoSlug}
             {selectedRepoSlug}
           {/if}
-          {#if revisionCount > 0}
+          {#if sectionKind === 'plans' && revisionCount > 0}
             {selectedRepoSlug ? ' · ' : ''}revision {revisionCount}
-          {/if}
-          {#if !isPlanView}
-            {selectedRepoSlug || revisionCount > 0 ? ' · ' : ''}{mainFiles.length}
-            {mainFiles.length === 1 ? 'file' : 'files'}
           {/if}
         </p>
       </header>
 
-      {#if !isPlanView && mainFiles.length > 1}
-        <nav class="flex items-center gap-1 border-b border-border" aria-label="Artifact files">
-          <button
-            type="button"
-            class={inboxFileTabVariants({ active: selectedFile === null })}
-            onclick={() => (selectedFile = null)}
-          >
-            All ({mainFiles.length})
-          </button>
-          {#each mainFiles as file (file.relativePath)}
-            <button
-              type="button"
-              class={inboxFileTabVariants({ active: selectedFile === file.relativePath })}
-              onclick={() => (selectedFile = file.relativePath)}
-            >
-              {file.relativePath}
-            </button>
-          {/each}
-        </nav>
-      {/if}
-
-      {#each visibleFiles as file (file.relativePath)}
-        <Card class="bg-background">
-          <CardBody class="p-6">
-            {#if !isPlanView}
-              <div class="mb-3 font-mono text-xs font-medium text-muted-foreground">
-                {file.relativePath}
-              </div>
-            {/if}
-            {#if file.blocks && file.blocks.length > 0}
-              <div class="flex flex-col gap-4">
-                {#each file.blocks as block, idx (`${file.relativePath}:${idx}`)}
-                  {#if block.kind === 'mermaid'}
-                    <Mermaid code={block.code} class="my-1" />
-                  {:else if block.kind === 'code'}
-                    <CodeBlock code={block.code} language={block.language} />
-                  {:else}
-                    <Prose size="sm" class="max-w-none">
-                      {@html block.html}
-                    </Prose>
-                  {/if}
-                {/each}
-              </div>
-            {:else if file.html}
-              <Prose size="sm" class="max-w-none">
-                {@html file.html}
-              </Prose>
-            {:else}
-              <CodeBlock
-                code={file.rawText}
-                filename={file.relativePath}
-                language={inferLanguage(file.relativePath)}
-              />
-            {/if}
-          </CardBody>
-        </Card>
-      {/each}
+      <Card class="bg-background">
+        <CardBody class="p-6">
+          {#if activeFile.blocks && activeFile.blocks.length > 0}
+            <div class="flex flex-col gap-4">
+              {#each activeFile.blocks as block, idx (`${activeFile.relativePath}:${idx}`)}
+                {#if block.kind === 'mermaid'}
+                  <Mermaid code={block.code} class="my-1" />
+                {:else if block.kind === 'code'}
+                  <CodeBlock code={block.code} language={block.language} />
+                {:else}
+                  <Prose size="sm" class="max-w-none">
+                    {@html block.html}
+                  </Prose>
+                {/if}
+              {/each}
+            </div>
+          {:else if activeFile.html}
+            <Prose size="sm" class="max-w-none">
+              {@html activeFile.html}
+            </Prose>
+          {:else}
+            <CodeBlock
+              code={activeFile.rawText}
+              filename={activeFile.relativePath}
+              language={inferLanguage(activeFile.relativePath)}
+            />
+          {/if}
+        </CardBody>
+      </Card>
     </VStack>
   {:else}
     <Card class="max-w-lg bg-background">

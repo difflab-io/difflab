@@ -6,6 +6,7 @@
 </script>
 
 <AppShell
+  flush
   mode={data.mode}
   owner={data.owner}
   activeSection="reviews"
