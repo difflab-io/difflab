@@ -3,6 +3,14 @@
     Badge,
     HStack,
     LightSwitch,
+    Select,
+    SelectContent,
+    SelectIndicator,
+    SelectItem,
+    SelectItemIndicator,
+    SelectItemText,
+    SelectTrigger,
+    SelectValue,
     Sidebar,
     SidebarContent,
     SidebarFooter,
@@ -43,6 +51,21 @@
     { id: 'reviews', label: 'Reviews', suffix: '/reviews' },
     { id: 'flows', label: 'Flows', suffix: '/flows' },
   ]
+
+  const activeSuffix = $derived(navItems.find((item) => item.id === activeSection)?.suffix ?? '')
+
+  const workspaceSelectItems = $derived(
+    workspaces.map((ws) => ({
+      value: ws.key,
+      label: ws.name && ws.name !== ws.key ? `${ws.name} (${ws.key})` : ws.key,
+    })),
+  )
+
+  function handleWorkspaceSelect(details: { value: string[] }) {
+    const nextKey = details.value[0]
+    if (!nextKey || nextKey === workspaceKey) return
+    window.location.href = `${ownerPath}/${encodeURIComponent(nextKey)}${activeSuffix}`
+  }
 </script>
 
 {#snippet sectionIcon(section: ShellSection)}
@@ -234,29 +257,37 @@
 
         {#if workspaceKey}
           <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
-          <a href={basePath} class="text-sm font-medium text-foreground hover:underline">
-            {workspaceName ? `${workspaceName} (${workspaceKey})` : workspaceKey}
-          </a>
+          {#if workspaceSelectItems.length > 1}
+            <Select
+              items={workspaceSelectItems}
+              value={[workspaceKey]}
+              size="sm"
+              onValueChange={handleWorkspaceSelect}
+              class="w-auto min-w-32"
+            >
+              <SelectTrigger aria-label="Select workspace" class="h-7 gap-1.5 px-2 text-xs">
+                <SelectValue placeholder={workspaceKey} />
+                <SelectIndicator />
+              </SelectTrigger>
+              <SelectContent>
+                {#each workspaceSelectItems as item (item.value)}
+                  <SelectItem {item}>
+                    <SelectItemText>{item.label}</SelectItemText>
+                    <SelectItemIndicator />
+                  </SelectItem>
+                {/each}
+              </SelectContent>
+            </Select>
+          {:else}
+            <a href={basePath} class="text-sm font-medium text-foreground hover:underline">
+              {workspaceName ? `${workspaceName} (${workspaceKey})` : workspaceKey}
+            </a>
+          {/if}
         {/if}
 
         {#if repoSlug}
           <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
           <span class="font-mono text-xs text-foreground">{repoSlug}</span>
-        {/if}
-
-        {#if workspaces.length > (workspaceKey ? 1 : 0)}
-          <nav aria-label="Workspaces" class="ml-2 flex items-center gap-1.5 text-xs">
-            {#each workspaces as ws (ws.key)}
-              {#if ws.key !== workspaceKey}
-                <a
-                  href={`${ownerPath}/${encodeURIComponent(ws.key)}`}
-                  class="rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  {ws.key}
-                </a>
-              {/if}
-            {/each}
-          </nav>
         {/if}
       </HStack>
 
