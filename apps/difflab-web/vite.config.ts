@@ -4,6 +4,9 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [tailwindcss(), sveltekit()],
+  optimizeDeps: {
+    exclude: ['@cloudvoyant/helical-svelte', '@difflab/ui', 'manim-web'],
+  },
   build: {
     rolldownOptions: {
       external: ['manim-web'],
