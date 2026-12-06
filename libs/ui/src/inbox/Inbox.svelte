@@ -233,14 +233,18 @@
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            stroke-width="1.65"
+            stroke-width="1.75"
             stroke-linecap="round"
             stroke-linejoin="round"
             class="size-3.5"
             aria-hidden="true"
           >
-            <rect width="18" height="18" x="3" y="3" rx="2" />
-            <path d="M9 3v18" />
+            <path d="M8 6h13" />
+            <path d="M8 12h13" />
+            <path d="M8 18h13" />
+            <path d="M3 6h.01" />
+            <path d="M3 12h.01" />
+            <path d="M3 18h.01" />
           </svg>
         </button>
 
