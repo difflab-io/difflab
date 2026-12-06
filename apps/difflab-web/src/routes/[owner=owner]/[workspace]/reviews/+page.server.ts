@@ -10,7 +10,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
   return await loadArtifactPageData({
     resolved,
     kind: 'review',
-    defaultFilter: 'all',
+    defaultFilter: 'mine',
     url,
     sectionPath: 'reviews',
   })

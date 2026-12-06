@@ -53,7 +53,7 @@ describe('given difflab-web in local mode with a scaffolded review on disk', () 
 })
 
 describe('given difflab-web in cloud mode with synced reviews from two users', () => {
-  it('when fetching Reviews SSR page without a filter, then it defaults to All showing both users and filters to Mine with author=mine', async () => {
+  it('when fetching Reviews SSR page without a filter, then it defaults to Mine and shows both users with author=all', async () => {
     // Arrange
     const ctx = await createE2EContext('web', 'ui-reviews', 'cloud-reviews-default-all')
     activeCtx = ctx
@@ -138,18 +138,18 @@ describe('given difflab-web in cloud mode with synced reviews from two users', (
     // Act
     const defaultRes = await fetch(`${server.serverUrl}/cloudvoyant/DIFF/reviews`, { headers })
     const defaultHtml = await defaultRes.text()
-    const mineRes = await fetch(`${server.serverUrl}/cloudvoyant/DIFF/reviews?author=mine`, {
+    const allRes = await fetch(`${server.serverUrl}/cloudvoyant/DIFF/reviews?author=all`, {
       headers,
     })
-    const mineHtml = await mineRes.text()
+    const allHtml = await allRes.text()
 
     // Assert
     expect(defaultRes.status).toBe(200)
     expect(defaultHtml).toContain('Alice Security Review')
-    expect(defaultHtml).toContain('Bob Perf Review')
-    expect(mineRes.status).toBe(200)
-    expect(mineHtml).toContain('Alice Security Review')
-    expect(mineHtml).not.toContain('Bob Perf Review')
+    expect(defaultHtml).not.toContain('Bob Perf Review')
+    expect(allRes.status).toBe(200)
+    expect(allHtml).toContain('Alice Security Review')
+    expect(allHtml).toContain('Bob Perf Review')
   })
 })
 
