@@ -18,10 +18,10 @@
 <AppShell
   mode={data.mode}
   owner={data.owner}
-  workspaceKey={data.workspace.key}
-  workspaceName={data.workspace.name}
+  workspaceKey={data.workspace?.key ?? null}
+  workspaceName={data.workspace?.name ?? null}
   repoSlug={page.url.searchParams.get('repoFilter')}
-  visibility={data.workspace.visibility}
+  visibility={data.workspace?.visibility ?? null}
   {activeSection}
   accounts={data.accounts}
   workspaces={data.workspaces}
