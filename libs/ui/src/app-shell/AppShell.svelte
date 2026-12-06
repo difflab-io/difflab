@@ -40,8 +40,8 @@
   const navItems: ReadonlyArray<{ id: ShellSection; label: string; suffix: string }> = [
     { id: 'home', label: 'Difflab', suffix: '' },
     { id: 'plans', label: 'Plans', suffix: '/plans' },
-    { id: 'flows', label: 'Flows', suffix: '/flows' },
     { id: 'reviews', label: 'Reviews', suffix: '/reviews' },
+    { id: 'flows', label: 'Flows', suffix: '/flows' },
   ]
 </script>
 

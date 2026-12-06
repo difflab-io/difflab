@@ -19,7 +19,21 @@
     emptyMessage,
   }: ArtifactViewProps = $props()
 
-  let activeFile = $state<string | null>(null)
+  let selectedFile = $state<string | null>(null)
+
+  const revisionCount = $derived(
+    files.filter((file) => file.relativePath.startsWith('revisions/')).length,
+  )
+  const mainFiles = $derived(files.filter((file) => !file.relativePath.startsWith('revisions/')))
+  const primaryPlanFile = $derived(
+    mainFiles.find((file) => file.relativePath === 'PLAN.md') ?? mainFiles[0] ?? null,
+  )
+  const isPlanView = $derived(heading.toLowerCase() === 'plans')
+
+  $effect(() => {
+    void selectedId
+    selectedFile = null
+  })
 
   const groups = $derived.by((): InboxGroup[] => {
     const active = items
@@ -46,9 +60,15 @@
     ]
   })
 
-  const visibleFiles = $derived(
-    activeFile ? files.filter((f) => f.relativePath === activeFile) : files,
-  )
+  const visibleFiles = $derived.by(() => {
+    if (isPlanView) {
+      return primaryPlanFile ? [primaryPlanFile] : []
+    }
+    if (selectedFile) {
+      return mainFiles.filter((f) => f.relativePath === selectedFile)
+    }
+    return mainFiles
+  })
 
   const searchPlaceholder = $derived(`Find ${heading.toLowerCase().replace(/s$/, '')}...`)
 </script>
@@ -76,27 +96,32 @@
         </HStack>
         <p class="text-xs text-muted-foreground">
           {#if selectedRepoSlug}
-            {selectedRepoSlug} ·
+            {selectedRepoSlug}
           {/if}
-          {files.length}
-          {files.length === 1 ? 'file' : 'files'}
+          {#if revisionCount > 0}
+            {selectedRepoSlug ? ' · ' : ''}revision {revisionCount}
+          {/if}
+          {#if !isPlanView}
+            {selectedRepoSlug || revisionCount > 0 ? ' · ' : ''}{mainFiles.length}
+            {mainFiles.length === 1 ? 'file' : 'files'}
+          {/if}
         </p>
       </header>
 
-      {#if files.length > 1}
+      {#if !isPlanView && mainFiles.length > 1}
         <nav class="flex items-center gap-1 border-b border-border" aria-label="Artifact files">
           <button
             type="button"
-            class={inboxFileTabVariants({ active: activeFile === null })}
-            onclick={() => (activeFile = null)}
+            class={inboxFileTabVariants({ active: selectedFile === null })}
+            onclick={() => (selectedFile = null)}
           >
-            All ({files.length})
+            All ({mainFiles.length})
           </button>
-          {#each files as file (file.relativePath)}
+          {#each mainFiles as file (file.relativePath)}
             <button
               type="button"
-              class={inboxFileTabVariants({ active: activeFile === file.relativePath })}
-              onclick={() => (activeFile = file.relativePath)}
+              class={inboxFileTabVariants({ active: selectedFile === file.relativePath })}
+              onclick={() => (selectedFile = file.relativePath)}
             >
               {file.relativePath}
             </button>
