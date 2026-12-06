@@ -74,3 +74,4 @@ export {
   type GitForgeKind,
   type ParsedRepoRemote,
 } from './repo-forge/index.js'
+export { LandingPage, type LandingPageProps } from './landing/index.js'

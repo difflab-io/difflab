@@ -42,4 +42,5 @@ flowchart LR
 - `src/artifacts/` (`ArtifactView.svelte`) wires artifact files into `Inbox` tabs and `WidgetSidebar`, rendering Markdown blocks through `@cloudvoyant/helical-svelte` `Prose`, `Mermaid` (`@cloudvoyant/helical-svelte/mermaid`), and `CodeBlock` (`@cloudvoyant/helical-svelte/code-block`).
 - `src/workspace-appearance/` (`WorkspaceIcon.svelte`, `WorkspaceAppearanceDialog.svelte`, `constants.ts`) provides the 16-icon and 9-color palette matching LGTM project customization.
 - `src/repo-forge/` (`ForgeIcon.svelte`, `parse.ts`) parses SSH and HTTPS remote URLs from any Git forge (GitHub, GitLab, Bitbucket, Codeberg/Forgejo, or generic Git) into a forge icon, display name, and browsable web URL.
-- `src/auth-card/` (`AuthCard.svelte`) renders authentication identity and sign-in/sign-out controls in standalone or embedded (`AppShell`) layouts.
+- `src/auth-card/` (`AuthCard.svelte`) renders authentication identity and sign-in/sign-out controls on `/user/profile` and standalone auth screens.
+- `src/landing/` (`LandingPage.svelte`) renders the public Alpha landing page at `/` using Helical UI `Page variant="landing"`, `PageSection`, and `PageFooter`.

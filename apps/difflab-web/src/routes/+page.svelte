@@ -11,7 +11,7 @@
     Input,
     Notice,
   } from '@cloudvoyant/helical-svelte'
-  import { AppShell, AuthCard } from '@difflab/ui'
+  import { AppShell, LandingPage } from '@difflab/ui'
   import { authClient } from '$lib/auth-client.js'
   import type { PageData } from './$types.js'
 
@@ -152,13 +152,9 @@
     </AppShell>
   {/if}
 {:else}
-  <AuthCard
-    mode={data.mode}
+  <LandingPage
     authProvider={data.authProvider}
-    authenticated={data.authenticated}
-    user={data.user}
     errorMessage={data.errorMessage}
     onSignIn={handleSignIn}
-    onSignOut={handleSignOut}
   />
 {/if}
