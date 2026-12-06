@@ -9,8 +9,8 @@
     "clean": "rm -rf .svelte-kit .vercel build coverage",
     "codegen": "bun scripts/generate-openapi.ts",
     "test": "bun test",
-    "dev": "vite dev",
-    "start": "node build/index.js"
+    "dev": "bun --bun vite dev",
+    "start": "bun build/index.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1185.0",

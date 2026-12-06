@@ -9,6 +9,7 @@ export type ShellAccountOption = {
   readonly slug: string
   readonly name: string
   readonly kind: 'personal' | 'org'
+  readonly defaultWorkspaceKey?: string | null
 }
 
 /** Minimal workspace option rendered in the workspace switcher. */

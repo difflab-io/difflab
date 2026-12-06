@@ -88,16 +88,26 @@ export async function resolveUiWorkspace(input: {
   }
 
   const accounts: ShellAccountOption[] = input.session?.userId
-    ? (await db.organizations.listOrganizationsForUser(input.session.userId)).map((org) => ({
-        slug: org.slug,
-        name: org.name,
-        kind: org.kind,
-      }))
+    ? await Promise.all(
+        (await db.organizations.listOrganizationsForUser(input.session.userId)).map(async (org) => {
+          const orgWorkspaces = await db.workspaces.listWorkspaces({
+            organizationId: org.id,
+            userId: input.session?.userId ?? null,
+          })
+          return {
+            slug: org.slug,
+            name: org.name,
+            kind: org.kind,
+            defaultWorkspaceKey: orgWorkspaces[0]?.key ?? null,
+          }
+        }),
+      )
     : [
         {
           slug: found.organization.slug,
           name: found.organization.name,
           kind: found.organization.kind,
+          defaultWorkspaceKey: found.workspace.key,
         },
       ]
 
