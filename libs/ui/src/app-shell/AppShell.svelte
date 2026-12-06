@@ -57,8 +57,13 @@
       class="size-6! shrink-0"
       aria-hidden="true"
     >
-      <path
-        d="M8.2 1.5h7.6a2 2 0 0 1 1.41.59l4.7 4.7a2 2 0 0 1 .59 1.41v7.6a2 2 0 0 1-.59 1.41l-4.7 4.7a2 2 0 0 1-1.41.59H8.2a2 2 0 0 1-1.41-.59l-4.7-4.7a2 2 0 0 1-.59-1.41V8.2a2 2 0 0 1 .59-1.41l4.7-4.7A2 2 0 0 1 8.2 1.5Z"
+      <rect
+        x="2.75"
+        y="2.75"
+        width="18.5"
+        height="18.5"
+        rx="3.25"
+        transform="rotate(45 12 12)"
         fill="currentColor"
         stroke="none"
       />
