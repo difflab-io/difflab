@@ -72,11 +72,15 @@
     submittingRepo = true
     addRepoError = null
     try {
+      const headers: Record<string, string> =
+        data.mode === 'cloud'
+          ? { 'content-type': 'application/json', 'x-difflab-org': data.owner }
+          : { 'content-type': 'application/json' }
       const response = await fetch(
         `/api/workspaces/${encodeURIComponent(data.workspace.key)}/repositories`,
         {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers,
           body: JSON.stringify({ remoteUrl: trimmed }),
         },
       )
