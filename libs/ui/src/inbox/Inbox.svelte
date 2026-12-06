@@ -2,12 +2,10 @@
   import {
     Select,
     SelectContent,
-    SelectIndicator,
     SelectItem,
     SelectItemIndicator,
     SelectItemText,
     SelectTrigger,
-    SelectValue,
   } from '@cloudvoyant/helical-svelte'
   import {
     inboxContainerClass,
@@ -142,10 +140,25 @@
         >
           <SelectTrigger
             aria-label="Sort items"
-            class="h-6 gap-1 rounded-sm border-0 bg-transparent px-1.5 text-[11px] shadow-none hover:bg-accent hover:text-accent-foreground"
+            title={`Sort: ${sortItems.find((item) => item.value === sortMode)?.label ?? 'Newest'}`}
+            class="inline-flex size-6 items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
           >
-            <SelectValue placeholder="Sort" />
-            <SelectIndicator />
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="size-3.5"
+              aria-hidden="true"
+            >
+              <path d="m3 16 4 4 4-4" />
+              <path d="M7 20V4" />
+              <path d="m21 8-4-4-4 4" />
+              <path d="M17 4v16" />
+            </svg>
           </SelectTrigger>
           <SelectContent>
             {#each sortItems as item (item.value)}
