@@ -173,7 +173,22 @@
   <SidebarInset class="flex min-h-screen flex-1 flex-col">
     <header class={topBarClass}>
       <HStack class="items-center gap-2">
-        <SidebarTrigger aria-label="Toggle sidebar" />
+        <SidebarTrigger aria-label="Toggle sidebar">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="size-4 shrink-0"
+            aria-hidden="true"
+          >
+            <rect width="18" height="18" x="3" y="3" rx="2" />
+            <path d="M9 3v18" />
+          </svg>
+        </SidebarTrigger>
         <a
           href="/"
           aria-label="Difflab home"
