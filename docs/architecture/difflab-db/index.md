@@ -38,6 +38,10 @@ flowchart LR
   Mig --> M3["0003_orgs_and_teams (cloud)"]
   Mig --> M4["0004_projects_to_workspaces (shared)"]
   Mig --> M5["0005_org_rls (cloud)"]
+  Mig --> M6["0006_namespaces_and_visibility (cloud)"]
+  Mig --> M7["0007_workspace_visibility_local (shared)"]
+  Mig --> M8["0008_artifacts_index (cloud)"]
+  Mig --> M9["0009_workspace_appearance (shared)"]
 ```
 
 - `src/index.ts` is a pure re-export barrel; types are colocated with the modules that own them (`db.ts`, `migrations.ts`, `schema/`).
@@ -110,6 +114,9 @@ erDiagram
     text organization_id
     text key
     text name
+    text visibility
+    text icon
+    text color
     text created_by_user_id
     text created_at
   }

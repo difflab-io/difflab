@@ -68,3 +68,9 @@ export {
   type WorkspaceColorId,
   type WorkspaceIconId,
 } from './workspace-appearance/index.js'
+export {
+  ForgeIcon,
+  parseRepoRemote,
+  type GitForgeKind,
+  type ParsedRepoRemote,
+} from './repo-forge/index.js'

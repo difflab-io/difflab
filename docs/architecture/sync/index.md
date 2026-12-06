@@ -37,8 +37,8 @@ In `cloud` mode:
 
 ## Read-only UI and query mechanics
 
-`apps/difflab-web` serves minimal read-only views (`Home`, `Plans`, `Flows`, and `Reviews`) at `/<owner>/<workspace>` using `@cloudvoyant/helical-svelte` and `@difflab/ui`. Reserved platform, taxonomy, VCS, and wiki handles are rejected at the router level by `apps/difflab-web/src/params/owner.ts`.
+`apps/difflab-web` serves read-only views (`Home`, `Plans`, `Reviews`, `Flows`, and `/user/profile` with live Sync Status) at both org-level (`/<owner>/*`) and workspace-level (`/<owner>/<workspace>/*`, with optional `?repoFilter=<slug>` repo scoping) using `@cloudvoyant/helical-svelte` and `@difflab/ui`. Reserved platform, taxonomy, VCS, and wiki handles are rejected at the router level by `apps/difflab-web/src/params/owner.ts`.
 
-- Sidebar lists read from the PostgreSQL `artifacts` table (or `$DIFFLAB_HOME/workspaces/` in `local` mode) with zero S3 or GCS calls.
+- Sidebar lists read from the PostgreSQL `artifacts` table (or `$DIFFLAB_HOME/workspaces/` with legacy `$DIFFLAB_HOME/projects/` fallback in `local` mode) with zero S3 or GCS calls.
 - `Plans` and `Flows` default the cloud author filter to `Mine` (with an `All` toggle); `Reviews` defaults to `All`.
-- Opening a specific artifact triggers one targeted `GET` per file from S3 or GCS and renders sanitized Markdown HTML.
+- Opening a specific artifact triggers one targeted `GET` per file from S3 or GCS and renders sanitized Markdown blocks via Helical UI `Prose`, `Mermaid`, and `CodeBlock`, with an LGTM-style right widget sidebar for the artifact's `Files` explorer and `Logs`.

@@ -57,13 +57,28 @@ describe('given difflab-web in local mode with a scaffolded workspace on disk', 
     // Act
     const res = await fetch(`${server.serverUrl}/sid/HOME1`)
     const html = await res.text()
+    const repoRes = await fetch(
+      `${server.serverUrl}/sid/HOME1?repoFilter=${encodeURIComponent('github.com--difflab-io--difflab')}`,
+    )
+    const repoHtml = await repoRes.text()
+    const profileRes = await fetch(`${server.serverUrl}/user/profile`)
+    const profileHtml = await profileRes.text()
 
     // Assert
     expect(res.status).toBe(200)
     expect(html).toContain('Local Home Workspace')
-    expect(html).toContain('github.com--difflab-io--difflab')
+    expect(html).toContain('difflab-io/difflab')
+    expect(html).toContain('data-repo-forge="github"')
     expect(html).toContain('Home Demo Plan')
     expect(html).not.toContain('data-testid="account-switcher"')
+
+    expect(repoRes.status).toBe(200)
+    expect(repoHtml).toContain('All repositories')
+    expect(repoHtml).toContain('1 active')
+
+    expect(profileRes.status).toBe(200)
+    expect(profileHtml).toContain('aria-label="Workspace sections"')
+    expect(profileHtml).toContain('data-testid="sync-status-card"')
   })
 })
 

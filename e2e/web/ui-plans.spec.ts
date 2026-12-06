@@ -49,6 +49,10 @@ describe('given difflab-web in local mode with a scaffolded plan on disk', () =>
     expect(html).toContain('Alpha Feature Plan')
     expect(html).toContain('Safe prose.')
     expect(html).not.toContain('<script>alert(1)</script>')
+    expect(html).toContain('data-testid="inbox-list-toolbar"')
+    expect(html).toContain('data-testid="inbox-content-toolbar"')
+    expect(html).toContain('data-testid="toggle-inbox-list"')
+    expect(html).toContain('data-testid="toggle-widget-sidebar"')
   })
 })
 

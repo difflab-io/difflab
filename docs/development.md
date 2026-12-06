@@ -16,6 +16,7 @@ Root `mise.toml` sets `DIFFLAB_HOME = "{{config_root}}/.tmp/difflab-home"`. Any 
 | Check formatting across workspace                      | `mise run '//...:format:check'`    |
 | Run all unit, integration, and E2E tests               | `mise run '//...:test'`            |
 | Run only end-to-end suites (`e2e/web` + `e2e/cli`)     | `mise run e2e`                     |
+| Run local web dev server against `~/.difflab`          | `mise run //apps/difflab-web:dev live` |
 | Start/stop local self-hosted Compose stack             | `mise run //apps/difflab-web:compose:up` / `compose:down` |
 
 ## OpenAPI Code Generation

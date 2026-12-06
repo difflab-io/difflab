@@ -13,6 +13,13 @@
     if (pathname.endsWith('/reviews')) return 'reviews'
     return 'home'
   })
+
+  const repoFilter = $derived(page.url.searchParams.get('repoFilter'))
+  const activeRemote = $derived(
+    repoFilter
+      ? (data.workspace?.gitRemotes.find((remote) => remote.slug === repoFilter) ?? null)
+      : null,
+  )
 </script>
 
 <AppShell
@@ -22,7 +29,8 @@
   workspaceName={data.workspace?.name ?? null}
   workspaceIcon={data.workspace?.icon ?? null}
   workspaceColor={data.workspace?.color ?? null}
-  repoSlug={page.url.searchParams.get('repoFilter')}
+  repoSlug={repoFilter}
+  repoRemoteUrl={activeRemote?.remoteUrl ?? null}
   visibility={data.workspace?.visibility ?? null}
   {activeSection}
   flush={activeSection !== 'home'}

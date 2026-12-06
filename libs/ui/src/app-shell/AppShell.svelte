@@ -21,6 +21,7 @@
     SidebarProvider,
     themeService,
   } from '@cloudvoyant/helical-svelte'
+  import { ForgeIcon, parseRepoRemote } from '../repo-forge/index.js'
   import { WorkspaceIcon } from '../workspace-appearance/index.js'
   import { topBarClass } from './styles.js'
   import type { AppShellProps, ShellSection } from './types.js'
@@ -33,6 +34,7 @@
     workspaceIcon = null,
     workspaceColor = null,
     repoSlug = null,
+    repoRemoteUrl = null,
     visibility = null,
     activeSection,
     accounts = [],
@@ -54,6 +56,8 @@
     { id: 'flows', label: 'Flows', suffix: '/flows' },
   ]
 
+  const repoInfo = $derived(repoSlug ? parseRepoRemote(repoRemoteUrl, repoSlug) : null)
+  const repoQuery = $derived(repoSlug ? `?repoFilter=${encodeURIComponent(repoSlug)}` : '')
   const activeNavItem = $derived(navItems.find((item) => item.id === activeSection) ?? navItems[0])
   const activeSuffix = $derived(activeNavItem?.suffix ?? '')
 
@@ -196,7 +200,7 @@
         <SidebarMenu>
           {#each navItems as item (item.id)}
             <SidebarMenuLink
-              href={item.id === 'home' ? '/' : `${basePath}${item.suffix}`}
+              href={item.id === 'home' ? '/' : `${basePath}${item.suffix}${repoQuery}`}
               isActive={activeSection === item.id}
               tooltip={item.label}
               aria-label={item.label}
@@ -309,23 +313,16 @@
           {/if}
         {/if}
 
-        {#if repoSlug}
+        {#if repoSlug && repoInfo}
           <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
-          <span class="font-mono text-xs text-foreground">{repoSlug}</span>
-        {/if}
-
-        {#if activeSection === 'profile'}
-          <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
-          <span class="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
-            {@render profileIcon()}
-            <span>Profile</span>
-          </span>
-        {:else if activeSection !== 'home' && activeNavItem}
-          <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
-          <span class="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
-            {@render sectionIcon(activeSection)}
-            <span>{activeNavItem.label}</span>
-          </span>
+          <a
+            href={`${basePath}${repoQuery}`}
+            class="inline-flex items-center gap-1.5 text-xs font-medium text-foreground hover:underline"
+            title={repoRemoteUrl ?? repoSlug}
+          >
+            <ForgeIcon forge={repoInfo.forge} size={13} />
+            <span>{repoInfo.displayName}</span>
+          </a>
         {/if}
       </HStack>
 

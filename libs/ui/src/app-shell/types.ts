@@ -30,6 +30,7 @@ export type AppShellProps = {
   readonly workspaceIcon?: string | null
   readonly workspaceColor?: string | null
   readonly repoSlug?: string | null
+  readonly repoRemoteUrl?: string | null
   readonly visibility?: 'private' | 'public' | null
   readonly activeSection: ShellSection
   readonly accounts?: ShellAccountOption[]
