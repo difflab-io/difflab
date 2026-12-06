@@ -53,6 +53,24 @@ ls -la difflab-home/ workspace/
 
 See [../e2e/README.md](../e2e/README.md) for the full E2E directory layout and smoke commands.
 
+## Local Development Modes
+
+Both `difflab-web` and `difflab-cli` support three local development modes through `mise`:
+
+| Mode | Storage & Auth | Web command | CLI command |
+| --- | --- | --- | --- |
+| **Isolated (`local`, default)** | Worktree-scoped `.tmp/difflab-home/local.sqlite` + local filesystem (never touches `~/.difflab`) | `mise run //apps/difflab-web:dev` | `mise run //apps/difflab-cli:run -- <args>` |
+| **Live (`live`)** | Your real `~/.difflab` store (SQLite + local filesystem, loopback bypass) | `mise run //apps/difflab-web:dev live` | `mise run //apps/difflab-cli:run -- live <args>` |
+| **Self-hosted (`compose`)** | Docker Compose PostgreSQL 16 + RustFS S3 + Dex OIDC (`http://localhost:4878`) | `mise run //apps/difflab-web:compose:up` | `mise run //apps/difflab-cli:run -- compose <args>` |
+
+When using `//apps/difflab-cli:run -- compose ...`, the task runs from your current working directory, points `DIFFLAB_API_URL` at `http://localhost:${DIFFLAB_WEB_PORT:-4878}` with the dev Bearer token, and automatically resolves `DIFFLAB_USER_ID` and `DIFFLAB_ORG` from the Compose PostgreSQL container if unset. For example, from any repository with a `difflab.yaml` and `.difflab/` artifacts:
+
+```sh
+mise run //apps/difflab-cli:run -- compose workspace list
+mise run //apps/difflab-cli:run -- compose sync --dry-run
+mise run //apps/difflab-cli:run -- compose sync
+```
+
 ## Local self-hosted validation (Docker Compose)
 
 To validate full cloud OIDC auth, PostgreSQL RLS, S3 presigned sync, and the read-only PRD UI locally before deploying to `difflab-io`, start the self-hosted Compose stack in `apps/difflab-web/`:
