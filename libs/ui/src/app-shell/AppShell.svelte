@@ -50,32 +50,32 @@
       viewBox="0 0 24 24"
       fill="none"
       stroke="var(--background)"
-      stroke-width="1.35"
+      stroke-width="1.5"
       stroke-linecap="round"
       stroke-linejoin="round"
-      class="size-5 shrink-0"
+      class="size-6! shrink-0"
       aria-hidden="true"
     >
       <rect
-        x="3.75"
-        y="3.75"
-        width="16.5"
-        height="16.5"
-        rx="3"
+        x="2.75"
+        y="2.75"
+        width="18.5"
+        height="18.5"
+        rx="3.25"
         transform="rotate(45 12 12)"
         fill="currentColor"
         stroke="none"
       />
-      <line x1="7.8" y1="9.5" x2="10.4" y2="9.5" />
-      <line x1="12.6" y1="9.5" x2="13.6" y2="9.5" />
-      <line x1="15.9" y1="9.5" x2="18.2" y2="9.5" />
-      <path d="M7.9 15.2c2.1 0 3.6-1.4 3.6-4.6" />
-      <path d="M14.75 10.6v3.1a1.5 1.5 0 0 0 1.5 1.5h.45" />
-      <circle cx="6.7" cy="9.5" r="1.1" fill="var(--background)" stroke="none" />
-      <circle cx="6.7" cy="15.2" r="1.1" fill="var(--background)" stroke="none" />
-      <circle cx="11.5" cy="9.5" r="1.1" fill="var(--background)" stroke="none" />
-      <circle cx="14.75" cy="9.5" r="1.1" fill="currentColor" />
-      <circle cx="17.8" cy="15.2" r="1.1" fill="currentColor" />
+      <line x1="7.4" y1="9.25" x2="10.2" y2="9.25" />
+      <line x1="12.6" y1="9.25" x2="13.7" y2="9.25" />
+      <line x1="16.1" y1="9.25" x2="18.8" y2="9.25" />
+      <path d="M7.5 15.5c2.2 0 3.9-1.5 3.9-5.05" />
+      <path d="M14.9 10.45v3.4a1.65 1.65 0 0 0 1.65 1.65h.35" />
+      <circle cx="6.2" cy="9.25" r="1.2" fill="var(--background)" stroke="none" />
+      <circle cx="6.2" cy="15.5" r="1.2" fill="var(--background)" stroke="none" />
+      <circle cx="11.4" cy="9.25" r="1.2" fill="var(--background)" stroke="none" />
+      <circle cx="14.9" cy="9.25" r="1.2" fill="currentColor" />
+      <circle cx="18.1" cy="15.5" r="1.2" fill="currentColor" />
     </svg>
   {:else if section === 'plans'}
     <svg
