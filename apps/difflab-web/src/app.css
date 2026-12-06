@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '@cloudvoyant/helical-ui/theme.css';
+@import '@cloudvoyant/helical-ui/themes.css';
 @import '@cloudvoyant/helical-ui/components.css';
 @source '../../../libs/ui/src';
 @source '../../../node_modules/@cloudvoyant/helical-svelte/dist/**/*.svelte';
