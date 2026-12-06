@@ -124,7 +124,7 @@ run = "sh -c 'bun run test'"
 description = "Run project-specific type checks"
 hide = true
 dir = "{{ config_root }}"
-run = 'bunx --no-install svelte-kit sync && bunx --no-install svelte-check --tsconfig ./tsconfig.json'
+run = 'bunx --bun --no-install svelte-kit sync && bunx --no-install svelte-check --tsconfig ./tsconfig.json'
 
 [tasks."compose:up"]
 description = "Start the local self-hosted Docker Compose stack (Postgres, MinIO, Dex OIDC, difflab-web)"
