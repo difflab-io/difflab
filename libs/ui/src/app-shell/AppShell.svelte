@@ -19,9 +19,10 @@
   let {
     mode,
     owner,
-    workspaceKey,
-    workspaceName,
-    visibility,
+    workspaceKey = null,
+    workspaceName = null,
+    repoSlug = null,
+    visibility = null,
     activeSection,
     accounts = [],
     workspaces = [],
@@ -29,7 +30,10 @@
     children,
   }: AppShellProps = $props()
 
-  const basePath = $derived(`/${encodeURIComponent(owner)}/${encodeURIComponent(workspaceKey)}`)
+  const ownerPath = $derived(`/${encodeURIComponent(owner)}`)
+  const basePath = $derived(
+    workspaceKey ? `${ownerPath}/${encodeURIComponent(workspaceKey)}` : ownerPath,
+  )
 
   const navItems: ReadonlyArray<{ id: ShellSection; label: string; suffix: string }> = [
     { id: 'home', label: 'Home', suffix: '' },
@@ -168,45 +172,72 @@
 
   <SidebarInset class="flex min-h-screen flex-1 flex-col">
     <header class={topBarClass}>
-      <HStack class="items-center gap-3">
+      <HStack class="items-center gap-2">
         <SidebarTrigger aria-label="Toggle sidebar" />
-        <a href={basePath} class="text-sm font-semibold tracking-tight text-foreground">
-          Difflab
+        <a
+          href={ownerPath}
+          aria-label="Difflab home"
+          class="inline-flex items-center text-foreground hover:opacity-80"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="size-4 shrink-0"
+            aria-hidden="true"
+          >
+            <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z" />
+            <path d="M12 12 4 7.5" />
+            <path d="M12 12v9" />
+            <path d="M12 12l8-4.5" />
+          </svg>
         </a>
 
-        {#if mode === 'cloud'}
-          <span class="text-muted-foreground">/</span>
-          <span class="text-sm font-medium text-foreground" data-testid="account-switcher">
-            {owner}
-          </span>
-          {#if accounts.some((a) => a.slug !== owner && a.defaultWorkspaceKey)}
-            <nav aria-label="Switch account" class="flex items-center gap-1 text-xs">
-              {#each accounts as account (account.slug)}
-                {#if account.slug !== owner && account.defaultWorkspaceKey}
-                  <a
-                    href={`/${encodeURIComponent(account.slug)}/${encodeURIComponent(account.defaultWorkspaceKey)}`}
-                    class="rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    {account.slug}
-                  </a>
-                {/if}
-              {/each}
-            </nav>
-          {/if}
+        <a
+          href={ownerPath}
+          class="text-sm font-medium text-foreground hover:underline"
+          data-testid={mode === 'cloud' ? 'account-switcher' : undefined}
+        >
+          {owner}
+        </a>
+
+        {#if mode === 'cloud' && accounts.some((a) => a.slug !== owner)}
+          <nav aria-label="Switch account" class="flex items-center gap-1 text-xs">
+            {#each accounts as account (account.slug)}
+              {#if account.slug !== owner}
+                <a
+                  href={`/${encodeURIComponent(account.slug)}`}
+                  class="rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  {account.slug}
+                </a>
+              {/if}
+            {/each}
+          </nav>
         {/if}
 
-        <span class="text-muted-foreground">/</span>
+        {#if workspaceKey}
+          <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
+          <a href={basePath} class="text-sm font-medium text-foreground hover:underline">
+            {workspaceName ? `${workspaceName} (${workspaceKey})` : workspaceKey}
+          </a>
+        {/if}
 
-        <a href={basePath} class="text-sm font-medium text-foreground hover:underline">
-          {workspaceName} ({workspaceKey})
-        </a>
+        {#if repoSlug}
+          <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
+          <span class="font-mono text-xs text-foreground">{repoSlug}</span>
+        {/if}
 
-        {#if workspaces.length > 1}
+        {#if workspaces.length > (workspaceKey ? 1 : 0)}
           <nav aria-label="Workspaces" class="ml-2 flex items-center gap-1.5 text-xs">
             {#each workspaces as ws (ws.key)}
               {#if ws.key !== workspaceKey}
                 <a
-                  href={`/${encodeURIComponent(owner)}/${encodeURIComponent(ws.key)}`}
+                  href={`${ownerPath}/${encodeURIComponent(ws.key)}`}
                   class="rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   {ws.key}
@@ -218,7 +249,7 @@
       </HStack>
 
       <HStack class="items-center gap-2">
-        {#if mode === 'cloud'}
+        {#if mode === 'cloud' && visibility}
           <Badge variant="outline">{visibility}</Badge>
         {/if}
         <Badge variant="outline">Read-only</Badge>

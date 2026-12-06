@@ -41,7 +41,14 @@
             <tbody>
               {#each data.workspace.gitRemotes as remote (remote.id)}
                 <tr class="border-b border-border/50">
-                  <td class="py-2 pr-4 font-mono text-xs">{remote.slug}</td>
+                  <td class="py-2 pr-4 font-mono text-xs">
+                    <a
+                      href={`${basePath}/plans?repoFilter=${encodeURIComponent(remote.slug)}`}
+                      class="hover:underline"
+                    >
+                      {remote.slug}
+                    </a>
+                  </td>
                   <td class="py-2 text-xs text-muted-foreground">{remote.remoteUrl}</td>
                 </tr>
               {/each}

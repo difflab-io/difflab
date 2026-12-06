@@ -26,9 +26,6 @@
   <AppShell
     mode={data.mode}
     owner={data.ownerHandle}
-    workspaceKey="EMPTY"
-    workspaceName="No workspaces yet"
-    visibility="private"
     activeSection="home"
     userLabel={data.user?.name || data.user?.email || (data.mode === 'local' ? 'Local' : null)}
   >

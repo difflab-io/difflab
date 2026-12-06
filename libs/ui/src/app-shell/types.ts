@@ -23,9 +23,10 @@ export type ShellWorkspaceOption = {
 export type AppShellProps = {
   readonly mode: 'local' | 'cloud'
   readonly owner: string
-  readonly workspaceKey: string
-  readonly workspaceName: string
-  readonly visibility: 'private' | 'public'
+  readonly workspaceKey?: string | null
+  readonly workspaceName?: string | null
+  readonly repoSlug?: string | null
+  readonly visibility?: 'private' | 'public' | null
   readonly activeSection: ShellSection
   readonly accounts?: ShellAccountOption[]
   readonly workspaces?: ShellWorkspaceOption[]

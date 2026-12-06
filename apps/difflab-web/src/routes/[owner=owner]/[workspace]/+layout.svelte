@@ -20,6 +20,7 @@
   owner={data.owner}
   workspaceKey={data.workspace.key}
   workspaceName={data.workspace.name}
+  repoSlug={page.url.searchParams.get('repoFilter')}
   visibility={data.workspace.visibility}
   {activeSection}
   accounts={data.accounts}

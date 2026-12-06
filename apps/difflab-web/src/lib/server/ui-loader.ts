@@ -12,6 +12,18 @@ import { renderSafeMarkdown } from './markdown.js'
 import { getWebRuntime } from './runtime.js'
 
 // Types -----------------------------------------------------------------------
+/** Resolved read-only org/account shell context for `/[owner=owner]/*` routes. */
+export type ResolvedUiOwner = {
+  readonly mode: 'local' | 'cloud'
+  readonly owner: string
+  readonly ownerName: string
+  readonly organizationId: string
+  readonly accounts: ShellAccountOption[]
+  readonly workspaces: ShellWorkspaceOption[]
+  readonly userLabel: string | null
+  readonly userId: string | null
+}
+
 /** Resolved read-only workspace shell context for `/[owner=owner]/[workspace]/*` routes. */
 export type ResolvedUiWorkspace = {
   readonly mode: 'local' | 'cloud'
@@ -25,6 +37,84 @@ export type ResolvedUiWorkspace = {
 }
 
 // API -------------------------------------------------------------------------
+/** Resolve org/account ownership, accessible workspaces, and navigation options for `/[owner=owner]` pages. */
+export async function resolveUiOwner(input: {
+  owner: string
+  session: AuthenticatedSession | null
+}): Promise<ResolvedUiOwner> {
+  const runtime = getWebRuntime()
+  const db = await runtime.getDb()
+
+  if (runtime.config.mode === 'local') {
+    const profile = await db.localProfile.ensureLocalProfile()
+    const workspaces = await db.workspaces.listWorkspaces({
+      organizationId: 'local',
+      userId: null,
+    })
+    return {
+      mode: 'local',
+      owner: 'local',
+      ownerName: profile.displayName,
+      organizationId: 'local',
+      accounts: [],
+      workspaces: workspaces.map((w) => ({
+        key: w.key,
+        name: w.name,
+        visibility: w.visibility,
+      })),
+      userLabel: profile.displayName,
+      userId: null,
+    }
+  }
+
+  const org = await db.organizations.getOrganizationBySlug(input.owner)
+  if (!org) {
+    if (!input.session) throw redirect(302, '/')
+    throw error(404, `Account not found: ${input.owner}`)
+  }
+
+  const isMember = input.session?.userId
+    ? Boolean(await db.organizations.getMemberRole(org.id, input.session.userId))
+    : input.session?.via === 'bearer' &&
+      (input.session.organizationId === org.id || input.session.organizationId === org.slug)
+
+  const allWorkspaces = await db.workspaces.listWorkspaces({
+    organizationId: org.id,
+    userId: input.session?.userId ?? null,
+  })
+  const visibleWorkspaces = isMember
+    ? allWorkspaces
+    : allWorkspaces.filter((w) => w.visibility === 'public')
+
+  if (!isMember && visibleWorkspaces.length === 0) {
+    if (!input.session) throw redirect(302, '/')
+    throw error(404, `Account not found: ${input.owner}`)
+  }
+
+  const accounts: ShellAccountOption[] = input.session?.userId
+    ? (await db.organizations.listOrganizationsForUser(input.session.userId)).map((item) => ({
+        slug: item.slug,
+        name: item.name,
+        kind: item.kind,
+      }))
+    : [{ slug: org.slug, name: org.name, kind: org.kind }]
+
+  return {
+    mode: 'cloud',
+    owner: org.slug,
+    ownerName: org.name,
+    organizationId: org.id,
+    accounts,
+    workspaces: visibleWorkspaces.map((w) => ({
+      key: w.key,
+      name: w.name,
+      visibility: w.visibility,
+    })),
+    userLabel: input.session?.name || input.session?.email || null,
+    userId: input.session?.userId ?? null,
+  }
+}
+
 /** Resolve workspace ownership, visibility gating, and navigation options for SSR pages. */
 export async function resolveUiWorkspace(input: {
   owner: string
@@ -47,7 +137,7 @@ export async function resolveUiWorkspace(input: {
     }
     return {
       mode: 'local',
-      owner: profile.handle,
+      owner: 'local',
       organizationId: 'local',
       workspace,
       accounts: [],
@@ -153,12 +243,14 @@ export async function loadArtifactPageData(input: {
             ? defaultFilter
             : 'all'
 
+  const filterRepo = url.searchParams.get('repoFilter')?.trim() || undefined
   const artifactService = new ArtifactService()
   const summaries = await artifactService.listForOrganization(
     resolved.organizationId,
     resolved.workspace.key,
     {
       kind,
+      repoSlug: filterRepo,
       createdByUserId: authorFilter === 'mine' && resolved.userId ? resolved.userId : undefined,
     },
   )
@@ -226,6 +318,118 @@ export async function loadArtifactPageData(input: {
     selectedTitle: selected?.title ?? null,
     selectedStatus: selected?.status ?? null,
     selectedRepoSlug: selected?.repoSlug ?? null,
+    files,
+  }
+}
+
+/** Load org-wide Plans, Flows, or Reviews aggregated across all accessible workspaces under an owner. */
+export async function loadOwnerArtifactPageData(input: {
+  resolved: ResolvedUiOwner
+  kind: ArtifactKind
+  defaultFilter: 'mine' | 'all'
+  url: URL
+  sectionPath: 'plans' | 'flows' | 'reviews'
+}) {
+  const { resolved, kind, defaultFilter, url, sectionPath } = input
+  const rawAuthor = url.searchParams.get('author')?.toLowerCase()
+  const authorFilter: 'mine' | 'all' =
+    resolved.mode === 'local'
+      ? 'all'
+      : rawAuthor === 'all'
+        ? 'all'
+        : rawAuthor === 'mine' || rawAuthor === 'me'
+          ? 'mine'
+          : resolved.userId
+            ? defaultFilter
+            : 'all'
+
+  const artifactService = new ArtifactService()
+  const allEntries: Array<{
+    workspaceKey: string
+    summary: Awaited<ReturnType<ArtifactService['listForOrganization']>>[number]
+  }> = []
+
+  for (const ws of resolved.workspaces) {
+    const summaries = await artifactService.listForOrganization(resolved.organizationId, ws.key, {
+      kind,
+      createdByUserId: authorFilter === 'mine' && resolved.userId ? resolved.userId : undefined,
+    })
+    for (const summary of summaries) {
+      allEntries.push({ workspaceKey: ws.key, summary })
+    }
+  }
+
+  allEntries.sort((a, b) => b.summary.updatedAt.localeCompare(a.summary.updatedAt))
+
+  const basePath = `/${encodeURIComponent(resolved.owner)}/${sectionPath}`
+  const items: Array<UiArtifactItem & { workspaceKey: string }> = allEntries.map(
+    ({ workspaceKey, summary }) => {
+      const params = new URLSearchParams()
+      if (resolved.mode === 'cloud') params.set('author', authorFilter)
+      params.set('ws', workspaceKey)
+      params.set('repo', summary.repoSlug)
+      params.set('slug', summary.slug)
+      if (summary.createdByUserId) params.set('ownerUser', summary.createdByUserId)
+      return {
+        id: summary.id,
+        workspaceKey,
+        kind: summary.kind,
+        repoSlug: `${workspaceKey} / ${summary.repoSlug}`,
+        slug: summary.slug,
+        title: summary.title,
+        status: summary.status,
+        createdByUserId: summary.createdByUserId,
+        updatedAt: summary.updatedAt,
+        href: `${basePath}?${params.toString()}`,
+      }
+    },
+  )
+
+  const requestedWs = url.searchParams.get('ws')
+  const requestedRepo = url.searchParams.get('repo')
+  const requestedSlug = url.searchParams.get('slug')
+  const requestedOwner = url.searchParams.get('ownerUser') || undefined
+
+  const selectedEntry =
+    (requestedWs && requestedRepo && requestedSlug
+      ? allEntries.find(
+          (entry) =>
+            entry.workspaceKey === requestedWs &&
+            entry.summary.repoSlug === requestedRepo &&
+            entry.summary.slug === requestedSlug &&
+            (!requestedOwner || entry.summary.createdByUserId === requestedOwner),
+        )
+      : allEntries[0]) ?? null
+
+  let files: UiArtifactFile[] = []
+  if (selectedEntry) {
+    const detail = await artifactService.getDetailForOrganization(resolved.organizationId, {
+      workspaceKey: selectedEntry.workspaceKey,
+      kind,
+      repoSlug: selectedEntry.summary.repoSlug,
+      slug: selectedEntry.summary.slug,
+      createdByUserId: selectedEntry.summary.createdByUserId ?? undefined,
+    })
+    if (detail) {
+      files = detail.files.map((file) => ({
+        relativePath: file.relativePath,
+        rawText: file.content,
+        html: file.relativePath.endsWith('.md') ? renderSafeMarkdown(file.content) : undefined,
+      }))
+    }
+  }
+
+  return {
+    authorFilter,
+    mineHref: `${basePath}?author=mine`,
+    allHref: `${basePath}?author=all`,
+    items,
+    selectedId: selectedEntry?.summary.id ?? null,
+    selectedTitle: selectedEntry?.summary.title ?? null,
+    selectedStatus: selectedEntry?.summary.status ?? null,
+    selectedRepoSlug: selectedEntry
+      ? `${selectedEntry.workspaceKey} / ${selectedEntry.summary.repoSlug}`
+      : null,
     files,
   }
 }
