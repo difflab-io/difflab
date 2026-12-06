@@ -54,7 +54,7 @@
     class="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md"
     data-testid="landing-navbar"
   >
-    <div class="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
+    <div class="flex h-14 w-full items-center justify-between px-4 sm:px-6">
       <a href="/" class="inline-flex items-center gap-2.5 text-sm font-semibold tracking-tight">
         {@render difflabLogo('size-6')}
         <span>Difflab</span>
@@ -62,14 +62,6 @@
           Alpha
         </Badge>
       </a>
-
-      <nav class="hidden items-center gap-6 text-xs text-muted-foreground md:flex">
-        <a href="#workflows" class="transition-colors hover:text-foreground">Workflows</a>
-        <a href="#plans" class="transition-colors hover:text-foreground">Plans</a>
-        <a href="#reviews" class="transition-colors hover:text-foreground">Code Reviews</a>
-        <a href="#diffwiki" class="transition-colors hover:text-foreground">Diffwiki</a>
-        <a href="#trackers" class="transition-colors hover:text-foreground">Trackers</a>
-      </nav>
 
       <div class="flex items-center gap-2.5">
         <LightSwitch
