@@ -1,23 +1,11 @@
 import { sveltekit } from '@sveltejs/kit/vite'
 import tailwindcss from '@tailwindcss/vite'
-import { defineConfig, type Plugin } from 'vite'
-
-const optionalPeerStub: Plugin = {
-  name: 'stub-optional-manim-web',
-  resolveId(id) {
-    if (id === 'manim-web') return '\0manim-web-stub'
-    return null
-  },
-  load(id) {
-    if (id === '\0manim-web-stub') return 'export default {}'
-    return null
-  },
-}
+import { defineConfig } from 'vite'
 
 export default defineConfig({
-  plugins: [optionalPeerStub, tailwindcss(), sveltekit()],
+  plugins: [tailwindcss(), sveltekit()],
   optimizeDeps: {
-    exclude: ['@cloudvoyant/helical-svelte', '@difflab/ui', 'manim-web'],
+    exclude: ['@cloudvoyant/helical-svelte', '@difflab/ui'],
   },
   build: {
     rolldownOptions: {
