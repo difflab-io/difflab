@@ -5,9 +5,9 @@ import { cva } from 'class-variance-authority'
 export const widgetDockContainerClass =
   'relative flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar text-sidebar-foreground'
 
-/** Header bar for the right widget pane, matching toolbar height and LGTM pane header density. */
+/** Header bar for the right widget pane, aligned with the 32px editor toolbars. */
 export const widgetHeaderClass =
-  'flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar px-3'
+  'flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar px-2.5'
 
 /** Widget switcher pill variants inside the right widget pane header. */
 export const widgetSwitcherVariants = cva(

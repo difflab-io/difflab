@@ -36,6 +36,9 @@
 
   let filterMode = $state<InboxFilterMode>('all')
   let sortMode = $state<InboxSortMode>('newest')
+  let listOpen = $state(true)
+  let listWidth = $state(272)
+  let resizingList = $state(false)
 
   $effect(() => {
     filterMode = defaultFilter
@@ -73,96 +76,168 @@
       sortMode = next
     }
   }
+
+  function startListResize(event: PointerEvent) {
+    event.preventDefault()
+    const startX = event.clientX
+    const startWidth = listWidth
+    resizingList = true
+
+    function onMove(moveEvent: PointerEvent) {
+      const delta = moveEvent.clientX - startX
+      listWidth = Math.max(200, Math.min(440, startWidth + delta))
+    }
+
+    function onUp() {
+      resizingList = false
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
 </script>
 
 <div class={inboxContainerClass} data-slot="inbox">
-  <aside class={inboxListPaneClass} aria-label={heading}>
-    <div class={inboxToolbarClass} data-testid="inbox-list-toolbar">
-      <div class="flex items-center gap-1" role="group" aria-label="Filter items">
-        <button
-          type="button"
-          class={inboxFilterPillVariants({ active: filterMode === 'all' })}
-          aria-pressed={filterMode === 'all'}
-          onclick={() => (filterMode = 'all')}
-        >
-          All
-        </button>
-        <button
-          type="button"
-          class={inboxFilterPillVariants({ active: filterMode === 'active' })}
-          aria-pressed={filterMode === 'active'}
-          onclick={() => (filterMode = 'active')}
-        >
-          Active
-        </button>
-        {#if listToolbarActions}
-          {@render listToolbarActions()}
-        {/if}
-      </div>
-
-      <Select
-        items={[...sortItems]}
-        value={[sortMode]}
-        size="sm"
-        onValueChange={handleSortChange}
-        class="w-auto min-w-22"
-      >
-        <SelectTrigger aria-label="Sort items" class="h-6 gap-1 px-2 text-[11px]">
-          <SelectValue placeholder="Sort" />
-          <SelectIndicator />
-        </SelectTrigger>
-        <SelectContent>
-          {#each sortItems as item (item.value)}
-            <SelectItem {item}>
-              <SelectItemText>{item.label}</SelectItemText>
-              <SelectItemIndicator />
-            </SelectItem>
-          {/each}
-        </SelectContent>
-      </Select>
-    </div>
-
-    {#if visibleItems.length === 0}
-      <p class="px-3.5 py-4 text-xs text-muted-foreground">{emptyMessage}</p>
-    {:else}
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        {#each visibleItems as item (item.id)}
-          <a
-            href={item.href}
-            class={inboxRowVariants({ selected: item.id === selectedId })}
-            aria-current={item.id === selectedId ? 'page' : undefined}
+  <aside
+    class="{inboxListPaneClass} {listOpen ? 'border-r border-border' : ''} {!resizingList
+      ? 'transition-[width] duration-150 ease-linear'
+      : ''}"
+    style="width: {listOpen ? `${listWidth}px` : '0px'}"
+    aria-label={heading}
+    aria-hidden={!listOpen}
+    inert={!listOpen ? true : undefined}
+  >
+    {#if listOpen}
+      <div class={inboxToolbarClass} data-testid="inbox-list-toolbar">
+        <div class="flex items-center gap-0.5" role="group" aria-label="Filter items">
+          <button
+            type="button"
+            class={inboxFilterPillVariants({ active: filterMode === 'all' })}
+            aria-pressed={filterMode === 'all'}
+            onclick={() => (filterMode = 'all')}
           >
-            <div class="truncate">{item.title}</div>
-            {#if item.subtitle || item.status}
-              <div
-                class="mt-1 flex items-center justify-between gap-2 text-[11px] font-normal text-muted-foreground"
-              >
-                <span class="truncate">{item.subtitle ?? ''}</span>
-                {#if item.status}
-                  <span class="shrink-0 font-mono text-[10px] uppercase opacity-75">
-                    {item.status}
-                  </span>
-                {/if}
-              </div>
-            {/if}
-          </a>
-        {/each}
+            All
+          </button>
+          <button
+            type="button"
+            class={inboxFilterPillVariants({ active: filterMode === 'active' })}
+            aria-pressed={filterMode === 'active'}
+            onclick={() => (filterMode = 'active')}
+          >
+            Active
+          </button>
+          {#if listToolbarActions}
+            {@render listToolbarActions()}
+          {/if}
+        </div>
+
+        <Select
+          items={[...sortItems]}
+          value={[sortMode]}
+          size="sm"
+          onValueChange={handleSortChange}
+          class="w-auto min-w-0"
+        >
+          <SelectTrigger
+            aria-label="Sort items"
+            class="h-6 gap-1 rounded-sm border-0 bg-transparent px-1.5 text-[11px] shadow-none hover:bg-accent hover:text-accent-foreground"
+          >
+            <SelectValue placeholder="Sort" />
+            <SelectIndicator />
+          </SelectTrigger>
+          <SelectContent>
+            {#each sortItems as item (item.value)}
+              <SelectItem {item}>
+                <SelectItemText>{item.label}</SelectItemText>
+                <SelectItemIndicator />
+              </SelectItem>
+            {/each}
+          </SelectContent>
+        </Select>
       </div>
+
+      {#if visibleItems.length === 0}
+        <p class="px-3 py-4 text-xs text-muted-foreground">{emptyMessage}</p>
+      {:else}
+        <div class="min-h-0 flex-1 overflow-y-auto">
+          {#each visibleItems as item (item.id)}
+            <a
+              href={item.href}
+              class={inboxRowVariants({ selected: item.id === selectedId })}
+              aria-current={item.id === selectedId ? 'page' : undefined}
+            >
+              <div class="truncate">{item.title}</div>
+              {#if item.subtitle || item.status}
+                <div
+                  class="mt-1 flex items-center justify-between gap-2 text-[11px] font-normal text-muted-foreground"
+                >
+                  <span class="truncate">{item.subtitle ?? ''}</span>
+                  {#if item.status}
+                    <span class="shrink-0 font-mono text-[10px] uppercase opacity-75">
+                      {item.status}
+                    </span>
+                  {/if}
+                </div>
+              {/if}
+            </a>
+          {/each}
+        </div>
+      {/if}
+
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize list pane"
+        class="absolute top-0 right-0 z-10 h-full w-1 cursor-col-resize hover:bg-ring/40"
+        onpointerdown={startListResize}
+      ></div>
     {/if}
   </aside>
 
   <div class={inboxDetailColumnClass}>
     <div
-      class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/50 pr-2"
+      class="flex h-8 shrink-0 items-stretch justify-between border-b border-border bg-sidebar select-none"
       data-testid="inbox-content-toolbar"
     >
-      <div class="flex min-w-0 flex-1 items-center overflow-x-auto">
+      <div
+        class="flex min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        <button
+          type="button"
+          data-testid="toggle-inbox-list"
+          aria-label={listOpen ? 'Collapse list pane' : 'Expand list pane'}
+          title={listOpen ? 'Hide list' : 'Show list'}
+          aria-pressed={listOpen}
+          class="inline-flex h-full w-8 shrink-0 items-center justify-center border-r border-border transition-colors {listOpen
+            ? 'text-foreground hover:bg-accent/60'
+            : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
+          onclick={() => (listOpen = !listOpen)}
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.65"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="size-3.5"
+            aria-hidden="true"
+          >
+            <rect width="18" height="18" x="3" y="3" rx="2" />
+            <path d="M9 3v18" />
+          </svg>
+        </button>
+
         {#if contentTabs}
           {@render contentTabs()}
         {/if}
       </div>
+
       {#if contentToolbarActions}
-        <div class="flex shrink-0 items-center gap-1">
+        <div class="flex shrink-0 items-stretch">
           {@render contentToolbarActions()}
         </div>
       {/if}

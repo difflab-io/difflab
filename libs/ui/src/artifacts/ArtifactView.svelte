@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Badge, Card, CardBody, HStack, Prose, VStack } from '@cloudvoyant/helical-svelte'
+  import { Badge, HStack, Prose, VStack } from '@cloudvoyant/helical-svelte'
   import { CodeBlock } from '@cloudvoyant/helical-svelte/code-block'
   import { Mermaid } from '@cloudvoyant/helical-svelte/mermaid'
   import { Inbox, inboxFileTabVariants, type InboxGroup } from '../inbox/index.js'
@@ -183,7 +183,11 @@
     {#each openTabs as tabPath (tabPath)}
       {@const isActive = tabPath === activeTabPath}
       {@const isPrimary = tabPath === primaryFile?.relativePath}
-      <div class="inline-flex shrink-0 items-center border-r border-border/60">
+      <div
+        class="inline-flex h-full shrink-0 items-stretch border-r border-border {isActive
+          ? 'bg-background'
+          : ''}"
+      >
         <button
           type="button"
           class={inboxFileTabVariants({ active: isActive })}
@@ -196,7 +200,7 @@
         {#if !isPrimary}
           <button
             type="button"
-            class="-ml-1.5 mr-1.5 inline-flex size-4 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+            class="mr-1 inline-flex size-4 self-center items-center justify-center rounded-none text-muted-foreground hover:bg-accent hover:text-foreground"
             aria-label={`Close ${tabPath}`}
             onclick={() => closeFileTab(tabPath)}
           >
@@ -227,9 +231,9 @@
       aria-label="Toggle widget sidebar"
       title={widgetSidebarOpen ? 'Hide widgets' : 'Show widgets'}
       aria-pressed={widgetSidebarOpen}
-      class="inline-flex size-7 items-center justify-center rounded transition-colors {widgetSidebarOpen
-        ? 'bg-accent text-accent-foreground'
-        : 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+      class="inline-flex h-full w-8 items-center justify-center border-l border-border transition-colors {widgetSidebarOpen
+        ? 'bg-accent/70 text-accent-foreground'
+        : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
       onclick={() => (widgetSidebarOpen = !widgetSidebarOpen)}
     >
       <svg
@@ -237,10 +241,10 @@
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        stroke-width="1.75"
+        stroke-width="1.65"
         stroke-linecap="round"
         stroke-linejoin="round"
-        class="size-4"
+        class="size-3.5"
         aria-hidden="true"
       >
         <rect width="18" height="18" x="3" y="3" rx="2" />
@@ -276,15 +280,15 @@
   {/snippet}
 
   {#if selectedTitle && activeFile}
-    <VStack class="gap-5">
-      <header class="flex flex-col gap-1">
+    <VStack class="mx-auto max-w-4xl gap-5">
+      <header class="flex flex-col gap-1 border-b border-border/60 pb-4">
         <HStack class="flex-wrap items-center gap-2.5">
-          <h2 class="text-xl font-semibold tracking-tight text-foreground">{selectedTitle}</h2>
+          <h2 class="text-lg font-semibold tracking-tight text-foreground">{selectedTitle}</h2>
           {#if selectedStatus}
             <Badge variant="outline">{selectedStatus}</Badge>
           {/if}
         </HStack>
-        <p class="text-xs text-muted-foreground">
+        <p class="font-mono text-[11px] text-muted-foreground">
           {#if selectedRepoSlug}
             {selectedRepoSlug}
           {/if}
@@ -294,41 +298,35 @@
         </p>
       </header>
 
-      <Card class="bg-background">
-        <CardBody class="p-6">
-          {#if activeFile.blocks && activeFile.blocks.length > 0}
-            <div class="flex flex-col gap-4">
-              {#each activeFile.blocks as block, idx (`${activeFile.relativePath}:${idx}`)}
-                {#if block.kind === 'mermaid'}
-                  <Mermaid code={block.code} class="my-1" />
-                {:else if block.kind === 'code'}
-                  <CodeBlock code={block.code} language={block.language} />
-                {:else}
-                  <Prose size="sm" class="max-w-none">
-                    {@html block.html}
-                  </Prose>
-                {/if}
-              {/each}
-            </div>
-          {:else if activeFile.html}
-            <Prose size="sm" class="max-w-none">
-              {@html activeFile.html}
-            </Prose>
-          {:else}
-            <CodeBlock
-              code={activeFile.rawText}
-              filename={activeFile.relativePath}
-              language={inferLanguage(activeFile.relativePath)}
-            />
-          {/if}
-        </CardBody>
-      </Card>
+      {#if activeFile.blocks && activeFile.blocks.length > 0}
+        <div class="flex flex-col gap-4">
+          {#each activeFile.blocks as block, idx (`${activeFile.relativePath}:${idx}`)}
+            {#if block.kind === 'mermaid'}
+              <Mermaid code={block.code} class="my-1" />
+            {:else if block.kind === 'code'}
+              <CodeBlock code={block.code} language={block.language} />
+            {:else}
+              <Prose size="sm" class="max-w-none">
+                {@html block.html}
+              </Prose>
+            {/if}
+          {/each}
+        </div>
+      {:else if activeFile.html}
+        <Prose size="sm" class="max-w-none">
+          {@html activeFile.html}
+        </Prose>
+      {:else}
+        <CodeBlock
+          code={activeFile.rawText}
+          filename={activeFile.relativePath}
+          language={inferLanguage(activeFile.relativePath)}
+        />
+      {/if}
     </VStack>
   {:else}
-    <Card class="max-w-lg bg-background">
-      <CardBody class="p-6">
-        <p class="text-sm text-muted-foreground">{emptyMessage}</p>
-      </CardBody>
-    </Card>
+    <div class="flex h-full items-center justify-center">
+      <p class="text-xs text-muted-foreground">{emptyMessage}</p>
+    </div>
   {/if}
 </Inbox>

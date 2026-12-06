@@ -17,9 +17,9 @@ export const railLinkVariants = cva(
   },
 )
 
-/** Top toolbar surface class following Helical UI semantic tokens. */
+/** Top toolbar surface class following Helical UI + LGTM compact editor chrome. */
 export const topBarClass =
-  'flex h-12 shrink-0 items-center justify-between border-b border-border bg-card px-4 text-card-foreground'
+  'flex h-9 shrink-0 items-center justify-between border-b border-border bg-sidebar px-3 text-xs text-sidebar-foreground select-none'
 
 /** Left icon/section rail surface class. */
 export const iconRailClass =
