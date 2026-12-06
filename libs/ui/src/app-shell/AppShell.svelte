@@ -21,6 +21,7 @@
     SidebarProvider,
     themeService,
   } from '@cloudvoyant/helical-svelte'
+  import { WorkspaceIcon } from '../workspace-appearance/index.js'
   import { topBarClass } from './styles.js'
   import type { AppShellProps, ShellSection } from './types.js'
 
@@ -29,6 +30,8 @@
     owner,
     workspaceKey = null,
     workspaceName = null,
+    workspaceIcon = null,
+    workspaceColor = null,
     repoSlug = null,
     visibility = null,
     activeSection,
@@ -54,10 +57,19 @@
   const activeNavItem = $derived(navItems.find((item) => item.id === activeSection) ?? navItems[0])
   const activeSuffix = $derived(activeNavItem?.suffix ?? '')
 
+  const activeWorkspaceOption = $derived(
+    workspaceKey ? (workspaces.find((ws) => ws.key === workspaceKey) ?? null) : null,
+  )
+  const resolvedWorkspaceIcon = $derived(workspaceIcon ?? activeWorkspaceOption?.icon ?? null)
+  const resolvedWorkspaceColor = $derived(workspaceColor ?? activeWorkspaceOption?.color ?? null)
+
   const workspaceSelectItems = $derived(
     workspaces.map((ws) => ({
       value: ws.key,
-      label: ws.name && ws.name !== ws.key ? `${ws.name} (${ws.key})` : ws.key,
+      label: ws.name || ws.key,
+      key: ws.key,
+      icon: ws.icon ?? null,
+      color: ws.color ?? null,
     })),
   )
 
@@ -253,24 +265,46 @@
               value={[workspaceKey]}
               size="sm"
               onValueChange={handleWorkspaceSelect}
-              class="w-auto min-w-32"
+              class="w-auto min-w-0"
             >
-              <SelectTrigger aria-label="Select workspace" class="h-7 gap-1.5 px-2 text-xs">
-                <SelectValue placeholder={workspaceKey} />
+              <SelectTrigger
+                aria-label="Select workspace"
+                class="h-6 w-auto min-w-0 gap-1.5 rounded-sm border-0 bg-transparent px-1.5 text-xs font-medium text-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
+              >
+                <WorkspaceIcon
+                  icon={resolvedWorkspaceIcon}
+                  color={resolvedWorkspaceColor}
+                  size={13}
+                />
+                <SelectValue placeholder={workspaceName ?? workspaceKey} />
                 <SelectIndicator />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent class="min-w-44">
                 {#each workspaceSelectItems as item (item.value)}
-                  <SelectItem {item}>
-                    <SelectItemText>{item.label}</SelectItemText>
-                    <SelectItemIndicator />
+                  <SelectItem {item} class="justify-between gap-3">
+                    <span class="inline-flex min-w-0 items-center gap-1.5">
+                      <WorkspaceIcon icon={item.icon} color={item.color} size={13} />
+                      <SelectItemText class="truncate">{item.label}</SelectItemText>
+                    </span>
+                    <span class="ml-auto inline-flex shrink-0 items-center gap-1.5">
+                      <span class="font-mono text-[10px] text-muted-foreground">{item.key}</span>
+                      <SelectItemIndicator />
+                    </span>
                   </SelectItem>
                 {/each}
               </SelectContent>
             </Select>
           {:else}
-            <a href={basePath} class="text-sm font-medium text-foreground hover:underline">
-              {workspaceName ? `${workspaceName} (${workspaceKey})` : workspaceKey}
+            <a
+              href={basePath}
+              class="inline-flex items-center gap-1.5 text-xs font-medium text-foreground hover:underline"
+            >
+              <WorkspaceIcon
+                icon={resolvedWorkspaceIcon}
+                color={resolvedWorkspaceColor}
+                size={13}
+              />
+              <span>{workspaceName || workspaceKey}</span>
             </a>
           {/if}
         {/if}

@@ -58,3 +58,13 @@ export {
   type WidgetIconKind,
   type WidgetSidebarProps,
 } from './widgets/index.js'
+export {
+  WORKSPACE_COLORS,
+  WORKSPACE_ICONS,
+  WorkspaceAppearanceDialog,
+  WorkspaceIcon,
+  resolveWorkspaceColorHex,
+  resolveWorkspaceIconId,
+  type WorkspaceColorId,
+  type WorkspaceIconId,
+} from './workspace-appearance/index.js'

@@ -8,6 +8,7 @@ import { migration0005OrgRls } from '../migrations/0005_org_rls.js'
 import { migration0006NamespacesAndVisibility } from '../migrations/0006_namespaces_and_visibility.js'
 import { migration0007WorkspaceVisibilityLocal } from '../migrations/0007_workspace_visibility_local.js'
 import { migration0008ArtifactsIndex } from '../migrations/0008_artifacts_index.js'
+import { migration0009WorkspaceAppearance } from '../migrations/0009_workspace_appearance.js'
 import { DifflabDb, type DatabaseConfig } from './db.js'
 import { DifflabDbError } from './errors.js'
 import type { CoreDatabase, DifflabDatabase } from './schema/index.js'
@@ -119,6 +120,7 @@ function getAllMigrations(): readonly TaggedMigration[] {
     migration0006NamespacesAndVisibility,
     migration0007WorkspaceVisibilityLocal,
     migration0008ArtifactsIndex,
+    migration0009WorkspaceAppearance,
   ]
 }
 

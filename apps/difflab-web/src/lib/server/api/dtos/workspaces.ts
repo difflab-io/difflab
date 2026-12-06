@@ -19,6 +19,8 @@ export const workspaceSchema = z.object({
   key: z.string(),
   name: z.string(),
   visibility: z.enum(['private', 'public']),
+  icon: z.string().nullable().default(null),
+  color: z.string().nullable().default(null),
   gitRemotes: z.array(workspaceGitRemoteSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -38,6 +40,8 @@ export const createWorkspaceRequestSchema = z.object({
 export const updateWorkspaceRequestSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   visibility: z.enum(['private', 'public']).optional(),
+  icon: z.string().trim().min(1).max(32).nullable().optional(),
+  color: z.string().trim().min(1).max(32).nullable().optional(),
 })
 
 /** Zod schema for `PATCH /api/workspaces/:key` responses. */
@@ -121,6 +125,8 @@ export const workspaceDTO = defineDTO<WorkspaceWithRemotes, typeof workspaceSche
       key: workspace.key,
       name: workspace.name,
       visibility: workspace.visibility,
+      icon: workspace.icon ?? null,
+      color: workspace.color ?? null,
       gitRemotes: workspace.gitRemotes.map(workspaceGitRemoteDTO.toDTO),
       createdAt,
       updatedAt: createdAt,

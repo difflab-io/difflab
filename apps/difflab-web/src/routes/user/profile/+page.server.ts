@@ -23,6 +23,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       key: w.key,
       name: w.name,
       visibility: w.visibility,
+      icon: w.icon ?? null,
+      color: w.color ?? null,
     }))
   } else if (locals.session?.userId) {
     const orgs = await db.organizations.listOrganizationsForUser(locals.session.userId)
@@ -42,6 +44,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
         key: w.key,
         name: w.name,
         visibility: w.visibility,
+        icon: w.icon ?? null,
+        color: w.color ?? null,
       }))
     }
   }

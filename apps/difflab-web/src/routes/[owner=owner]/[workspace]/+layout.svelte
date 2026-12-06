@@ -20,6 +20,8 @@
   owner={data.owner}
   workspaceKey={data.workspace?.key ?? null}
   workspaceName={data.workspace?.name ?? null}
+  workspaceIcon={data.workspace?.icon ?? null}
+  workspaceColor={data.workspace?.color ?? null}
   repoSlug={page.url.searchParams.get('repoFilter')}
   visibility={data.workspace?.visibility ?? null}
   {activeSection}

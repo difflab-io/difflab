@@ -529,6 +529,10 @@ export interface operations {
                             name: string;
                             /** @enum {string} */
                             visibility: "private" | "public";
+                            /** @default null */
+                            icon: string | null;
+                            /** @default null */
+                            color: string | null;
                             gitRemotes: {
                                 id: string;
                                 organizationId: string;
@@ -1261,6 +1265,10 @@ export interface operations {
                             name: string;
                             /** @enum {string} */
                             visibility: "private" | "public";
+                            /** @default null */
+                            icon: string | null;
+                            /** @default null */
+                            color: string | null;
                             gitRemotes: {
                                 id: string;
                                 organizationId: string;
@@ -1370,6 +1378,10 @@ export interface operations {
                             name: string;
                             /** @enum {string} */
                             visibility: "private" | "public";
+                            /** @default null */
+                            icon: string | null;
+                            /** @default null */
+                            color: string | null;
                             gitRemotes: {
                                 id: string;
                                 organizationId: string;
@@ -1486,6 +1498,10 @@ export interface operations {
                             name: string;
                             /** @enum {string} */
                             visibility: "private" | "public";
+                            /** @default null */
+                            icon: string | null;
+                            /** @default null */
+                            color: string | null;
                             gitRemotes: {
                                 id: string;
                                 organizationId: string;
@@ -1593,6 +1609,8 @@ export interface operations {
                     name?: string;
                     /** @enum {string} */
                     visibility?: "private" | "public";
+                    icon?: string | null;
+                    color?: string | null;
                 };
             };
         };
@@ -1610,6 +1628,10 @@ export interface operations {
                             name: string;
                             /** @enum {string} */
                             visibility: "private" | "public";
+                            /** @default null */
+                            icon: string | null;
+                            /** @default null */
+                            color: string | null;
                             gitRemotes: {
                                 id: string;
                                 organizationId: string;
@@ -1751,6 +1773,10 @@ export interface operations {
                             name: string;
                             /** @enum {string} */
                             visibility: "private" | "public";
+                            /** @default null */
+                            icon: string | null;
+                            /** @default null */
+                            color: string | null;
                             gitRemotes: {
                                 id: string;
                                 organizationId: string;

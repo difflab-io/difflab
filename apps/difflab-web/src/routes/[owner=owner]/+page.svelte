@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidateAll } from '$app/navigation'
   import {
     Badge,
     Card,
@@ -9,12 +10,37 @@
     HStack,
     VStack,
   } from '@cloudvoyant/helical-svelte'
-  import { AppShell } from '@difflab/ui'
+  import {
+    AppShell,
+    WorkspaceAppearanceDialog,
+    WorkspaceIcon,
+    type ShellWorkspaceOption,
+  } from '@difflab/ui'
   import type { PageData } from './$types.js'
 
   let { data }: { data: PageData } = $props()
 
   const ownerPath = $derived(`/${encodeURIComponent(data.owner)}`)
+
+  let editingWorkspace = $state<ShellWorkspaceOption | null>(null)
+
+  async function handleSaveWorkspaceAppearance(patch: {
+    name: string
+    icon: string | null
+    color: string | null
+  }) {
+    if (!editingWorkspace) return
+    const response = await fetch(`/api/workspaces/${encodeURIComponent(editingWorkspace.key)}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(patch),
+    })
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as { error?: string } | null
+      throw new Error(payload?.error || `Failed to save workspace (${response.status})`)
+    }
+    await invalidateAll()
+  }
 </script>
 
 <AppShell
@@ -46,18 +72,48 @@
         {:else}
           <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
             {#each data.workspaces as ws (ws.key)}
-              <a
-                href={`${ownerPath}/${encodeURIComponent(ws.key)}`}
-                class="flex items-center justify-between rounded-md border border-border p-3 transition-colors hover:bg-muted/50"
+              <div
+                class="flex items-center justify-between gap-2 rounded-md border border-border p-3 transition-colors hover:bg-muted/50"
               >
-                <div>
-                  <div class="text-sm font-medium text-foreground">{ws.name}</div>
-                  <div class="font-mono text-xs text-muted-foreground">{ws.key}</div>
+                <a
+                  href={`${ownerPath}/${encodeURIComponent(ws.key)}`}
+                  class="flex min-w-0 flex-1 items-center gap-2.5"
+                >
+                  <WorkspaceIcon icon={ws.icon} color={ws.color} size={16} />
+                  <div class="min-w-0">
+                    <div class="truncate text-sm font-medium text-foreground">{ws.name}</div>
+                    <div class="font-mono text-xs text-muted-foreground">{ws.key}</div>
+                  </div>
+                </a>
+                <div class="flex shrink-0 items-center gap-1.5">
+                  {#if data.mode === 'cloud'}
+                    <Badge variant="outline">{ws.visibility}</Badge>
+                  {/if}
+                  <button
+                    type="button"
+                    class="inline-flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                    aria-label={`Customize ${ws.name}`}
+                    title="Customize workspace icon & color"
+                    onclick={() => (editingWorkspace = ws)}
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      class="size-3.5"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
+                      />
+                    </svg>
+                  </button>
                 </div>
-                {#if data.mode === 'cloud'}
-                  <Badge variant="outline">{ws.visibility}</Badge>
-                {/if}
-              </a>
+              </div>
             {/each}
           </div>
         {/if}
@@ -132,4 +188,16 @@
       </Card>
     </div>
   </VStack>
+
+  {#if editingWorkspace}
+    <WorkspaceAppearanceDialog
+      open={true}
+      workspaceKey={editingWorkspace.key}
+      initialName={editingWorkspace.name}
+      initialIcon={editingWorkspace.icon ?? null}
+      initialColor={editingWorkspace.color ?? null}
+      onClose={() => (editingWorkspace = null)}
+      onSave={handleSaveWorkspaceAppearance}
+    />
+  {/if}
 </AppShell>

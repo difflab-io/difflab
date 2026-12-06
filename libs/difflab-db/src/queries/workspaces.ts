@@ -58,6 +58,8 @@ export function createWorkspaceQueries(
         key,
         name,
         visibility,
+        icon: null,
+        color: null,
         createdByUserId: actor.userId,
         createdAt: new Date().toISOString(),
       })
@@ -157,12 +159,22 @@ export function createWorkspaceQueries(
 
     async updateWorkspace(
       key: string,
-      patch: { name?: string; visibility?: WorkspaceVisibility },
+      patch: {
+        name?: string
+        visibility?: WorkspaceVisibility
+        icon?: string | null
+        color?: string | null
+      },
       actor: ActorContext = DEFAULT_ACTOR,
     ): Promise<WorkspaceWithRemotes> {
       const organizationId = validateOrganizationId(actor.organizationId)
       const workspaceKey = WorkspaceModel.validateKey(key)
-      const updates: { name?: string; visibility?: WorkspaceVisibility } = {}
+      const updates: {
+        name?: string
+        visibility?: WorkspaceVisibility
+        icon?: string | null
+        color?: string | null
+      } = {}
       if (patch.name !== undefined) {
         updates.name = WorkspaceModel.validateName(patch.name)
       }
@@ -172,6 +184,12 @@ export function createWorkspaceQueries(
           throw new WorkspaceValidationError('Visibility must be private or public')
         }
         updates.visibility = parsed.data
+      }
+      if (patch.icon !== undefined) {
+        updates.icon = WorkspaceModel.validateIcon(patch.icon)
+      }
+      if (patch.color !== undefined) {
+        updates.color = WorkspaceModel.validateColor(patch.color)
       }
       if (Object.keys(updates).length === 0) {
         return await this.getWorkspaceById(workspaceKey, actor)

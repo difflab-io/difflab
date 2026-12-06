@@ -17,6 +17,8 @@ export type ShellWorkspaceOption = {
   readonly key: string
   readonly name: string
   readonly visibility: 'private' | 'public'
+  readonly icon?: string | null
+  readonly color?: string | null
 }
 
 /** Props for `AppShell`. */
@@ -25,6 +27,8 @@ export type AppShellProps = {
   readonly owner: string
   readonly workspaceKey?: string | null
   readonly workspaceName?: string | null
+  readonly workspaceIcon?: string | null
+  readonly workspaceColor?: string | null
   readonly repoSlug?: string | null
   readonly visibility?: 'private' | 'public' | null
   readonly activeSection: ShellSection

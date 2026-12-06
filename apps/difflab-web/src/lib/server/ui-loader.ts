@@ -61,6 +61,8 @@ export async function resolveUiOwner(input: {
         key: w.key,
         name: w.name,
         visibility: w.visibility,
+        icon: w.icon ?? null,
+        color: w.color ?? null,
       })),
       userLabel: profile.displayName,
       userId: null,
@@ -109,6 +111,8 @@ export async function resolveUiOwner(input: {
       key: w.key,
       name: w.name,
       visibility: w.visibility,
+      icon: w.icon ?? null,
+      color: w.color ?? null,
     })),
     userLabel: input.session?.name || input.session?.email || null,
     userId: input.session?.userId ?? null,
@@ -145,6 +149,8 @@ export async function resolveUiWorkspace(input: {
         key: w.key,
         name: w.name,
         visibility: w.visibility,
+        icon: w.icon ?? null,
+        color: w.color ?? null,
       })),
       userLabel: profile.displayName,
       userId: null,
@@ -208,7 +214,13 @@ export async function resolveUiWorkspace(input: {
     })
   )
     .filter((w) => w.visibility === 'public' || Boolean(input.session))
-    .map((w) => ({ key: w.key, name: w.name, visibility: w.visibility }))
+    .map((w) => ({
+      key: w.key,
+      name: w.name,
+      visibility: w.visibility,
+      icon: w.icon ?? null,
+      color: w.color ?? null,
+    }))
 
   return {
     mode: 'cloud',
