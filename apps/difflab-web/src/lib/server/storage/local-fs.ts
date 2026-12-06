@@ -1,5 +1,5 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { ArtifactKind } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
 import { artifactKindToDir, assertSafeRelativePath } from './keys.js'
@@ -63,9 +63,8 @@ export async function listLocalWorkspaceArtifacts(
     query?: string
   } = {},
 ): Promise<LocalArtifactSummary[]> {
-  const wsDir = join(workspacesRoot, workspaceKey)
-  const wsStat = await lstatOrNull(wsDir)
-  if (!wsStat?.isDirectory()) return []
+  const wsDir = await resolveLocalWorkspaceDir(workspacesRoot, workspaceKey)
+  if (!wsDir) return []
 
   const repoEntries = await readdir(wsDir, { withFileTypes: true })
   const kinds = filter.kind ? [filter.kind] : ALL_KINDS
@@ -129,7 +128,9 @@ export async function readLocalArtifactDetail(
   repoSlug: string,
   slug: string,
 ): Promise<LocalArtifactDetail | null> {
-  const artifactDir = join(workspacesRoot, workspaceKey, repoSlug, artifactKindToDir(kind), slug)
+  const wsDir = await resolveLocalWorkspaceDir(workspacesRoot, workspaceKey)
+  if (!wsDir) return null
+  const artifactDir = join(wsDir, repoSlug, artifactKindToDir(kind), slug)
   const dirStat = await lstatOrNull(artifactDir)
   if (!dirStat?.isDirectory()) return null
 
@@ -168,6 +169,16 @@ export async function readLocalArtifactDetail(
 }
 
 // Helpers ---------------------------------------------------------------------
+async function resolveLocalWorkspaceDir(
+  workspacesRoot: string,
+  workspaceKey: string,
+): Promise<string | null> {
+  const primary = join(workspacesRoot, workspaceKey)
+  if ((await lstatOrNull(primary))?.isDirectory()) return primary
+  const legacy = join(dirname(workspacesRoot), 'projects', workspaceKey)
+  if ((await lstatOrNull(legacy))?.isDirectory()) return legacy
+  return null
+}
 async function collectRelativeFiles(rootDir: string, prefix = ''): Promise<string[]> {
   const entries = await readdir(join(rootDir, prefix), { withFileTypes: true })
   const out: string[] = []
