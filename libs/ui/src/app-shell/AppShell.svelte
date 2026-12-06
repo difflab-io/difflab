@@ -44,9 +44,10 @@
     children,
   }: AppShellProps = $props()
 
-  const ownerPath = $derived(`/${encodeURIComponent(owner)}`)
+  const hasRealOwner = $derived(Boolean(owner) && owner !== 'account')
+  const ownerPath = $derived(hasRealOwner ? `/${encodeURIComponent(owner)}` : '/')
   const basePath = $derived(
-    workspaceKey ? `${ownerPath}/${encodeURIComponent(workspaceKey)}` : ownerPath,
+    hasRealOwner && workspaceKey ? `${ownerPath}/${encodeURIComponent(workspaceKey)}` : ownerPath,
   )
 
   const navItems: ReadonlyArray<{ id: ShellSection; label: string; suffix: string }> = [
@@ -200,7 +201,9 @@
         <SidebarMenu>
           {#each navItems as item (item.id)}
             <SidebarMenuLink
-              href={item.id === 'home' ? '/' : `${basePath}${item.suffix}${repoQuery}`}
+              href={item.id === 'home' || !hasRealOwner
+                ? '/'
+                : `${basePath}${item.suffix}${repoQuery}`}
               isActive={activeSection === item.id}
               tooltip={item.label}
               aria-label={item.label}

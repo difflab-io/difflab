@@ -83,14 +83,11 @@
 </script>
 
 {#if data.authenticated && !data.errorMessage}
-  <AppShell
-    mode={data.mode}
-    owner={data.ownerHandle}
-    activeSection="home"
-    userLabel={data.user?.name || data.user?.email || (data.mode === 'local' ? 'Local' : null)}
-  >
-    {#if data.mode === 'cloud'}
-      <Card class="mx-auto mt-8 max-w-md" data-testid="onboarding-claim-handle">
+  {#if data.mode === 'cloud'}
+    <div
+      class="flex min-h-screen items-center justify-center bg-background px-4 py-12 text-foreground"
+    >
+      <Card class="w-full max-w-md" data-testid="onboarding-claim-handle">
         <CardHeader>
           <CardTitle>Welcome to Difflab</CardTitle>
           <CardDescription>
@@ -121,7 +118,10 @@
               <Notice variant="error" class="text-xs">{onboardingError}</Notice>
             {/if}
 
-            <div class="flex justify-end">
+            <div class="flex items-center justify-between gap-2">
+              <Button type="button" variant="text" size="sm" onclick={handleSignOut}>
+                Sign out
+              </Button>
               <Button type="submit" variant="solid" size="sm" disabled={submitting}>
                 {submitting ? 'Creating account...' : 'Continue'}
               </Button>
@@ -129,7 +129,14 @@
           </form>
         </CardBody>
       </Card>
-    {:else}
+    </div>
+  {:else}
+    <AppShell
+      mode={data.mode}
+      owner={data.ownerHandle}
+      activeSection="home"
+      userLabel={data.user?.name || data.user?.email || 'Local'}
+    >
       <Card class="max-w-xl">
         <CardHeader>
           <CardTitle>No workspaces yet</CardTitle>
@@ -142,8 +149,8 @@
             class="overflow-x-auto rounded border border-border bg-muted/40 p-3 font-mono text-xs text-foreground">difflab init MYPROJ</pre>
         </CardBody>
       </Card>
-    {/if}
-  </AppShell>
+    </AppShell>
+  {/if}
 {:else}
   <AuthCard
     mode={data.mode}
