@@ -196,19 +196,23 @@
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
+            viewBox="0 0 32 24"
             fill="none"
             stroke="currentColor"
             stroke-width="2"
             stroke-linecap="round"
             stroke-linejoin="round"
-            class="size-4 shrink-0"
+            class="h-4 w-5 shrink-0"
             aria-hidden="true"
           >
-            <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z" />
-            <path d="M12 12 4 7.5" />
-            <path d="M12 12v9" />
-            <path d="M12 12l8-4.5" />
+            <line x1="6" y1="6" x2="11" y2="6" />
+            <line x1="15" y1="6" x2="17" y2="6" />
+            <line x1="21" y1="6" x2="29" y2="6" />
+            <path d="M4 8v10h2c4.5 0 7-3 7-10" />
+            <path d="M19 8v7a3 3 0 0 0 3 3h6" />
+            <circle cx="4" cy="6" r="2" fill="currentColor" />
+            <circle cx="13" cy="6" r="2" fill="currentColor" />
+            <circle cx="19" cy="6" r="2" />
           </svg>
         </a>
 
