@@ -175,7 +175,7 @@
       <HStack class="items-center gap-2">
         <SidebarTrigger aria-label="Toggle sidebar" />
         <a
-          href={ownerPath}
+          href="/"
           aria-label="Difflab home"
           class="inline-flex items-center text-foreground hover:opacity-80"
         >

@@ -41,5 +41,8 @@ async function resolveDefaultOwnerHandle(
   const db = await runtime.getDb()
   if (!userId) return null
   const organizations = await db.organizations.listOrganizationsForUser(userId)
-  return organizations[0]?.slug ?? null
+  const defaultTeamOrg = organizations.find((org) => org.kind === 'org')
+  if (defaultTeamOrg) return defaultTeamOrg.slug
+  const personalOrg = organizations.find((org) => org.kind === 'personal')
+  return personalOrg?.slug ?? null
 }
