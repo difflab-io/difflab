@@ -62,7 +62,7 @@
     {#if filteredGroups.length === 0}
       <p class="px-1 text-xs text-muted-foreground">{emptyMessage}</p>
     {:else}
-      <div class="flex flex-col gap-4 overflow-y-auto">
+      <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
         {#each filteredGroups as group (group.id)}
           <section class="flex flex-col gap-0.5">
             <h2

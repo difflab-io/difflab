@@ -150,7 +150,7 @@
   </svg>
 {/snippet}
 
-<SidebarProvider defaultOpen={false} class="min-h-screen bg-background text-foreground">
+<SidebarProvider defaultOpen={false} class="h-screen overflow-hidden bg-background text-foreground">
   <Sidebar side="left" collapsible="icon" aria-label="Workspace sections">
     <SidebarContent>
       <SidebarGroup>
@@ -189,7 +189,7 @@
     <SidebarRail />
   </Sidebar>
 
-  <SidebarInset class="flex min-h-screen flex-1 flex-col">
+  <SidebarInset class="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
     <header class={topBarClass}>
       <HStack class="items-center gap-2">
         <SidebarTrigger aria-label="Toggle sidebar">
@@ -272,7 +272,7 @@
       </HStack>
     </header>
 
-    <div class="flex-1 overflow-auto p-6">
+    <div class="min-h-0 flex-1 overflow-auto p-6">
       {@render children()}
     </div>
   </SidebarInset>
