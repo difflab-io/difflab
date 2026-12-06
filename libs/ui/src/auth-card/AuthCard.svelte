@@ -26,6 +26,7 @@
     onSignIn,
     onSignOut,
     errorMessage = null,
+    embedded = false,
     size = 'md',
     class: className,
   }: AuthCardProps = $props()
@@ -36,7 +37,7 @@
   const statusLabel = $derived(authenticated ? 'Signed in' : 'Signed out')
 </script>
 
-<Center class="min-h-screen bg-background px-4 py-12 text-foreground">
+<Center class="{embedded ? 'py-12' : 'min-h-screen px-4 py-12'} bg-background text-foreground">
   <Card class={cn(authCardVariants({ size }), className)}>
     <CardHeader>
       <HStack class="items-center justify-between gap-2">

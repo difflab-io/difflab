@@ -203,7 +203,12 @@
     {#if userLabel}
       <SidebarFooter>
         <SidebarMenu>
-          <SidebarMenuLink href="/user/profile" tooltip={userLabel} aria-label="Profile">
+          <SidebarMenuLink
+            href="/user/profile"
+            isActive={activeSection === 'profile'}
+            tooltip={userLabel}
+            aria-label="Profile"
+          >
             {#snippet icon()}
               {@render profileIcon()}
             {/snippet}
@@ -275,7 +280,13 @@
           <span class="font-mono text-xs text-foreground">{repoSlug}</span>
         {/if}
 
-        {#if activeSection !== 'home' && activeNavItem}
+        {#if activeSection === 'profile'}
+          <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
+          <span class="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
+            {@render profileIcon()}
+            <span>Profile</span>
+          </span>
+        {:else if activeSection !== 'home' && activeNavItem}
           <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
           <span class="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
             {@render sectionIcon(activeSection)}

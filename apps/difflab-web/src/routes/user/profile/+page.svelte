@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AuthCard } from '@difflab/ui'
+  import { AppShell, AuthCard } from '@difflab/ui'
   import { authClient } from '$lib/auth-client.js'
   import type { PageData } from './$types.js'
 
@@ -19,12 +19,22 @@
   }
 </script>
 
-<AuthCard
+<AppShell
   mode={data.mode}
-  authProvider={data.authProvider}
-  authenticated={data.authenticated}
-  user={data.user}
-  errorMessage={data.errorMessage}
-  onSignIn={handleSignIn}
-  onSignOut={handleSignOut}
-/>
+  owner={data.owner}
+  activeSection="profile"
+  accounts={data.accounts}
+  workspaces={data.workspaces}
+  userLabel={data.userLabel}
+>
+  <AuthCard
+    embedded
+    mode={data.mode}
+    authProvider={data.authProvider}
+    authenticated={data.authenticated}
+    user={data.user}
+    errorMessage={data.errorMessage}
+    onSignIn={handleSignIn}
+    onSignOut={handleSignOut}
+  />
+</AppShell>

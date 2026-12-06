@@ -22,5 +22,6 @@ export interface AuthCardProps extends VariantProps<typeof authCardVariants> {
   readonly onSignIn?: () => void | Promise<void>
   readonly onSignOut?: () => void | Promise<void>
   readonly errorMessage?: string | null
+  readonly embedded?: boolean
   readonly class?: string
 }
