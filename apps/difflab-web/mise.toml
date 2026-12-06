@@ -94,7 +94,7 @@ fi
 '''
 
 [tasks.dev]
-description = "Run the application in development mode (pass 'real' or '-- --real-store' to use ~/.difflab)"
+description = "Run the application in development mode (pass 'live' or '-- --live' to use ~/.difflab)"
 depends = ["install"]
 run = '''
 set -eu
@@ -102,7 +102,7 @@ if [ "${PREMISE_TEMPLATE_TEST:-}" = "1" ]; then
   bun run build
 else
   case "${1:-}" in
-    real|--real-store)
+    live|--live)
       shift
       export DIFFLAB_HOME="$HOME/.difflab"
       ;;
