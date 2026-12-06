@@ -8,7 +8,7 @@ import type {
 } from '@difflab/ui'
 import { ArtifactService } from './api/services/artifacts.js'
 import type { AuthenticatedSession } from './auth/index.js'
-import { renderSafeMarkdown } from './markdown.js'
+import { renderSafeMarkdown, renderSafeMarkdownBlocks } from './markdown.js'
 import { getWebRuntime } from './runtime.js'
 
 // Types -----------------------------------------------------------------------
@@ -305,6 +305,9 @@ export async function loadArtifactPageData(input: {
         relativePath: file.relativePath,
         rawText: file.content,
         html: file.relativePath.endsWith('.md') ? renderSafeMarkdown(file.content) : undefined,
+        blocks: file.relativePath.endsWith('.md')
+          ? renderSafeMarkdownBlocks(file.content)
+          : undefined,
       }))
     }
   }
@@ -415,6 +418,9 @@ export async function loadOwnerArtifactPageData(input: {
         relativePath: file.relativePath,
         rawText: file.content,
         html: file.relativePath.endsWith('.md') ? renderSafeMarkdown(file.content) : undefined,
+        blocks: file.relativePath.endsWith('.md')
+          ? renderSafeMarkdownBlocks(file.content)
+          : undefined,
       }))
     }
   }

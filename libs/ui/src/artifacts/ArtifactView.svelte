@@ -1,5 +1,7 @@
 <script lang="ts">
   import { Badge, Card, CardBody, HStack, Prose, VStack } from '@cloudvoyant/helical-svelte'
+  import { CodeBlock } from '@cloudvoyant/helical-svelte/code-block'
+  import { Mermaid } from '@cloudvoyant/helical-svelte/mermaid'
   import { Inbox, inboxFileTabVariants, type InboxGroup } from '../inbox/index.js'
   import { filterPillVariants } from './styles.js'
   import type { ArtifactViewProps } from './types.js'
@@ -71,6 +73,17 @@
   })
 
   const searchPlaceholder = $derived(`Find ${heading.toLowerCase().replace(/s$/, '')}...`)
+
+  function inferLanguage(relativePath: string): string {
+    const ext = relativePath.split('.').pop()?.toLowerCase()
+    if (ext === 'yaml' || ext === 'yml') return 'yaml'
+    if (ext === 'json') return 'json'
+    if (ext === 'ts') return 'ts'
+    if (ext === 'js') return 'js'
+    if (ext === 'sh') return 'bash'
+    if (ext === 'md') return 'markdown'
+    return 'text'
+  }
 </script>
 
 <Inbox {heading} {searchPlaceholder} {groups} {selectedId} {emptyMessage}>
@@ -132,16 +145,35 @@
       {#each visibleFiles as file (file.relativePath)}
         <Card class="bg-background">
           <CardBody class="p-6">
-            <div class="mb-3 font-mono text-xs font-medium text-muted-foreground">
-              {file.relativePath}
-            </div>
-            {#if file.html}
+            {#if !isPlanView}
+              <div class="mb-3 font-mono text-xs font-medium text-muted-foreground">
+                {file.relativePath}
+              </div>
+            {/if}
+            {#if file.blocks && file.blocks.length > 0}
+              <div class="flex flex-col gap-4">
+                {#each file.blocks as block, idx (`${file.relativePath}:${idx}`)}
+                  {#if block.kind === 'mermaid'}
+                    <Mermaid code={block.code} class="my-1" />
+                  {:else if block.kind === 'code'}
+                    <CodeBlock code={block.code} language={block.language} />
+                  {:else}
+                    <Prose size="sm" class="max-w-none">
+                      {@html block.html}
+                    </Prose>
+                  {/if}
+                {/each}
+              </div>
+            {:else if file.html}
               <Prose size="sm" class="max-w-none">
                 {@html file.html}
               </Prose>
             {:else}
-              <pre
-                class="overflow-x-auto rounded-md bg-muted/60 p-4 font-mono text-xs text-foreground">{file.rawText}</pre>
+              <CodeBlock
+                code={file.rawText}
+                filename={file.relativePath}
+                language={inferLanguage(file.relativePath)}
+              />
             {/if}
           </CardBody>
         </Card>

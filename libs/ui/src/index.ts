@@ -17,6 +17,7 @@ export {
   type ArtifactViewProps,
   type UiArtifactFile,
   type UiArtifactItem,
+  type UiMarkdownBlock,
 } from './artifacts/index.js'
 export {
   AuthCard,

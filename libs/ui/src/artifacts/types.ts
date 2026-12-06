@@ -12,10 +12,17 @@ export type UiArtifactItem = {
   readonly href: string
 }
 
+/** One renderable block inside a Markdown document (prose HTML, Mermaid diagram, or fenced code block). */
+export type UiMarkdownBlock =
+  | { readonly kind: 'html'; readonly html: string }
+  | { readonly kind: 'mermaid'; readonly code: string }
+  | { readonly kind: 'code'; readonly language: string; readonly code: string }
+
 /** One rendered file inside a read-only artifact detail panel. */
 export type UiArtifactFile = {
   readonly relativePath: string
   readonly html?: string
+  readonly blocks?: readonly UiMarkdownBlock[]
   readonly rawText: string
 }
 

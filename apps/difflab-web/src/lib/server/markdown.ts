@@ -1,5 +1,6 @@
-import { marked } from 'marked'
+import { marked, type Token } from 'marked'
 import sanitizeHtml from 'sanitize-html'
+import type { UiMarkdownBlock } from '@difflab/ui'
 
 // Constants -------------------------------------------------------------------
 const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
@@ -36,4 +37,38 @@ const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
 export function renderSafeMarkdown(markdown: string): string {
   const rawHtml = marked.parse(markdown, { async: false }) as string
   return sanitizeHtml(rawHtml, SANITIZE_OPTIONS)
+}
+
+/** Parse Markdown into sanitized HTML prose chunks plus Mermaid and fenced code blocks for Helical UI rendering. */
+export function renderSafeMarkdownBlocks(markdown: string): UiMarkdownBlock[] {
+  const tokens = marked.lexer(markdown)
+  const blocks: UiMarkdownBlock[] = []
+  let proseTokens: Token[] = []
+
+  const flushProse = () => {
+    if (proseTokens.length === 0) return
+    const list = Object.assign([...proseTokens], { links: tokens.links })
+    const rawHtml = marked.parser(list)
+    const sanitized = sanitizeHtml(rawHtml, SANITIZE_OPTIONS).trim()
+    if (sanitized) {
+      blocks.push({ kind: 'html', html: sanitized })
+    }
+    proseTokens = []
+  }
+
+  for (const token of tokens) {
+    if (token.type === 'code') {
+      flushProse()
+      const lang = (token.lang ?? '').trim().toLowerCase()
+      if (lang === 'mermaid') {
+        blocks.push({ kind: 'mermaid', code: token.text })
+      } else {
+        blocks.push({ kind: 'code', language: lang || 'text', code: token.text })
+      }
+    } else {
+      proseTokens.push(token)
+    }
+  }
+  flushProse()
+  return blocks
 }
