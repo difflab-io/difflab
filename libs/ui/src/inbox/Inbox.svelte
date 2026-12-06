@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { HStack, Input } from '@cloudvoyant/helical-svelte'
+  import { Input } from '@cloudvoyant/helical-svelte'
   import {
     inboxContainerClass,
     inboxDetailPaneClass,
@@ -41,12 +41,12 @@
 
 <div class={inboxContainerClass} data-slot="inbox">
   <aside class={inboxListPaneClass} aria-label={heading}>
-    <HStack class="items-center justify-between gap-2">
+    <div class="flex items-center justify-between gap-2">
       <h1 class="text-base font-semibold tracking-tight text-foreground">{heading}</h1>
       {#if headerActions}
-        {@render headerActions()}
+        <div>{@render headerActions()}</div>
       {/if}
-    </HStack>
+    </div>
 
     {#if totalCount > 0}
       <Input

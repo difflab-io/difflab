@@ -13,6 +13,7 @@
     SidebarProvider,
     SidebarRail,
     SidebarTrigger,
+    themeService,
   } from '@cloudvoyant/helical-svelte'
   import { topBarClass } from './styles.js'
   import type { AppShellProps, ShellSection } from './types.js'
@@ -264,7 +265,10 @@
           <Badge variant="outline">{visibility}</Badge>
         {/if}
         <Badge variant="outline">Read-only</Badge>
-        <LightSwitch defaultMode="system" />
+        <LightSwitch
+          mode={themeService.themeMode}
+          onModeChange={(next) => themeService.setThemeMode(next)}
+        />
       </HStack>
     </header>
 
