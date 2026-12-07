@@ -1,6 +1,7 @@
 import type { DifflabClient } from 'difflab-client-ts'
 import { validateWorkspaceKey } from 'difflab-config'
-import { createCliContext, type CliContext, type CliLogger } from '../context.js'
+import type { ILogLayer } from 'utils/logx'
+import { createCliContext, type CliContext } from '../context.js'
 import { DifflabError } from '../errors.js'
 
 // Types -----------------------------------------------------------------------
@@ -16,7 +17,7 @@ export type SyncCommandOptions = {
   json?: boolean
   client?: DifflabClient
   clientVersion?: string
-  logger?: CliLogger
+  logger?: ILogLayer
   context?: CliContext
   write: (message: string) => void
 }
@@ -29,13 +30,13 @@ export async function runDifflabSync(options: SyncCommandOptions): Promise<void>
     options.context ??
     createCliContext({
       home: options.home,
+      org: options.org,
       client: options.client,
       clientVersion: options.clientVersion,
       logger: options.logger,
     })
 
-  const remote = ctx.getRemoteServices({ org: options.org })
-  if (!remote) {
+  if (!ctx.client && !ctx.config.remote) {
     write(
       options.json
         ? JSON.stringify({
@@ -48,7 +49,13 @@ export async function runDifflabSync(options: SyncCommandOptions): Promise<void>
     return
   }
 
-  const result = await remote.sync.syncAll({
+  if (!ctx.sync) {
+    throw new DifflabError(
+      'Organization handle or ID is required for remote sync. Run `difflab login`, pass --org <handle>, or set DIFFLAB_ORG.',
+    )
+  }
+
+  const result = await ctx.sync.syncAll({
     workspaceFilter: options.workspace?.trim()
       ? validateWorkspaceKey(options.workspace.trim())
       : null,

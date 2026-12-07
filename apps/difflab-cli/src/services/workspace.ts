@@ -4,7 +4,7 @@ import { DifflabApiError, type DifflabClient } from 'difflab-client-ts'
 import { workspaceKeySchema } from 'difflab-config'
 import { DifflabDb } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
-import { createAppLogger } from 'utils/logx'
+import { createAppLogger, type ILogLayer } from 'utils/logx'
 
 // Types -----------------------------------------------------------------------
 /** A workspace/repository pair targeted for artifact sync. */
@@ -27,18 +27,12 @@ export type RemoteWorkspaceRecord = {
   readonly gitRemotes: ReadonlyArray<{ readonly slug: string }>
 }
 
-/** Minimal logger interface injected into CLI services. */
-export type WorkspaceLogger = {
-  info(message: string): void
-  warn(message: string): void
-}
-
 /** Options for `WorkspaceService`. */
 export type WorkspaceServiceOptions = {
   readonly client: DifflabClient
   readonly stateRoot: string
   readonly workspacesRoot: string
-  readonly logger?: WorkspaceLogger
+  readonly logger?: ILogLayer
 }
 
 /** Result of provisioning missing remote workspaces and linking missing repositories. */
@@ -53,7 +47,7 @@ export class WorkspaceService {
   private readonly client: DifflabClient
   private readonly stateRoot: string
   private readonly workspacesRoot: string
-  private readonly logger: WorkspaceLogger
+  private readonly logger: ILogLayer
 
   /** Construct a `WorkspaceService` with injected API client, local store roots, and logger. */
   constructor(options: WorkspaceServiceOptions) {

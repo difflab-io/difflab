@@ -1,4 +1,5 @@
-import { createCliContext, type CliContext, type CliLogger } from '../context.js'
+import type { ILogLayer } from 'utils/logx'
+import { createCliContext, type CliContext } from '../context.js'
 
 // Types -----------------------------------------------------------------------
 /** Options for `runDifflabLogin`. */
@@ -8,7 +9,7 @@ export type LoginCommandOptions = {
   readonly open?: boolean
   readonly timeoutMs?: number
   readonly env?: NodeJS.ProcessEnv
-  readonly logger?: CliLogger
+  readonly logger?: ILogLayer
   readonly context?: CliContext
   readonly write: (message: string) => void
 }
@@ -17,7 +18,7 @@ export type LoginCommandOptions = {
 export type LogoutCommandOptions = {
   readonly home?: string
   readonly env?: NodeJS.ProcessEnv
-  readonly logger?: CliLogger
+  readonly logger?: ILogLayer
   readonly context?: CliContext
   readonly write: (message: string) => void
 }

@@ -9,12 +9,12 @@ import {
 } from 'difflab-config'
 import { DifflabDbError } from 'difflab-db'
 import { canonicalGitUrl, discoverGitRepository, repositorySlug } from 'utils/gitx'
+import type { ILogLayer } from 'utils/logx'
 import {
   createCliContext,
   getWorkspaceContext,
   withWorkspaceBackend,
   type CliContext,
-  type CliLogger,
 } from './context.js'
 import { ProjectSetupError, RepoStoreError } from './errors.js'
 import type { TemplateService } from './templates/service.js'
@@ -30,7 +30,7 @@ type ProgramOptions = {
   cwd?: string
   templateService?: TemplateService
   client?: DifflabClient
-  logger?: CliLogger
+  logger?: ILogLayer
   cliContext?: CliContext
 }
 
@@ -161,6 +161,7 @@ export function createProgram(
             options.cliContext ??
             createCliContext({
               home: options.home,
+              org: flags.org,
               client: options.client,
               clientVersion: version,
               logger: options.logger,

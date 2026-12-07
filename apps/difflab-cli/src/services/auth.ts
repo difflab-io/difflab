@@ -7,7 +7,7 @@ import {
   resolveDifflabPaths,
   writeStoredCredentials,
 } from 'difflab-config'
-import { createAppLogger } from 'utils/logx'
+import { createAppLogger, type ILogLayer } from 'utils/logx'
 import { openUrlInBrowser } from 'utils/processx'
 import { DifflabError } from '../errors.js'
 
@@ -94,17 +94,11 @@ const ERROR_HTML = renderCallbackPage({
 })
 
 // Types -----------------------------------------------------------------------
-/** Logger interface injected into `AuthService`. */
-export type AuthLogger = {
-  info(message: string): void
-  warn(message: string): void
-}
-
 /** Dependencies for `AuthService`. */
 export type AuthServiceOptions = {
   readonly home?: string
   readonly env?: NodeJS.ProcessEnv
-  readonly logger?: AuthLogger
+  readonly logger?: ILogLayer
   readonly openBrowser?: (url: string) => void
 }
 
@@ -144,7 +138,7 @@ type CallbackPayload = {
 export class AuthService {
   private readonly home?: string
   private readonly env: NodeJS.ProcessEnv
-  private readonly logger: AuthLogger
+  private readonly logger: ILogLayer
   private readonly openBrowser: (url: string) => void
 
   /** Construct an `AuthService` with injected environment, browser opener, and logger. */
