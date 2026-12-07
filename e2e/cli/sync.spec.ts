@@ -193,16 +193,28 @@ describe('given cloud mode with PGlite and the S3 emulator', () => {
       DIFFLAB_USER_ID: alice.id,
     }
 
-    // Seed two workspaces and three repos directly under ~/.difflab/workspaces (no remote workspaces created yet!)
+    // Seed two workspaces and repos directly under ~/.difflab/workspaces (no remote workspaces created yet!)
+    // Also include a duplicate repo slug under BETA that is already under ALPHA to verify 409 repo-link conflicts don't block workspace creation.
     const alphaRepo1 = join(ctx.difflabHome, 'workspaces', 'ALPHA', 'github.com--difflab-io--one')
     const alphaRepo2 = join(ctx.difflabHome, 'workspaces', 'ALPHA', 'github.com--difflab-io--two')
     const betaRepo1 = join(ctx.difflabHome, 'workspaces', 'BETA', 'github.com--difflab-io--three')
+    const betaSharedRepo = join(
+      ctx.difflabHome,
+      'workspaces',
+      'BETA',
+      'github.com--difflab-io--one',
+    )
     await mkdir(join(alphaRepo1, 'plans', '261206-alpha-one', 'revisions', '1'), {
       recursive: true,
     })
     await mkdir(join(alphaRepo1, 'plans', '261206-alpha-one', '.hidden-dir'), { recursive: true })
+    await mkdir(join(alphaRepo1, 'plans', '261206-alpha-one', '__pycache__'), { recursive: true })
+    await mkdir(join(alphaRepo1, 'plans', '261206-alpha-one', 'node_modules', 'pkg'), {
+      recursive: true,
+    })
     await mkdir(join(alphaRepo2, 'reviews', '261206-alpha-two'), { recursive: true })
     await mkdir(join(betaRepo1, 'plans', '261206-beta-one'), { recursive: true })
+    await mkdir(betaSharedRepo, { recursive: true })
     await writeFile(
       join(alphaRepo1, 'plans', '261206-alpha-one', 'PLAN.md'),
       '# Alpha One\n\n- **Status:** draft\n',
@@ -217,6 +229,16 @@ describe('given cloud mode with PGlite and the S3 emulator', () => {
     await writeFile(
       join(alphaRepo1, 'plans', '261206-alpha-one', '.hidden-dir', 'ignored.md'),
       '# Ignored\n',
+      'utf8',
+    )
+    await writeFile(
+      join(alphaRepo1, 'plans', '261206-alpha-one', '__pycache__', 'run.cpython-311.pyc'),
+      'bytecode',
+      'utf8',
+    )
+    await writeFile(
+      join(alphaRepo1, 'plans', '261206-alpha-one', 'node_modules', 'pkg', 'index.js'),
+      'module.exports = {}',
       'utf8',
     )
     await writeFile(
@@ -257,7 +279,7 @@ describe('given cloud mode with PGlite and the S3 emulator', () => {
     expect(globalSummary.uploaded).toBe(3)
     expect(globalSummary.downloaded).toBe(0)
     expect(globalSummary.workspacesCreated.sort()).toEqual(['ALPHA', 'BETA'])
-    expect(globalSummary.targets).toHaveLength(3)
+    expect(globalSummary.targets).toHaveLength(4)
 
     // Act 3: Bob (another team member in the same org) uploads his own plan to ALPHA/one
     const bobHome = join(ctx.rootDir, 'difflab-home-bob')

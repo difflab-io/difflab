@@ -10,6 +10,8 @@ import { DifflabError } from '../errors.js'
 // Constants -------------------------------------------------------------------
 const MAX_SYNC_FILE_BYTES = 10 * 1024 * 1024
 const SYNC_MANIFEST_FILE = '.sync-manifest.json'
+const SAFE_SEGMENT_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+const IGNORED_ARTIFACT_DIRS = new Set(['__pycache__', 'node_modules'])
 
 const KIND_DIRS: ReadonlyArray<{
   kind: 'plan' | 'flow' | 'review' | 'explore'
@@ -223,14 +225,13 @@ export async function runDifflabSync(options: SyncCommandOptions): Promise<void>
   const workspacesToCreate: string[] = []
 
   for (const [workspaceKey, wsTargets] of targetsByWorkspace) {
-    const existingRemote = remoteWorkspacesByKey.get(workspaceKey)
+    let remoteWs = remoteWorkspacesByKey.get(workspaceKey)
     const meta = localMetaByKey.get(workspaceKey)
-    if (!existingRemote) {
+    if (!remoteWs) {
       if (options.dryRun) {
         workspacesToCreate.push(workspaceKey)
         continue
       }
-      const repositoryUrls = collectRepositoryUrls(wsTargets, meta)
       try {
         const created = client.unwrap(
           await client.raw.POST('/api/workspaces', {
@@ -238,11 +239,12 @@ export async function runDifflabSync(options: SyncCommandOptions): Promise<void>
               key: workspaceKey,
               name: meta?.name || workspaceKey,
               visibility: 'private',
-              repositoryUrls,
+              repositoryUrls: [],
             },
           }),
         )
-        remoteWorkspacesByKey.set(workspaceKey, created.workspace)
+        remoteWs = created.workspace
+        remoteWorkspacesByKey.set(workspaceKey, remoteWs)
         workspacesCreated.push(workspaceKey)
       } catch (error) {
         if (error instanceof DifflabApiError && error.status === 409) {
@@ -251,26 +253,28 @@ export async function runDifflabSync(options: SyncCommandOptions): Promise<void>
               params: { path: { key: workspaceKey } },
             }),
           )
-          remoteWorkspacesByKey.set(workspaceKey, refreshed.workspace)
+          remoteWs = refreshed.workspace
+          remoteWorkspacesByKey.set(workspaceKey, remoteWs)
         } else {
           throw error
         }
       }
-      continue
     }
 
-    if (!options.dryRun) {
-      const existingSlugs = new Set(existingRemote.gitRemotes.map((r) => r.slug))
+    if (!options.dryRun && remoteWs) {
+      const existingSlugs = new Set(remoteWs.gitRemotes.map((r) => r.slug))
       for (const target of wsTargets) {
         if (existingSlugs.has(target.repoSlug)) continue
         const remoteUrl =
           meta?.remoteUrlsBySlug.get(target.repoSlug) ?? inferRemoteUrlFromSlug(target.repoSlug)
         if (!remoteUrl) continue
         try {
-          await client.raw.POST('/api/workspaces/{key}/repositories', {
-            params: { path: { key: workspaceKey } },
-            body: { remoteUrl },
-          })
+          client.unwrap(
+            await client.raw.POST('/api/workspaces/{key}/repositories', {
+              params: { path: { key: workspaceKey } },
+              body: { remoteUrl },
+            }),
+          )
           existingSlugs.add(target.repoSlug)
         } catch (error) {
           if (!(error instanceof DifflabApiError && error.status === 409)) {
@@ -594,16 +598,6 @@ async function readLocalWorkspaceMetadata(
   return meta
 }
 
-function collectRepositoryUrls(targets: SyncTarget[], meta?: LocalWorkspaceMeta): string[] {
-  const urls = new Set<string>()
-  for (const target of targets) {
-    const url =
-      meta?.remoteUrlsBySlug.get(target.repoSlug) ?? inferRemoteUrlFromSlug(target.repoSlug)
-    if (url) urls.add(url)
-  }
-  return Array.from(urls)
-}
-
 function inferRemoteUrlFromSlug(repoSlug: string): string | null {
   const parts = repoSlug.split('--').filter(Boolean)
   if (parts.length < 3) return null
@@ -636,7 +630,7 @@ async function scanLocalStore(storeRoot: string): Promise<ScannedFile[]> {
       if (
         !slugEntry.isDirectory() ||
         slugEntry.isSymbolicLink() ||
-        slugEntry.name.startsWith('.')
+        !SAFE_SEGMENT_REGEX.test(slugEntry.name)
       ) {
         continue
       }
@@ -659,7 +653,8 @@ async function walkArtifactFiles(
   const currentDir = join(artifactRoot, relPrefix)
   const entries = await readdir(currentDir, { withFileTypes: true })
   for (const entry of entries) {
-    if (entry.name.startsWith('.')) continue
+    if (!SAFE_SEGMENT_REGEX.test(entry.name)) continue
+    if (entry.isDirectory() && IGNORED_ARTIFACT_DIRS.has(entry.name)) continue
     const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name
     const fullPath = join(artifactRoot, rel)
     if (entry.isSymbolicLink()) {
