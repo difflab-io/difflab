@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 
 import { dirname, join, resolve } from 'node:path'
 import type { DifflabClient } from 'difflab-client-ts'
 import { lstatOrNull } from 'utils/fsx'
+import { createAppLogger } from 'utils/logx'
 import { DifflabError } from '../errors.js'
 import type { RemoteWorkspaceRecord, SyncTarget, WorkspaceService } from './workspace.js'
 
@@ -81,10 +82,17 @@ export type SyncAllResult =
       readonly conflictEntries: SyncConflictEntry[]
     }
 
+/** Minimal logger interface injected into `ArtifactSyncService`. */
+export type SyncLogger = {
+  info(message: string): void
+  warn(message: string): void
+}
+
 /** Options for `ArtifactSyncService`. */
 export type ArtifactSyncServiceOptions = {
   readonly client: DifflabClient
   readonly workspaces: WorkspaceService
+  readonly logger?: SyncLogger
 }
 
 /** Input options for `ArtifactSyncService.syncAll`. */
@@ -110,11 +118,13 @@ type ScannedFile = {
 export class ArtifactSyncService {
   private readonly client: DifflabClient
   private readonly workspaces: WorkspaceService
+  private readonly logger: SyncLogger
 
-  /** Construct an `ArtifactSyncService` with injected API client and workspace service. */
+  /** Construct an `ArtifactSyncService` with injected API client, workspace service, and logger. */
   constructor(options: ArtifactSyncServiceOptions) {
     this.client = options.client
     this.workspaces = options.workspaces
+    this.logger = options.logger ?? createAppLogger('difflab-cli.sync')
   }
 
   /** Create an `ArtifactSyncService` instance with explicit options. */
@@ -159,6 +169,7 @@ export class ArtifactSyncService {
       targetSummaries.push(result.summary)
       conflictEntries.push(...result.conflicts)
     }
+    this.logger.info(`Synced ${targets.length} target(s)`)
 
     return {
       empty: false,

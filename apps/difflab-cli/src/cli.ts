@@ -9,7 +9,13 @@ import {
 } from 'difflab-config'
 import { DifflabDbError } from 'difflab-db'
 import { canonicalGitUrl, discoverGitRepository, repositorySlug } from 'utils/gitx'
-import { getWorkspaceContext, withWorkspaceBackend } from './context.js'
+import {
+  createCliContext,
+  getWorkspaceContext,
+  withWorkspaceBackend,
+  type CliContext,
+  type CliLogger,
+} from './context.js'
 import { ProjectSetupError, RepoStoreError } from './errors.js'
 import type { TemplateService } from './templates/service.js'
 import {
@@ -24,6 +30,8 @@ type ProgramOptions = {
   cwd?: string
   templateService?: TemplateService
   client?: DifflabClient
+  logger?: CliLogger
+  cliContext?: CliContext
 }
 
 class DifflabCommand extends Command {
@@ -80,6 +88,15 @@ export function createProgram(
         home: options.home,
         url: flags.url,
         open: flags.open,
+        logger: options.logger,
+        context:
+          options.cliContext ??
+          createCliContext({
+            home: options.home,
+            client: options.client,
+            clientVersion: version,
+            logger: options.logger,
+          }),
         write,
       })
     })
@@ -91,6 +108,15 @@ export function createProgram(
       const { runDifflabLogout } = await import('./commands/auth.js')
       await runDifflabLogout({
         home: options.home,
+        logger: options.logger,
+        context:
+          options.cliContext ??
+          createCliContext({
+            home: options.home,
+            client: options.client,
+            clientVersion: version,
+            logger: options.logger,
+          }),
         write,
       })
     })
@@ -130,6 +156,15 @@ export function createProgram(
           json: flags.json,
           client: options.client,
           clientVersion: version,
+          logger: options.logger,
+          context:
+            options.cliContext ??
+            createCliContext({
+              home: options.home,
+              client: options.client,
+              clientVersion: version,
+              logger: options.logger,
+            }),
           write,
         })
       },

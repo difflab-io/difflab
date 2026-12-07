@@ -1,4 +1,4 @@
-import { AuthService } from '../services/auth.js'
+import { createCliContext, type CliContext, type CliLogger } from '../context.js'
 
 // Types -----------------------------------------------------------------------
 /** Options for `runDifflabLogin`. */
@@ -8,6 +8,8 @@ export type LoginCommandOptions = {
   readonly open?: boolean
   readonly timeoutMs?: number
   readonly env?: NodeJS.ProcessEnv
+  readonly logger?: CliLogger
+  readonly context?: CliContext
   readonly write: (message: string) => void
 }
 
@@ -15,14 +17,18 @@ export type LoginCommandOptions = {
 export type LogoutCommandOptions = {
   readonly home?: string
   readonly env?: NodeJS.ProcessEnv
+  readonly logger?: CliLogger
+  readonly context?: CliContext
   readonly write: (message: string) => void
 }
 
 // API -------------------------------------------------------------------------
 /** Authenticate the CLI via browser-based OIDC handoff and store credentials in `~/.difflab/credentials.json` (`0600`). */
 export async function runDifflabLogin(options: LoginCommandOptions): Promise<void> {
-  const auth = AuthService.withOptions({ home: options.home, env: options.env })
-  const result = await auth.login({
+  const ctx =
+    options.context ??
+    createCliContext({ home: options.home, env: options.env, logger: options.logger })
+  const result = await ctx.auth.login({
     url: options.url,
     open: options.open,
     timeoutMs: options.timeoutMs,
@@ -39,8 +45,10 @@ export async function runDifflabLogin(options: LoginCommandOptions): Promise<voi
 
 /** Clear stored CLI session credentials from `~/.difflab/credentials.json`. */
 export async function runDifflabLogout(options: LogoutCommandOptions): Promise<void> {
-  const auth = AuthService.withOptions({ home: options.home, env: options.env })
-  const result = await auth.logout()
+  const ctx =
+    options.context ??
+    createCliContext({ home: options.home, env: options.env, logger: options.logger })
+  const result = await ctx.auth.logout()
   if (result.removed) {
     options.write(`Logged out (removed ${result.credentialsPath}).`)
   } else {

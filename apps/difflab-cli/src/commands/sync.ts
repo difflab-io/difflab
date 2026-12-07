@@ -1,8 +1,7 @@
-import { createDifflabClient, type DifflabClient } from 'difflab-client-ts'
-import { loadDifflabConfig, validateWorkspaceKey } from 'difflab-config'
+import type { DifflabClient } from 'difflab-client-ts'
+import { validateWorkspaceKey } from 'difflab-config'
+import { createCliContext, type CliContext, type CliLogger } from '../context.js'
 import { DifflabError } from '../errors.js'
-import { ArtifactSyncService } from '../services/sync.js'
-import { WorkspaceService } from '../services/workspace.js'
 
 // Types -----------------------------------------------------------------------
 /** Options for `runDifflabSync`. */
@@ -17,6 +16,8 @@ export type SyncCommandOptions = {
   json?: boolean
   client?: DifflabClient
   clientVersion?: string
+  logger?: CliLogger
+  context?: CliContext
   write: (message: string) => void
 }
 
@@ -24,9 +25,17 @@ export type SyncCommandOptions = {
 /** Run two-way sync across the global `~/.difflab/workspaces` store (optionally filtered by `--workspace` / `--repo`). */
 export async function runDifflabSync(options: SyncCommandOptions): Promise<void> {
   const { write } = options
-  const config = loadDifflabConfig({ home: options.home })
+  const ctx =
+    options.context ??
+    createCliContext({
+      home: options.home,
+      client: options.client,
+      clientVersion: options.clientVersion,
+      logger: options.logger,
+    })
 
-  if (!options.client && !config.remote) {
+  const remote = ctx.getRemoteServices({ org: options.org })
+  if (!remote) {
     write(
       options.json
         ? JSON.stringify({
@@ -39,37 +48,7 @@ export async function runDifflabSync(options: SyncCommandOptions): Promise<void>
     return
   }
 
-  const organizationId = options.org?.trim() || config.remote?.organizationId
-  if (!options.client && !organizationId) {
-    throw new DifflabError(
-      'Organization handle or ID is required for remote sync. Run `difflab login`, pass --org <handle>, or set DIFFLAB_ORG.',
-    )
-  }
-
-  const client =
-    options.client ??
-    createDifflabClient(
-      {
-        mode: 'remote',
-        apiUrl: config.remote!.apiUrl,
-        token: config.remote!.token,
-        organizationId,
-        clientVersion: options.clientVersion ?? process.env.PREMISE_PACKAGE_VERSION ?? '0.1.0',
-      },
-      { fetch: createUserHeaderFetch(process.env.DIFFLAB_USER_ID?.trim()) },
-    )
-
-  const workspaceService = WorkspaceService.withOptions({
-    client,
-    stateRoot: config.paths.root,
-    workspacesRoot: config.paths.workspaces,
-  })
-  const syncService = ArtifactSyncService.withOptions({
-    client,
-    workspaces: workspaceService,
-  })
-
-  const result = await syncService.syncAll({
+  const result = await remote.sync.syncAll({
     workspaceFilter: options.workspace?.trim()
       ? validateWorkspaceKey(options.workspace.trim())
       : null,
@@ -166,23 +145,4 @@ export async function runDifflabSync(options: SyncCommandOptions): Promise<void>
       `Sync preserved both sides for two-sided conflicts (re-run with --prefer local or --prefer remote):\n${paths}`,
     )
   }
-}
-
-// Helpers ---------------------------------------------------------------------
-function createUserHeaderFetch(userIdHeader?: string): typeof fetch {
-  return (async (input: string | URL | Request, init?: RequestInit) => {
-    if (!userIdHeader) return fetch(input, init)
-    if (input instanceof Request) {
-      const cloned = new Request(input, init)
-      if (!cloned.headers.has('x-difflab-user')) {
-        cloned.headers.set('x-difflab-user', userIdHeader)
-      }
-      return fetch(cloned)
-    }
-    const headers = new Headers(init?.headers)
-    if (!headers.has('x-difflab-user')) {
-      headers.set('x-difflab-user', userIdHeader)
-    }
-    return fetch(input, { ...init, headers })
-  }) as typeof fetch
 }
