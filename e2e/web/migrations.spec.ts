@@ -188,6 +188,7 @@ describe('when running difflab-db migrate on PostgreSQL', () => {
       '0007_workspace_visibility_local',
       '0008_artifacts_index',
       '0009_workspace_appearance',
+      '0010_sandboxes',
     ])
   })
 })

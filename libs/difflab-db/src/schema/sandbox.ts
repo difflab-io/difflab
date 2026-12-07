@@ -68,6 +68,21 @@ export const sandboxSessionSchema = z.strictObject({
   endedAt: isoTimestampSchema.nullable().default(null),
 })
 
+/** Zod schema for `org_vault_secrets` rows (encrypted org secrets; plaintext never stored). */
+export const orgVaultSecretSchema = z.strictObject({
+  id: z.string().min(1),
+  organizationId: organizationIdSchema,
+  key: z
+    .string()
+    .trim()
+    .regex(/^[A-Z][A-Z0-9_]{1,63}$/, 'Secret key must be UPPER_SNAKE_CASE'),
+  ciphertext: z.string().min(1),
+  kmsKeyRef: z.string().nullable().default(null),
+  updatedByUserId: z.string().min(1).nullable().default(null),
+  createdAt: isoTimestampSchema,
+  updatedAt: isoTimestampSchema,
+})
+
 // Types -----------------------------------------------------------------------
 /** User-selectable multiplexer backend (`herdr` or `tmux`). */
 export type MuxBackend = z.infer<typeof muxBackendSchema>
@@ -90,6 +105,9 @@ export type Sandbox = z.infer<typeof sandboxSchema>
 /** Active or ended mux session running inside a sandbox. */
 export type SandboxSession = z.infer<typeof sandboxSessionSchema>
 
+/** Encrypted organization vault secret row. */
+export type OrgVaultSecret = z.infer<typeof orgVaultSecretSchema>
+
 // API -------------------------------------------------------------------------
 /** Model definition for `WorkstationConfig` records. */
 export const WorkstationConfigModel = defineModel({ schema: workstationConfigSchema })
@@ -99,3 +117,6 @@ export const SandboxModel = defineModel({ schema: sandboxSchema })
 
 /** Model definition for `SandboxSession` records. */
 export const SandboxSessionModel = defineModel({ schema: sandboxSessionSchema })
+
+/** Model definition for `OrgVaultSecret` records. */
+export const OrgVaultSecretModel = defineModel({ schema: orgVaultSecretSchema })

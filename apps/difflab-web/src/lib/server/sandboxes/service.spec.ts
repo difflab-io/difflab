@@ -10,6 +10,7 @@ import {
 } from './providers.js'
 import { SandboxForbiddenError, SandboxService } from './service.js'
 import { generateEd25519Keypair } from './ssh-ca.js'
+import { decryptVaultSecret } from './vault.js'
 
 // Setup -----------------------------------------------------------------------
 let db: DifflabDb
@@ -203,6 +204,36 @@ describe('given SandboxService on PostgreSQL', () => {
       const afterCount = existing ? (await db.sandboxes.listSandboxSessions(existing.id)).length : 0
       expect(afterCount).toBe(beforeCount)
     })
+  })
+
+  it('when storing an org vault secret (OPENROUTER_API_KEY), then it encrypts at rest, never returns plaintext on list, and deletes cleanly', async () => {
+    // Arrange
+    const encryptionKey = 'test-kms-master-key-32bytes-min'
+    const service = new SandboxService({ db, encryptionKey })
+
+    // Act
+    const saved = await service.upsertVaultSecret(memberSession, 'acme-sandboxes', {
+      key: 'OPENROUTER_API_KEY',
+      value: 'sk-or-v1-super-secret-value',
+      kmsKeyRef: 'projects/test/locations/global/keyRings/difflab/cryptoKeys/vault',
+    })
+    const listed = await service.listVaultSecrets(memberSession, 'acme-sandboxes')
+    const rawRow = await db.sandboxes.getVaultSecretCiphertext(orgId, 'OPENROUTER_API_KEY')
+    const deleted = await service.deleteVaultSecret(
+      memberSession,
+      'acme-sandboxes',
+      'OPENROUTER_API_KEY',
+    )
+
+    // Assert
+    expect(saved.key).toBe('OPENROUTER_API_KEY')
+    expect(listed).toHaveLength(1)
+    expect(JSON.stringify(listed)).not.toContain('sk-or-v1-super-secret-value')
+    expect(rawRow?.ciphertext).toStartWith('v1:aes256gcm:')
+    expect(decryptVaultSecret(rawRow!.ciphertext, encryptionKey)).toBe(
+      'sk-or-v1-super-secret-value',
+    )
+    expect(deleted.deleted).toBe(true)
   })
 })
 

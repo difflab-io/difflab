@@ -18,7 +18,7 @@ We must decouple three layers:
 - **Cloud-agnostic workstation:** Org `mise.toml` + optional `fnox.toml` (secret references only) merged opaquely with mandatory base tools (`difflab`, `diffbook`, `diffwiki`, `fnox`, `tmux`, `zinit`, `herdrcore`, `starship` with instance name).
 - **Zero-fork remote providers:** Swap `gce`, `ssh-pool`, `webhook`, or `script` purely via declarative config.
 - **Orthogonal mux:** Users pick `herdr` or `tmux` independently of compute.
-- **Simple v1, ephemeral-ready:** One persistent workstation per `(organization_id, user_id)` in v1 (GCE idle auto-shutdown), with an opaque `acquire` API and schema ready for future ephemeral sandboxes.
+- **Simple v1, extensible later:** One persistent sandbox per organization in v1 (GCE idle auto-shutdown) managed via a dedicated **Sandboxes** app (`/<org>/sandboxes`) and an **Org Vault** (KMS / AES-256-GCM encrypted secrets, write-only API), with an opaque `acquire` API and schema (`user_id` nullable) ready for future per-user or ephemeral sandboxes.
 - **Local parity:** Containerless host or persistent local Docker (`~` mounted) on developer machines.
 
 ## Considered Options

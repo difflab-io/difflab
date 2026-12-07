@@ -23,7 +23,15 @@
     themeService,
   } from '@cloudvoyant/helical-svelte'
   import { ForgeIcon, WorkspaceIcon, parseRepoRemote } from '@difflab/ui'
-  import { Check, ChevronDown, ClipboardCheck, GitPullRequest, User, Workflow } from 'lucide-svelte'
+  import {
+    Check,
+    ChevronDown,
+    ClipboardCheck,
+    GitPullRequest,
+    Terminal,
+    User,
+    Workflow,
+  } from 'lucide-svelte'
   import { DifflabLogo } from '../icons/index.js'
   import { appShellStyles } from './styles.js'
   import type { AppShellProps, ShellSection } from './types.js'
@@ -58,6 +66,7 @@
     { id: 'plans', label: 'Plans', suffix: '/plans' },
     { id: 'reviews', label: 'Reviews', suffix: '/reviews' },
     { id: 'flows', label: 'Flows', suffix: '/flows' },
+    { id: 'sandboxes', label: 'Sandboxes', suffix: '/sandboxes' },
   ]
 
   const repoInfo = $derived(repoSlug ? parseRepoRemote(repoRemoteUrl, repoSlug) : null)
@@ -138,6 +147,8 @@
     <ClipboardCheck class="size-4 shrink-0" aria-hidden="true" />
   {:else if section === 'flows'}
     <Workflow class="size-4 shrink-0" aria-hidden="true" />
+  {:else if section === 'sandboxes'}
+    <Terminal class="size-4 shrink-0" aria-hidden="true" />
   {:else}
     <GitPullRequest class="size-4 shrink-0" aria-hidden="true" />
   {/if}
@@ -160,7 +171,9 @@
             <SidebarMenuLink
               href={item.id === 'home' || !hasRealOwner
                 ? '/'
-                : `${basePath}${item.suffix}${repoQuery}`}
+                : item.id === 'sandboxes'
+                  ? `${ownerPath}/sandboxes`
+                  : `${basePath}${item.suffix}${repoQuery}`}
               isActive={effectiveActiveSection === item.id}
               tooltip={item.label}
               aria-label={item.label}

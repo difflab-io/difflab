@@ -64,9 +64,9 @@ export const migration0010Sandboxes = defineCloudMigration({
       .execute()
 
     await sql`
-      CREATE UNIQUE INDEX sandboxes_org_user_active_idx
-      ON sandboxes (organization_id, user_id)
-      WHERE user_id IS NOT NULL AND status <> 'terminated'
+      CREATE UNIQUE INDEX sandboxes_org_active_idx
+      ON sandboxes (organization_id)
+      WHERE status <> 'terminated'
     `.execute(db)
 
     await db.schema
@@ -97,7 +97,33 @@ export const migration0010Sandboxes = defineCloudMigration({
       ON sandbox_sessions (sandbox_id, status)
     `.execute(db)
 
-    for (const table of ['workstation_configs', 'sandboxes', 'sandbox_sessions']) {
+    await db.schema
+      .createTable('org_vault_secrets')
+      .addColumn('id', 'text', (col) => col.primaryKey())
+      .addColumn('organization_id', 'text', (col) =>
+        col.notNull().references('organizations.id').onDelete('cascade'),
+      )
+      .addColumn('key', 'text', (col) => col.notNull())
+      .addColumn('ciphertext', 'text', (col) => col.notNull())
+      .addColumn('kms_key_ref', 'text')
+      .addColumn('updated_by_user_id', 'text', (col) =>
+        col.references('users.id').onDelete('set null'),
+      )
+      .addColumn('created_at', 'text', (col) => col.notNull())
+      .addColumn('updated_at', 'text', (col) => col.notNull())
+      .execute()
+
+    await sql`
+      CREATE UNIQUE INDEX org_vault_secrets_org_key_idx
+      ON org_vault_secrets (organization_id, key)
+    `.execute(db)
+
+    for (const table of [
+      'workstation_configs',
+      'sandboxes',
+      'sandbox_sessions',
+      'org_vault_secrets',
+    ]) {
       await sql.raw(`ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY`).execute(db)
       await sql
         .raw(
@@ -109,10 +135,16 @@ export const migration0010Sandboxes = defineCloudMigration({
     }
   },
   async down(db) {
-    for (const table of ['sandbox_sessions', 'sandboxes', 'workstation_configs']) {
+    for (const table of [
+      'org_vault_secrets',
+      'sandbox_sessions',
+      'sandboxes',
+      'workstation_configs',
+    ]) {
       await sql.raw(`DROP POLICY IF EXISTS org_isolation_${table} ON ${table}`).execute(db)
       await sql.raw(`ALTER TABLE ${table} DISABLE ROW LEVEL SECURITY`).execute(db)
     }
+    await db.schema.dropTable('org_vault_secrets').ifExists().execute()
     await db.schema.dropTable('sandbox_sessions').ifExists().execute()
     await db.schema.dropTable('sandboxes').ifExists().execute()
     await db.schema.dropTable('workstation_configs').ifExists().execute()

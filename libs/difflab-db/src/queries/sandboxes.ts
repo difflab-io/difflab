@@ -4,12 +4,14 @@ import type { DatabaseConfig } from '../db.js'
 import { DifflabDbError } from '../errors.js'
 import {
   muxBackendSchema,
+  OrgVaultSecretModel,
   SandboxModel,
   SandboxSessionModel,
   validateOrganizationId,
   WorkstationConfigModel,
   type DifflabDatabase,
   type MuxBackend,
+  type OrgVaultSecret,
   type Sandbox,
   type SandboxProviderKind,
   type SandboxSession,
@@ -123,6 +125,18 @@ export function createSandboxQueries(
       return row
     },
 
+    async findOrgSandbox(organizationId: string): Promise<Sandbox | null> {
+      assertCloudDialect()
+      const orgId = validateOrganizationId(organizationId)
+      const row = await db
+        .selectFrom('sandboxes')
+        .selectAll()
+        .where('organizationId', '=', orgId)
+        .where('status', '!=', 'terminated')
+        .executeTakeFirst()
+      return row ? SandboxModel.parse(row) : null
+    },
+
     async findUserSandbox(organizationId: string, userId: string): Promise<Sandbox | null> {
       assertCloudDialect()
       const orgId = validateOrganizationId(organizationId)
@@ -153,9 +167,7 @@ export function createSandboxQueries(
       const existing =
         input.id !== undefined
           ? await this.getSandboxById(input.id)
-          : input.userId !== null
-            ? await this.findUserSandbox(orgId, input.userId)
-            : null
+          : await this.findOrgSandbox(orgId)
 
       if (existing) {
         const updated = await db
@@ -262,6 +274,96 @@ export function createSandboxQueries(
         .set({ preferredMuxBackend: parsed })
         .where('id', '=', userId)
         .execute()
+    },
+
+    async listVaultSecrets(
+      organizationId: string,
+    ): Promise<
+      Array<Pick<OrgVaultSecret, 'id' | 'key' | 'kmsKeyRef' | 'updatedByUserId' | 'updatedAt'>>
+    > {
+      assertCloudDialect()
+      const orgId = validateOrganizationId(organizationId)
+      const rows = await db
+        .selectFrom('org_vault_secrets')
+        .select(['id', 'key', 'kmsKeyRef', 'updatedByUserId', 'updatedAt'])
+        .where('organizationId', '=', orgId)
+        .orderBy('key', 'asc')
+        .execute()
+      return rows
+    },
+
+    async getVaultSecretCiphertext(
+      organizationId: string,
+      key: string,
+    ): Promise<OrgVaultSecret | null> {
+      assertCloudDialect()
+      const orgId = validateOrganizationId(organizationId)
+      const row = await db
+        .selectFrom('org_vault_secrets')
+        .selectAll()
+        .where('organizationId', '=', orgId)
+        .where('key', '=', key.trim().toUpperCase())
+        .executeTakeFirst()
+      return row ? OrgVaultSecretModel.parse(row) : null
+    },
+
+    async upsertVaultSecret(input: {
+      organizationId: string
+      key: string
+      ciphertext: string
+      kmsKeyRef?: string | null
+      updatedByUserId?: string | null
+    }): Promise<
+      Pick<OrgVaultSecret, 'id' | 'key' | 'kmsKeyRef' | 'updatedByUserId' | 'updatedAt'>
+    > {
+      assertCloudDialect()
+      const orgId = validateOrganizationId(input.organizationId)
+      const normalizedKey = input.key.trim().toUpperCase()
+      const now = new Date().toISOString()
+      const existing = await this.getVaultSecretCiphertext(orgId, normalizedKey)
+      if (existing) {
+        const updated = await db
+          .updateTable('org_vault_secrets')
+          .set({
+            ciphertext: input.ciphertext,
+            kmsKeyRef: input.kmsKeyRef ?? existing.kmsKeyRef,
+            updatedByUserId: input.updatedByUserId ?? null,
+            updatedAt: now,
+          })
+          .where('id', '=', existing.id)
+          .returning(['id', 'key', 'kmsKeyRef', 'updatedByUserId', 'updatedAt'])
+          .executeTakeFirstOrThrow()
+        return updated
+      }
+      const row = OrgVaultSecretModel.parse({
+        id: randomUUID(),
+        organizationId: orgId,
+        key: normalizedKey,
+        ciphertext: input.ciphertext,
+        kmsKeyRef: input.kmsKeyRef ?? null,
+        updatedByUserId: input.updatedByUserId ?? null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      await db.insertInto('org_vault_secrets').values(row).execute()
+      return {
+        id: row.id,
+        key: row.key,
+        kmsKeyRef: row.kmsKeyRef,
+        updatedByUserId: row.updatedByUserId,
+        updatedAt: row.updatedAt,
+      }
+    },
+
+    async deleteVaultSecret(organizationId: string, key: string): Promise<boolean> {
+      assertCloudDialect()
+      const orgId = validateOrganizationId(organizationId)
+      const result = await db
+        .deleteFrom('org_vault_secrets')
+        .where('organizationId', '=', orgId)
+        .where('key', '=', key.trim().toUpperCase())
+        .executeTakeFirst()
+      return Number(result.numDeletedRows ?? 0) > 0
     },
   }
 }

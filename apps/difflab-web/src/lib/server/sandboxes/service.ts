@@ -4,6 +4,8 @@ import {
   WorkspaceValidationError,
   type DifflabDb,
   type MuxBackend,
+  type OrgVaultSecret,
+  type Sandbox,
   type WorkstationConfig,
 } from 'difflab-db'
 import { createAppLogger, type ILogLayer } from 'utils/logx'
@@ -15,6 +17,7 @@ import {
   type SandboxProvider,
 } from './providers.js'
 import { isValidEd25519PublicKey, signOpenSshUserCertificate } from './ssh-ca.js'
+import { encryptVaultSecret } from './vault.js'
 import {
   buildMuxAttachCommand,
   buildSandboxInstanceName,
@@ -59,6 +62,7 @@ export type SandboxServiceOptions = {
   readonly db?: DifflabDb
   readonly provider?: SandboxProvider | null
   readonly sshCaPrivateKeyPem?: string
+  readonly encryptionKey?: string
   readonly certTtlMinutes?: number
   readonly logger?: ILogLayer
 }
@@ -77,6 +81,7 @@ export class SandboxService {
   private readonly injectedDb?: DifflabDb
   private readonly injectedProvider?: SandboxProvider | null
   private readonly sshCaPrivateKeyPem?: string
+  private readonly encryptionKey?: string
   private readonly certTtlMinutes: number
   private readonly logger: ILogLayer
 
@@ -84,8 +89,88 @@ export class SandboxService {
     this.injectedDb = options.db
     this.injectedProvider = options.provider
     this.sshCaPrivateKeyPem = options.sshCaPrivateKeyPem
+    this.encryptionKey = options.encryptionKey
     this.certTtlMinutes = options.certTtlMinutes ?? 30
     this.logger = options.logger ?? createAppLogger(['web', 'api', 'sandboxes'])
+  }
+
+  async getOrgSandboxSummary(
+    session: AuthenticatedSession,
+    orgSlug: string,
+  ): Promise<{
+    organizationId: string
+    organizationSlug: string
+    workstation: WorkstationConfig | null
+    sandbox: Sandbox | null
+    vaultSecrets: Array<
+      Pick<OrgVaultSecret, 'id' | 'key' | 'kmsKeyRef' | 'updatedByUserId' | 'updatedAt'>
+    >
+  }> {
+    const db = await this.getDb()
+    const org = await this.requireOrgMembership(db, session, orgSlug)
+    const [workstation, sandbox, vaultSecrets] = await Promise.all([
+      db.sandboxes.getWorkstationConfig(org.id),
+      db.sandboxes.findOrgSandbox(org.id),
+      db.sandboxes.listVaultSecrets(org.id),
+    ])
+    return {
+      organizationId: org.id,
+      organizationSlug: org.slug,
+      workstation,
+      sandbox,
+      vaultSecrets,
+    }
+  }
+
+  async listVaultSecrets(
+    session: AuthenticatedSession,
+    orgSlug: string,
+  ): Promise<
+    Array<Pick<OrgVaultSecret, 'id' | 'key' | 'kmsKeyRef' | 'updatedByUserId' | 'updatedAt'>>
+  > {
+    const db = await this.getDb()
+    const org = await this.requireOrgMembership(db, session, orgSlug)
+    return await db.sandboxes.listVaultSecrets(org.id)
+  }
+
+  async upsertVaultSecret(
+    session: AuthenticatedSession,
+    orgSlug: string,
+    input: { key: string; value: string; kmsKeyRef?: string | null },
+  ): Promise<Pick<OrgVaultSecret, 'id' | 'key' | 'kmsKeyRef' | 'updatedByUserId' | 'updatedAt'>> {
+    const db = await this.getDb()
+    const org = await this.requireOrgMembership(db, session, orgSlug)
+    const keyName = input.key.trim().toUpperCase()
+    if (!/^[A-Z][A-Z0-9_]{1,63}$/.test(keyName)) {
+      throw new WorkspaceValidationError('Secret key must be UPPER_SNAKE_CASE (2-64 chars)')
+    }
+    if (!input.value) {
+      throw new WorkspaceValidationError('Secret value must be nonempty')
+    }
+    const masterKey =
+      this.encryptionKey ??
+      process.env.DIFFLAB_ENCRYPTION_KEY ??
+      process.env.SESSION_SECRET ??
+      'difflab-local-dev-vault-key'
+    const ciphertext = encryptVaultSecret(input.value, masterKey)
+    return await db.sandboxes.upsertVaultSecret({
+      organizationId: org.id,
+      key: keyName,
+      ciphertext,
+      kmsKeyRef: input.kmsKeyRef ?? null,
+      updatedByUserId: session.userId,
+    })
+  }
+
+  async deleteVaultSecret(
+    session: AuthenticatedSession,
+    orgSlug: string,
+    key: string,
+  ): Promise<{ deleted: boolean }> {
+    const db = await this.getDb()
+    const org = await this.requireOrgMembership(db, session, orgSlug)
+    const deleted = await db.sandboxes.deleteVaultSecret(org.id, key)
+    return { deleted }
   }
 
   async getWorkstationConfig(
