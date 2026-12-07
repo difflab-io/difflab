@@ -1,6 +1,6 @@
 import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb } from 'difflab-db'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
 import { createE2EContext, type E2ETestContext } from '../common/test-harness.js'
@@ -24,15 +24,20 @@ const describeDeployedAuth =
     ? describe
     : describe.skip
 
-let activeCtx: E2ETestContext | null = null
-let activeBrowser: Browser | null = null
+let deployedCtx: E2ETestContext | null = null
+let deployedBrowser: Browser | null = null
 
 // Tests -----------------------------------------------------------------------
-describe('given difflab-web rendered in headless Chromium (zero external infra)', () => {
-  it('when navigating workspace home, repo filter, plans with Mermaid/CodeBlock/widgets, and profile, then every view renders cleanly with zero hydration or console errors', async () => {
-    // Arrange
-    const ctx = await createE2EContext('web', 'ui-browser', 'local-full-ui-rendering')
-    activeCtx = ctx
+describe('given a local Difflab server with a workspace, two repositories, and dated plans', () => {
+  let ctx: E2ETestContext
+  let serverUrl: string
+  let browser: Browser
+  let context: BrowserContext
+  let page: Page
+  let issues: string[]
+
+  beforeAll(async () => {
+    ctx = await createE2EContext('web', 'ui-browser', 'local-full-ui-rendering')
 
     const db = await DifflabDb.open({ mode: 'local', stateDir: ctx.difflabHome })
     await db.localProfile.ensureLocalProfile({ name: 'Sid', email: 'sid@example.com' })
@@ -84,7 +89,7 @@ describe('given difflab-web rendered in headless Chromium (zero external infra)'
     )
     await writeFile(join(planDir, 'logs.txt'), '2026-12-06T12:00:00Z [info] plan seeded\n', 'utf8')
 
-    // Seed an older YYMMDD plan with a strictly newer mtime to verify YYMMDD-first sorting & default selection
+    // Seed an older YYMMDD plan with a strictly newer mtime to verify YYMMDD-first sorting
     const olderPlanDir = join(
       ctx.difflabHome,
       'workspaces',
@@ -105,156 +110,199 @@ describe('given difflab-web rendered in headless Chromium (zero external infra)'
     await utimes(olderPlanDir, newerMtime, newerMtime)
 
     const server = await ctx.startApiServer({ mode: 'local' })
-    const browser = await launchBrowser()
-    activeBrowser = browser
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
-    const page = await context.newPage()
-    const issues = attachIssueCollector(page)
+    serverUrl = server.serverUrl
+    browser = await launchBrowser()
+    context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    page = await context.newPage()
+    issues = attachIssueCollector(page)
+  })
 
-    // Act 1: Org home -> Workspace home -> Repo-scoped view
-    await page.goto(`${server.serverUrl}/local`, { waitUntil: 'networkidle' })
-    const sidebarBox = await page.locator('[aria-label="Workspace sections"]').first().boundingBox()
-    expect(sidebarBox?.width ?? 0).toBeGreaterThan(20)
-    await expectVisible(page.locator('[data-workspace-icon="rocket"]'))
-    await page.screenshot({ path: join(ctx.rootDir, 'org-home.png') })
+  describe('when viewing the organization and workspace home pages', () => {
+    it('then the organization home renders the sidebar and custom workspace icon', async () => {
+      await page.goto(`${serverUrl}/local`, { waitUntil: 'networkidle' })
+      const sidebarBox = await page
+        .locator('[aria-label="Workspace sections"]')
+        .first()
+        .boundingBox()
 
-    await page.goto(`${server.serverUrl}/local/UI1`, { waitUntil: 'networkidle' })
-    await expectVisible(page.locator('[data-repo-forge="github"]').first())
-    const repoLink = page.getByRole('link', { name: /difflab-io\/difflab/ }).first()
-    await expectVisible(repoLink)
-    await repoLink.click()
-    await page.waitForURL(/repoFilter=github\.com--difflab-io--difflab/)
-    await expectVisible(page.getByRole('link', { name: 'All repositories' }))
-    await page.screenshot({ path: join(ctx.rootDir, 'workspace-repo.png') })
+      expect(sidebarBox?.width ?? 0).toBeGreaterThan(20)
+      await expectVisible(page.locator('[data-workspace-icon="rocket"]'))
+      await page.screenshot({ path: join(ctx.rootDir, 'org-home.png') })
+    })
 
-    // Act 2: Plans inbox (with repoFilter) — ClipboardCheck icon, YYMMDD sort & default selection,
-    // clean repo formatting, Rev badge, optimistic highlight + loading skeleton, repoFilter preservation
-    await page.goto(
-      `${server.serverUrl}/local/UI1/plans?repoFilter=github.com--difflab-io--difflab`,
-      {
+    it('then clicking a repository on workspace home applies the repository filter', async () => {
+      await page.goto(`${serverUrl}/local/UI1`, { waitUntil: 'networkidle' })
+      await expectVisible(page.locator('[data-repo-forge="github"]').first())
+
+      const repoLink = page.getByRole('link', { name: /difflab-io\/difflab/ }).first()
+      await expectVisible(repoLink)
+      await repoLink.click()
+
+      await page.waitForURL(/repoFilter=github\.com--difflab-io--difflab/)
+      await expectVisible(page.getByRole('link', { name: 'All repositories' }))
+      await page.screenshot({ path: join(ctx.rootDir, 'workspace-repo.png') })
+    })
+  })
+
+  describe('when viewing the Plans inbox with a repository filter', () => {
+    beforeAll(async () => {
+      await page.goto(`${serverUrl}/local/UI1/plans?repoFilter=github.com--difflab-io--difflab`, {
         waitUntil: 'networkidle',
-      },
-    )
-    await expectVisible(page.getByTestId('inbox-list-toolbar'))
-    await expectVisible(page.getByTestId('inbox-content-toolbar'))
-    await expectVisible(
-      page.getByRole('link', { name: 'Plans' }).locator('svg.lucide-clipboard-check'),
-    )
-
-    const inboxRows = page.locator('[data-slot="inbox"] aside a')
-    expect(await inboxRows.nth(0).textContent()).toContain('Browser Render Plan')
-    expect(await inboxRows.nth(0).textContent()).toContain('Dec 6, 2026')
-    expect(await inboxRows.nth(0).textContent()).toContain('difflab-io/difflab')
-    expect(await inboxRows.nth(0).textContent()).not.toContain('github.com--difflab-io--difflab')
-    expect(await inboxRows.nth(0).getAttribute('aria-current')).toBe('page')
-    expect(await inboxRows.nth(1).textContent()).toContain('Older Synced Plan')
-    expect(await inboxRows.nth(1).textContent()).toContain('Nov 10, 2026')
-
-    const detailHeader = page.locator('[data-slot="inbox"] section header').first()
-    expect(await detailHeader.textContent()).toContain('Browser Render Plan')
-    expect(await detailHeader.textContent()).toContain('Rev 1')
-    expect(await detailHeader.textContent()).toContain('difflab-io/difflab')
-    expect(await detailHeader.textContent()).not.toContain('github.com--difflab-io--difflab')
-    await expectVisible(detailHeader.locator('[data-repo-forge="github"]'))
-
-    await expectVisible(page.locator('[data-code-block]').first())
-    await page.locator('[data-mermaid-state="done"] svg').first().waitFor({ timeout: 15_000 })
-    await page.screenshot({ path: join(ctx.rootDir, 'plans.png') })
-
-    // Verify optimistic highlight + loading skeleton + ?repoFilter preservation when clicking another plan
-    let releaseDataRequest: (() => void) | null = null
-    const dataRequestBlocked = new Promise<void>((resolve) => {
-      releaseDataRequest = resolve
-    })
-    let interceptedOnce = false
-    await page.route('**/__data.json*', async (route) => {
-      if (!interceptedOnce) {
-        interceptedOnce = true
-        await dataRequestBlocked
-      }
-      await route.continue()
+      })
     })
 
-    await inboxRows.nth(1).click()
-    expect(await inboxRows.nth(1).getAttribute('aria-current')).toBe('page')
-    await expectVisible(page.getByTestId('artifact-loading-skeleton'))
-    releaseDataRequest!()
+    it('then the Plans nav item renders the ClipboardCheck icon and inbox toolbars appear', async () => {
+      await expectVisible(page.getByTestId('inbox-list-toolbar'))
+      await expectVisible(page.getByTestId('inbox-content-toolbar'))
+      await expectVisible(
+        page.getByRole('link', { name: 'Plans' }).locator('svg.lucide-clipboard-check'),
+      )
+    })
 
-    await page.waitForURL(/slug=261110-older-plan/)
-    expect(page.url()).toContain('repoFilter=github.com--difflab-io--difflab')
-    await expectVisible(page.getByText('Older plan body.'))
-    await page.unroute('**/__data.json*')
+    it('then plans are sorted by YYMMDD date descending with the newest plan auto-selected', async () => {
+      const inboxRows = page.locator('[data-slot="inbox"] aside a')
 
-    // Switch back to Browser Render Plan for widget checks
-    await inboxRows.nth(0).click()
-    await page.waitForURL(/slug=261206-browser-plan/)
-    expect(page.url()).toContain('repoFilter=github.com--difflab-io--difflab')
-    await expectVisible(page.locator('[data-code-block]').first())
+      expect(await inboxRows.nth(0).textContent()).toContain('Browser Render Plan')
+      expect(await inboxRows.nth(0).textContent()).toContain('Dec 6, 2026')
+      expect(await inboxRows.nth(0).textContent()).toContain('difflab-io/difflab')
+      expect(await inboxRows.nth(0).textContent()).not.toContain('github.com--difflab-io--difflab')
+      expect(await inboxRows.nth(0).getAttribute('aria-current')).toBe('page')
+      expect(await inboxRows.nth(1).textContent()).toContain('Older Synced Plan')
+      expect(await inboxRows.nth(1).textContent()).toContain('Nov 10, 2026')
+    })
 
-    // Verify repository breadcrumb dropdown clears and re-applies ?repoFilter
-    const repoSelectTrigger = page.getByRole('combobox', { name: 'Select repository' })
-    await expectVisible(repoSelectTrigger)
-    await repoSelectTrigger.click()
-    await page.getByRole('option', { name: 'All repositories' }).click()
-    await page.waitForURL(
-      (url) => url.pathname === '/local/UI1/plans' && !url.searchParams.has('repoFilter'),
-    )
-    await repoSelectTrigger.click()
-    await page.getByRole('option', { name: 'difflab-io/difflab' }).click()
-    await page.waitForURL(/repoFilter=github\.com--difflab-io--difflab/)
+    it('then the detail header shows a clean repository label, forge icon, and revision pill', async () => {
+      const detailHeader = page.locator('[data-slot="inbox"] section header').first()
 
-    // Toggle inbox list pane closed and open (hamburger Menu icon)
-    await expectVisible(page.getByTestId('toggle-inbox-list').locator('svg.lucide-menu'))
-    await page.getByTestId('toggle-inbox-list').click()
-    expect(await page.getByTestId('toggle-inbox-list').getAttribute('aria-pressed')).toBe('false')
-    await page.getByTestId('toggle-inbox-list').click()
-    expect(await page.getByTestId('toggle-inbox-list').getAttribute('aria-pressed')).toBe('true')
+      expect(await detailHeader.textContent()).toContain('Browser Render Plan')
+      expect(await detailHeader.textContent()).toContain('Rev 1')
+      expect(await detailHeader.textContent()).toContain('difflab-io/difflab')
+      expect(await detailHeader.textContent()).not.toContain('github.com--difflab-io--difflab')
+      await expectVisible(detailHeader.locator('[data-repo-forge="github"]'))
+    })
 
-    // Open right widget sidebar -> expand revisions -> open 001.md tab -> switch to Logs widget
-    await page.getByTestId('toggle-widget-sidebar').click()
-    await expectVisible(page.getByTestId('widget-sidebar'))
-    await page.getByRole('button', { name: /revisions/ }).click()
-    await page.getByRole('button', { name: '001.md' }).click()
-    await expectVisible(page.getByText('Initial draft.'))
-    await page.getByRole('button', { name: 'Logs', exact: true }).click()
-    await expectVisible(page.getByTestId('logs-widget'))
-    await expectVisible(page.getByText('plan seeded'))
-    await page.screenshot({ path: join(ctx.rootDir, 'plans-widgets.png') })
+    it('then code blocks and Mermaid diagrams render cleanly', async () => {
+      await expectVisible(page.locator('[data-code-block]').first())
+      await page.locator('[data-mermaid-state="done"] svg').first().waitFor({ timeout: 15_000 })
+      await page.screenshot({ path: join(ctx.rootDir, 'plans.png') })
+    })
+  })
 
-    // Act 3: Profile page renders inside AppShell with Sync Status
-    await page.goto(`${server.serverUrl}/user/profile`, { waitUntil: 'networkidle' })
-    await expectVisible(page.getByTestId('sync-status-card'))
-    const profileSidebarBox = await page
-      .locator('[aria-label="Workspace sections"]')
-      .first()
-      .boundingBox()
-    expect(profileSidebarBox?.width ?? 0).toBeGreaterThan(20)
-    await page.screenshot({ path: join(ctx.rootDir, 'profile.png') })
+  describe('when clicking another plan in the inbox list', () => {
+    it('then it highlights optimistically, shows a loading skeleton, and preserves repoFilter', async () => {
+      const inboxRows = page.locator('[data-slot="inbox"] aside a')
+      let releaseDataRequest: (() => void) | null = null
+      const dataRequestBlocked = new Promise<void>((resolve) => {
+        releaseDataRequest = resolve
+      })
+      let interceptedOnce = false
+      await page.route('**/__data.json*', async (route) => {
+        if (!interceptedOnce) {
+          interceptedOnce = true
+          await dataRequestBlocked
+        }
+        await route.continue()
+      })
 
-    await context.close()
+      await inboxRows.nth(1).click()
+      expect(await inboxRows.nth(1).getAttribute('aria-current')).toBe('page')
+      await expectVisible(page.getByTestId('artifact-loading-skeleton'))
+      releaseDataRequest!()
 
-    // Assert: zero console errors, hydration warnings, or uncaught page errors
-    expect(issues).toEqual([])
+      await page.waitForURL(/slug=261110-older-plan/)
+      expect(page.url()).toContain('repoFilter=github.com--difflab-io--difflab')
+      await expectVisible(page.getByText('Older plan body.'))
+      await page.unroute('**/__data.json*')
+
+      // Switch back to Browser Render Plan for widget checks
+      await inboxRows.nth(0).click()
+      await page.waitForURL(/slug=261206-browser-plan/)
+      await expectVisible(page.locator('[data-code-block]').first())
+    })
+  })
+
+  describe('when switching repositories in the header breadcrumb dropdown', () => {
+    it('then selecting All repositories clears repoFilter', async () => {
+      const repoSelectTrigger = page.getByRole('combobox', { name: 'Select repository' })
+      await expectVisible(repoSelectTrigger)
+      await repoSelectTrigger.click()
+      await page.getByRole('option', { name: 'All repositories' }).click()
+
+      await page.waitForURL(
+        (url) => url.pathname === '/local/UI1/plans' && !url.searchParams.has('repoFilter'),
+      )
+    })
+
+    it('then selecting a repository re-applies repoFilter', async () => {
+      const repoSelectTrigger = page.getByRole('combobox', { name: 'Select repository' })
+      await repoSelectTrigger.click()
+      await page.getByRole('option', { name: 'difflab-io/difflab' }).click()
+
+      await page.waitForURL(/repoFilter=github\.com--difflab-io--difflab/)
+    })
+  })
+
+  describe('when using the inbox list toggle and right widget sidebar', () => {
+    it('then the list toggle renders the hamburger Menu icon and toggles the list pane', async () => {
+      const toggleBtn = page.getByTestId('toggle-inbox-list')
+      await expectVisible(toggleBtn.locator('svg.lucide-menu'))
+
+      await toggleBtn.click()
+      expect(await toggleBtn.getAttribute('aria-pressed')).toBe('false')
+      await toggleBtn.click()
+      expect(await toggleBtn.getAttribute('aria-pressed')).toBe('true')
+    })
+
+    it('then the widget sidebar opens revision files and renders logs', async () => {
+      await page.getByTestId('toggle-widget-sidebar').click()
+      await expectVisible(page.getByTestId('widget-sidebar'))
+      await page.getByRole('button', { name: /revisions/ }).click()
+      await page.getByRole('button', { name: '001.md' }).click()
+      await expectVisible(page.getByText('Initial draft.'))
+
+      await page.getByRole('button', { name: 'Logs', exact: true }).click()
+      await expectVisible(page.getByTestId('logs-widget'))
+      await expectVisible(page.getByText('plan seeded'))
+      await page.screenshot({ path: join(ctx.rootDir, 'plans-widgets.png') })
+    })
+  })
+
+  describe('when viewing the user profile page', () => {
+    it('then the Sync Status card renders inside AppShell with zero browser errors', async () => {
+      await page.goto(`${serverUrl}/user/profile`, { waitUntil: 'networkidle' })
+      await expectVisible(page.getByTestId('sync-status-card'))
+      const profileSidebarBox = await page
+        .locator('[aria-label="Workspace sections"]')
+        .first()
+        .boundingBox()
+
+      expect(profileSidebarBox?.width ?? 0).toBeGreaterThan(20)
+      await page.screenshot({ path: join(ctx.rootDir, 'profile.png') })
+      expect(issues).toEqual([])
+    })
+  })
+
+  afterAll(async () => {
+    await context?.close()
+    await browser?.close()
+    await ctx?.cleanup()
   })
 })
 
 describeDeployed('given a deployed difflab-web instance (DIFFLAB_E2E_BASE_URL)', () => {
   it('when an unauthenticated browser loads /, then the Alpha landing page renders all PageSections cleanly without console or hydration errors', async () => {
-    // Arrange
     const ctx = await createE2EContext('web', 'ui-browser', 'deployed-landing')
-    activeCtx = ctx
+    deployedCtx = ctx
     const browser = await launchBrowser()
-    activeBrowser = browser
+    deployedBrowser = browser
     const context = await createDeployedContext(browser)
     const page = await context.newPage()
     const issues = attachIssueCollector(page)
 
-    // Act
     await page.goto(`${DEPLOYED_BASE_URL}/`, { waitUntil: 'networkidle' })
     await page.screenshot({ path: join(ctx.rootDir, 'landing.png'), fullPage: true })
     const sectionCount = await page.locator('[data-slot="page-section"]').count()
 
-    // Assert
     await expectVisible(page.getByTestId('landing-navbar'))
     await expectVisible(page.getByRole('heading', { name: 'The home for your AI DLC' }))
     expect(sectionCount).toBeGreaterThanOrEqual(6)
@@ -264,11 +312,10 @@ describeDeployed('given a deployed difflab-web instance (DIFFLAB_E2E_BASE_URL)',
 
   describeDeployedAuth('given infra-agnostic OIDC credentials or session cookie', () => {
     it('when browsing authenticated Difflab UI, then the shell and /user/profile Sync Status render without console or hydration errors', async () => {
-      // Arrange
       const ctx = await createE2EContext('web', 'ui-browser', 'deployed-authenticated')
-      activeCtx = ctx
+      deployedCtx = ctx
       const browser = await launchBrowser()
-      activeBrowser = browser
+      deployedBrowser = browser
       const context = await createDeployedContext(browser)
 
       if (AUTH_COOKIE_HEADER) {
@@ -278,7 +325,6 @@ describeDeployed('given a deployed difflab-web instance (DIFFLAB_E2E_BASE_URL)',
       const page = await context.newPage()
       const issues = attachIssueCollector(page)
 
-      // Act: authenticate via OIDC password form if no pre-authenticated cookie was provided
       if (!AUTH_COOKIE_HEADER) {
         await page.goto(`${DEPLOYED_BASE_URL}/`, { waitUntil: 'networkidle' })
         await page.getByRole('button', { name: 'Sign in' }).first().click()
@@ -305,7 +351,6 @@ describeDeployed('given a deployed difflab-web instance (DIFFLAB_E2E_BASE_URL)',
       await page.screenshot({ path: join(ctx.rootDir, 'deployed-profile.png') })
       await context.close()
 
-      // Assert
       expect(sidebarBox?.width ?? 0).toBeGreaterThan(20)
       expect(issues).toEqual([])
     })
@@ -314,14 +359,14 @@ describeDeployed('given a deployed difflab-web instance (DIFFLAB_E2E_BASE_URL)',
 
 // Cleanup ---------------------------------------------------------------------
 afterEach(async () => {
-  if (activeBrowser) {
-    const browser = activeBrowser
-    activeBrowser = null
+  if (deployedBrowser) {
+    const browser = deployedBrowser
+    deployedBrowser = null
     await browser.close()
   }
-  if (activeCtx) {
-    const current = activeCtx
-    activeCtx = null
+  if (deployedCtx) {
+    const current = deployedCtx
+    deployedCtx = null
     await current.cleanup()
   }
 })

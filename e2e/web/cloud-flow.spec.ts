@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb } from 'difflab-db'
 import { createGitRepository } from '../common/fixtures.js'
 import { createE2EContext, type E2ETestContext } from '../common/test-harness.js'
@@ -9,7 +9,6 @@ import { createE2EContext, type E2ETestContext } from '../common/test-harness.js
 const EXTERNAL_BASE_URL = process.env.DIFFLAB_E2E_BASE_URL?.trim().replace(/\/+$/, '') ?? ''
 const DEFAULT_TOKEN = EXTERNAL_BASE_URL ? 'difflab-self-hosted-dev-token' : 'cloud-flow-e2e-token'
 const API_TOKEN = process.env.DIFFLAB_E2E_API_TOKEN?.trim() || DEFAULT_TOKEN
-let activeCtx: E2ETestContext | null = null
 
 type IdentityAuth = {
   readonly userId: string
@@ -18,21 +17,25 @@ type IdentityAuth = {
 }
 
 // Tests -----------------------------------------------------------------------
-describe('given a target-agnostic cloud difflab-web instance', () => {
-  it('when Alice syncs a personal workspace, transfers to a team org, and Bob syncs his own plan and review, then visibility, transfer, and Mine/All UI work end to end', async () => {
-    // Arrange
-    const ctx = await createE2EContext('web', 'cloud-flow', 'full-multi-user-journey')
-    activeCtx = ctx
+describe('given a cloud Difflab server with Alice, Bob, and a team organization', () => {
+  let ctx: E2ETestContext
+  let serverUrl: string
+  let alice: IdentityAuth
+  let bob: IdentityAuth
+  let personalHandle: string
+  let personalOrgId: string
+  let teamSlug: string
+  let teamOrgId: string
+  let workspaceKey: string
+  let repoUrl: string
+  let alicePersonalHeaders: Record<string, string>
+  let aliceOrgHeaders: Record<string, string>
+  let bobOrgHeaders: Record<string, string>
 
+  beforeAll(async () => {
+    ctx = await createE2EContext('web', 'cloud-flow', 'full-multi-user-journey')
     const runId = Date.now().toString(36).slice(-5)
-    let serverUrl = EXTERNAL_BASE_URL
-    let alice: IdentityAuth
-    let bob: IdentityAuth
-    let personalHandle: string
-    let personalOrgId: string
-    let teamSlug: string
-    let teamOrgId: string
-    let workspaceKey: string
+    serverUrl = EXTERNAL_BASE_URL
 
     if (!EXTERNAL_BASE_URL) {
       const pgServer = await ctx.startPostgres()
@@ -95,10 +98,7 @@ describe('given a target-agnostic cloud difflab-web instance', () => {
       teamOrgId = teamOrg.organization.id
       workspaceKey = 'FLOW1'
     } else {
-      // External target (local Docker Compose with Postgres+RustFS+Dex OR deployed difflab-io):
-      // authenticate purely over HTTP via pre-supplied cookies or OIDC password login.
-      const health = await fetch(`${serverUrl}/api/health`)
-      expect(health.status).toBe(200)
+      expect((await fetch(`${serverUrl}/api/health`)).status).toBe(200)
       expect((await fetch(`${serverUrl}/wiki/PROJ1`)).status).toBe(404)
 
       alice = await authenticateExternalUser(serverUrl, {
@@ -144,143 +144,181 @@ describe('given a target-agnostic cloud difflab-web instance', () => {
       workspaceKey = `FLOW${runId.toUpperCase()}`
     }
 
-    const alicePersonalHeaders = {
+    alicePersonalHeaders = {
       ...alice.authHeaders,
       'x-difflab-org': personalOrgId,
       'content-type': 'application/json',
     }
-    const aliceOrgHeaders = {
+    aliceOrgHeaders = {
       ...alice.authHeaders,
       'x-difflab-org': teamOrgId,
       'content-type': 'application/json',
     }
-    const bobOrgHeaders = {
+    bobOrgHeaders = {
       ...bob.authHeaders,
       'x-difflab-org': teamOrgId,
       'content-type': 'application/json',
     }
-    const repoUrl = `https://github.com/difflab-io/flow-${runId}`
+    repoUrl = `https://github.com/difflab-io/flow-${runId}`
+  })
 
-    // 1. Alice creates a private workspace under her personal account and syncs via CLI
-    const createWs = await fetch(`${serverUrl}/api/workspaces`, {
-      method: 'POST',
-      headers: alicePersonalHeaders,
-      body: JSON.stringify({
-        key: workspaceKey,
-        name: `Flow ${workspaceKey}`,
-        repositoryUrls: [repoUrl],
-      }),
-    })
-    expect(createWs.status).toBe(201)
+  describe('when Alice creates a private personal workspace and syncs a plan', () => {
+    let createStatus: number
+    let syncExitCode: number
 
-    const aliceRepo = await createGitRepository(ctx.workspaceDir, {
-      subpath: 'alice-repo',
-      originUrl: `${repoUrl}.git`,
-    })
-    const aliceEnv = {
-      DIFFLAB_MODE: 'cloud',
-      DIFFLAB_API_URL: serverUrl,
-      DIFFLAB_API_TOKEN: alice.cliToken,
-      DIFFLAB_ORG: personalOrgId,
-      DIFFLAB_USER_ID: alice.userId,
-    }
-    expect(
-      (await ctx.runCli(['init', workspaceKey], { cwd: aliceRepo, env: aliceEnv })).exitCode,
-    ).toBe(0)
-    const alicePlanDir = join(aliceRepo, '.difflab', 'plans', '261205-alice-spec')
-    await mkdir(alicePlanDir, { recursive: true })
-    await writeFile(
-      join(alicePlanDir, 'PLAN.md'),
-      '# Alice Spec Plan\n\n- **Status:** in progress\n',
-      'utf8',
-    )
-    expect((await ctx.runCli(['sync'], { cwd: aliceRepo, env: aliceEnv })).exitCode).toBe(0)
-
-    // 2. Private workspace blocks unauthenticated read; public allows it
-    expect(
-      (await fetch(`${serverUrl}/${personalHandle}/${workspaceKey}`, { redirect: 'manual' }))
-        .status,
-    ).toBe(302)
-    expect(
-      (
-        await fetch(`${serverUrl}/api/workspaces/${workspaceKey}`, {
-          method: 'PATCH',
-          headers: alicePersonalHeaders,
-          body: JSON.stringify({ visibility: 'public' }),
-        })
-      ).status,
-    ).toBe(200)
-    expect((await fetch(`${serverUrl}/${personalHandle}/${workspaceKey}`)).status).toBe(200)
-
-    // 3. Transfer workspace to team org and confirm org -> personal is forbidden (403)
-    const transferRes = await fetch(`${serverUrl}/api/workspaces/${workspaceKey}/transfer`, {
-      method: 'POST',
-      headers: alicePersonalHeaders,
-      body: JSON.stringify({ targetOrganizationSlug: teamSlug }),
-    })
-    expect(transferRes.status).toBe(200)
-    const reverseRes = await fetch(`${serverUrl}/api/workspaces/${workspaceKey}/transfer`, {
-      method: 'POST',
-      headers: aliceOrgHeaders,
-      body: JSON.stringify({ targetOrganizationSlug: personalHandle }),
-    })
-    expect(reverseRes.status).toBe(403)
-
-    // 4. Bob syncs his own plan and review into the team org
-    const bobHome = join(ctx.rootDir, 'bob-difflab-home')
-    const bobRepo = await createGitRepository(ctx.workspaceDir, {
-      subpath: 'bob-repo',
-      originUrl: `${repoUrl}.git`,
-    })
-    const bobEnv = {
-      DIFFLAB_HOME: bobHome,
-      DIFFLAB_MODE: 'cloud',
-      DIFFLAB_API_URL: serverUrl,
-      DIFFLAB_API_TOKEN: bob.cliToken,
-      DIFFLAB_ORG: teamOrgId,
-      DIFFLAB_USER_ID: bob.userId,
-    }
-    expect((await ctx.runCli(['init', workspaceKey], { cwd: bobRepo, env: bobEnv })).exitCode).toBe(
-      0,
-    )
-    const bobPlanDir = join(bobRepo, '.difflab', 'plans', '261205-bob-spec')
-    const bobReviewDir = join(bobRepo, '.difflab', 'reviews', '261205-bob-review')
-    await mkdir(bobPlanDir, { recursive: true })
-    await mkdir(bobReviewDir, { recursive: true })
-    await writeFile(join(bobPlanDir, 'PLAN.md'), '# Bob Spec Plan\n\n- **Status:** draft\n', 'utf8')
-    await writeFile(
-      join(bobReviewDir, 'REVIEW.md'),
-      '# Bob Code Review\n\n- **Status:** open\n',
-      'utf8',
-    )
-    expect((await ctx.runCli(['sync'], { cwd: bobRepo, env: bobEnv })).exitCode).toBe(0)
-
-    // 5. Verify SSR Plans (Mine default vs All toggle) and Reviews (All default)
-    const alicePlansMine = await (
-      await fetch(`${serverUrl}/${teamSlug}/${workspaceKey}/plans`, { headers: aliceOrgHeaders })
-    ).text()
-    expect(alicePlansMine).toContain('Alice Spec Plan')
-    expect(alicePlansMine).not.toContain('Bob Spec Plan')
-
-    const alicePlansAll = await (
-      await fetch(`${serverUrl}/${teamSlug}/${workspaceKey}/plans?author=all`, {
-        headers: aliceOrgHeaders,
+    beforeAll(async () => {
+      const createWs = await fetch(`${serverUrl}/api/workspaces`, {
+        method: 'POST',
+        headers: alicePersonalHeaders,
+        body: JSON.stringify({
+          key: workspaceKey,
+          name: `Flow ${workspaceKey}`,
+          repositoryUrls: [repoUrl],
+        }),
       })
-    ).text()
-    expect(alicePlansAll).toContain('Alice Spec Plan')
-    expect(alicePlansAll).toContain('Bob Spec Plan')
+      createStatus = createWs.status
 
-    const bobReviewsDefault = await (
-      await fetch(`${serverUrl}/${teamSlug}/${workspaceKey}/reviews`, { headers: bobOrgHeaders })
-    ).text()
-    expect(bobReviewsDefault).toContain('Bob Code Review')
-  }, 60000)
-})
+      const aliceRepo = await createGitRepository(ctx.workspaceDir, {
+        subpath: 'alice-repo',
+        originUrl: `${repoUrl}.git`,
+      })
+      const aliceEnv = {
+        DIFFLAB_MODE: 'cloud',
+        DIFFLAB_API_URL: serverUrl,
+        DIFFLAB_API_TOKEN: alice.cliToken,
+        DIFFLAB_ORG: personalOrgId,
+        DIFFLAB_USER_ID: alice.userId,
+      }
+      expect(
+        (await ctx.runCli(['init', workspaceKey], { cwd: aliceRepo, env: aliceEnv })).exitCode,
+      ).toBe(0)
+      const alicePlanDir = join(aliceRepo, '.difflab', 'plans', '261205-alice-spec')
+      await mkdir(alicePlanDir, { recursive: true })
+      await writeFile(
+        join(alicePlanDir, 'PLAN.md'),
+        '# Alice Spec Plan\n\n- **Status:** in progress\n',
+        'utf8',
+      )
+      syncExitCode = (await ctx.runCli(['sync'], { cwd: aliceRepo, env: aliceEnv })).exitCode
+    })
 
-// Cleanup ---------------------------------------------------------------------
-afterEach(async () => {
-  await activeCtx?.cleanup()
-  activeCtx = null
+    it('then the workspace is created and the plan syncs cleanly', () => {
+      expect(createStatus).toBe(201)
+      expect(syncExitCode).toBe(0)
+    })
+
+    it('then unauthenticated visitors are redirected away from the private workspace', async () => {
+      const res = await fetch(`${serverUrl}/${personalHandle}/${workspaceKey}`, {
+        redirect: 'manual',
+      })
+
+      expect(res.status).toBe(302)
+    })
+  })
+
+  describe('when Alice makes the workspace public', () => {
+    it('then unauthenticated visitors can view the workspace page', async () => {
+      const patchRes = await fetch(`${serverUrl}/api/workspaces/${workspaceKey}`, {
+        method: 'PATCH',
+        headers: alicePersonalHeaders,
+        body: JSON.stringify({ visibility: 'public' }),
+      })
+      expect(patchRes.status).toBe(200)
+
+      const pageRes = await fetch(`${serverUrl}/${personalHandle}/${workspaceKey}`)
+      expect(pageRes.status).toBe(200)
+    })
+  })
+
+  describe('when Alice transfers the workspace to the team organization', () => {
+    it('then the transfer succeeds', async () => {
+      const res = await fetch(`${serverUrl}/api/workspaces/${workspaceKey}/transfer`, {
+        method: 'POST',
+        headers: alicePersonalHeaders,
+        body: JSON.stringify({ targetOrganizationSlug: teamSlug }),
+      })
+
+      expect(res.status).toBe(200)
+    })
+
+    it('then transferring back from the organization to a personal account is forbidden (403)', async () => {
+      const res = await fetch(`${serverUrl}/api/workspaces/${workspaceKey}/transfer`, {
+        method: 'POST',
+        headers: aliceOrgHeaders,
+        body: JSON.stringify({ targetOrganizationSlug: personalHandle }),
+      })
+
+      expect(res.status).toBe(403)
+    })
+  })
+
+  describe('given Bob syncs his own plan and review into the team workspace', () => {
+    beforeAll(async () => {
+      const bobHome = join(ctx.rootDir, 'bob-difflab-home')
+      const bobRepo = await createGitRepository(ctx.workspaceDir, {
+        subpath: 'bob-repo',
+        originUrl: `${repoUrl}.git`,
+      })
+      const bobEnv = {
+        DIFFLAB_HOME: bobHome,
+        DIFFLAB_MODE: 'cloud',
+        DIFFLAB_API_URL: serverUrl,
+        DIFFLAB_API_TOKEN: bob.cliToken,
+        DIFFLAB_ORG: teamOrgId,
+        DIFFLAB_USER_ID: bob.userId,
+      }
+      expect(
+        (await ctx.runCli(['init', workspaceKey], { cwd: bobRepo, env: bobEnv })).exitCode,
+      ).toBe(0)
+      const bobPlanDir = join(bobRepo, '.difflab', 'plans', '261205-bob-spec')
+      const bobReviewDir = join(bobRepo, '.difflab', 'reviews', '261205-bob-review')
+      await mkdir(bobPlanDir, { recursive: true })
+      await mkdir(bobReviewDir, { recursive: true })
+      await writeFile(
+        join(bobPlanDir, 'PLAN.md'),
+        '# Bob Spec Plan\n\n- **Status:** draft\n',
+        'utf8',
+      )
+      await writeFile(
+        join(bobReviewDir, 'REVIEW.md'),
+        '# Bob Code Review\n\n- **Status:** open\n',
+        'utf8',
+      )
+      expect((await ctx.runCli(['sync'], { cwd: bobRepo, env: bobEnv })).exitCode).toBe(0)
+    })
+
+    it('when Alice views Plans without a filter, then it defaults to Mine', async () => {
+      const html = await (
+        await fetch(`${serverUrl}/${teamSlug}/${workspaceKey}/plans`, { headers: aliceOrgHeaders })
+      ).text()
+
+      expect(html).toContain('Alice Spec Plan')
+      expect(html).not.toContain('Bob Spec Plan')
+    })
+
+    it('when Alice views Plans with author=all, then it shows both Alice and Bob plans', async () => {
+      const html = await (
+        await fetch(`${serverUrl}/${teamSlug}/${workspaceKey}/plans?author=all`, {
+          headers: aliceOrgHeaders,
+        })
+      ).text()
+
+      expect(html).toContain('Alice Spec Plan')
+      expect(html).toContain('Bob Spec Plan')
+    })
+
+    it('when Bob views Reviews without a filter, then it shows his review', async () => {
+      const html = await (
+        await fetch(`${serverUrl}/${teamSlug}/${workspaceKey}/reviews`, { headers: bobOrgHeaders })
+      ).text()
+
+      expect(html).toContain('Bob Code Review')
+    })
+  })
+
+  afterAll(async () => {
+    await ctx?.cleanup()
+  })
 })
 
 // Helpers ---------------------------------------------------------------------
