@@ -311,6 +311,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sandboxes/acquire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acquire or reuse a persistent user sandbox and sign a short-lived SSH User CA cert */
+        post: operations["acquireSandbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect the live status of a provisioned sandbox */
+        get: operations["getSandboxStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release or stop a provisioned sandbox */
+        post: operations["releaseSandbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/workstations/{orgSlug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch an organization workstation mise.toml and optional fnox.toml config */
+        get: operations["getOrgWorkstationConfig"];
+        /** Save an organization workstation mise.toml and optional fnox.toml (no plaintext secrets) */
+        put: operations["upsertOrgWorkstationConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3031,6 +3100,584 @@ export interface operations {
             };
             /** @description Upgrade required */
             426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    acquireSandbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    orgSlug: string;
+                    workspaceKey: string;
+                    clientPublicKey: string;
+                    /** @enum {string} */
+                    muxBackend?: "herdr" | "tmux";
+                    flowRunId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sandbox connection handle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sandboxId: string;
+                        sessionId: string;
+                        instanceName: string;
+                        transport: {
+                            /** @constant */
+                            kind: "ssh";
+                            host: string;
+                            port: number;
+                            user: string;
+                            hostPublicKey: string;
+                            signedUserCert: string;
+                            proxyCommand?: string;
+                        };
+                        mux: {
+                            /** @enum {string} */
+                            backend: "herdr" | "tmux";
+                            session: string;
+                            attachCommand: string;
+                        };
+                        /** @enum {string} */
+                        status: "ready" | "bootstrapping";
+                    };
+                };
+            };
+            /** @description Invalid request or public key */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Organization or workspace not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Sandbox provider unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getSandboxStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sandbox status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sandboxId: string;
+                        status: string;
+                        instanceName: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Sandbox not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Sandbox provider unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    releaseSandbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Release confirmation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Sandbox not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Sandbox provider unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getOrgWorkstationConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workstation config */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        config: {
+                            id: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            miseToml: string;
+                            fnoxToml: string | null;
+                            sha256: string;
+                            updatedByUserId: string | null;
+                            createdAt: string;
+                            updatedAt: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Organization not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    upsertOrgWorkstationConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    miseToml: string;
+                    fnoxToml?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved workstation config */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        config: {
+                            id: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            miseToml: string;
+                            fnoxToml: string | null;
+                            sha256: string;
+                            updatedByUserId: string | null;
+                            createdAt: string;
+                            updatedAt: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Invalid config payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Organization not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

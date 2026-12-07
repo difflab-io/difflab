@@ -433,5 +433,118 @@ export function createProgram(
       write(destination)
     })
 
+  const sandbox = program
+    .command('sandbox')
+    .description('Bootstrap and attach to Difflab sandboxes')
+
+  sandbox
+    .command('bootstrap')
+    .description('Bootstrap mandatory base tools, org mise.toml, fnox.toml, and starship prompt')
+    .option('--instance-name <name>', 'Workstation instance name rendered in starship prompt')
+    .option('--mise-toml <path>', 'Path to organization mise.toml file')
+    .option('--fnox-toml <path>', 'Path to optional fnox.toml secret references file')
+    .option('--ca-pub <path>', 'Path to OpenSSH User CA public key')
+    .option('--skip-install', 'Write config files without running mise install')
+    .action(
+      async (flags: {
+        instanceName?: string
+        miseToml?: string
+        fnoxToml?: string
+        caPub?: string
+        skipInstall?: boolean
+      }) => {
+        const { runSandboxBootstrap } = await import('./commands/sandbox.js')
+        await runSandboxBootstrap({
+          instanceName: flags.instanceName,
+          home: options.home,
+          miseToml: flags.miseToml,
+          fnoxToml: flags.fnoxToml,
+          caPub: flags.caPub,
+          skipInstall: flags.skipInstall,
+          write,
+        })
+      },
+    )
+
+  sandbox
+    .command('attach [session]')
+    .description('Attach interactively to a remote sandbox mux session over SSH')
+    .option('--org <slug>', 'Organization slug')
+    .option('--workspace <key>', 'Workspace key')
+    .option('--mux <backend>', 'Mux backend: herdr|tmux', 'herdr')
+    .option('--url <url>', 'Difflab API URL (defaults to DIFFLAB_API_URL)')
+    .option('--direct-ssh', 'Force direct ssh -t attach instead of local Herdr remote machine')
+    .action(
+      async (
+        session: string | undefined,
+        flags: {
+          org?: string
+          workspace?: string
+          mux: string
+          url?: string
+          directSsh?: boolean
+        },
+      ) => {
+        const { runSandboxAttach } = await import('./commands/sandbox.js')
+        await runSandboxAttach({
+          apiUrl: flags.url ?? process.env.DIFFLAB_API_URL ?? 'https://app.difflab.io',
+          token: process.env.DIFFLAB_API_TOKEN ?? '',
+          orgSlug: flags.org ?? '',
+          workspaceKey: flags.workspace ?? '',
+          muxBackend: flags.mux === 'tmux' ? 'tmux' : 'herdr',
+          session,
+          home: options.home,
+          directSsh: flags.directSsh,
+          write,
+        })
+      },
+    )
+
+  const flow = program.command('flow').description('Run local or remote Difflab flows')
+
+  flow
+    .command('go <flow>')
+    .description('Launch a Difflab flow locally (host or Docker) or remotely (--remote)')
+    .option('--remote', 'Launch the flow inside a remote sandbox over SSH', false)
+    .option('--local-mode <mode>', 'Local workstation mode: host|docker', 'host')
+    .option('--mux <backend>', 'Mux backend: herdr|tmux', 'herdr')
+    .option('--command <cmd>', 'Command to execute inside the flow session')
+    .option('--org <slug>', 'Organization slug (required with --remote)')
+    .option('--workspace <key>', 'Workspace key (required with --remote)')
+    .option('--url <url>', 'Difflab API URL (defaults to DIFFLAB_API_URL)')
+    .option('--docker-image <image>', 'Docker image for --local-mode docker')
+    .action(
+      async (
+        flowName: string,
+        flags: {
+          remote: boolean
+          localMode: string
+          mux: string
+          command?: string
+          org?: string
+          workspace?: string
+          url?: string
+          dockerImage?: string
+        },
+      ) => {
+        const { runFlowGo } = await import('./commands/flow.js')
+        await runFlowGo({
+          flowName,
+          command: flags.command ?? `agy -p "Run Difflab flow ${flowName}"`,
+          cwd: options.cwd ?? process.cwd(),
+          remote: flags.remote,
+          localMode: flags.localMode === 'docker' ? 'docker' : 'host',
+          muxBackend: flags.mux === 'tmux' ? 'tmux' : 'herdr',
+          dockerImage: flags.dockerImage,
+          home: options.home,
+          apiUrl: flags.url ?? process.env.DIFFLAB_API_URL,
+          token: process.env.DIFFLAB_API_TOKEN,
+          orgSlug: flags.org,
+          workspaceKey: flags.workspace,
+          write,
+        })
+      },
+    )
+
   return program
 }

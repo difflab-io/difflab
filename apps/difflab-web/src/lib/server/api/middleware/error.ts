@@ -12,6 +12,8 @@ import type { Context, ErrorHandler } from 'hono'
 import { annotateWideEvent } from 'utils/logx'
 import { ZodError } from 'zod'
 import { DifflabWebAuthError } from '../../../../errors.js'
+import { SandboxProviderUnavailableError } from '../../sandboxes/providers.js'
+import { SandboxForbiddenError } from '../../sandboxes/service.js'
 import type { ApiErrorCode, ApiErrorResponse } from '../dtos/error.js'
 import { SyncMissingObjectError, SyncNotImplementedError } from '../services/sync.js'
 import type { VersionService } from '../services/version.js'
@@ -59,9 +61,13 @@ function mapErrorToResponse(error: unknown): Response {
     annotateWideEvent({ error_code: 'already_exists', status: 409 })
     return errorJson(409, 'already_exists', error.message)
   }
-  if (error instanceof WorkspaceTransferForbiddenError) {
+  if (error instanceof WorkspaceTransferForbiddenError || error instanceof SandboxForbiddenError) {
     annotateWideEvent({ error_code: 'forbidden', status: 403 })
     return errorJson(403, 'forbidden', error.message)
+  }
+  if (error instanceof SandboxProviderUnavailableError) {
+    annotateWideEvent({ error_code: 'internal', status: 503 })
+    return errorJson(503, 'internal', error.message)
   }
   if (error instanceof ZodError) {
     const message = error.issues.map((issue) => issue.message).join('; ')

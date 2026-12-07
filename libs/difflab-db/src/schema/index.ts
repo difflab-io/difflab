@@ -2,6 +2,7 @@ import type { ArtifactRow } from './artifact.js'
 import type { GitRemote } from './git-remote.js'
 import type { LocalProfile } from './local-profile.js'
 import type { Organization, OrganizationMember } from './organization.js'
+import type { Sandbox, SandboxSession, WorkstationConfig } from './sandbox.js'
 import type { Team, TeamMember } from './team.js'
 import type { User } from './user.js'
 import type { Workspace } from './workspace.js'
@@ -22,6 +23,9 @@ export type CloudDatabase = {
   team_members: TeamMember
   users: User
   artifacts: ArtifactRow
+  workstation_configs: WorkstationConfig
+  sandboxes: Sandbox
+  sandbox_sessions: SandboxSession
 }
 
 /** Complete Kysely table map across shared and cloud-only tables. */
@@ -87,6 +91,25 @@ export {
   type TeamRole,
 } from './team.js'
 export { UserModel, userSchema, type User } from './user.js'
+export {
+  muxBackendSchema,
+  SandboxModel,
+  sandboxProviderKindSchema,
+  sandboxSchema,
+  SandboxSessionModel,
+  sandboxSessionSchema,
+  sandboxSessionStatusSchema,
+  sandboxStatusSchema,
+  WorkstationConfigModel,
+  workstationConfigSchema,
+  type MuxBackend,
+  type Sandbox,
+  type SandboxProviderKind,
+  type SandboxSession,
+  type SandboxSessionStatus,
+  type SandboxStatus,
+  type WorkstationConfig,
+} from './sandbox.js'
 export {
   WorkspaceModel,
   workspaceSchema,

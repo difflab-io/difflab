@@ -1,0 +1,304 @@
+import {
+  OrganizationNotFoundError,
+  WorkspaceNotFoundError,
+  WorkspaceValidationError,
+  type DifflabDb,
+  type MuxBackend,
+  type WorkstationConfig,
+} from 'difflab-db'
+import { createAppLogger, type ILogLayer } from 'utils/logx'
+import type { AuthenticatedSession } from '../auth/index.js'
+import { getWebRuntime } from '../runtime.js'
+import {
+  createSandboxProviderFromEnv,
+  SandboxProviderUnavailableError,
+  type SandboxProvider,
+} from './providers.js'
+import { isValidEd25519PublicKey, signOpenSshUserCertificate } from './ssh-ca.js'
+import {
+  buildMuxAttachCommand,
+  buildSandboxInstanceName,
+  mergeWorkstationMiseToml,
+  sanitizeMuxSessionName,
+} from './workstation.js'
+
+// Types -----------------------------------------------------------------------
+/** Request payload for `POST /api/sandboxes/acquire`. */
+export type SandboxAcquireRequest = {
+  readonly orgSlug: string
+  readonly workspaceKey: string
+  readonly clientPublicKey: string
+  readonly muxBackend?: MuxBackend
+  readonly flowRunId?: string
+}
+
+/** Connection handle returned by `POST /api/sandboxes/acquire`. */
+export type SandboxHandle = {
+  readonly sandboxId: string
+  readonly sessionId: string
+  readonly instanceName: string
+  readonly transport: {
+    readonly kind: 'ssh'
+    readonly host: string
+    readonly port: number
+    readonly user: string
+    readonly hostPublicKey: string
+    readonly signedUserCert: string
+    readonly proxyCommand?: string
+  }
+  readonly mux: {
+    readonly backend: MuxBackend
+    readonly session: string
+    readonly attachCommand: string
+  }
+  readonly status: 'ready' | 'bootstrapping'
+}
+
+/** Injectable options for `SandboxService`. */
+export type SandboxServiceOptions = {
+  readonly db?: DifflabDb
+  readonly provider?: SandboxProvider | null
+  readonly sshCaPrivateKeyPem?: string
+  readonly certTtlMinutes?: number
+  readonly logger?: ILogLayer
+}
+
+/** Error thrown when a caller is not authorized to access an organization's sandbox. */
+export class SandboxForbiddenError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'SandboxForbiddenError'
+  }
+}
+
+// API -------------------------------------------------------------------------
+/** Domain service coordinating org workstation configs, `SandboxProvider`, and SSH User CA signing. */
+export class SandboxService {
+  private readonly injectedDb?: DifflabDb
+  private readonly injectedProvider?: SandboxProvider | null
+  private readonly sshCaPrivateKeyPem?: string
+  private readonly certTtlMinutes: number
+  private readonly logger: ILogLayer
+
+  constructor(options: SandboxServiceOptions = {}) {
+    this.injectedDb = options.db
+    this.injectedProvider = options.provider
+    this.sshCaPrivateKeyPem = options.sshCaPrivateKeyPem
+    this.certTtlMinutes = options.certTtlMinutes ?? 30
+    this.logger = options.logger ?? createAppLogger(['web', 'api', 'sandboxes'])
+  }
+
+  async getWorkstationConfig(
+    session: AuthenticatedSession,
+    orgSlug: string,
+  ): Promise<WorkstationConfig | null> {
+    const db = await this.getDb()
+    const org = await this.requireOrgMembership(db, session, orgSlug)
+    return await db.sandboxes.getWorkstationConfig(org.id)
+  }
+
+  async upsertWorkstationConfig(
+    session: AuthenticatedSession,
+    orgSlug: string,
+    input: { miseToml: string; fnoxToml?: string | null },
+  ): Promise<WorkstationConfig> {
+    const db = await this.getDb()
+    const org = await this.requireOrgMembership(db, session, orgSlug)
+    return await db.sandboxes.upsertWorkstationConfig({
+      organizationId: org.id,
+      miseToml: input.miseToml,
+      fnoxToml: input.fnoxToml ?? null,
+      updatedByUserId: session.userId,
+    })
+  }
+
+  async acquire(session: AuthenticatedSession, req: SandboxAcquireRequest): Promise<SandboxHandle> {
+    if (!session.userId) {
+      throw new SandboxForbiddenError(
+        'Authenticated user identity is required to acquire a sandbox',
+      )
+    }
+    if (!isValidEd25519PublicKey(req.clientPublicKey)) {
+      throw new WorkspaceValidationError('clientPublicKey must be a valid ssh-ed25519 public key')
+    }
+
+    const db = await this.getDb()
+    const org = await this.requireOrgMembership(db, session, req.orgSlug)
+    const workspaces = await db.workspaces.listWorkspaces({
+      organizationId: org.id,
+      userId: session.userId,
+    })
+    const workspace = workspaces.find(
+      (ws) => ws.key.toUpperCase() === req.workspaceKey.trim().toUpperCase(),
+    )
+    if (!workspace) {
+      throw new WorkspaceNotFoundError(`Workspace not found: ${req.workspaceKey}`)
+    }
+
+    const provider = this.resolveProvider()
+    const caKey = this.sshCaPrivateKeyPem ?? process.env.DIFFLAB_SANDBOX_SSH_CA_PRIVATE_KEY ?? ''
+    if (!caKey.trim()) {
+      throw new SandboxProviderUnavailableError(
+        'DIFFLAB_SANDBOX_SSH_CA_PRIVATE_KEY is not configured',
+      )
+    }
+
+    const user = await db.users.getUserById(session.userId)
+    const muxBackend: MuxBackend = req.muxBackend ?? user?.preferredMuxBackend ?? 'herdr'
+    const workstation = await db.sandboxes.getWorkstationConfig(org.id)
+    const instanceName = buildSandboxInstanceName(org.slug, session.userId)
+    const mergedMiseToml = mergeWorkstationMiseToml(workstation?.miseToml ?? '', instanceName)
+    const muxSession = sanitizeMuxSessionName(
+      req.flowRunId ? `flow-${req.flowRunId}` : `ws-${workspace.key}`,
+    )
+
+    const acquired = await provider.acquire({
+      orgId: org.id,
+      orgSlug: org.slug,
+      workspaceKey: workspace.key,
+      userId: session.userId,
+      instanceName,
+      mergedMiseToml,
+      fnoxToml: workstation?.fnoxToml ?? null,
+      muxBackend,
+      muxSession,
+      flowRunId: req.flowRunId,
+    })
+
+    const signedUserCert = await signOpenSshUserCertificate({
+      caPrivateKeyPem: caKey,
+      clientPublicKey: req.clientPublicKey,
+      principal: acquired.sshUser,
+      keyId: `${org.slug}/${session.userId}/${acquired.instanceName}`,
+      ttlMinutes: this.certTtlMinutes,
+    })
+
+    const sandbox = await db.sandboxes.upsertSandbox({
+      organizationId: org.id,
+      userId: session.userId,
+      providerKind: provider.kind,
+      externalId: acquired.externalId,
+      instanceName: acquired.instanceName,
+      status: acquired.status,
+      sshHost: acquired.sshHost,
+      sshPort: acquired.sshPort,
+      sshUser: acquired.sshUser,
+      hostPublicKey: acquired.hostPublicKey,
+      miseConfigSha256: workstation?.sha256 ?? null,
+    })
+
+    const sandboxSession = await db.sandboxes.createSandboxSession({
+      sandboxId: sandbox.id,
+      organizationId: org.id,
+      workspaceId: workspace.id,
+      userId: session.userId,
+      muxBackend,
+      muxSessionName: muxSession,
+      flowRunId: req.flowRunId ?? null,
+    })
+
+    this.logger
+      .withMetadata({
+        organization_slug: org.slug,
+        sandbox_id: sandbox.id,
+        session_id: sandboxSession.id,
+        mux_backend: muxBackend,
+        provider: provider.kind,
+      })
+      .info('Acquired sandbox session')
+
+    return {
+      sandboxId: sandbox.id,
+      sessionId: sandboxSession.id,
+      instanceName: sandbox.instanceName,
+      transport: {
+        kind: 'ssh',
+        host: acquired.sshHost,
+        port: acquired.sshPort,
+        user: acquired.sshUser,
+        hostPublicKey: acquired.hostPublicKey,
+        signedUserCert,
+        proxyCommand: acquired.proxyCommand,
+      },
+      mux: {
+        backend: muxBackend,
+        session: muxSession,
+        attachCommand: buildMuxAttachCommand(muxBackend, muxSession),
+      },
+      status: acquired.status,
+    }
+  }
+
+  async getStatus(
+    session: AuthenticatedSession,
+    sandboxId: string,
+  ): Promise<{ sandboxId: string; status: string; instanceName: string }> {
+    const db = await this.getDb()
+    const sandbox = await db.sandboxes.getSandboxById(sandboxId)
+    if (!sandbox) {
+      throw new WorkspaceNotFoundError(`Sandbox not found: ${sandboxId}`)
+    }
+    await this.requireOrgMembershipById(db, session, sandbox.organizationId)
+    const provider = this.resolveProvider()
+    const liveStatus = await provider.status(sandbox.externalId)
+    const mappedStatus = liveStatus === 'missing' ? 'terminated' : liveStatus
+    if (mappedStatus !== sandbox.status) {
+      await db.sandboxes.updateSandboxStatus(sandbox.id, mappedStatus)
+    }
+    return { sandboxId: sandbox.id, status: mappedStatus, instanceName: sandbox.instanceName }
+  }
+
+  async release(session: AuthenticatedSession, sandboxId: string): Promise<{ ok: true }> {
+    const db = await this.getDb()
+    const sandbox = await db.sandboxes.getSandboxById(sandboxId)
+    if (!sandbox) {
+      throw new WorkspaceNotFoundError(`Sandbox not found: ${sandboxId}`)
+    }
+    await this.requireOrgMembershipById(db, session, sandbox.organizationId)
+    const provider = this.resolveProvider()
+    await provider.release(sandbox.externalId)
+    await db.sandboxes.updateSandboxStatus(sandbox.id, 'stopped')
+    return { ok: true }
+  }
+
+  // Helpers -------------------------------------------------------------------
+  private async getDb(): Promise<DifflabDb> {
+    return this.injectedDb ?? (await getWebRuntime().getDb())
+  }
+
+  private resolveProvider(): SandboxProvider {
+    const provider =
+      this.injectedProvider !== undefined ? this.injectedProvider : createSandboxProviderFromEnv()
+    if (!provider) {
+      throw new SandboxProviderUnavailableError('No DIFFLAB_SANDBOX_PROVIDER is configured')
+    }
+    return provider
+  }
+
+  private async requireOrgMembership(
+    db: DifflabDb,
+    session: AuthenticatedSession,
+    orgSlug: string,
+  ) {
+    const org = await db.organizations.getOrganizationBySlug(orgSlug)
+    if (!org) {
+      throw new OrganizationNotFoundError(`Organization not found: ${orgSlug}`)
+    }
+    await this.requireOrgMembershipById(db, session, org.id)
+    return org
+  }
+
+  private async requireOrgMembershipById(
+    db: DifflabDb,
+    session: AuthenticatedSession,
+    organizationId: string,
+  ): Promise<void> {
+    if (!session.userId) {
+      throw new SandboxForbiddenError('Authenticated user is required')
+    }
+    const orgs = await db.organizations.listOrganizationsForUser(session.userId)
+    if (!orgs.some((org) => org.id === organizationId)) {
+      throw new SandboxForbiddenError('Caller is not a member of the target organization')
+    }
+  }
+}

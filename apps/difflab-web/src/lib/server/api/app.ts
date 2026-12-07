@@ -11,8 +11,10 @@ import { createHealthRoutes } from './routes/health.js'
 import { createNamespaceRoutes } from './routes/namespaces.js'
 import { createOrganizationRoutes } from './routes/organizations.js'
 import { createProjectRoutes } from './routes/projects.js'
+import { createSandboxRoutes } from './routes/sandboxes.js'
 import { createUserRoutes } from './routes/users.js'
 import { createWorkspaceRoutes } from './routes/workspaces.js'
+import { SandboxService } from '../sandboxes/service.js'
 import { AuthService } from './services/auth.js'
 import { OrganizationService } from './services/organizations.js'
 import { ProjectService } from './services/projects.js'
@@ -38,6 +40,7 @@ export function createApiApp(): Hono<ApiEnv> {
   const organizationService = new OrganizationService()
   const workspaceService = new WorkspaceService()
   const projectService = new ProjectService()
+  const sandboxService = new SandboxService()
   const versionService = new VersionService()
 
   app.use('*', loggingMiddleware)
@@ -51,6 +54,7 @@ export function createApiApp(): Hono<ApiEnv> {
   app.route('/organizations', createOrganizationRoutes(organizationService, authService))
   app.route('/workspaces', createWorkspaceRoutes(workspaceService, authService))
   app.route('/projects', createProjectRoutes(projectService, authService))
+  app.route('/sandboxes', createSandboxRoutes(sandboxService, authService))
 
   app.get(
     '/openapi',

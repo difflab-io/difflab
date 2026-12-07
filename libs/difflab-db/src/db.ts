@@ -11,6 +11,7 @@ import { createArtifactQueries } from './queries/artifacts.js'
 import { createGitRemoteQueries } from './queries/git-remotes.js'
 import { createLocalProfileQueries } from './queries/local-profile.js'
 import { createOrganizationQueries } from './queries/organizations.js'
+import { createSandboxQueries } from './queries/sandboxes.js'
 import { createTeamQueries } from './queries/teams.js'
 import { createUserQueries } from './queries/users.js'
 import { createWorkspaceQueries } from './queries/workspaces.js'
@@ -39,6 +40,7 @@ export class DifflabDb {
   readonly localProfile: ReturnType<typeof createLocalProfileQueries>
   readonly artifacts: ReturnType<typeof createArtifactQueries>
   readonly organizations: ReturnType<typeof createOrganizationQueries>
+  readonly sandboxes: ReturnType<typeof createSandboxQueries>
   readonly teams: ReturnType<typeof createTeamQueries>
   readonly users: ReturnType<typeof createUserQueries>
   private readonly kysely: Kysely<DifflabDatabase>
@@ -50,6 +52,7 @@ export class DifflabDb {
     this.localProfile = createLocalProfileQueries(kysely)
     this.artifacts = createArtifactQueries(kysely, dialect)
     this.organizations = createOrganizationQueries(kysely, dialect)
+    this.sandboxes = createSandboxQueries(kysely, dialect)
     this.teams = createTeamQueries(kysely, dialect)
     this.users = createUserQueries(kysely, dialect)
   }

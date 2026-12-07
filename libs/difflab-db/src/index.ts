@@ -30,6 +30,11 @@ export {
 } from './migrations.js'
 export type { ListArtifactsFilter, UpsertArtifactInput } from './queries/artifacts.js'
 export type { CreatedOrganization } from './queries/organizations.js'
+export type {
+  CreateSandboxSessionInput,
+  UpsertSandboxInput,
+  UpsertWorkstationConfigInput,
+} from './queries/sandboxes.js'
 export type { TransferWorkspaceInput, WorkspaceByHandleResult } from './queries/workspaces.js'
 export {
   ArtifactModel,
@@ -66,6 +71,16 @@ export {
   teamSlugSchema,
   UserModel,
   userSchema,
+  muxBackendSchema,
+  SandboxModel,
+  sandboxProviderKindSchema,
+  sandboxSchema,
+  SandboxSessionModel,
+  sandboxSessionSchema,
+  sandboxSessionStatusSchema,
+  sandboxStatusSchema,
+  WorkstationConfigModel,
+  workstationConfigSchema,
   validateOrganizationId,
   validateWorkspaceKey,
   WorkspaceModel,
@@ -92,6 +107,13 @@ export {
   type TeamMember,
   type TeamRole,
   type User,
+  type MuxBackend,
+  type Sandbox,
+  type SandboxProviderKind,
+  type SandboxSession,
+  type SandboxSessionStatus,
+  type SandboxStatus,
+  type WorkstationConfig,
   type Workspace,
   type WorkspaceVisibility,
   type WorkspaceWithRemotes,
