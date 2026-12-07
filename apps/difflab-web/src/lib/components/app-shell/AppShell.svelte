@@ -22,7 +22,7 @@
     themeService,
   } from '@cloudvoyant/helical-svelte'
   import { ForgeIcon, WorkspaceIcon, parseRepoRemote } from '@difflab/ui'
-  import { FileText, GitPullRequest, User, Workflow } from 'lucide-svelte'
+  import { GitPullRequest, ListChecks, User, Workflow } from 'lucide-svelte'
   import { DifflabLogo } from '../icons/index.js'
   import { appShellStyles } from './styles.js'
   import type { AppShellProps, ShellSection } from './types.js'
@@ -90,7 +90,7 @@
   {#if section === 'home'}
     <DifflabLogo class="size-6!" />
   {:else if section === 'plans'}
-    <FileText class="size-4 shrink-0" aria-hidden="true" />
+    <ListChecks class="size-4 shrink-0" aria-hidden="true" />
   {:else if section === 'flows'}
     <Workflow class="size-4 shrink-0" aria-hidden="true" />
   {:else}
