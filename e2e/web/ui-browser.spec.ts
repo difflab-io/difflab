@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { DifflabDb } from 'difflab-db'
@@ -84,6 +84,26 @@ describe('given difflab-web rendered in headless Chromium (zero external infra)'
     )
     await writeFile(join(planDir, 'logs.txt'), '2026-12-06T12:00:00Z [info] plan seeded\n', 'utf8')
 
+    // Seed an older YYMMDD plan with a strictly newer mtime to verify YYMMDD-first sorting & default selection
+    const olderPlanDir = join(
+      ctx.difflabHome,
+      'workspaces',
+      'UI1',
+      'github.com--difflab-io--difflab',
+      'plans',
+      '261110-older-plan',
+    )
+    await mkdir(olderPlanDir, { recursive: true })
+    const olderPlanFile = join(olderPlanDir, 'PLAN.md')
+    await writeFile(
+      olderPlanFile,
+      '# Older Synced Plan\n\n- **Status:** draft\n\nOlder plan body.\n',
+      'utf8',
+    )
+    const newerMtime = new Date(Date.now() + 60_000)
+    await utimes(olderPlanFile, newerMtime, newerMtime)
+    await utimes(olderPlanDir, newerMtime, newerMtime)
+
     const server = await ctx.startApiServer({ mode: 'local' })
     const browser = await launchBrowser()
     activeBrowser = browser
@@ -107,13 +127,69 @@ describe('given difflab-web rendered in headless Chromium (zero external infra)'
     await expectVisible(page.getByText('All repositories'))
     await page.screenshot({ path: join(ctx.rootDir, 'workspace-repo.png') })
 
-    // Act 2: Plans inbox — Prose, Mermaid SVG, CodeBlock, list toggle, right widget sidebar
-    await page.goto(`${server.serverUrl}/local/UI1/plans`, { waitUntil: 'networkidle' })
+    // Act 2: Plans inbox (with repoFilter) — ClipboardCheck icon, YYMMDD sort & default selection,
+    // clean repo formatting, Rev badge, optimistic highlight + loading skeleton, repoFilter preservation
+    await page.goto(
+      `${server.serverUrl}/local/UI1/plans?repoFilter=github.com--difflab-io--difflab`,
+      {
+        waitUntil: 'networkidle',
+      },
+    )
     await expectVisible(page.getByTestId('inbox-list-toolbar'))
     await expectVisible(page.getByTestId('inbox-content-toolbar'))
+    await expectVisible(
+      page.getByRole('link', { name: 'Plans' }).locator('svg.lucide-clipboard-check'),
+    )
+
+    const inboxRows = page.locator('[data-slot="inbox"] aside a')
+    expect(await inboxRows.nth(0).textContent()).toContain('Browser Render Plan')
+    expect(await inboxRows.nth(0).textContent()).toContain('Dec 6, 2026')
+    expect(await inboxRows.nth(0).textContent()).toContain('difflab-io/difflab')
+    expect(await inboxRows.nth(0).textContent()).not.toContain('github.com--difflab-io--difflab')
+    expect(await inboxRows.nth(0).getAttribute('aria-current')).toBe('page')
+    expect(await inboxRows.nth(1).textContent()).toContain('Older Synced Plan')
+    expect(await inboxRows.nth(1).textContent()).toContain('Nov 10, 2026')
+
+    const detailHeader = page.locator('[data-slot="inbox"] section header').first()
+    expect(await detailHeader.textContent()).toContain('Browser Render Plan')
+    expect(await detailHeader.textContent()).toContain('Rev 1')
+    expect(await detailHeader.textContent()).toContain('difflab-io/difflab')
+    expect(await detailHeader.textContent()).not.toContain('github.com--difflab-io--difflab')
+    await expectVisible(detailHeader.locator('[data-repo-forge="github"]'))
+
     await expectVisible(page.locator('[data-code-block]').first())
     await page.locator('[data-mermaid-state="done"] svg').first().waitFor({ timeout: 15_000 })
     await page.screenshot({ path: join(ctx.rootDir, 'plans.png') })
+
+    // Verify optimistic highlight + loading skeleton + ?repoFilter preservation when clicking another plan
+    let releaseDataRequest: (() => void) | null = null
+    const dataRequestBlocked = new Promise<void>((resolve) => {
+      releaseDataRequest = resolve
+    })
+    let interceptedOnce = false
+    await page.route('**/__data.json*', async (route) => {
+      if (!interceptedOnce) {
+        interceptedOnce = true
+        await dataRequestBlocked
+      }
+      await route.continue()
+    })
+
+    await inboxRows.nth(1).click()
+    expect(await inboxRows.nth(1).getAttribute('aria-current')).toBe('page')
+    await expectVisible(page.getByTestId('artifact-loading-skeleton'))
+    releaseDataRequest!()
+
+    await page.waitForURL(/slug=261110-older-plan/)
+    expect(page.url()).toContain('repoFilter=github.com--difflab-io--difflab')
+    await expectVisible(page.getByText('Older plan body.'))
+    await page.unroute('**/__data.json*')
+
+    // Switch back to Browser Render Plan for widget checks
+    await inboxRows.nth(0).click()
+    await page.waitForURL(/slug=261206-browser-plan/)
+    expect(page.url()).toContain('repoFilter=github.com--difflab-io--difflab')
+    await expectVisible(page.locator('[data-code-block]').first())
 
     // Toggle inbox list pane closed and open
     await page.getByTestId('toggle-inbox-list').click()
