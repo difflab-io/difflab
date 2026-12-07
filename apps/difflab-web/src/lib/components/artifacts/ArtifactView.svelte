@@ -28,32 +28,36 @@
     emptyMessage,
   }: ArtifactViewProps = $props()
 
-  const initialFiles = Array.isArray(files) ? files : []
-  let resolvedFiles = $state<ReadonlyArray<UiArtifactFile>>(initialFiles)
-  let loadingDetail = $state(!Array.isArray(files))
+  let asyncFiles = $state<ReadonlyArray<UiArtifactFile> | null>(null)
+  let asyncLoading = $state(false)
   let pendingItem = $state<{ title: string; status: string | null; repoSlug: string } | null>(null)
+
+  const resolvedFiles = $derived<ReadonlyArray<UiArtifactFile>>(
+    Array.isArray(files) ? files : (asyncFiles ?? []),
+  )
+  const loadingDetail = $derived(asyncLoading || (!Array.isArray(files) && asyncFiles === null))
 
   $effect(() => {
     const source = files
     if (Array.isArray(source)) {
-      resolvedFiles = source
-      loadingDetail = false
+      asyncFiles = null
+      asyncLoading = false
       pendingItem = null
       return
     }
     let cancelled = false
-    loadingDetail = true
+    asyncLoading = true
     Promise.resolve(source)
       .then((loaded) => {
         if (cancelled) return
-        resolvedFiles = loaded
-        loadingDetail = false
+        asyncFiles = loaded
+        asyncLoading = false
         pendingItem = null
       })
       .catch(() => {
         if (cancelled) return
-        resolvedFiles = []
-        loadingDetail = false
+        asyncFiles = []
+        asyncLoading = false
         pendingItem = null
       })
     return () => {
@@ -240,7 +244,7 @@
       status: matched?.status ?? inboxItem.status ?? null,
       repoSlug: matched?.repoSlug ?? '',
     }
-    loadingDetail = true
+    asyncLoading = true
   }}
 >
   {#snippet listToolbarActions()}

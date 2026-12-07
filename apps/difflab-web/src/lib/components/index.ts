@@ -21,6 +21,7 @@ export {
 } from './artifacts/index.js'
 export { DifflabLogo } from './icons/index.js'
 export { LandingPage, type LandingPageProps } from './landing/index.js'
+export { WorkspaceSettingsDialog } from './workspace-settings/index.js'
 export {
   FileExplorerWidget,
   LogsWidget,

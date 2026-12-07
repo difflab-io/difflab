@@ -17,7 +17,6 @@ export {
 export {
   WORKSPACE_COLORS,
   WORKSPACE_ICONS,
-  WorkspaceSettingsDialog,
   WorkspaceIcon,
   resolveWorkspaceColorHex,
   resolveWorkspaceIconId,

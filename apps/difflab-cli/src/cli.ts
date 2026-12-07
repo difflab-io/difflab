@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { Command } from 'commander'
+import { Command, Option } from 'commander'
 import { DifflabApiError, DifflabUpgradeRequiredError, type DifflabClient } from 'difflab-client-ts'
 import {
   readRepoConfig,
@@ -71,6 +71,8 @@ export function createProgram(
     .name('difflab')
     .description('Difflab CLI and local MCP server')
     .version(version)
+    .option('-v, --verbose', 'Enable verbose debug logging')
+    .option('--log <level>', 'Log level: trace|debug|info|warning|error|fatal')
 
   program.action(() => program.outputHelp())
 
@@ -130,7 +132,12 @@ export function createProgram(
     .option('--workspace <key>', 'Limit sync to a single workspace key')
     .option('--repo <slug>', 'Limit sync to a single repository slug or owner/repo')
     .option('--dry-run', 'Preview uploads, downloads, and conflicts without modifying files')
-    .option('--prefer <side>', 'Resolve two-sided conflicts using local or remote')
+    .addOption(
+      new Option('--prefer <side>', 'Resolve two-sided conflicts using local or remote').choices([
+        'local',
+        'remote',
+      ]),
+    )
     .option('--json', 'Output machine-readable JSON summary')
     .action(
       async (flags: {
@@ -138,12 +145,9 @@ export function createProgram(
         workspace?: string
         repo?: string
         dryRun?: boolean
-        prefer?: string
+        prefer?: 'local' | 'remote'
         json?: boolean
       }) => {
-        if (flags.prefer && flags.prefer !== 'local' && flags.prefer !== 'remote') {
-          throw new ProjectSetupError('--prefer must be either "local" or "remote"')
-        }
         const { runDifflabSync } = await import('./commands/sync.js')
         await runDifflabSync({
           home: options.home,
@@ -152,7 +156,7 @@ export function createProgram(
           workspace: flags.workspace,
           repo: flags.repo,
           dryRun: flags.dryRun,
-          prefer: flags.prefer as 'local' | 'remote' | undefined,
+          prefer: flags.prefer,
           json: flags.json,
           client: options.client,
           clientVersion: version,

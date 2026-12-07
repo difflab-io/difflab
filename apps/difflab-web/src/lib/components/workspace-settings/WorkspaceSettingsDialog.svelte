@@ -15,14 +15,14 @@
     ToggleGroup,
     ToggleGroupItem,
   } from '@cloudvoyant/helical-svelte'
-  import { X } from 'lucide-svelte'
   import {
     WORKSPACE_COLORS,
     WORKSPACE_ICONS,
+    WorkspaceIcon,
     resolveWorkspaceColorHex,
     resolveWorkspaceIconId,
-  } from './constants.js'
-  import WorkspaceIcon from './WorkspaceIcon.svelte'
+  } from '@difflab/ui'
+  import { X } from 'lucide-svelte'
 
   let {
     open,

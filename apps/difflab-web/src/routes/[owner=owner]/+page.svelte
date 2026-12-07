@@ -22,7 +22,8 @@
     Notice,
     VStack,
   } from '@cloudvoyant/helical-svelte'
-  import { WorkspaceIcon, WorkspaceSettingsDialog } from '@difflab/ui'
+  import { WorkspaceIcon } from '@difflab/ui'
+  import { WorkspaceSettingsDialog } from '$lib/components'
   import { AppShell, type ShellWorkspaceOption } from '$lib/components/index.js'
   import { Pencil, X } from 'lucide-svelte'
   import type { PageData } from './$types.js'
