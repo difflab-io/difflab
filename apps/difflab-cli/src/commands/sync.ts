@@ -633,7 +633,13 @@ async function scanLocalStore(storeRoot: string): Promise<ScannedFile[]> {
 
     const slugEntries = await readdir(kindPath, { withFileTypes: true })
     for (const slugEntry of slugEntries) {
-      if (!slugEntry.isDirectory() || slugEntry.isSymbolicLink()) continue
+      if (
+        !slugEntry.isDirectory() ||
+        slugEntry.isSymbolicLink() ||
+        slugEntry.name.startsWith('.')
+      ) {
+        continue
+      }
       const slug = slugEntry.name
       const artifactRoot = join(kindPath, slug)
       await walkArtifactFiles(storeRoot, artifactRoot, kind, slug, '', results)
@@ -653,6 +659,7 @@ async function walkArtifactFiles(
   const currentDir = join(artifactRoot, relPrefix)
   const entries = await readdir(currentDir, { withFileTypes: true })
   for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue
     const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name
     const fullPath = join(artifactRoot, rel)
     if (entry.isSymbolicLink()) {

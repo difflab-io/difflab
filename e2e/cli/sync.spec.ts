@@ -197,12 +197,26 @@ describe('given cloud mode with PGlite and the S3 emulator', () => {
     const alphaRepo1 = join(ctx.difflabHome, 'workspaces', 'ALPHA', 'github.com--difflab-io--one')
     const alphaRepo2 = join(ctx.difflabHome, 'workspaces', 'ALPHA', 'github.com--difflab-io--two')
     const betaRepo1 = join(ctx.difflabHome, 'workspaces', 'BETA', 'github.com--difflab-io--three')
-    await mkdir(join(alphaRepo1, 'plans', '261206-alpha-one'), { recursive: true })
+    await mkdir(join(alphaRepo1, 'plans', '261206-alpha-one', 'revisions', '1'), {
+      recursive: true,
+    })
+    await mkdir(join(alphaRepo1, 'plans', '261206-alpha-one', '.hidden-dir'), { recursive: true })
     await mkdir(join(alphaRepo2, 'reviews', '261206-alpha-two'), { recursive: true })
     await mkdir(join(betaRepo1, 'plans', '261206-beta-one'), { recursive: true })
     await writeFile(
       join(alphaRepo1, 'plans', '261206-alpha-one', 'PLAN.md'),
       '# Alpha One\n\n- **Status:** draft\n',
+      'utf8',
+    )
+    await writeFile(
+      join(alphaRepo1, 'plans', '261206-alpha-one', 'revisions', '1', '.complete'),
+      '',
+      'utf8',
+    )
+    await writeFile(join(alphaRepo1, 'plans', '261206-alpha-one', '.DS_Store'), 'junk', 'utf8')
+    await writeFile(
+      join(alphaRepo1, 'plans', '261206-alpha-one', '.hidden-dir', 'ignored.md'),
+      '# Ignored\n',
       'utf8',
     )
     await writeFile(
