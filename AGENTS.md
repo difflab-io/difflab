@@ -17,8 +17,8 @@
 - Keep one major model or entity per file.
 - Keep `libs/ui` limited to generic, domain-agnostic UI primitives; place app-specific shell, widgets, and domain views inside `apps/difflab-web/src/lib/components`.
 - Keep package `src/index.ts` entry points limited to re-exports and put implementation in dedicated modules.
-- [Proposed] Place generic Git remote parsing and local Git config helpers in `libs/utils/src/gitx.ts` rather than duplicating them in UI or app packages.
-- [Proposed] Keep CLI command handlers (`src/commands/*.ts`) thin by delegating domain workflows (such as auth, sync, and workspace operations) to dedicated service modules with injected dependencies.
+- Place generic Git remote parsing and local Git config helpers in `libs/utils` (`gitx.ts` for Node/CLI git helpers, `git-remote.ts` for browser-safe remote parsing) rather than duplicating them in UI or app packages.
+- Keep CLI command handlers (`src/commands/*.ts`) thin by delegating domain workflows (such as auth, sync, and workspace operations) to dedicated service modules with injected dependencies.
 
 ### Project conventions
 
