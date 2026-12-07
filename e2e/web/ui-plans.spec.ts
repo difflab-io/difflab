@@ -147,14 +147,25 @@ describe('given difflab-web in cloud mode with synced plans from two users', () 
     const mineHtml = await mineRes.text()
     const allRes = await fetch(`${server.serverUrl}/cloudvoyant/DIFF/plans?author=all`, { headers })
     const allHtml = await allRes.text()
+    const filteredRes = await fetch(
+      `${server.serverUrl}/cloudvoyant/DIFF/plans?author=all&repoFilter=${encodeURIComponent(repoSlug)}`,
+      { headers },
+    )
+    const filteredHtml = await filteredRes.text()
 
     // Assert
     expect(mineRes.status).toBe(200)
     expect(mineHtml).toContain('Alice Cloud Plan')
+    expect(mineHtml).toContain('Dec 5, 2026')
     expect(mineHtml).not.toContain('Bob Cloud Plan')
     expect(allRes.status).toBe(200)
     expect(allHtml).toContain('Alice Cloud Plan')
     expect(allHtml).toContain('Bob Cloud Plan')
+    expect(filteredRes.status).toBe(200)
+    expect(filteredHtml).toContain(
+      `author=all&amp;repoFilter=${encodeURIComponent(repoSlug)}&amp;repo=${encodeURIComponent(repoSlug)}&amp;slug=261205-alice`,
+    )
+    expect(filteredHtml).toContain(`author=mine&amp;repoFilter=${encodeURIComponent(repoSlug)}`)
   })
 })
 

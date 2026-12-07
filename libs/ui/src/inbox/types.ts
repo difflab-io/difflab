@@ -32,6 +32,7 @@ export type InboxProps = {
   readonly emptyMessage: string
   readonly defaultFilter?: InboxFilterMode
   readonly defaultSort?: InboxSortMode
+  readonly onSelect?: (item: InboxItem) => void
   readonly listToolbarActions?: Snippet
   readonly contentTabs?: Snippet
   readonly contentToolbarActions?: Snippet

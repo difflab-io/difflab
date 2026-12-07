@@ -18,6 +18,7 @@
     emptyMessage,
     defaultFilter = 'all',
     defaultSort = 'newest',
+    onSelect,
     listToolbarActions,
     contentTabs,
     contentToolbarActions,
@@ -30,6 +31,14 @@
   let listOpen = $state(true)
   let listWidth = $state(272)
   let resizingList = $state(false)
+  let pendingSelectedId = $state<string | null>(null)
+
+  $effect(() => {
+    void selectedId
+    pendingSelectedId = null
+  })
+
+  const activeSelectedId = $derived(pendingSelectedId ?? selectedId)
 
   $effect(() => {
     filterMode = defaultFilter
@@ -156,8 +165,14 @@
           {#each visibleItems as item (item.id)}
             <a
               href={item.href}
-              class={inboxStyles.row({ selected: item.id === selectedId })}
-              aria-current={item.id === selectedId ? 'page' : undefined}
+              class={inboxStyles.row({ selected: item.id === activeSelectedId })}
+              aria-current={item.id === activeSelectedId ? 'page' : undefined}
+              onclick={() => {
+                if (item.id !== selectedId) {
+                  pendingSelectedId = item.id
+                  onSelect?.(item)
+                }
+              }}
             >
               <div class="truncate">{item.title}</div>
               {#if item.subtitle || item.status}

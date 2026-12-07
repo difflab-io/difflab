@@ -22,7 +22,7 @@
     themeService,
   } from '@cloudvoyant/helical-svelte'
   import { ForgeIcon, WorkspaceIcon, parseRepoRemote } from '@difflab/ui'
-  import { GitPullRequest, ListChecks, User, Workflow } from 'lucide-svelte'
+  import { ClipboardCheck, GitPullRequest, User, Workflow } from 'lucide-svelte'
   import { DifflabLogo } from '../icons/index.js'
   import { appShellStyles } from './styles.js'
   import type { AppShellProps, ShellSection } from './types.js'
@@ -63,6 +63,13 @@
   const activeNavItem = $derived(navItems.find((item) => item.id === activeSection) ?? navItems[0])
   const activeSuffix = $derived(activeNavItem?.suffix ?? '')
 
+  let pendingSection = $state<ShellSection | null>(null)
+  $effect(() => {
+    void activeSection
+    pendingSection = null
+  })
+  const effectiveActiveSection = $derived(pendingSection ?? activeSection)
+
   const activeWorkspaceOption = $derived(
     workspaceKey ? (workspaces.find((ws) => ws.key === workspaceKey) ?? null) : null,
   )
@@ -90,7 +97,7 @@
   {#if section === 'home'}
     <DifflabLogo class="size-6!" />
   {:else if section === 'plans'}
-    <ListChecks class="size-4 shrink-0" aria-hidden="true" />
+    <ClipboardCheck class="size-4 shrink-0" aria-hidden="true" />
   {:else if section === 'flows'}
     <Workflow class="size-4 shrink-0" aria-hidden="true" />
   {:else}
@@ -116,10 +123,13 @@
               href={item.id === 'home' || !hasRealOwner
                 ? '/'
                 : `${basePath}${item.suffix}${repoQuery}`}
-              isActive={activeSection === item.id}
+              isActive={effectiveActiveSection === item.id}
               tooltip={item.label}
               aria-label={item.label}
               class={item.id === 'home' ? 'group-data-[collapsible=icon]:p-1!' : undefined}
+              onclick={() => {
+                if (item.id !== activeSection) pendingSection = item.id
+              }}
             >
               {#snippet icon()}
                 {@render sectionIcon(item.id)}

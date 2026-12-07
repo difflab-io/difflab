@@ -1,10 +1,11 @@
 import { error, redirect } from '@sveltejs/kit'
 import type { ArtifactKind, WorkspaceWithRemotes } from 'difflab-db'
-import type {
-  ShellAccountOption,
-  ShellWorkspaceOption,
-  UiArtifactFile,
-  UiArtifactItem,
+import {
+  artifactSortKey,
+  type ShellAccountOption,
+  type ShellWorkspaceOption,
+  type UiArtifactFile,
+  type UiArtifactItem,
 } from '$lib/components/index.js'
 import { ArtifactService } from './api/services/artifacts.js'
 import type { AuthenticatedSession } from './auth/index.js'
@@ -241,8 +242,9 @@ export async function loadArtifactPageData(input: {
   defaultFilter: 'mine' | 'all'
   url: URL
   sectionPath: 'plans' | 'flows' | 'reviews'
+  streamDetail?: boolean
 }) {
-  const { resolved, kind, defaultFilter, url, sectionPath } = input
+  const { resolved, kind, defaultFilter, url, sectionPath, streamDetail = false } = input
   const rawAuthor = url.searchParams.get('author')?.toLowerCase()
   const authorFilter: 'mine' | 'all' =
     resolved.mode === 'local'
@@ -266,6 +268,9 @@ export async function loadArtifactPageData(input: {
       createdByUserId: authorFilter === 'mine' && resolved.userId ? resolved.userId : undefined,
     },
   )
+  summaries.sort((a, b) =>
+    artifactSortKey(b.slug, b.updatedAt).localeCompare(artifactSortKey(a.slug, a.updatedAt)),
+  )
 
   const basePath = `/${encodeURIComponent(resolved.owner)}/${encodeURIComponent(resolved.workspace.key)}/${sectionPath}`
   const authorQuery = resolved.mode === 'cloud' ? `author=${authorFilter}` : ''
@@ -273,6 +278,7 @@ export async function loadArtifactPageData(input: {
   const items: UiArtifactItem[] = summaries.map((item) => {
     const params = new URLSearchParams()
     if (authorQuery) params.set('author', authorFilter)
+    if (filterRepo) params.set('repoFilter', filterRepo)
     params.set('repo', item.repoSlug)
     params.set('slug', item.slug)
     if (item.createdByUserId) params.set('ownerUser', item.createdByUserId)
@@ -303,8 +309,8 @@ export async function loadArtifactPageData(input: {
         )
       : items[0]) ?? null
 
-  let files: UiArtifactFile[] = []
-  if (selected) {
+  const loadFiles = async (): Promise<UiArtifactFile[]> => {
+    if (!selected) return []
     const detail = await artifactService.getDetailForOrganization(resolved.organizationId, {
       workspaceKey: resolved.workspace.key,
       kind,
@@ -312,22 +318,32 @@ export async function loadArtifactPageData(input: {
       slug: selected.slug,
       createdByUserId: selected.createdByUserId ?? undefined,
     })
-    if (detail) {
-      files = detail.files.map((file) => ({
-        relativePath: file.relativePath,
-        rawText: file.content,
-        html: file.relativePath.endsWith('.md') ? renderSafeMarkdown(file.content) : undefined,
-        blocks: file.relativePath.endsWith('.md')
-          ? renderSafeMarkdownBlocks(file.content)
-          : undefined,
-      }))
-    }
+    if (!detail) return []
+    return detail.files.map((file) => ({
+      relativePath: file.relativePath,
+      rawText: file.content,
+      html: file.relativePath.endsWith('.md') ? renderSafeMarkdown(file.content) : undefined,
+      blocks: file.relativePath.endsWith('.md')
+        ? renderSafeMarkdownBlocks(file.content)
+        : undefined,
+    }))
+  }
+
+  const files: UiArtifactFile[] | Promise<UiArtifactFile[]> = streamDetail
+    ? loadFiles()
+    : await loadFiles()
+
+  const mineParams = new URLSearchParams({ author: 'mine' })
+  const allParams = new URLSearchParams({ author: 'all' })
+  if (filterRepo) {
+    mineParams.set('repoFilter', filterRepo)
+    allParams.set('repoFilter', filterRepo)
   }
 
   return {
     authorFilter,
-    mineHref: `${basePath}?author=mine`,
-    allHref: `${basePath}?author=all`,
+    mineHref: `${basePath}?${mineParams.toString()}`,
+    allHref: `${basePath}?${allParams.toString()}`,
     items,
     selectedId: selected?.id ?? null,
     selectedTitle: selected?.title ?? null,
@@ -344,8 +360,9 @@ export async function loadOwnerArtifactPageData(input: {
   defaultFilter: 'mine' | 'all'
   url: URL
   sectionPath: 'plans' | 'flows' | 'reviews'
+  streamDetail?: boolean
 }) {
-  const { resolved, kind, defaultFilter, url, sectionPath } = input
+  const { resolved, kind, defaultFilter, url, sectionPath, streamDetail = false } = input
   const rawAuthor = url.searchParams.get('author')?.toLowerCase()
   const authorFilter: 'mine' | 'all' =
     resolved.mode === 'local'
@@ -374,7 +391,11 @@ export async function loadOwnerArtifactPageData(input: {
     }
   }
 
-  allEntries.sort((a, b) => b.summary.updatedAt.localeCompare(a.summary.updatedAt))
+  allEntries.sort((a, b) =>
+    artifactSortKey(b.summary.slug, b.summary.updatedAt).localeCompare(
+      artifactSortKey(a.summary.slug, a.summary.updatedAt),
+    ),
+  )
 
   const basePath = `/${encodeURIComponent(resolved.owner)}/${sectionPath}`
   const items: Array<UiArtifactItem & { workspaceKey: string }> = allEntries.map(
@@ -416,8 +437,8 @@ export async function loadOwnerArtifactPageData(input: {
         )
       : allEntries[0]) ?? null
 
-  let files: UiArtifactFile[] = []
-  if (selectedEntry) {
+  const loadFiles = async (): Promise<UiArtifactFile[]> => {
+    if (!selectedEntry) return []
     const detail = await artifactService.getDetailForOrganization(resolved.organizationId, {
       workspaceKey: selectedEntry.workspaceKey,
       kind,
@@ -425,17 +446,20 @@ export async function loadOwnerArtifactPageData(input: {
       slug: selectedEntry.summary.slug,
       createdByUserId: selectedEntry.summary.createdByUserId ?? undefined,
     })
-    if (detail) {
-      files = detail.files.map((file) => ({
-        relativePath: file.relativePath,
-        rawText: file.content,
-        html: file.relativePath.endsWith('.md') ? renderSafeMarkdown(file.content) : undefined,
-        blocks: file.relativePath.endsWith('.md')
-          ? renderSafeMarkdownBlocks(file.content)
-          : undefined,
-      }))
-    }
+    if (!detail) return []
+    return detail.files.map((file) => ({
+      relativePath: file.relativePath,
+      rawText: file.content,
+      html: file.relativePath.endsWith('.md') ? renderSafeMarkdown(file.content) : undefined,
+      blocks: file.relativePath.endsWith('.md')
+        ? renderSafeMarkdownBlocks(file.content)
+        : undefined,
+    }))
   }
+
+  const files: UiArtifactFile[] | Promise<UiArtifactFile[]> = streamDetail
+    ? loadFiles()
+    : await loadFiles()
 
   return {
     authorFilter,

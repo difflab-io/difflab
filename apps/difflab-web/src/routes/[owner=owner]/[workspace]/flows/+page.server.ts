@@ -1,7 +1,7 @@
 import { loadArtifactPageData, resolveUiWorkspace } from '$lib/server/ui-loader.js'
 import type { PageServerLoad } from './$types.js'
 
-export const load: PageServerLoad = async ({ params, locals, url }) => {
+export const load: PageServerLoad = async ({ params, locals, url, isDataRequest }) => {
   const resolved = await resolveUiWorkspace({
     owner: params.owner,
     workspaceKey: params.workspace,
@@ -13,5 +13,6 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
     defaultFilter: 'mine',
     url,
     sectionPath: 'flows',
+    streamDetail: isDataRequest,
   })
 }

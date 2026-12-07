@@ -9,7 +9,10 @@ export {
 } from './app-shell/index.js'
 export {
   ArtifactView,
+  artifactSortKey,
   artifactViewStyles,
+  formatArtifactDate,
+  parseSlugDateIso,
   type ArtifactViewProps,
   type UiArtifactFile,
   type UiArtifactItem,

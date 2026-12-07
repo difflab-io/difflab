@@ -2,7 +2,7 @@
   import { Badge, HStack, Prose, VStack } from '@cloudvoyant/helical-svelte'
   import { CodeBlock } from '@cloudvoyant/helical-svelte/code-block'
   import { Mermaid } from '@cloudvoyant/helical-svelte/mermaid'
-  import { Inbox, inboxStyles, type InboxGroup } from '@difflab/ui'
+  import { ForgeIcon, Inbox, inboxStyles, parseRepoRemote, type InboxGroup } from '@difflab/ui'
   import { Blocks, X } from 'lucide-svelte'
   import {
     FileExplorerWidget,
@@ -10,6 +10,7 @@
     WidgetSidebar,
     type WidgetDefinition,
   } from '../widgets/index.js'
+  import { artifactSortKey, formatArtifactDate } from './date.js'
   import { artifactViewStyles } from './styles.js'
   import type { ArtifactViewProps, UiArtifactFile } from './types.js'
 
@@ -28,6 +29,43 @@
     emptyMessage,
   }: ArtifactViewProps = $props()
 
+  const initialFiles = Array.isArray(files) ? files : []
+  let resolvedFiles = $state<ReadonlyArray<UiArtifactFile>>(initialFiles)
+  let loadingDetail = $state(!Array.isArray(files))
+  let pendingItem = $state<{ title: string; status: string | null; repoSlug: string } | null>(null)
+
+  $effect(() => {
+    const source = files
+    if (Array.isArray(source)) {
+      resolvedFiles = source
+      loadingDetail = false
+      pendingItem = null
+      return
+    }
+    let cancelled = false
+    loadingDetail = true
+    Promise.resolve(source)
+      .then((loaded) => {
+        if (cancelled) return
+        resolvedFiles = loaded
+        loadingDetail = false
+        pendingItem = null
+      })
+      .catch(() => {
+        if (cancelled) return
+        resolvedFiles = []
+        loadingDetail = false
+        pendingItem = null
+      })
+    return () => {
+      cancelled = true
+    }
+  })
+
+  const displayTitle = $derived(pendingItem?.title ?? selectedTitle)
+  const displayStatus = $derived(pendingItem ? pendingItem.status : selectedStatus)
+  const displayRepoSlug = $derived(pendingItem?.repoSlug ?? selectedRepoSlug)
+
   const sectionKind = $derived.by((): 'plans' | 'reviews' | 'flows' => {
     const normalized = heading.toLowerCase()
     if (normalized === 'reviews') return 'reviews'
@@ -36,11 +74,11 @@
   })
 
   const revisionCount = $derived(
-    files.filter((file) => file.relativePath.startsWith('revisions/')).length,
+    resolvedFiles.filter((file) => file.relativePath.startsWith('revisions/')).length,
   )
 
   const logFile = $derived(
-    files.find(
+    resolvedFiles.find(
       (file) =>
         /(^|\/)logs?\.txt$/i.test(file.relativePath) ||
         /(^|\/)logs?\.jsonl?$/i.test(file.relativePath),
@@ -59,13 +97,13 @@
     const preferredName =
       sectionKind === 'plans' ? 'PLAN.md' : sectionKind === 'reviews' ? 'REVIEW.md' : 'FLOW.md'
     return (
-      files.find((file) => file.relativePath === preferredName) ??
-      files.find(
+      resolvedFiles.find((file) => file.relativePath === preferredName) ??
+      resolvedFiles.find(
         (file) =>
           !file.relativePath.startsWith('revisions/') &&
           file.relativePath !== logFile?.relativePath,
       ) ??
-      files[0] ??
+      resolvedFiles[0] ??
       null
     )
   })
@@ -85,16 +123,16 @@
   const widgets = $derived.by((): WidgetDefinition[] => {
     if (sectionKind === 'plans') {
       return [
-        { id: 'explorer', label: 'Files', icon: 'explorer', badge: files.length },
+        { id: 'explorer', label: 'Files', icon: 'explorer', badge: resolvedFiles.length },
         { id: 'logs', label: 'Logs', icon: 'logs', badge: logEntryCount },
       ]
     }
     if (sectionKind === 'reviews') {
-      return [{ id: 'explorer', label: 'Files', icon: 'explorer', badge: files.length }]
+      return [{ id: 'explorer', label: 'Files', icon: 'explorer', badge: resolvedFiles.length }]
     }
     return [
       { id: 'logs', label: 'Logs', icon: 'logs', badge: logEntryCount },
-      { id: 'explorer', label: 'Files', icon: 'explorer', badge: files.length },
+      { id: 'explorer', label: 'Files', icon: 'explorer', badge: resolvedFiles.length },
     ]
   })
 
@@ -103,32 +141,55 @@
   )
 
   const activeFile = $derived(
-    files.find((file) => file.relativePath === activeTabPath) ?? primaryFile,
+    resolvedFiles.find((file) => file.relativePath === activeTabPath) ?? primaryFile,
   )
 
-  const explorerPaths = $derived(files.map((file) => file.relativePath))
+  const explorerPaths = $derived(resolvedFiles.map((file) => file.relativePath))
+
+  function formatRepoDisplay(raw: string | null | undefined): {
+    workspacePrefix: string | null
+    forge: ReturnType<typeof parseRepoRemote>['forge']
+    displayName: string
+  } | null {
+    if (!raw?.trim()) return null
+    const slashIdx = raw.indexOf(' / ')
+    const workspacePrefix = slashIdx >= 0 ? raw.slice(0, slashIdx).trim() : null
+    const slugPart = slashIdx >= 0 ? raw.slice(slashIdx + 3).trim() : raw.trim()
+    const parsed = parseRepoRemote(null, slugPart)
+    return {
+      workspacePrefix,
+      forge: parsed.forge,
+      displayName: parsed.displayName,
+    }
+  }
+
+  const displayRepo = $derived(formatRepoDisplay(displayRepoSlug))
+
+  function toInboxItem(item: (typeof items)[number], status: string) {
+    const dateLabel = formatArtifactDate(item.slug, item.updatedAt)
+    const repo = formatRepoDisplay(item.repoSlug)
+    const repoLabel = repo
+      ? repo.workspacePrefix
+        ? `${repo.workspacePrefix} · ${repo.displayName}`
+        : repo.displayName
+      : item.repoSlug
+    return {
+      id: item.id,
+      title: item.title,
+      subtitle: dateLabel ? `${dateLabel} · ${repoLabel}` : repoLabel,
+      status,
+      href: item.href,
+      sortKey: artifactSortKey(item.slug, item.updatedAt),
+    }
+  }
 
   const groups = $derived.by((): InboxGroup[] => {
     const active = items
       .filter((item) => (item.status ?? '').toLowerCase() !== 'completed')
-      .map((item) => ({
-        id: item.id,
-        title: item.title,
-        subtitle: item.repoSlug,
-        status: item.status ?? 'draft',
-        href: item.href,
-        sortKey: item.id,
-      }))
+      .map((item) => toInboxItem(item, item.status ?? 'draft'))
     const completed = items
       .filter((item) => (item.status ?? '').toLowerCase() === 'completed')
-      .map((item) => ({
-        id: item.id,
-        title: item.title,
-        subtitle: item.repoSlug,
-        status: 'completed',
-        href: item.href,
-        sortKey: item.id,
-      }))
+      .map((item) => toInboxItem(item, 'completed'))
     return [
       { id: 'active', label: 'Active', items: active },
       { id: 'completed', label: 'Completed', items: completed },
@@ -168,7 +229,21 @@
   }
 </script>
 
-<Inbox {heading} {groups} {selectedId} {emptyMessage}>
+<Inbox
+  {heading}
+  {groups}
+  {selectedId}
+  {emptyMessage}
+  onSelect={(inboxItem) => {
+    const matched = items.find((entry) => entry.id === inboxItem.id)
+    pendingItem = {
+      title: matched?.title ?? inboxItem.title,
+      status: matched?.status ?? inboxItem.status ?? null,
+      repoSlug: matched?.repoSlug ?? '',
+    }
+    loadingDetail = true
+  }}
+>
   {#snippet listToolbarActions()}
     {#if mode === 'cloud'}
       <HStack class="ml-1 gap-1 border-l border-border pl-2" data-testid="author-filter">
@@ -251,7 +326,7 @@
           <FileExplorerWidget
             paths={explorerPaths}
             activePath={activeTabPath}
-            rootLabel={selectedRepoSlug}
+            rootLabel={displayRepo?.displayName ?? displayRepoSlug}
             onSelect={openFileTab}
           />
         {/if}
@@ -259,23 +334,66 @@
     </WidgetSidebar>
   {/snippet}
 
-  {#if selectedTitle && activeFile}
+  {#if loadingDetail}
+    <VStack
+      class="mx-auto max-w-4xl gap-5"
+      data-testid="artifact-loading-skeleton"
+      aria-busy="true"
+    >
+      <header class="flex flex-col gap-2 border-b border-border/60 pb-4">
+        {#if displayTitle}
+          <HStack class="flex-wrap items-center gap-2.5">
+            <h2 class="text-lg font-semibold tracking-tight text-foreground">{displayTitle}</h2>
+            {#if displayStatus}
+              <Badge variant="outline">{displayStatus}</Badge>
+            {/if}
+          </HStack>
+          {#if displayRepo}
+            <p class="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+              <ForgeIcon forge={displayRepo.forge} size={13} />
+              <span>
+                {displayRepo.workspacePrefix
+                  ? `${displayRepo.workspacePrefix} · ${displayRepo.displayName}`
+                  : displayRepo.displayName}
+              </span>
+            </p>
+          {/if}
+        {:else}
+          <div class="h-6 w-2/5 animate-pulse rounded bg-muted"></div>
+          <div class="h-3.5 w-1/4 animate-pulse rounded bg-muted/70"></div>
+        {/if}
+      </header>
+      <div class="flex flex-col gap-3">
+        <div class="h-4 w-full animate-pulse rounded bg-muted/70"></div>
+        <div class="h-4 w-11/12 animate-pulse rounded bg-muted/70"></div>
+        <div class="h-4 w-4/5 animate-pulse rounded bg-muted/70"></div>
+        <div class="mt-2 h-28 w-full animate-pulse rounded-md bg-muted/50"></div>
+        <div class="h-4 w-5/6 animate-pulse rounded bg-muted/70"></div>
+        <div class="h-4 w-2/3 animate-pulse rounded bg-muted/70"></div>
+      </div>
+    </VStack>
+  {:else if displayTitle && activeFile}
     <VStack class="mx-auto max-w-4xl gap-5">
       <header class="flex flex-col gap-1 border-b border-border/60 pb-4">
         <HStack class="flex-wrap items-center gap-2.5">
-          <h2 class="text-lg font-semibold tracking-tight text-foreground">{selectedTitle}</h2>
-          {#if selectedStatus}
-            <Badge variant="outline">{selectedStatus}</Badge>
-          {/if}
-        </HStack>
-        <p class="font-mono text-[11px] text-muted-foreground">
-          {#if selectedRepoSlug}
-            {selectedRepoSlug}
+          <h2 class="text-lg font-semibold tracking-tight text-foreground">{displayTitle}</h2>
+          {#if displayStatus}
+            <Badge variant="outline">{displayStatus}</Badge>
           {/if}
           {#if sectionKind === 'plans' && revisionCount > 0}
-            {selectedRepoSlug ? ' · ' : ''}revision {revisionCount}
+            <Badge variant="outline">Rev {revisionCount}</Badge>
           {/if}
-        </p>
+        </HStack>
+        {#if displayRepo}
+          <p class="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+            <ForgeIcon forge={displayRepo.forge} size={13} />
+            <span>
+              {displayRepo.workspacePrefix
+                ? `${displayRepo.workspacePrefix} · ${displayRepo.displayName}`
+                : displayRepo.displayName}
+            </span>
+          </p>
+        {/if}
       </header>
 
       {#if activeFile.blocks && activeFile.blocks.length > 0}

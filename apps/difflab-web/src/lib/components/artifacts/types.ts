@@ -38,6 +38,6 @@ export type ArtifactViewProps = {
   readonly selectedTitle?: string | null
   readonly selectedStatus?: string | null
   readonly selectedRepoSlug?: string | null
-  readonly files?: UiArtifactFile[]
+  readonly files?: ReadonlyArray<UiArtifactFile> | Promise<ReadonlyArray<UiArtifactFile>>
   readonly emptyMessage: string
 }
