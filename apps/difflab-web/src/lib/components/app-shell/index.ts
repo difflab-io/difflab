@@ -4,6 +4,7 @@ export { appShellStyles } from './styles.js'
 export type {
   AppShellProps,
   ShellAccountOption,
+  ShellRepositoryOption,
   ShellSection,
   ShellWorkspaceOption,
 } from './types.js'

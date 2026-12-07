@@ -39,7 +39,7 @@ describe('given difflab-web rendered in headless Chromium (zero external infra)'
     await db.workspaces.createWorkspace(
       'UI1',
       'Browser UI Workspace',
-      ['https://github.com/difflab-io/difflab'],
+      ['https://github.com/difflab-io/difflab', 'https://github.com/difflab-io/other-repo'],
       { organizationId: 'local', userId: null },
     )
     await db.workspaces.updateWorkspace(
@@ -119,12 +119,12 @@ describe('given difflab-web rendered in headless Chromium (zero external infra)'
     await page.screenshot({ path: join(ctx.rootDir, 'org-home.png') })
 
     await page.goto(`${server.serverUrl}/local/UI1`, { waitUntil: 'networkidle' })
-    await expectVisible(page.locator('[data-repo-forge="github"]'))
+    await expectVisible(page.locator('[data-repo-forge="github"]').first())
     const repoLink = page.getByRole('link', { name: /difflab-io\/difflab/ }).first()
     await expectVisible(repoLink)
     await repoLink.click()
     await page.waitForURL(/repoFilter=github\.com--difflab-io--difflab/)
-    await expectVisible(page.getByText('All repositories'))
+    await expectVisible(page.getByRole('link', { name: 'All repositories' }))
     await page.screenshot({ path: join(ctx.rootDir, 'workspace-repo.png') })
 
     // Act 2: Plans inbox (with repoFilter) — ClipboardCheck icon, YYMMDD sort & default selection,
@@ -191,7 +191,20 @@ describe('given difflab-web rendered in headless Chromium (zero external infra)'
     expect(page.url()).toContain('repoFilter=github.com--difflab-io--difflab')
     await expectVisible(page.locator('[data-code-block]').first())
 
-    // Toggle inbox list pane closed and open
+    // Verify repository breadcrumb dropdown clears and re-applies ?repoFilter
+    const repoSelectTrigger = page.getByRole('combobox', { name: 'Select repository' })
+    await expectVisible(repoSelectTrigger)
+    await repoSelectTrigger.click()
+    await page.getByRole('option', { name: 'All repositories' }).click()
+    await page.waitForURL(
+      (url) => url.pathname === '/local/UI1/plans' && !url.searchParams.has('repoFilter'),
+    )
+    await repoSelectTrigger.click()
+    await page.getByRole('option', { name: 'difflab-io/difflab' }).click()
+    await page.waitForURL(/repoFilter=github\.com--difflab-io--difflab/)
+
+    // Toggle inbox list pane closed and open (hamburger Menu icon)
+    await expectVisible(page.getByTestId('toggle-inbox-list').locator('svg.lucide-menu'))
     await page.getByTestId('toggle-inbox-list').click()
     expect(await page.getByTestId('toggle-inbox-list').getAttribute('aria-pressed')).toBe('false')
     await page.getByTestId('toggle-inbox-list').click()

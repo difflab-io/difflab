@@ -21,6 +21,12 @@ export type ShellWorkspaceOption = {
   readonly color?: string | null
 }
 
+/** Minimal repository option rendered in the repository breadcrumb switcher. */
+export type ShellRepositoryOption = {
+  readonly slug: string
+  readonly remoteUrl?: string | null
+}
+
 /** Props for `AppShell`. */
 export type AppShellProps = {
   readonly mode: 'local' | 'cloud'
@@ -31,6 +37,7 @@ export type AppShellProps = {
   readonly workspaceColor?: string | null
   readonly repoSlug?: string | null
   readonly repoRemoteUrl?: string | null
+  readonly repositories?: ShellRepositoryOption[]
   readonly visibility?: 'private' | 'public' | null
   readonly activeSection: ShellSection
   readonly accounts?: ShellAccountOption[]

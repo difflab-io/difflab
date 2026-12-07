@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goto } from '$app/navigation'
   import {
     Badge,
     HStack,
@@ -36,6 +37,7 @@
     workspaceColor = null,
     repoSlug = null,
     repoRemoteUrl = null,
+    repositories = [],
     visibility = null,
     activeSection,
     accounts = [],
@@ -86,10 +88,46 @@
     })),
   )
 
+  const ALL_REPOS_VALUE = '__all__'
+
+  const repoSelectItems = $derived.by(() => {
+    const items: Array<{
+      value: string
+      label: string
+      forge: ReturnType<typeof parseRepoRemote>['forge'] | null
+    }> = [{ value: ALL_REPOS_VALUE, label: 'All repositories', forge: null }]
+    const seen = new Set<string>()
+    for (const repo of repositories) {
+      if (seen.has(repo.slug)) continue
+      seen.add(repo.slug)
+      const parsed = parseRepoRemote(repo.remoteUrl, repo.slug)
+      items.push({ value: repo.slug, label: parsed.displayName, forge: parsed.forge })
+    }
+    if (repoSlug && !seen.has(repoSlug)) {
+      const parsed = parseRepoRemote(repoRemoteUrl, repoSlug)
+      items.push({ value: repoSlug, label: parsed.displayName, forge: parsed.forge })
+    }
+    return items
+  })
+
   function handleWorkspaceSelect(details: { value: string[] }) {
     const nextKey = details.value[0]
     if (!nextKey || nextKey === workspaceKey) return
     window.location.href = `${ownerPath}/${encodeURIComponent(nextKey)}${activeSuffix}`
+  }
+
+  function handleRepoSelect(details: { value: string[] }) {
+    const nextValue = details.value[0]
+    if (!nextValue) return
+    const nextSlug = nextValue === ALL_REPOS_VALUE ? null : nextValue
+    if (nextSlug === (repoSlug ?? null)) return
+    const currentParams = new URLSearchParams(window.location.search)
+    const nextParams = new URLSearchParams()
+    const author = currentParams.get('author')
+    if (author) nextParams.set('author', author)
+    if (nextSlug) nextParams.set('repoFilter', nextSlug)
+    const qs = nextParams.toString()
+    void goto(`${basePath}${activeSuffix}${qs ? `?${qs}` : ''}`)
   }
 </script>
 
@@ -238,16 +276,39 @@
           {/if}
         {/if}
 
-        {#if repoSlug && repoInfo}
+        {#if workspaceKey && repoSelectItems.length > 1}
           <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
-          <a
-            href={`${basePath}${repoQuery}`}
-            class="inline-flex items-center gap-1.5 text-xs font-medium text-foreground hover:underline"
-            title={repoRemoteUrl ?? repoSlug}
+          <Select
+            items={repoSelectItems}
+            value={[repoSlug ?? ALL_REPOS_VALUE]}
+            size="sm"
+            onValueChange={handleRepoSelect}
+            class="w-auto min-w-0"
           >
-            <ForgeIcon forge={repoInfo.forge} size={13} />
-            <span>{repoInfo.displayName}</span>
-          </a>
+            <SelectTrigger
+              aria-label="Select repository"
+              class="h-6 w-auto min-w-0 gap-1.5 rounded-sm border-0 bg-transparent px-1.5 text-xs font-medium text-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
+            >
+              {#if repoInfo}
+                <ForgeIcon forge={repoInfo.forge} size={13} />
+              {/if}
+              <SelectValue placeholder={repoInfo?.displayName ?? 'All repositories'} />
+              <SelectIndicator />
+            </SelectTrigger>
+            <SelectContent class="min-w-48">
+              {#each repoSelectItems as item (item.value)}
+                <SelectItem {item} class="justify-between gap-3">
+                  <span class="inline-flex min-w-0 items-center gap-1.5">
+                    {#if item.forge}
+                      <ForgeIcon forge={item.forge} size={13} />
+                    {/if}
+                    <SelectItemText class="truncate">{item.label}</SelectItemText>
+                  </span>
+                  <SelectItemIndicator />
+                </SelectItem>
+              {/each}
+            </SelectContent>
+          </Select>
         {/if}
       </HStack>
 

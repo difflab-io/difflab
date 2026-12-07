@@ -7,7 +7,7 @@
     SelectItemText,
     SelectTrigger,
   } from '@cloudvoyant/helical-svelte'
-  import { ArrowUpDown, List } from 'lucide-svelte'
+  import { ArrowUpDown, Menu } from 'lucide-svelte'
   import { inboxStyles } from './styles.js'
   import type { InboxFilterMode, InboxItem, InboxProps, InboxSortMode } from './types.js'
 
@@ -221,7 +221,7 @@
             : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
           onclick={() => (listOpen = !listOpen)}
         >
-          <List class="size-3.5" aria-hidden="true" />
+          <Menu class="size-3.5" aria-hidden="true" />
         </button>
 
         {#if contentTabs}

@@ -31,6 +31,7 @@
   workspaceColor={data.workspace?.color ?? null}
   repoSlug={repoFilter}
   repoRemoteUrl={activeRemote?.remoteUrl ?? null}
+  repositories={data.workspace?.gitRemotes ?? []}
   visibility={data.workspace?.visibility ?? null}
   {activeSection}
   flush={activeSection !== 'home'}
