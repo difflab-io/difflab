@@ -11,7 +11,6 @@
     type WidgetDefinition,
   } from '../widgets/index.js'
   import { artifactSortKey, formatArtifactDate } from './date.js'
-  import { artifactViewStyles } from './styles.js'
   import type { ArtifactViewProps, UiArtifactFile } from './types.js'
 
   let {
@@ -246,14 +245,19 @@
 >
   {#snippet listToolbarActions()}
     {#if mode === 'cloud'}
-      <HStack class="ml-1 gap-1 border-l border-border pl-2" data-testid="author-filter">
+      <HStack class="ml-1 gap-0.5 border-l border-border pl-1.5" data-testid="author-filter">
         <a
           href={mineHref}
-          class={artifactViewStyles.filterPill({ active: authorFilter === 'mine' })}
+          class={inboxStyles.filterPill({ active: authorFilter === 'mine' })}
+          aria-current={authorFilter === 'mine' ? 'true' : undefined}
         >
           Mine
         </a>
-        <a href={allHref} class={artifactViewStyles.filterPill({ active: authorFilter === 'all' })}>
+        <a
+          href={allHref}
+          class={inboxStyles.filterPill({ active: authorFilter === 'all' })}
+          aria-current={authorFilter === 'all' ? 'true' : undefined}
+        >
           All
         </a>
       </HStack>
