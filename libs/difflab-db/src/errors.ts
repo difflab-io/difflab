@@ -63,6 +63,14 @@ export class TeamConflictError extends DifflabDbError {
   }
 }
 
+/** Error thrown when a workspace transfer is forbidden by policy or role. */
+export class WorkspaceTransferForbiddenError extends DifflabDbError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'WorkspaceTransferForbiddenError'
+  }
+}
+
 /** @deprecated Temporary alias for `WorkspaceValidationError` (removed in DIFF-333). */
 export const ProjectValidationError = WorkspaceValidationError
 

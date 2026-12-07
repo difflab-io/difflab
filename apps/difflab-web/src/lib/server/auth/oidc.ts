@@ -17,6 +17,9 @@ export function createBetterAuth(config: OidcAuthConfig) {
   return betterAuth({
     basePath: '/api/auth',
     secret: config.sessionSecret,
+    onAPIError: {
+      errorURL: '/',
+    },
     trustedOrigins: (request) => {
       if (!request) return []
       const url = new URL(request.url)

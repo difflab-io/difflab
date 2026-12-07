@@ -130,15 +130,58 @@ fi
 '''
 
 [tasks.run]
-description = "Run the application"
+description = "Run the CLI (prefix with 'local', 'live', or 'compose' to select backend; default: isolated .tmp/difflab-home)"
 depends = ["install"]
+dir = "{{ cwd }}"
+usage = '''
+arg "[args]..." var=#true help="Optional target ('local' | 'live' | 'compose') followed by difflab CLI arguments"
+'''
 run = '''
 set -eu
 if [ "${PREMISE_TEMPLATE_TEST:-}" = "1" ]; then
-  bun run build
-else
-  bun run start
+  bun run --cwd "{{ config_root }}" build
+  exit 0
 fi
+
+eval "set -- ${usage_args:-}"
+
+target="local"
+case "${1:-}" in
+  local|live|compose)
+    target="$1"
+    shift
+    ;;
+esac
+
+case "$target" in
+  local)
+    export DIFFLAB_MODE="local"
+    ;;
+  live)
+    export DIFFLAB_MODE="local"
+    export DIFFLAB_HOME="$HOME/.difflab"
+    ;;
+  compose)
+    export DIFFLAB_MODE="cloud"
+    export DIFFLAB_API_URL="${DIFFLAB_API_URL:-http://localhost:${DIFFLAB_WEB_PORT:-4878}}"
+    export DIFFLAB_API_TOKEN="${DIFFLAB_API_TOKEN:-difflab-self-hosted-dev-token}"
+    compose_file="{{ config_root }}/../difflab-web/docker-compose.yml"
+    if [ -z "${DIFFLAB_USER_ID:-}" ]; then
+      DIFFLAB_USER_ID="$(docker compose -f "$compose_file" exec -T postgres psql -U difflab -d difflab -tAc "SELECT id FROM users ORDER BY created_at ASC LIMIT 1;" 2>/dev/null || true)"
+      if [ -n "$DIFFLAB_USER_ID" ]; then
+        export DIFFLAB_USER_ID
+      fi
+    fi
+    if [ -z "${DIFFLAB_ORG:-}" ]; then
+      DIFFLAB_ORG="$(docker compose -f "$compose_file" exec -T postgres psql -U difflab -d difflab -tAc "SELECT id FROM organizations ORDER BY CASE WHEN kind = 'org' THEN 0 ELSE 1 END, created_at ASC LIMIT 1;" 2>/dev/null || true)"
+      if [ -n "$DIFFLAB_ORG" ]; then
+        export DIFFLAB_ORG
+      fi
+    fi
+    ;;
+esac
+
+exec bun "{{ config_root }}/src/index.ts" "$@"
 '''
 
 [tasks.dev]

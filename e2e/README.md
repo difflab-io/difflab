@@ -44,6 +44,18 @@ e2e/
 | Migrations suite | `mise run e2e:migrations` | Run published old-CLI upgrade specs with retained `before/` and `after/` artifact snapshots. |
 | Smoke check | `mise run e2e:smoke` | Run fast help, projects, and project-service smoke specs. |
 | List specs | `mise run e2e:list` | Print all E2E `.spec.ts` files. |
+| Install Playwright Chromium | `mise run //e2e/web:playwright:install` | Install headless Chromium for `e2e/web/ui-browser.spec.ts` (falls back to system Chrome in CI). |
+
+## Playwright Browser UI & Deployed Preview Tests
+
+`e2e/web/ui-browser.spec.ts` runs real headless Chromium checks with zero external infra by default (spawning a local SQLite `difflab-web` instance to verify sidebar visibility, Mermaid SVG rendering, Shiki CodeBlock, Inbox toolbars, right WidgetSidebar, `/user/profile` Sync Status, and zero hydration/console errors, retaining screenshots under `e2e/outputs/web/ui-browser/`).
+
+When `DIFFLAB_E2E_BASE_URL` is set, the same spec also verifies the deployed `/` Alpha landing page and authenticated UI using infra-agnostic env vars so `difflab-io` (Kinde + AgentMail) or Docker Compose (Dex) can run it without provider-specific code:
+
+- `DIFFLAB_E2E_BASE_URL` — target deployment origin (e.g. `http://localhost:4878` or a Vercel preview URL).
+- `DIFFLAB_E2E_COOKIE` (or `DIFFLAB_E2E_USER1_COOKIE`) — pre-authenticated `Cookie` header (for Kinde + AgentMail or any external OIDC login wrapper).
+- `DIFFLAB_E2E_OIDC_EMAIL` + `DIFFLAB_E2E_OIDC_PASSWORD` — standard username/password OIDC credentials (used with Dex in Docker Compose when no cookie is provided).
+- `DIFFLAB_E2E_BYPASS_HEADER` + `DIFFLAB_E2E_BYPASS_VALUE` — optional preview protection bypass header.
 
 ## Inspecting Retained Test Directories
 

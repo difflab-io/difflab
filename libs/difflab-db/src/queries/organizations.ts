@@ -9,6 +9,7 @@ import {
   TeamModel,
   type DifflabDatabase,
   type Organization,
+  type OrganizationKind,
   type OrganizationMember,
   type OrganizationRole,
   type Team,
@@ -38,14 +39,18 @@ export function createOrganizationQueries(
       id?: string
       slug: string
       name: string
+      kind?: OrganizationKind
       ownerUserId?: string | null
     }): Promise<CreatedOrganization> {
       assertCloudDialect()
       const now = new Date().toISOString()
+      const kind: OrganizationKind = input.kind ?? 'org'
       const validated = OrganizationModel.validate({
         id: input.id ?? randomUUID(),
         slug: input.slug,
         name: input.name,
+        kind,
+        ownerUserId: kind === 'personal' ? (input.ownerUserId ?? null) : null,
         createdAt: now,
       })
       if (!validated.ok) {
@@ -89,6 +94,14 @@ export function createOrganizationQueries(
               createdAt: now,
             })
             await tx.insertInto('team_members').values(teamMember).execute()
+
+            if (kind === 'personal') {
+              await tx
+                .updateTable('users')
+                .set({ username: organization.slug })
+                .where('id', '=', input.ownerUserId)
+                .execute()
+            }
           }
 
           return { organization, defaultTeam }
@@ -189,6 +202,52 @@ export function createOrganizationQueries(
 
         return member
       })
+    },
+
+    async createPersonalAccount(input: {
+      userId: string
+      handle: string
+      displayName?: string
+    }): Promise<CreatedOrganization> {
+      assertCloudDialect()
+      const userId = input.userId.trim()
+      if (!userId) {
+        throw new WorkspaceValidationError('userId is required to claim a personal account')
+      }
+      const existing = await this.getPersonalAccountForUser(userId)
+      if (existing) {
+        throw new OrganizationConflictError(
+          `User already owns a personal account: ${existing.slug}`,
+        )
+      }
+      return await this.createOrganization({
+        slug: input.handle,
+        name: input.displayName?.trim() || input.handle.trim(),
+        kind: 'personal',
+        ownerUserId: userId,
+      })
+    },
+
+    async getPersonalAccountForUser(userId: string): Promise<Organization | null> {
+      assertCloudDialect()
+      const row = await db
+        .selectFrom('organizations')
+        .selectAll()
+        .where('kind', '=', 'personal')
+        .where('ownerUserId', '=', userId.trim())
+        .executeTakeFirst()
+      return row ?? null
+    },
+
+    async getMemberRole(organizationId: string, userId: string): Promise<OrganizationRole | null> {
+      assertCloudDialect()
+      const row = await db
+        .selectFrom('organization_members')
+        .select('role')
+        .where('organizationId', '=', organizationId.trim())
+        .where('userId', '=', userId.trim())
+        .executeTakeFirst()
+      return row?.role ?? null
     },
 
     async listMembers(organizationId: string): Promise<OrganizationMember[]> {

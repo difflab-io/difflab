@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { Command } from 'commander'
+import { Command, Option } from 'commander'
 import { DifflabApiError, DifflabUpgradeRequiredError, type DifflabClient } from 'difflab-client-ts'
 import {
   readRepoConfig,
@@ -9,7 +9,13 @@ import {
 } from 'difflab-config'
 import { DifflabDbError } from 'difflab-db'
 import { canonicalGitUrl, discoverGitRepository, repositorySlug } from 'utils/gitx'
-import { getWorkspaceContext, withWorkspaceBackend } from './context.js'
+import type { ILogLayer } from 'utils/logx'
+import {
+  createCliContext,
+  getWorkspaceContext,
+  withWorkspaceBackend,
+  type CliContext,
+} from './context.js'
 import { ProjectSetupError, RepoStoreError } from './errors.js'
 import type { TemplateService } from './templates/service.js'
 import {
@@ -24,6 +30,8 @@ type ProgramOptions = {
   cwd?: string
   templateService?: TemplateService
   client?: DifflabClient
+  logger?: ILogLayer
+  cliContext?: CliContext
 }
 
 class DifflabCommand extends Command {
@@ -63,8 +71,109 @@ export function createProgram(
     .name('difflab')
     .description('Difflab CLI and local MCP server')
     .version(version)
+    .option('-v, --verbose', 'Enable verbose debug logging')
+    .option('--log <level>', 'Log level: trace|debug|info|warning|error|fatal')
 
   program.action(() => program.outputHelp())
+
+  program
+    .command('login')
+    .description('Authenticate with a Difflab server via browser-based OIDC login')
+    .option(
+      '--url <url>',
+      'Difflab server URL (defaults to DIFFLAB_API_URL or https://app.difflab.io)',
+    )
+    .option('--no-open', 'Print the login URL without opening a browser automatically')
+    .action(async (flags: { url?: string; open: boolean }) => {
+      const { runDifflabLogin } = await import('./commands/auth.js')
+      await runDifflabLogin({
+        home: options.home,
+        url: flags.url,
+        open: flags.open,
+        logger: options.logger,
+        context:
+          options.cliContext ??
+          createCliContext({
+            home: options.home,
+            client: options.client,
+            clientVersion: version,
+            logger: options.logger,
+          }),
+        write,
+      })
+    })
+
+  program
+    .command('logout')
+    .description('Remove stored Difflab CLI session credentials')
+    .action(async () => {
+      const { runDifflabLogout } = await import('./commands/auth.js')
+      await runDifflabLogout({
+        home: options.home,
+        logger: options.logger,
+        context:
+          options.cliContext ??
+          createCliContext({
+            home: options.home,
+            client: options.client,
+            clientVersion: version,
+            logger: options.logger,
+          }),
+        write,
+      })
+    })
+
+  program
+    .command('sync')
+    .description(
+      'Run non-destructive two-way sync across ~/.difflab/workspaces (auto-creating missing remote workspaces)',
+    )
+    .option('--org <handle>', 'Target organization handle or ID (overrides DIFFLAB_ORG)')
+    .option('--workspace <key>', 'Limit sync to a single workspace key')
+    .option('--repo <slug>', 'Limit sync to a single repository slug or owner/repo')
+    .option('--dry-run', 'Preview uploads, downloads, and conflicts without modifying files')
+    .addOption(
+      new Option('--prefer <side>', 'Resolve two-sided conflicts using local or remote').choices([
+        'local',
+        'remote',
+      ]),
+    )
+    .option('--json', 'Output machine-readable JSON summary')
+    .action(
+      async (flags: {
+        org?: string
+        workspace?: string
+        repo?: string
+        dryRun?: boolean
+        prefer?: 'local' | 'remote'
+        json?: boolean
+      }) => {
+        const { runDifflabSync } = await import('./commands/sync.js')
+        await runDifflabSync({
+          home: options.home,
+          cwd: options.cwd,
+          org: flags.org,
+          workspace: flags.workspace,
+          repo: flags.repo,
+          dryRun: flags.dryRun,
+          prefer: flags.prefer,
+          json: flags.json,
+          client: options.client,
+          clientVersion: version,
+          logger: options.logger,
+          context:
+            options.cliContext ??
+            createCliContext({
+              home: options.home,
+              org: flags.org,
+              client: options.client,
+              clientVersion: version,
+              logger: options.logger,
+            }),
+          write,
+        })
+      },
+    )
 
   program
     .command('setup')

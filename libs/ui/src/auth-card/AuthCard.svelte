@@ -13,7 +13,7 @@
     VStack,
   } from '@cloudvoyant/helical-svelte'
   import { cn } from '@cloudvoyant/helical-ui'
-  import { authCardVariants, authErrorClass, authIdentityBoxClass } from './styles.js'
+  import { authCardStyles } from './styles.js'
   import type { AuthCardProps } from './types.js'
 
   let {
@@ -26,6 +26,7 @@
     onSignIn,
     onSignOut,
     errorMessage = null,
+    embedded = false,
     size = 'md',
     class: className,
   }: AuthCardProps = $props()
@@ -36,8 +37,8 @@
   const statusLabel = $derived(authenticated ? 'Signed in' : 'Signed out')
 </script>
 
-<Center class="min-h-screen bg-background px-4 py-12 text-foreground">
-  <Card class={cn(authCardVariants({ size }), className)}>
+<Center class="{embedded ? 'py-12' : 'min-h-screen px-4 py-12'} bg-background text-foreground">
+  <Card class={cn(authCardStyles.root({ size }), className)}>
     <CardHeader>
       <HStack class="items-center justify-between gap-2">
         <CardTitle>Difflab</CardTitle>
@@ -59,13 +60,13 @@
     <CardBody>
       <VStack class="gap-3">
         {#if errorMessage}
-          <div role="alert" class={authErrorClass}>
+          <div role="alert" class={authCardStyles.error}>
             {errorMessage}
           </div>
         {/if}
 
         {#if authenticated && user}
-          <div class={authIdentityBoxClass}>
+          <div class={authCardStyles.identityBox}>
             <VStack class="gap-1">
               <div class="font-medium">{displayLabel}</div>
               {#if user.email}

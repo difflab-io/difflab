@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { loadDifflabConfig } from 'difflab-config'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { extractCookiePair } from 'utils/netx'
-import { createAuthProvider } from './index.js'
+import { createAuthProvider, signCliSessionToken, verifyCliSessionToken } from './index.js'
 
 // Setup -----------------------------------------------------------------------
 const cleanups: Array<() => Promise<void> | void> = []
@@ -150,6 +150,60 @@ describe('when authenticating requests in difflab-web', () => {
       expect(
         callbackResp.headers.getSetCookie().some((c) => c.includes('better-auth.session_data=')),
       ).toBe(false)
+    })
+
+    it('should sign and verify stateless CLI session JWTs via SESSION_SECRET alongside browser cookies', async () => {
+      // Arrange
+      const idp = await startMockOidcServer()
+      const sessionSecret = 'test-session-secret-at-least-32-bytes'
+      const config = loadDifflabConfig({
+        env: {
+          DIFFLAB_MODE: 'cloud',
+          DIFFLAB_AUTH_PROVIDER: 'oidc',
+          OIDC_ISSUER_URL: idp.issuerUrl,
+          OIDC_CLIENT_ID: 'difflab-web',
+          OIDC_CLIENT_SECRET: 'oidc-test-secret',
+          SESSION_SECRET: sessionSecret,
+        },
+      })
+      const auth = createAuthProvider(config)
+
+      // Act
+      const signed = await signCliSessionToken(
+        {
+          userId: 'user-cli-1',
+          organizationId: 'org-cli-1',
+          email: 'alice@example.com',
+          name: 'Alice',
+        },
+        sessionSecret,
+      )
+      const verified = await verifyCliSessionToken(signed.token, sessionSecret)
+      const wrongSecret = await verifyCliSessionToken(
+        signed.token,
+        'wrong-secret-at-least-32-bytes!!',
+      )
+      const resolved = await auth.resolveRequest(
+        new Request('http://127.0.0.1:3000/api/workspaces', {
+          headers: { authorization: `Bearer ${signed.token}` },
+        }),
+      )
+
+      // Assert
+      expect(verified).toEqual({
+        userId: 'user-cli-1',
+        organizationId: 'org-cli-1',
+        email: 'alice@example.com',
+        name: 'Alice',
+      })
+      expect(wrongSecret).toBeNull()
+      expect(resolved).toEqual({
+        userId: 'user-cli-1',
+        email: 'alice@example.com',
+        name: 'Alice',
+        organizationId: 'org-cli-1',
+        via: 'session',
+      })
     })
   })
 

@@ -15,11 +15,18 @@
 - Put general package-wide types in `src/types.ts` rather than mixing non-database types into database schema modules.
 - Colocate module-scoped types alongside their functions instead of creating separate `types.ts` files.
 - Keep one major model or entity per file.
+- Keep `libs/ui` limited to generic, domain-agnostic UI primitives; place app-specific shell, widgets, and domain views inside `apps/difflab-web/src/lib/components`.
+- Keep package `src/index.ts` entry points limited to re-exports and put implementation in dedicated modules.
+- Place generic Git remote parsing and local Git config helpers in `libs/utils` (`gitx.ts` for Node/CLI git helpers, `git-remote.ts` for browser-safe remote parsing) rather than duplicating them in UI or app packages.
+- Keep CLI command handlers (`src/commands/*.ts`) thin by delegating domain workflows (such as auth, sync, and workspace operations) to dedicated service modules with injected dependencies.
+
+### Project conventions
+
 - Add an architecture document under `docs/architecture/<package>/index.md` for every new library or application following the `software-architecture-design` template and Difflab writing style.
 - Use `loglayer` (`@loglayer/transport-logtape`) via `configureAppLogger` / `createAppLogger` in `libs/utils/src/logx.ts` for structured wide-event application logging, and minimal `@logtape/logtape` loggers via `createLibLogger` in libraries without configuring sinks.
-- [Proposed] Keep package `src/index.ts` entry points limited to re-exports and put implementation in dedicated modules.
-- [Proposed] Name code generation tasks `codegen` and `codegen:check` consistently with `format` and `format:check`.
-- [Proposed] Avoid bespoke CLI scripts for maintenance tasks (such as database migrations) when a `mise` task suffices.
+- Prefer provider-agnostic environment variables (such as `DIFFLAB_STORAGE_*` and `OIDC_*`) over provider-prefixed variable sets when multiple backends share the same configuration shape.
+- Name code generation tasks `codegen` and `codegen:check` consistently with `format` and `format:check`.
+- Avoid bespoke CLI scripts for maintenance tasks (such as database migrations) when a `mise` task suffices.
 
 ### TypeScript files
 
@@ -52,6 +59,11 @@
 - [Proposed] Prefer class-based APIs with static factories such as `withOptions(...)` or `open(...)` over large sets of standalone module functions, and keep transport clients decoupled from daemon or process lifecycle.
 - Define persisted domain models with Zod schemas and `defineModel(...)` (`utils/model`) so Kysely owns table row types directly (via `CamelCasePlugin`) without row-to-entity translation layers; keep wire-to-model mapping exclusively in DTOs. Prefer domain names such as `git-remotes` over `repositories` to avoid confusion with data-access repositories.
 
+### Svelte and UI
+
+- Group component base class strings and `cva` variants in `styles.ts` under a single component-scoped object (for example `appShellStyles`) instead of exporting flat class constants.
+- Use `lucide-svelte` (matching `@cloudvoyant/helical-svelte`) for standard UI icons rather than hand-written inline `<svg>` markup, and extract custom brand or domain SVGs into dedicated icon components.
+
 ## Testing
 
 - Colocate unit tests in `.test.ts` files and integration tests in `.spec.ts` files.
@@ -60,7 +72,8 @@
 - Keep each test readable with separate Arrange, Act, and Assert steps.
 - Put generic shared test utilities in `src/extensions`.
 - Do not test the structure of static assets or templates, the test apparatus itself, or write regression tests for changes introduced within the same changeset or for alpha projects without users.
-- Phrase BDD test clauses around user or domain intent (for example, "when creating a project with POST /api/projects") rather than only naming the route or command being called.
+- Organize tests in BDD/Gherkin style with nested `given`/`when`/`then` (`describe`/`it`) clauses and shared `beforeAll` setup so coverage reads like a specification from the client's perspective; flip `given`/`when` when it yields a terser, denser tree.
+- Never group multiple distinct acts or behaviors into one monolithic test; keep each `it` focused on one clear outcome with small assertions.
+- Name tests after user or domain behavior rather than internal helper names or chains of endpoints.
 - [Proposed] Prefer outside-in testing (`e2e` > `integration` > `unit`) over verbose AI-generated unit tests.
-- [Proposed] Organize tests in BDD/Gherkin style with nested `given`/`when`/`then` or `it` clauses so coverage is easy to read.
 - [Proposed] Prefer human-verifiable test outputs for end-to-end and integration tests, such as snapshots, test logs, or JSON request/response outputs.

@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
@@ -6,9 +6,12 @@ import {
   DEFAULT_DIFFLAB_API_URL,
   DifflabConfigError,
   InvalidRepoConfig,
+  deleteStoredCredentials,
   loadDifflabConfig,
   readRepoConfig,
+  readStoredCredentials,
   writeRepoConfig,
+  writeStoredCredentials,
 } from './index.js'
 
 // Setup -----------------------------------------------------------------------
@@ -35,6 +38,63 @@ describe('given environment configuration', () => {
       expect((error as Error).message).toContain('DIFFLAB_MODE')
       expect((error as Error).message).toContain('PORT')
     }
+  })
+
+  describe('when storage environment variables are configured', () => {
+    it('then provider defaults to none in local mode', () => {
+      // Arrange / Act
+      const config = loadDifflabConfig({ env: { DIFFLAB_MODE: 'local' } })
+
+      // Assert
+      expect(config.storage).toEqual({ provider: 'none' })
+    })
+
+    it('then S3 configuration parses with custom endpoint and path style', () => {
+      // Arrange
+      const env = {
+        DIFFLAB_STORAGE_PROVIDER: 's3',
+        DIFFLAB_STORAGE_BUCKET: 'difflab-dev',
+        DIFFLAB_STORAGE_ENDPOINT: 'http://127.0.0.1:9000',
+        DIFFLAB_STORAGE_ACCESS_KEY_ID: 'minioadmin',
+        DIFFLAB_STORAGE_SECRET_ACCESS_KEY: 'minioadmin',
+      }
+
+      // Act
+      const config = loadDifflabConfig({ env })
+
+      // Assert
+      expect(config.storage).toEqual({
+        provider: 's3',
+        s3: {
+          bucket: 'difflab-dev',
+          region: 'us-east-1',
+          endpoint: 'http://127.0.0.1:9000',
+          accessKeyId: 'minioadmin',
+          secretAccessKey: 'minioadmin',
+          forcePathStyle: true,
+        },
+      })
+    })
+
+    it('then S3 without bucket throws DifflabConfigError', () => {
+      // Arrange / Act / Assert
+      expect(() => loadDifflabConfig({ env: { DIFFLAB_STORAGE_PROVIDER: 's3' } })).toThrow(
+        DifflabConfigError,
+      )
+    })
+
+    it('then GCS configuration parses with bucket', () => {
+      // Arrange / Act
+      const config = loadDifflabConfig({
+        env: { DIFFLAB_STORAGE_PROVIDER: 'gcs', DIFFLAB_STORAGE_BUCKET: 'difflab-saas' },
+      })
+
+      // Assert
+      expect(config.storage.provider).toBe('gcs')
+      if (config.storage.provider === 'gcs') {
+        expect(config.storage.gcs.bucket).toBe('difflab-saas')
+      }
+    })
   })
 
   describe('when OIDC auth is selected', () => {
@@ -263,6 +323,61 @@ describe('given repository manifest compatibility', () => {
       expect((error as Error).message).toContain('workspace.id')
       expect((error as Error).message).toContain('Unrecognized key')
     }
+  })
+})
+
+describe('given stored CLI credentials in credentials.json', () => {
+  it('when credentials are written, then mode is 0600 and loadDifflabConfig falls back to them with zero env vars', async () => {
+    // Arrange
+    const stateRoot = join(temp, 'state')
+    const file = await writeStoredCredentials(stateRoot, {
+      apiUrl: 'https://difflab.example.com',
+      token: 'signed-cli-jwt',
+      organizationId: 'org-uuid-1',
+      handle: 'alice',
+      email: 'alice@example.com',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    })
+
+    // Act
+    const fileStat = await stat(file)
+    const config = loadDifflabConfig({ root: stateRoot, env: {} })
+    const overridden = loadDifflabConfig({
+      root: stateRoot,
+      env: {
+        DIFFLAB_API_URL: 'https://override.example.com',
+        DIFFLAB_API_TOKEN: 'override-token',
+        DIFFLAB_ORG: 'override-org',
+      },
+    })
+
+    // Assert
+    expect(fileStat.mode & 0o777).toBe(0o600)
+    expect(config.remote).toEqual({
+      apiUrl: 'https://difflab.example.com',
+      token: 'signed-cli-jwt',
+      organizationId: 'alice',
+    })
+    expect(overridden.remote).toEqual({
+      apiUrl: 'https://override.example.com',
+      token: 'override-token',
+      organizationId: 'override-org',
+    })
+  })
+
+  it('when stored credentials are expired or deleted, then readStoredCredentials returns null', async () => {
+    // Arrange
+    const stateRoot = join(temp, 'state-expired')
+    await writeStoredCredentials(stateRoot, {
+      apiUrl: 'https://difflab.example.com',
+      token: 'expired-jwt',
+      expiresAt: new Date(Date.now() - 5_000).toISOString(),
+    })
+
+    // Act / Assert
+    expect(readStoredCredentials(stateRoot)).toBeNull()
+    expect(await deleteStoredCredentials(stateRoot)).toBe(true)
+    expect(await deleteStoredCredentials(stateRoot)).toBe(false)
   })
 })
 

@@ -1,0 +1,110 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: difflab
+      POSTGRES_PASSWORD: difflab-dev-password
+      POSTGRES_DB: difflab
+    ports:
+      - '5432:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U difflab -d difflab']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: 'true'
+      RUSTFS_ACCESS_KEY: difflab-dev-access
+      RUSTFS_SECRET_KEY: difflab-dev-secret-key
+    ports:
+      - '${DIFFLAB_WEB_PORT:-4878}:${DIFFLAB_WEB_PORT:-4878}'
+      - '5556:5556'
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:9000/health']
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    network_mode: service:rustfs
+    depends_on:
+      rustfs:
+        condition: service_started
+    command: ['dex', 'serve', '/etc/dex/config.yaml']
+    volumes:
+      - ./dex-config.yaml:/etc/dex/config.yaml:ro
+
+  s3-init:
+    image: difflab-web:local
+    pull_policy: never
+    working_dir: /app/apps/difflab-web
+    network_mode: service:rustfs
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    command:
+      [
+        'bun',
+        '-e',
+        "import { S3Client, CreateBucketCommand } from '@aws-sdk/client-s3'; const client = new S3Client({ region: 'us-east-1', endpoint: 'http://127.0.0.1:9000', forcePathStyle: true, credentials: { accessKeyId: 'difflab-dev-access', secretAccessKey: 'difflab-dev-secret-key' } }); try { await client.send(new CreateBucketCommand({ Bucket: 'difflab' })); console.log('Created bucket difflab'); } catch (e) { if (e?.name === 'BucketAlreadyOwnedByYou' || e?.name === 'BucketAlreadyExists' || e?.$$metadata?.httpStatusCode === 409) { console.log('Bucket difflab already exists'); } else { throw e; } }",
+      ]
+    restart: 'no'
+
+  migrate:
+    image: difflab-web:local
+    pull_policy: never
+    command: ['bun', 'run', '--cwd', 'libs/difflab-db', 'migrate']
+    environment:
+      DATABASE_URL: postgres://difflab:difflab-dev-password@postgres:5432/difflab
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  web:
+    image: difflab-web:local
+    build:
+      context: ../..
+      dockerfile: apps/difflab-web/Dockerfile
+    network_mode: service:rustfs
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      s3-init:
+        condition: service_completed_successfully
+      dex:
+        condition: service_started
+    environment:
+      HOST: 0.0.0.0
+      PORT: '${DIFFLAB_WEB_PORT:-4878}'
+      ORIGIN: http://localhost:${DIFFLAB_WEB_PORT:-4878}
+      BETTER_AUTH_URL: http://localhost:${DIFFLAB_WEB_PORT:-4878}
+      DIFFLAB_MODE: cloud
+      DATABASE_URL: postgres://difflab:difflab-dev-password@postgres:5432/difflab
+      DIFFLAB_AUTH_PROVIDER: oidc
+      DIFFLAB_API_TOKEN: difflab-self-hosted-dev-token
+      OIDC_ISSUER_URL: http://localhost:5556/dex
+      OIDC_CLIENT_ID: difflab-web
+      OIDC_CLIENT_SECRET: difflab-dex-dev-secret
+      SESSION_SECRET: difflab-self-hosted-dev-session-secret-32chars
+      DIFFLAB_STORAGE_PROVIDER: s3
+      DIFFLAB_STORAGE_BUCKET: difflab
+      DIFFLAB_STORAGE_REGION: us-east-1
+      DIFFLAB_STORAGE_ENDPOINT: http://localhost:9000
+      DIFFLAB_STORAGE_ACCESS_KEY_ID: difflab-dev-access
+      DIFFLAB_STORAGE_SECRET_ACCESS_KEY: difflab-dev-secret-key
+      DIFFLAB_STORAGE_FORCE_PATH_STYLE: 'true'
+
+volumes:
+  rustfs-data:

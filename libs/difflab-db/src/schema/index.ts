@@ -1,4 +1,6 @@
+import type { ArtifactRow } from './artifact.js'
 import type { GitRemote } from './git-remote.js'
+import type { LocalProfile } from './local-profile.js'
 import type { Organization, OrganizationMember } from './organization.js'
 import type { Team, TeamMember } from './team.js'
 import type { User } from './user.js'
@@ -9,6 +11,7 @@ import type { Workspace } from './workspace.js'
 export type CoreDatabase = {
   workspaces: Workspace
   git_remotes: GitRemote
+  local_profile: LocalProfile
 }
 
 /** Kysely table map for cloud-only tenancy tables present on PostgreSQL. */
@@ -18,6 +21,7 @@ export type CloudDatabase = {
   teams: Team
   team_members: TeamMember
   users: User
+  artifacts: ArtifactRow
 }
 
 /** Complete Kysely table map across shared and cloud-only tables. */
@@ -37,14 +41,38 @@ export {
   workspaceKeySchema,
   type ActorContext,
 } from './common.js'
+export {
+  ArtifactModel,
+  artifactFileEntrySchema,
+  artifactKindSchema,
+  artifactRowSchema,
+  parseArtifactManifest,
+  type ArtifactFileEntry,
+  type ArtifactKind,
+  type ArtifactRecord,
+  type ArtifactRow,
+} from './artifact.js'
 export { GitRemoteModel, gitRemoteSchema, type GitRemote } from './git-remote.js'
 export {
+  DEFAULT_LOCAL_HANDLE,
+  LocalProfileModel,
+  localProfileSchema,
+  localProfileSourceSchema,
+  normalizeLocalHandle,
+  type LocalProfile,
+  type LocalProfileSource,
+} from './local-profile.js'
+export {
+  isReservedHandle,
   OrganizationMemberModel,
   OrganizationModel,
+  organizationKindSchema,
   organizationMemberSchema,
   organizationSchema,
   organizationSlugSchema,
+  RESERVED_HANDLES,
   type Organization,
+  type OrganizationKind,
   type OrganizationMember,
   type OrganizationRole,
 } from './organization.js'
@@ -62,6 +90,8 @@ export { UserModel, userSchema, type User } from './user.js'
 export {
   WorkspaceModel,
   workspaceSchema,
+  workspaceVisibilitySchema,
   type Workspace,
+  type WorkspaceVisibility,
   type WorkspaceWithRemotes,
 } from './workspace.js'

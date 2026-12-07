@@ -306,6 +306,37 @@ describe('given a cloud PostgreSQL difflab-web instance', () => {
     expect(crossTenantErr.status).toBe(404)
     expect(crossTenantErr.code).toBe('not_found')
   })
+
+  it('should persist and clear workspace icon and color via PATCH /api/workspaces/{key}', async () => {
+    // Arrange
+    const { client } = await openService('update-workspace--icon-and-color')
+    client.unwrap(
+      await client.raw.POST('/api/workspaces', {
+        body: { key: 'STYLE', name: 'Styled Workspace', repositoryUrls: [] },
+      }),
+    )
+
+    // Act
+    const updated = client.unwrap(
+      await client.raw.PATCH('/api/workspaces/{key}', {
+        params: { path: { key: 'STYLE' } },
+        body: { name: 'Styled WS', icon: 'rocket', color: 'violet' },
+      }),
+    )
+    const cleared = client.unwrap(
+      await client.raw.PATCH('/api/workspaces/{key}', {
+        params: { path: { key: 'STYLE' } },
+        body: { icon: null, color: null },
+      }),
+    )
+
+    // Assert
+    expect(updated.workspace.name).toBe('Styled WS')
+    expect(updated.workspace.icon).toBe('rocket')
+    expect(updated.workspace.color).toBe('violet')
+    expect(cleared.workspace.icon).toBeNull()
+    expect(cleared.workspace.color).toBeNull()
+  })
 })
 
 // Cleanup ---------------------------------------------------------------------

@@ -5,11 +5,20 @@ import {
   DifflabUpgradeRequiredError,
   type DifflabClient,
 } from 'difflab-client-ts'
-import { loadDifflabConfig, readRepoConfig } from 'difflab-config'
+import { loadDifflabConfig, readRepoConfig, type DifflabConfig } from 'difflab-config'
 import { DifflabDb, DifflabDbError } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
-import { canonicalGitUrl, discoverGitRepository, type GitRepository } from 'utils/gitx'
+import {
+  canonicalGitUrl,
+  discoverGitRepository,
+  readLocalGitUserProfile,
+  type GitRepository,
+} from 'utils/gitx'
+import { createAppLogger, type ILogLayer } from 'utils/logx'
 import { MissingGlobalConfig, MissingRepoConfig, RepoStoreError } from './errors.js'
+import { AuthService } from './services/auth.js'
+import { ArtifactSyncService } from './services/sync.js'
+import { WorkspaceService } from './services/workspace.js'
 import {
   checkRepoStore,
   ensureWorkspaceStoreMigrated,
@@ -40,6 +49,27 @@ export type WorkspaceBackend = {
   linkRepository(input: { workspaceKey: string; remoteUrl: string }): Promise<void>
 }
 
+/** Options for constructing the CLI service context via `createCliContext`. */
+export type CliContextOptions = {
+  readonly home?: string
+  readonly env?: NodeJS.ProcessEnv
+  readonly org?: string
+  readonly logger?: ILogLayer
+  readonly client?: DifflabClient
+  readonly clientVersion?: string
+  readonly openBrowser?: (url: string) => void
+}
+
+/** Shared CLI application context exposing config, logger, and domain services. */
+export type CliContext = {
+  readonly config: DifflabConfig
+  readonly logger: ILogLayer
+  readonly auth: AuthService
+  readonly client: DifflabClient | null
+  readonly workspaces: WorkspaceService | null
+  readonly sync: ArtifactSyncService | null
+}
+
 /** Resolved workspace and repository metadata returned to CLI commands and MCP tools. */
 export type DifflabContext = {
   workspace: { id: string; name: string }
@@ -49,6 +79,54 @@ export type DifflabContext = {
 }
 
 // API -------------------------------------------------------------------------
+/** Create a CLI application context with config, logger, and domain services (`auth`, `workspaces`, `sync`). */
+export function createCliContext(options: CliContextOptions = {}): CliContext {
+  const env = options.env ?? process.env
+  const config = loadDifflabConfig({ home: options.home, env })
+  const logger = options.logger ?? createAppLogger('difflab-cli')
+  const auth = AuthService.withOptions({
+    home: options.home,
+    env,
+    logger,
+    openBrowser: options.openBrowser,
+  })
+
+  const organizationId = options.org?.trim() || config.remote?.organizationId
+  const client =
+    options.client ??
+    (config.remote && organizationId
+      ? createDifflabClient(
+          {
+            mode: 'remote',
+            apiUrl: config.remote.apiUrl,
+            token: config.remote.token,
+            organizationId,
+            clientVersion: options.clientVersion ?? env.PREMISE_PACKAGE_VERSION ?? '0.1.0',
+          },
+          { fetch: createUserHeaderFetch(env.DIFFLAB_USER_ID?.trim()) },
+        )
+      : null)
+
+  const workspaces = client
+    ? WorkspaceService.withOptions({
+        client,
+        stateRoot: config.paths.root,
+        workspacesRoot: config.paths.workspaces,
+        logger,
+      })
+    : null
+  const sync =
+    client && workspaces
+      ? ArtifactSyncService.withOptions({
+          client,
+          workspaces,
+          logger,
+        })
+      : null
+
+  return { config, logger, auth, client, workspaces, sync }
+}
+
 /** Run `fn` against remote `/api/*` by default (or overridden `DIFFLAB_API_URL`), or local SQLite when `DIFFLAB_MODE=local`. */
 export async function withWorkspaceBackend<T>(
   options: {
@@ -82,6 +160,7 @@ export async function withWorkspaceBackend<T>(
   }
   const db = await DifflabDb.open({ mode: 'local', stateDir: config.paths.root })
   try {
+    await db.localProfile.ensureLocalProfile(readLocalGitUserProfile())
     return await fn(createLocalBackend(db))
   } finally {
     await db.close()
@@ -170,6 +249,24 @@ export async function getWorkspaceContext(
 }
 
 // Helpers ---------------------------------------------------------------------
+function createUserHeaderFetch(userIdHeader?: string): typeof fetch {
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    if (!userIdHeader) return fetch(input, init)
+    if (input instanceof Request) {
+      const cloned = new Request(input, init)
+      if (!cloned.headers.has('x-difflab-user')) {
+        cloned.headers.set('x-difflab-user', userIdHeader)
+      }
+      return fetch(cloned)
+    }
+    const headers = new Headers(init?.headers)
+    if (!headers.has('x-difflab-user')) {
+      headers.set('x-difflab-user', userIdHeader)
+    }
+    return fetch(input, { ...init, headers })
+  }) as typeof fetch
+}
+
 function createLocalBackend(db: DifflabDb): WorkspaceBackend {
   return {
     async createWorkspace({ key, name, repositoryUrls }) {

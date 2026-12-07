@@ -9,6 +9,9 @@ const GIT_PROTOCOLS = new Set(['https:', 'ssh:'])
 /** A Git repository's local root, origin, and exclude file. */
 export type GitRepository = { root: string; originUrl: string; excludePath: string }
 
+/** User identity fields read from local Git configuration. */
+export type LocalGitUserProfile = { name?: string | null; email?: string | null }
+
 /** An error raised when Git metadata cannot be inspected or is invalid. */
 export class GitInspectionError extends Error {
   /** Creates a Git inspection error with an optional underlying cause. */
@@ -90,6 +93,25 @@ export function canonicalGitUrl(value: string): string {
   if (/\.git$/i.test(last)) parts[parts.length - 1] = last.slice(0, -4)
   if (!parts.at(-1)) throw unsupportedOrigin(value)
   return `https://${parsed.hostname.toLowerCase()}/${parts.join('/').toLowerCase()}`
+}
+
+/** Reads `user.name` and `user.email` from the local Git configuration, returning nulls when unset. */
+export function readLocalGitUserProfile(): LocalGitUserProfile {
+  const readGitConfig = (key: string): string | null => {
+    try {
+      const value = execFileSync('git', ['config', '--get', key], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim()
+      return value || null
+    } catch {
+      return null
+    }
+  }
+  return {
+    name: readGitConfig('user.name'),
+    email: readGitConfig('user.email'),
+  }
 }
 
 /** Returns a filesystem-safe stable slug for a canonical repository URL. */

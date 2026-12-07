@@ -1,0 +1,11 @@
+.git
+.tmp
+.difflab
+node_modules
+**/node_modules
+**/dist
+**/build
+**/.svelte-kit
+**/.vercel
+**/coverage
+e2e/outputs
