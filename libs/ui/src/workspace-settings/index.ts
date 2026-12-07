@@ -1,4 +1,4 @@
-export { default as WorkspaceAppearanceDialog } from './WorkspaceAppearanceDialog.svelte'
+export { default as WorkspaceSettingsDialog } from './WorkspaceSettingsDialog.svelte'
 export { default as WorkspaceIcon } from './WorkspaceIcon.svelte'
 export {
   WORKSPACE_COLORS,

@@ -17,13 +17,13 @@ export {
 export {
   WORKSPACE_COLORS,
   WORKSPACE_ICONS,
-  WorkspaceAppearanceDialog,
+  WorkspaceSettingsDialog,
   WorkspaceIcon,
   resolveWorkspaceColorHex,
   resolveWorkspaceIconId,
   type WorkspaceColorId,
   type WorkspaceIconId,
-} from './workspace-appearance/index.js'
+} from './workspace-settings/index.js'
 export {
   ForgeIcon,
   parseRepoRemote,

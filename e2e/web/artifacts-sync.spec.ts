@@ -1,17 +1,226 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
 import { createE2EContext, type E2ETestContext } from '../common/test-harness.js'
 
 // Setup -----------------------------------------------------------------------
 const TOKEN = 'sync-e2e-token'
-let activeCtx: E2ETestContext | null = null
+const PERSONAL_REPO_SLUG = 'github.com--difflab-io--proj1'
+const PLAN_SLUG = '261205-alice-plan'
+
+// Tests -----------------------------------------------------------------------
+describe('given a local-mode Difflab server', () => {
+  let ctx: E2ETestContext
+  let apiUrl: string
+
+  beforeAll(async () => {
+    ctx = await createE2EContext('web', 'artifacts-sync', 'local-mode--501')
+    const server = await ctx.startApiServer({ mode: 'local' })
+    apiUrl = server.apiUrl
+  })
+
+  it('when planning an artifact sync, then it reports sync is unsupported (501)', async () => {
+    const res = await fetch(`${apiUrl}/api/workspaces/DEMO/sync/plan`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ repoSlug: 'github.com--acme--demo', files: [] }),
+    })
+
+    expect(res.status).toBe(501)
+  })
+
+  afterAll(async () => {
+    await ctx?.cleanup()
+  })
+})
+
+describe('given a cloud Difflab server with personal and organization workspaces', () => {
+  let env: CloudSyncEnv
+
+  beforeAll(async () => {
+    env = await bootCloudSyncEnv('cloud-sync-lifecycle')
+  })
+
+  describe('when committing an artifact whose file was never uploaded', () => {
+    it('then it rejects the commit with 409', async () => {
+      const res = await fetch(`${env.server.apiUrl}/api/workspaces/DIFF/sync/commit`, {
+        method: 'POST',
+        headers: authHeaders(env.teamOrg.id, env.alice.id),
+        body: JSON.stringify({
+          repoSlug: 'github.com--difflab-io--difflab',
+          artifacts: [
+            {
+              kind: 'plan',
+              slug: '261205-missing',
+              title: 'Missing',
+              status: 'draft',
+              files: [{ relativePath: 'PLAN.md', sha256: 'b'.repeat(64), sizeBytes: 10 }],
+            },
+          ],
+        }),
+      })
+
+      expect(res.status).toBe(409)
+    })
+  })
+
+  describe('when a user uploads and commits a personal plan', () => {
+    let uploadCount: number
+    let putStatus: number
+    let commitStatus: number
+
+    beforeAll(async () => {
+      const content = '# Alice Plan\n\n- **Status:** in progress\n\nBody.\n'
+      const bytes = Buffer.from(content, 'utf8')
+      const sha256 = createHash('sha256').update(bytes).digest('hex')
+
+      const planRes = await fetch(`${env.server.apiUrl}/api/workspaces/PROJ1/sync/plan`, {
+        method: 'POST',
+        headers: authHeaders(env.personalAlice.id, env.alice.id),
+        body: JSON.stringify({
+          repoSlug: PERSONAL_REPO_SLUG,
+          files: [
+            {
+              kind: 'plan',
+              slug: PLAN_SLUG,
+              relativePath: 'PLAN.md',
+              sha256,
+              sizeBytes: bytes.byteLength,
+            },
+          ],
+        }),
+      })
+      const planBody = (await planRes.json()) as {
+        uploads: Array<{ url: string; headers: Record<string, string>; key: string }>
+      }
+      uploadCount = planBody.uploads.length
+
+      const putRes = await fetch(planBody.uploads[0]!.url, {
+        method: 'PUT',
+        headers: planBody.uploads[0]!.headers,
+        body: bytes,
+      })
+      putStatus = putRes.status
+
+      const commitRes = await fetch(`${env.server.apiUrl}/api/workspaces/PROJ1/sync/commit`, {
+        method: 'POST',
+        headers: authHeaders(env.personalAlice.id, env.alice.id),
+        body: JSON.stringify({
+          repoSlug: PERSONAL_REPO_SLUG,
+          artifacts: [
+            {
+              kind: 'plan',
+              slug: PLAN_SLUG,
+              title: 'Alice Plan',
+              status: 'in progress',
+              files: [{ relativePath: 'PLAN.md', sha256, sizeBytes: bytes.byteLength }],
+            },
+          ],
+        }),
+      })
+      commitStatus = commitRes.status
+    })
+
+    it('then the sync plan issues a presigned upload URL and accepts upload and commit', () => {
+      expect(uploadCount).toBe(1)
+      expect(putStatus).toBe(200)
+      expect(commitStatus).toBe(200)
+    })
+
+    it('then the file is stored under the user personal storage prefix', async () => {
+      const personalPath = join(
+        env.s3.storeDir,
+        'users',
+        env.alice.id,
+        'workspaces',
+        'PROJ1',
+        'repos',
+        PERSONAL_REPO_SLUG,
+        'plans',
+        PLAN_SLUG,
+        'PLAN.md',
+      )
+
+      expect(await lstatOrNull(personalPath)).not.toBeNull()
+    })
+
+    it('then another organization cannot access the workspace artifacts', async () => {
+      const otherRes = await fetch(`${env.server.apiUrl}/api/workspaces/PROJ1/artifacts`, {
+        headers: authHeaders(env.otherOrg.id, env.alice.id),
+      })
+
+      expect(otherRes.status).toBe(404)
+    })
+  })
+
+  describe('given a synced personal workspace', () => {
+    describe('when transferring the workspace to a team organization', () => {
+      let transferStatus: number
+
+      beforeAll(async () => {
+        const transferRes = await fetch(`${env.server.apiUrl}/api/workspaces/PROJ1/transfer`, {
+          method: 'POST',
+          headers: authHeaders(env.personalAlice.id, env.alice.id),
+          body: JSON.stringify({ targetOrganizationSlug: 'cloudvoyant' }),
+        })
+        transferStatus = transferRes.status
+      })
+
+      it('then the transfer succeeds', () => {
+        expect(transferStatus).toBe(200)
+      })
+
+      it('then the artifact is relocated under the organization storage prefix', async () => {
+        const orgPath = join(
+          env.s3.storeDir,
+          'orgs',
+          env.teamOrg.id,
+          'workspaces',
+          'PROJ1',
+          'repos',
+          PERSONAL_REPO_SLUG,
+          'users',
+          env.alice.id,
+          'plans',
+          PLAN_SLUG,
+          'PLAN.md',
+        )
+
+        expect(await lstatOrNull(orgPath)).not.toBeNull()
+      })
+
+      it('then the original personal storage object is removed', async () => {
+        const personalPath = join(
+          env.s3.storeDir,
+          'users',
+          env.alice.id,
+          'workspaces',
+          'PROJ1',
+          'repos',
+          PERSONAL_REPO_SLUG,
+          'plans',
+          PLAN_SLUG,
+          'PLAN.md',
+        )
+
+        expect(await lstatOrNull(personalPath)).toBeNull()
+      })
+    })
+  })
+
+  // Cleanup -------------------------------------------------------------------
+  afterAll(async () => {
+    await env?.ctx.cleanup()
+  })
+})
+
+// Helpers ---------------------------------------------------------------------
+type CloudSyncEnv = Awaited<ReturnType<typeof bootCloudSyncEnv>>
 
 async function bootCloudSyncEnv(label: string) {
   const ctx = await createE2EContext('web', 'artifacts-sync', label)
-  activeCtx = ctx
   const pgServer = await ctx.startPostgres()
   const s3 = await ctx.startS3Emulator()
   await ctx.runApiMigrate({ DATABASE_URL: pgServer.connectionString })
@@ -90,164 +299,3 @@ function authHeaders(orgId: string, userId: string): Record<string, string> {
     'content-type': 'application/json',
   }
 }
-
-// Tests -----------------------------------------------------------------------
-describe('given difflab-web in local mode', () => {
-  it('when calling POST /api/workspaces/:key/sync/plan, then it returns 501', async () => {
-    // Arrange
-    const ctx = await createE2EContext('web', 'artifacts-sync', 'local-mode--501')
-    activeCtx = ctx
-    const server = await ctx.startApiServer({ mode: 'local' })
-
-    // Act
-    const res = await fetch(`${server.apiUrl}/api/workspaces/DEMO/sync/plan`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ repoSlug: 'github.com--acme--demo', files: [] }),
-    })
-
-    // Assert
-    expect(res.status).toBe(501)
-  })
-})
-
-describe('given difflab-web in cloud mode with PGlite and the S3 emulator', () => {
-  it('when uploading a personal plan via presigned PUT and calling /sync/commit, then it stores under users/<userUuid>/ and relocates to orgs/<orgUuid>/.../users/<userUuid>/ on transfer', async () => {
-    // Arrange
-    const { server, s3, alice, personalAlice, teamOrg, otherOrg } = await bootCloudSyncEnv(
-      'personal-upload-commit-and-transfer',
-    )
-    const content = '# Alice Plan\n\n- **Status:** in progress\n\nBody.\n'
-    const bytes = Buffer.from(content, 'utf8')
-    const sha256 = createHash('sha256').update(bytes).digest('hex')
-    const repoSlug = 'github.com--difflab-io--proj1'
-
-    // Act: /sync/plan -> presigned PUT -> /sync/commit
-    const planRes = await fetch(`${server.apiUrl}/api/workspaces/PROJ1/sync/plan`, {
-      method: 'POST',
-      headers: authHeaders(personalAlice.id, alice.id),
-      body: JSON.stringify({
-        repoSlug,
-        files: [
-          {
-            kind: 'plan',
-            slug: '261205-alice-plan',
-            relativePath: 'PLAN.md',
-            sha256,
-            sizeBytes: bytes.byteLength,
-          },
-        ],
-      }),
-    })
-    expect(planRes.status).toBe(200)
-    const planBody = (await planRes.json()) as {
-      uploads: Array<{ url: string; headers: Record<string, string>; key: string }>
-    }
-    expect(planBody.uploads).toHaveLength(1)
-
-    const putRes = await fetch(planBody.uploads[0]!.url, {
-      method: 'PUT',
-      headers: planBody.uploads[0]!.headers,
-      body: bytes,
-    })
-    expect(putRes.status).toBe(200)
-
-    const commitRes = await fetch(`${server.apiUrl}/api/workspaces/PROJ1/sync/commit`, {
-      method: 'POST',
-      headers: authHeaders(personalAlice.id, alice.id),
-      body: JSON.stringify({
-        repoSlug,
-        artifacts: [
-          {
-            kind: 'plan',
-            slug: '261205-alice-plan',
-            title: 'Alice Plan',
-            status: 'in progress',
-            files: [{ relativePath: 'PLAN.md', sha256, sizeBytes: bytes.byteLength }],
-          },
-        ],
-      }),
-    })
-    expect(commitRes.status).toBe(200)
-
-    // Assert object exists under s3-store/users/<aliceUuid>/...
-    const personalPath = join(
-      s3.storeDir,
-      'users',
-      alice.id,
-      'workspaces',
-      'PROJ1',
-      'repos',
-      repoSlug,
-      'plans',
-      '261205-alice-plan',
-      'PLAN.md',
-    )
-    expect(await lstatOrNull(personalPath)).not.toBeNull()
-
-    // Assert cross-org isolation
-    const otherRes = await fetch(`${server.apiUrl}/api/workspaces/PROJ1/artifacts`, {
-      headers: authHeaders(otherOrg.id, alice.id),
-    })
-    expect(otherRes.status).toBe(404)
-
-    // Act: transfer workspace from personal -> team org
-    const transferRes = await fetch(`${server.apiUrl}/api/workspaces/PROJ1/transfer`, {
-      method: 'POST',
-      headers: authHeaders(personalAlice.id, alice.id),
-      body: JSON.stringify({ targetOrganizationSlug: 'cloudvoyant' }),
-    })
-    expect(transferRes.status).toBe(200)
-
-    // Assert object relocated to s3-store/orgs/<orgUuid>/workspaces/PROJ1/repos/<repoSlug>/users/<aliceUuid>/plans/...
-    const orgPath = join(
-      s3.storeDir,
-      'orgs',
-      teamOrg.id,
-      'workspaces',
-      'PROJ1',
-      'repos',
-      repoSlug,
-      'users',
-      alice.id,
-      'plans',
-      '261205-alice-plan',
-      'PLAN.md',
-    )
-    expect(await lstatOrNull(orgPath)).not.toBeNull()
-    expect(await lstatOrNull(personalPath)).toBeNull()
-  })
-
-  it('when calling /sync/commit before uploading the object, then it returns 409 without indexing', async () => {
-    // Arrange
-    const { server, alice, teamOrg } = await bootCloudSyncEnv('commit-missing-object--409')
-    const hash = 'b'.repeat(64)
-
-    // Act
-    const res = await fetch(`${server.apiUrl}/api/workspaces/DIFF/sync/commit`, {
-      method: 'POST',
-      headers: authHeaders(teamOrg.id, alice.id),
-      body: JSON.stringify({
-        repoSlug: 'github.com--difflab-io--difflab',
-        artifacts: [
-          {
-            kind: 'plan',
-            slug: '261205-missing',
-            title: 'Missing',
-            status: 'draft',
-            files: [{ relativePath: 'PLAN.md', sha256: hash, sizeBytes: 10 }],
-          },
-        ],
-      }),
-    })
-
-    // Assert
-    expect(res.status).toBe(409)
-  })
-})
-
-// Cleanup ---------------------------------------------------------------------
-afterEach(async () => {
-  await activeCtx?.cleanup()
-  activeCtx = null
-})

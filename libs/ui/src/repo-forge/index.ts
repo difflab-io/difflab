@@ -1,2 +1,2 @@
 export { default as ForgeIcon } from './ForgeIcon.svelte'
-export { parseRepoRemote, type GitForgeKind, type ParsedRepoRemote } from './parse.js'
+export { parseRepoRemote, type GitForgeKind, type ParsedRepoRemote } from 'utils/git-remote'

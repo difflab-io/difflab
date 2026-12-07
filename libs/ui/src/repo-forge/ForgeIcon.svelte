@@ -1,6 +1,6 @@
 <script lang="ts">
   import { GitBranch, Github, Gitlab } from 'lucide-svelte'
-  import type { GitForgeKind } from './parse.js'
+  import type { GitForgeKind } from 'utils/git-remote'
 
   let {
     forge = 'git',

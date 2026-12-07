@@ -22,7 +22,7 @@
     Notice,
     VStack,
   } from '@cloudvoyant/helical-svelte'
-  import { WorkspaceAppearanceDialog, WorkspaceIcon } from '@difflab/ui'
+  import { WorkspaceIcon, WorkspaceSettingsDialog } from '@difflab/ui'
   import { AppShell, type ShellWorkspaceOption } from '$lib/components/index.js'
   import { Pencil, X } from 'lucide-svelte'
   import type { PageData } from './$types.js'
@@ -255,7 +255,7 @@
   </VStack>
 
   {#if editingWorkspace}
-    <WorkspaceAppearanceDialog
+    <WorkspaceSettingsDialog
       open={true}
       workspaceKey={editingWorkspace.key}
       initialName={editingWorkspace.name}

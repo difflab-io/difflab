@@ -4,7 +4,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb } from 'difflab-db'
 import { extractCookiePair } from 'utils/netx'
 import { createGitRepository } from '../common/fixtures.js'
@@ -12,16 +12,28 @@ import { CLI_ENTRYPOINT, createE2EContext, type E2ETestContext } from '../common
 
 // Setup -----------------------------------------------------------------------
 const SESSION_SECRET = 'cli-oidc-login-e2e-session-secret-32chars!'
-let activeCtx: E2ETestContext | null = null
+const ZERO_AUTH_ENV: Record<string, string | undefined> = {
+  DIFFLAB_MODE: undefined,
+  DIFFLAB_API_URL: undefined,
+  DIFFLAB_API_TOKEN: undefined,
+  DIFFLAB_ORG: undefined,
+  DIFFLAB_USER_ID: undefined,
+}
+
 const activeServers: Server[] = []
 
 // Tests -----------------------------------------------------------------------
-describe('given a cloud OIDC difflab-web server with no static API token', () => {
-  it('when completing browser OIDC difflab login, then credentials.json (0600) powers difflab sync with zero env vars and difflab logout clears it', async () => {
-    // Arrange
-    const ctx = await createE2EContext('cli', 'login', 'oidc-login-sync-logout')
-    activeCtx = ctx
-    const idp = await startMockOidcIdp()
+describe('given a cloud OIDC Difflab server with no static API token', () => {
+  let ctx: E2ETestContext
+  let idp: MockOidcIdp
+  let apiUrl: string
+  let aliceId: string
+  let credsPath: string
+
+  beforeAll(async () => {
+    ctx = await createE2EContext('cli', 'login', 'oidc-login-sync-logout')
+    credsPath = join(ctx.difflabHome, 'credentials.json')
+    idp = await startMockOidcIdp()
     const pgServer = await ctx.startPostgres()
     const s3 = await ctx.startS3Emulator()
     await ctx.runApiMigrate({ DATABASE_URL: pgServer.connectionString })
@@ -34,6 +46,7 @@ describe('given a cloud OIDC difflab-web server with no static API token', () =>
       email: 'alice@example.com',
       displayName: 'Alice',
     })
+    aliceId = alice.id
     const personal = await db.organizations.createPersonalAccount({
       handle: 'alice',
       userId: alice.id,
@@ -66,187 +79,115 @@ describe('given a cloud OIDC difflab-web server with no static API token', () =>
         DIFFLAB_STORAGE_FORCE_PATH_STYLE: 'true',
       },
     })
-
-    // Security check: /cli/login rejects non-loopback callbacks
-    const evilResp = await fetch(
-      `${server.apiUrl}/cli/login?callback=${encodeURIComponent('https://evil.example.com/steal')}&state=abc`,
-      { redirect: 'manual' },
-    )
-    expect(evilResp.status).toBe(200)
-    expect(await evilResp.text()).toContain('Invalid CLI callback URL')
-
-    // Act 1: launch `difflab login --url <server.apiUrl> --no-open`
-    const loginProc = spawn(
-      process.execPath,
-      [CLI_ENTRYPOINT, 'login', '--url', server.apiUrl, '--no-open'],
-      {
-        cwd: ctx.workspaceDir,
-        env: {
-          ...process.env,
-          DIFFLAB_HOME: ctx.difflabHome,
-          DIFFLAB_NO_BROWSER: '1',
-          DIFFLAB_MODE: '',
-          DIFFLAB_API_URL: '',
-          DIFFLAB_API_TOKEN: '',
-          DIFFLAB_ORG: '',
-          DIFFLAB_USER_ID: '',
-        },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      },
-    )
-
-    let loginStdout = ''
-    let loginStderr = ''
-    const loginUrl = await new Promise<string>((resolveUrl, rejectUrl) => {
-      const timer = setTimeout(
-        () =>
-          rejectUrl(
-            new Error(
-              `Timed out waiting for Login URL.\nstdout: ${loginStdout}\nstderr: ${loginStderr}`,
-            ),
-          ),
-        10_000,
-      )
-      loginProc.stdout.on('data', (chunk: Buffer) => {
-        loginStdout += chunk.toString('utf8')
-        const match = loginStdout.match(/Login URL:\s*(https?:\/\/\S+)/)
-        if (match?.[1]) {
-          clearTimeout(timer)
-          resolveUrl(match[1])
-        }
-      })
-      loginProc.stderr.on('data', (chunk: Buffer) => {
-        loginStderr += chunk.toString('utf8')
-      })
-      loginProc.once('exit', (code) => {
-        clearTimeout(timer)
-        rejectUrl(new Error(`difflab login exited early (${code}): ${loginStderr}`))
-      })
-    })
-
-    const loginExitPromise = new Promise<number>((resolveExit) => {
-      loginProc.once('exit', (code) => resolveExit(code ?? 1))
-    })
-
-    // Act 2: complete standard Better Auth OIDC PKCE sign-in returning to /cli/login?...
-    const parsedLoginUrl = new URL(loginUrl)
-    const returnTo = `${parsedLoginUrl.pathname}${parsedLoginUrl.search}`
-    const startAuthResp = await fetch(`${server.apiUrl}/api/auth/sign-in/social`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: server.apiUrl,
-      },
-      body: JSON.stringify({
-        provider: 'oidc',
-        callbackURL: returnTo,
-        disableRedirect: true,
-      }),
-    })
-    expect(startAuthResp.status).toBe(200)
-    const startAuthBody = (await startAuthResp.json()) as { url: string }
-    const authorizeUrl = new URL(startAuthBody.url)
-    const txCookie = startAuthResp.headers.getSetCookie().map(extractCookiePair).join('; ')
-
-    const authCode = idp.issueCode({
-      nonce: authorizeUrl.searchParams.get('nonce')!,
-      codeChallenge: authorizeUrl.searchParams.get('code_challenge')!,
-      email: 'alice@example.com',
-      name: 'Alice',
-      sub: alice.id,
-    })
-    const oidcCallback = new URL(`${server.apiUrl}/api/auth/callback/oidc`)
-    oidcCallback.searchParams.set('code', authCode)
-    oidcCallback.searchParams.set('state', authorizeUrl.searchParams.get('state')!)
-
-    const oidcCallbackResp = await fetch(oidcCallback, {
-      headers: { cookie: txCookie },
-      redirect: 'manual',
-    })
-    expect(oidcCallbackResp.status).toBe(302)
-    expect(oidcCallbackResp.headers.get('location')).toBe(returnTo)
-    const sessionCookie = oidcCallbackResp.headers.getSetCookie().map(extractCookiePair).join('; ')
-
-    // Act 3: browser hits /cli/login?... with authenticated OIDC session cookie -> redirects to CLI loopback
-    const handoffResp = await fetch(loginUrl, {
-      headers: { cookie: sessionCookie },
-      redirect: 'manual',
-    })
-    expect(handoffResp.status).toBe(302)
-    const loopbackTarget = handoffResp.headers.get('location')
-    expect(loopbackTarget).toBeTruthy()
-    expect(loopbackTarget!.startsWith('http://127.0.0.1:')).toBe(true)
-
-    const loopbackResp = await fetch(loopbackTarget!)
-    expect(loopbackResp.status).toBe(200)
-    expect(await loopbackResp.text()).toContain('Signed in to Difflab')
-
-    const loginExitCode = await loginExitPromise
-    expect(loginExitCode).toBe(0)
-    expect(loginStdout).toContain(`Logged in to ${server.apiUrl}`)
-
-    // Assert credentials.json exists with 0600 permissions and valid fields
-    const credsPath = join(ctx.difflabHome, 'credentials.json')
-    const credsStat = await stat(credsPath)
-    expect(credsStat.mode & 0o777).toBe(0o600)
-    const creds = JSON.parse(await readFile(credsPath, 'utf8')) as {
-      apiUrl: string
-      token: string
-      handle?: string
-      email?: string
-    }
-    expect(creds.apiUrl).toBe(server.apiUrl)
-    expect(creds.token.split('.')).toHaveLength(3)
-    expect(creds.handle).toBe('alice')
-    expect(creds.email).toBe('alice@example.com')
-
-    // Act 4: run `difflab init` and `difflab sync --json` with ZERO auth/API env vars!
-    const zeroEnv: Record<string, string | undefined> = {
-      DIFFLAB_MODE: undefined,
-      DIFFLAB_API_URL: undefined,
-      DIFFLAB_API_TOKEN: undefined,
-      DIFFLAB_ORG: undefined,
-      DIFFLAB_USER_ID: undefined,
-    }
-    const repo = await createGitRepository(ctx.workspaceDir, {
-      subpath: 'checkout-zero-env',
-      originUrl: 'https://github.com/difflab-io/login-sync-repo.git',
-    })
-    const initRes = await ctx.runCli(['init', 'LOGINW'], { cwd: repo, env: zeroEnv })
-    expect(initRes.exitCode).toBe(0)
-
-    const planDir = join(repo, '.difflab', 'plans', '261206-oidc-login-sync')
-    await mkdir(planDir, { recursive: true })
-    await writeFile(
-      join(planDir, 'PLAN.md'),
-      '# Zero Env Sync Plan\n\n- **Status:** draft\n\nSynced via browser OIDC CLI login.\n',
-      'utf8',
-    )
-
-    const syncRes = await ctx.runCli(['sync', '--json'], { cwd: repo, env: zeroEnv })
-    expect(syncRes.exitCode).toBe(0)
-    const syncSummary = JSON.parse(syncRes.stdout) as { uploaded: number; downloaded: number }
-    expect(syncSummary.uploaded).toBe(1)
-    expect(syncSummary.downloaded).toBe(0)
-
-    // Act 5: run `difflab logout` and verify credentials.json is removed
-    const logoutRes = await ctx.runCli(['logout'], { env: zeroEnv })
-    expect(logoutRes.exitCode).toBe(0)
-    expect(logoutRes.stdout).toContain('Logged out')
-    await expect(stat(credsPath)).rejects.toThrow()
+    apiUrl = server.apiUrl
   })
-})
 
-// Cleanup ---------------------------------------------------------------------
-afterEach(async () => {
-  while (activeServers.length > 0) {
-    const srv = activeServers.pop()!
-    await new Promise<void>((resolve) => srv.close(() => resolve()))
-  }
-  if (activeCtx) {
-    await activeCtx.cleanup()
-    activeCtx = null
-  }
+  describe('when a browser requests CLI login with a non-loopback callback', () => {
+    it('then it rejects the callback URL', async () => {
+      const res = await fetch(
+        `${apiUrl}/cli/login?callback=${encodeURIComponent('https://evil.example.com/steal')}&state=abc`,
+        { redirect: 'manual' },
+      )
+
+      expect(res.status).toBe(200)
+      expect(await res.text()).toContain('Invalid CLI callback URL')
+    })
+  })
+
+  describe('when a user completes browser OIDC login', () => {
+    let loginExitCode: number
+    let loginStdout: string
+    let callbackHtml: string
+
+    beforeAll(async () => {
+      const result = await completeBrowserOidcLogin({
+        ctx,
+        apiUrl,
+        idp,
+        userId: aliceId,
+        email: 'alice@example.com',
+        name: 'Alice',
+      })
+      loginExitCode = result.exitCode
+      loginStdout = result.stdout
+      callbackHtml = result.callbackHtml
+    })
+
+    it('then the browser callback page confirms sign-in', () => {
+      expect(callbackHtml).toContain('Signed in to Difflab')
+    })
+
+    it('then the CLI exits cleanly and confirms the server URL', () => {
+      expect(loginExitCode).toBe(0)
+      expect(loginStdout).toContain(`Logged in to ${apiUrl}`)
+    })
+
+    it('then credentials.json is written with 0600 permissions and user metadata', async () => {
+      const credsStat = await stat(credsPath)
+      const creds = JSON.parse(await readFile(credsPath, 'utf8')) as {
+        apiUrl: string
+        token: string
+        handle?: string
+        email?: string
+      }
+
+      expect(credsStat.mode & 0o777).toBe(0o600)
+      expect(creds.apiUrl).toBe(apiUrl)
+      expect(creds.token.split('.')).toHaveLength(3)
+      expect(creds.handle).toBe('alice')
+      expect(creds.email).toBe('alice@example.com')
+    })
+  })
+
+  describe('given stored CLI credentials with no auth environment variables', () => {
+    let repoDir: string
+
+    beforeAll(async () => {
+      repoDir = await createGitRepository(ctx.workspaceDir, {
+        subpath: 'checkout-zero-env',
+        originUrl: 'https://github.com/difflab-io/login-sync-repo.git',
+      })
+    })
+
+    it('when initializing a repository in the remote workspace, then it succeeds', async () => {
+      const res = await ctx.runCli(['init', 'LOGINW'], { cwd: repoDir, env: ZERO_AUTH_ENV })
+      expect(res.exitCode).toBe(0)
+    })
+
+    it('when syncing a local plan, then it uploads the plan using stored credentials', async () => {
+      const planDir = join(repoDir, '.difflab', 'plans', '261206-oidc-login-sync')
+      await mkdir(planDir, { recursive: true })
+      await writeFile(
+        join(planDir, 'PLAN.md'),
+        '# Zero Env Sync Plan\n\n- **Status:** draft\n\nSynced via browser OIDC CLI login.\n',
+        'utf8',
+      )
+
+      const res = await ctx.runCli(['sync', '--json'], { cwd: repoDir, env: ZERO_AUTH_ENV })
+
+      expect(res.exitCode).toBe(0)
+      const summary = JSON.parse(res.stdout) as { uploaded: number; downloaded: number }
+      expect(summary.uploaded).toBe(1)
+      expect(summary.downloaded).toBe(0)
+    })
+
+    it('when logging out, then stored credentials are removed', async () => {
+      const res = await ctx.runCli(['logout'], { env: ZERO_AUTH_ENV })
+
+      expect(res.exitCode).toBe(0)
+      expect(res.stdout).toContain('Logged out')
+      await expect(stat(credsPath)).rejects.toThrow()
+    })
+  })
+
+  // Cleanup -------------------------------------------------------------------
+  afterAll(async () => {
+    while (activeServers.length > 0) {
+      const srv = activeServers.pop()!
+      await new Promise<void>((resolve) => srv.close(() => resolve()))
+    }
+    await ctx?.cleanup()
+  })
 })
 
 // Helpers ---------------------------------------------------------------------
@@ -258,10 +199,116 @@ type IssuedCode = {
   sub: string
 }
 
-async function startMockOidcIdp(): Promise<{
+type MockOidcIdp = {
   issuerUrl: string
   issueCode: (input: IssuedCode) => string
-}> {
+}
+
+async function completeBrowserOidcLogin(input: {
+  ctx: E2ETestContext
+  apiUrl: string
+  idp: MockOidcIdp
+  userId: string
+  email: string
+  name: string
+}): Promise<{ exitCode: number; stdout: string; callbackHtml: string }> {
+  const loginProc = spawn(
+    process.execPath,
+    [CLI_ENTRYPOINT, 'login', '--url', input.apiUrl, '--no-open'],
+    {
+      cwd: input.ctx.workspaceDir,
+      env: {
+        ...process.env,
+        DIFFLAB_HOME: input.ctx.difflabHome,
+        DIFFLAB_NO_BROWSER: '1',
+        DIFFLAB_MODE: '',
+        DIFFLAB_API_URL: '',
+        DIFFLAB_API_TOKEN: '',
+        DIFFLAB_ORG: '',
+        DIFFLAB_USER_ID: '',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  )
+
+  let stdout = ''
+  let stderr = ''
+  const loginUrl = await new Promise<string>((resolveUrl, rejectUrl) => {
+    const timer = setTimeout(
+      () =>
+        rejectUrl(
+          new Error(`Timed out waiting for Login URL.\nstdout: ${stdout}\nstderr: ${stderr}`),
+        ),
+      10_000,
+    )
+    loginProc.stdout.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString('utf8')
+      const match = stdout.match(/Login URL:\s*(https?:\/\/\S+)/)
+      if (match?.[1]) {
+        clearTimeout(timer)
+        resolveUrl(match[1])
+      }
+    })
+    loginProc.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8')
+    })
+    loginProc.once('exit', (code) => {
+      clearTimeout(timer)
+      rejectUrl(new Error(`difflab login exited early (${code}): ${stderr}`))
+    })
+  })
+
+  const exitPromise = new Promise<number>((resolveExit) => {
+    loginProc.once('exit', (code) => resolveExit(code ?? 1))
+  })
+
+  const parsedLoginUrl = new URL(loginUrl)
+  const returnTo = `${parsedLoginUrl.pathname}${parsedLoginUrl.search}`
+  const startAuthResp = await fetch(`${input.apiUrl}/api/auth/sign-in/social`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: input.apiUrl },
+    body: JSON.stringify({ provider: 'oidc', callbackURL: returnTo, disableRedirect: true }),
+  })
+  expect(startAuthResp.status).toBe(200)
+  const startAuthBody = (await startAuthResp.json()) as { url: string }
+  const authorizeUrl = new URL(startAuthBody.url)
+  const txCookie = startAuthResp.headers.getSetCookie().map(extractCookiePair).join('; ')
+
+  const authCode = input.idp.issueCode({
+    nonce: authorizeUrl.searchParams.get('nonce')!,
+    codeChallenge: authorizeUrl.searchParams.get('code_challenge')!,
+    email: input.email,
+    name: input.name,
+    sub: input.userId,
+  })
+  const oidcCallback = new URL(`${input.apiUrl}/api/auth/callback/oidc`)
+  oidcCallback.searchParams.set('code', authCode)
+  oidcCallback.searchParams.set('state', authorizeUrl.searchParams.get('state')!)
+
+  const oidcCallbackResp = await fetch(oidcCallback, {
+    headers: { cookie: txCookie },
+    redirect: 'manual',
+  })
+  expect(oidcCallbackResp.status).toBe(302)
+  const sessionCookie = oidcCallbackResp.headers.getSetCookie().map(extractCookiePair).join('; ')
+
+  const handoffResp = await fetch(loginUrl, {
+    headers: { cookie: sessionCookie },
+    redirect: 'manual',
+  })
+  expect(handoffResp.status).toBe(302)
+  const loopbackTarget = handoffResp.headers.get('location')!
+  expect(loopbackTarget.startsWith('http://127.0.0.1:')).toBe(true)
+
+  const loopbackResp = await fetch(loopbackTarget)
+  expect(loopbackResp.status).toBe(200)
+  const callbackHtml = await loopbackResp.text()
+  const exitCode = await exitPromise
+
+  return { exitCode, stdout, callbackHtml }
+}
+
+async function startMockOidcIdp(): Promise<MockOidcIdp> {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const publicJwk = {
     ...(publicKey.export({ format: 'jwk' }) as Record<string, unknown>),

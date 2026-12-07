@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import {
   createDifflabClient,
@@ -9,7 +8,12 @@ import {
 import { loadDifflabConfig, readRepoConfig } from 'difflab-config'
 import { DifflabDb, DifflabDbError } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
-import { canonicalGitUrl, discoverGitRepository, type GitRepository } from 'utils/gitx'
+import {
+  canonicalGitUrl,
+  discoverGitRepository,
+  readLocalGitUserProfile,
+  type GitRepository,
+} from 'utils/gitx'
 import { MissingGlobalConfig, MissingRepoConfig, RepoStoreError } from './errors.js'
 import {
   checkRepoStore,
@@ -172,24 +176,6 @@ export async function getWorkspaceContext(
 }
 
 // Helpers ---------------------------------------------------------------------
-function readLocalGitUserProfile(): { name?: string | null; email?: string | null } {
-  const readGitConfig = (key: string): string | null => {
-    try {
-      const value = execFileSync('git', ['config', '--get', key], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-      }).trim()
-      return value || null
-    } catch {
-      return null
-    }
-  }
-  return {
-    name: readGitConfig('user.name'),
-    email: readGitConfig('user.email'),
-  }
-}
-
 function createLocalBackend(db: DifflabDb): WorkspaceBackend {
   return {
     async createWorkspace({ key, name, repositoryUrls }) {
