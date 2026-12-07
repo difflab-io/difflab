@@ -56,9 +56,10 @@ export class TmuxMuxAdapter implements MuxAdapter {
 
   remoteLaunchShellCommand(session: string, command: string, cwd: string): string {
     const safe = normalizeMuxSession(session)
-    const quotedCwd = shellQuote(cwd)
-    const quotedCmd = shellQuote(command)
-    return `(tmux has-session -t ${safe} 2>/dev/null || tmux new-session -d -s ${safe} -c ${quotedCwd}) && tmux send-keys -t ${safe} ${quotedCmd} C-m`
+    const scriptPath = `/tmp/difflab-${safe}.sh`
+    const encoded = Buffer.from(command, 'utf8').toString('base64')
+    const cwdExpr = cwd === '$HOME' ? '"$HOME"' : shellQuote(cwd)
+    return `printf '%s' ${shellQuote(encoded)} | base64 -d > ${scriptPath} && chmod 700 ${scriptPath} && (tmux has-session -t ${safe} 2>/dev/null || tmux new-session -d -s ${safe} -c ${cwdExpr}) && tmux send-keys -t ${safe} "bash ${scriptPath}" C-m`
   }
 }
 
@@ -98,9 +99,10 @@ export class HerdrMuxAdapter implements MuxAdapter {
 
   remoteLaunchShellCommand(session: string, command: string, cwd: string): string {
     const safe = normalizeMuxSession(session)
-    const quotedCwd = shellQuote(cwd)
-    const quotedCmd = shellQuote(command)
-    return `cd ${quotedCwd} && (command -v herdr >/dev/null 2>&1 && herdr session start --name ${safe} --cwd ${quotedCwd} >/dev/null 2>&1 || true) && nohup bash -lc ${quotedCmd} >/tmp/${safe}.log 2>&1 &`
+    const scriptPath = `/tmp/difflab-${safe}.sh`
+    const encoded = Buffer.from(command, 'utf8').toString('base64')
+    const cwdExpr = cwd === '$HOME' ? '"$HOME"' : shellQuote(cwd)
+    return `printf '%s' ${shellQuote(encoded)} | base64 -d > ${scriptPath} && chmod 700 ${scriptPath} && cd ${cwdExpr} && (command -v herdr >/dev/null 2>&1 && herdr session start --name ${safe} --cwd ${cwdExpr} >/dev/null 2>&1 || true) && nohup bash ${scriptPath} >/tmp/${safe}.log 2>&1 &`
   }
 }
 
