@@ -67,6 +67,35 @@ export function createProgram(
   program.action(() => program.outputHelp())
 
   program
+    .command('login')
+    .description('Authenticate with a Difflab server via browser-based OIDC login')
+    .option(
+      '--url <url>',
+      'Difflab server URL (defaults to DIFFLAB_API_URL or https://app.difflab.io)',
+    )
+    .option('--no-open', 'Print the login URL without opening a browser automatically')
+    .action(async (flags: { url?: string; open: boolean }) => {
+      const { runDifflabLogin } = await import('./commands/auth.js')
+      await runDifflabLogin({
+        home: options.home,
+        url: flags.url,
+        open: flags.open,
+        write,
+      })
+    })
+
+  program
+    .command('logout')
+    .description('Remove stored Difflab CLI session credentials')
+    .action(async () => {
+      const { runDifflabLogout } = await import('./commands/auth.js')
+      await runDifflabLogout({
+        home: options.home,
+        write,
+      })
+    })
+
+  program
     .command('sync')
     .description('Run two-way sync for local .difflab artifacts against remote cloud storage')
     .option('--org <handle>', 'Target organization handle or ID (overrides DIFFLAB_ORG)')

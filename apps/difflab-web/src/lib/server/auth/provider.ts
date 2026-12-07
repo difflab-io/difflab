@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import type { AuthProviderKind, DifflabConfig } from 'difflab-config'
 import { DifflabWebAuthError } from '../../../errors.js'
 import { getWebRuntime } from '../runtime.js'
+import { verifyCliSessionToken } from './cli-jwt.js'
 import { createOidcAuthProvider, type BetterAuthInstance } from './oidc.js'
 
 // Constants -------------------------------------------------------------------
@@ -35,12 +36,17 @@ export function createAuthProvider(config: DifflabConfig): AuthProvider {
     if (!config.oidc) {
       throw new DifflabWebAuthError('OIDC configuration missing for oidc auth provider', 500)
     }
-    const oidcProvider = createOidcAuthProvider(config.oidc)
+    const oidcConfig = config.oidc
+    const oidcProvider = createOidcAuthProvider(oidcConfig)
     return {
       ...oidcProvider,
       async resolveRequest(request: Request): Promise<AuthenticatedSession | null> {
         const bearer = resolveBearerToken(request, config.apiToken)
         if (bearer) return bearer
+        const cliSession = await resolveCliJwtSession(request, oidcConfig.sessionSecret)
+        if (cliSession) {
+          return await enrichOidcSession(request, cliSession, config)
+        }
         const session = await oidcProvider.resolveRequest(request)
         if (!session) return null
         return await enrichOidcSession(request, session, config)
@@ -96,6 +102,25 @@ function resolveBearerToken(request: Request, expectedToken?: string): Authentic
     name: null,
     organizationId,
     via: 'bearer',
+  }
+}
+
+async function resolveCliJwtSession(
+  request: Request,
+  sessionSecret: string,
+): Promise<AuthenticatedSession | null> {
+  const header = request.headers.get('authorization')
+  if (!header?.startsWith('Bearer ')) return null
+  const presented = header.slice('Bearer '.length).trim()
+  if (!presented) return null
+  const claims = await verifyCliSessionToken(presented, sessionSecret)
+  if (!claims) return null
+  return {
+    userId: claims.userId,
+    email: claims.email,
+    name: claims.name,
+    organizationId: claims.organizationId,
+    via: 'session',
   }
 }
 

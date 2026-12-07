@@ -1,5 +1,5 @@
-import { constants } from 'node:fs'
-import { open, rename, rm, writeFile } from 'node:fs/promises'
+import { constants, readFileSync } from 'node:fs'
+import { chmod, mkdir, open, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { loadConfig } from 'c12'
@@ -12,6 +12,7 @@ import { DifflabConfigError, InvalidRepoConfig } from './errors.js'
 
 // Constants -------------------------------------------------------------------
 const REPO_CONFIG_FILE = 'difflab.yaml'
+const CREDENTIALS_FILE = 'credentials.json'
 
 /** Default remote Difflab API URL targeted by the CLI unless overridden or in local mode. */
 export const DEFAULT_DIFFLAB_API_URL = 'https://app.difflab.io'
@@ -91,6 +92,17 @@ export const repoConfigV2Schema = z.strictObject({
 /** Zod schema accepting both `schemaVersion: 1` and `schemaVersion: 2` `difflab.yaml` manifests. */
 export const repoConfigSchema = z.union([repoConfigV2Schema, repoConfigV1Schema])
 
+/** Zod schema for CLI OIDC session credentials persisted in `~/.difflab/credentials.json`. */
+export const storedCredentialsSchema = z.object({
+  apiUrl: z.url('apiUrl must be a valid URL'),
+  token: z.string().min(1, 'token is required'),
+  organizationId: z.string().min(1).optional(),
+  handle: z.string().min(1).optional(),
+  email: z.string().min(1).optional(),
+  name: z.string().min(1).optional(),
+  expiresAt: z.string().min(1).optional(),
+})
+
 // Types -----------------------------------------------------------------------
 type DifflabEnv = z.infer<typeof difflabEnvSchema>
 
@@ -135,6 +147,9 @@ export type OidcAuthConfig = {
   readonly sessionSecret: string
 }
 
+/** CLI OIDC session credentials persisted in `~/.difflab/credentials.json`. */
+export type StoredCredentials = z.infer<typeof storedCredentialsSchema>
+
 /** Resolved filesystem paths under a Difflab state root directory. */
 export type DifflabPaths = {
   root: string
@@ -143,6 +158,7 @@ export type DifflabPaths = {
   templates: string
   database: string
   legacyDatabase: string
+  credentials: string
 }
 
 /** Remote HTTP JSON API target derived from environment variables. */
@@ -225,8 +241,10 @@ export function loadDifflabConfig(options: DifflabConfigLoadOptions = {}): Diffl
           : 'token')
   const oidc = resolveOidcConfig(authProviderKind, parsed)
   const storage = resolveStorageConfig(parsed)
+  const stored = readStoredCredentials(root)
   const useLocalDirect = parsed.DIFFLAB_MODE === 'local' && !parsed.DIFFLAB_API_URL
-  const organizationId = parsed.DIFFLAB_ORG ?? parsed.DIFFLAB_WORKSPACE
+  const organizationId =
+    parsed.DIFFLAB_ORG ?? parsed.DIFFLAB_WORKSPACE ?? stored?.handle ?? stored?.organizationId
   const deprecatedWorkspaceEnv = !parsed.DIFFLAB_ORG && Boolean(parsed.DIFFLAB_WORKSPACE)
 
   return {
@@ -240,6 +258,7 @@ export function loadDifflabConfig(options: DifflabConfigLoadOptions = {}): Diffl
       templates: join(root, 'templates'),
       database: join(root, 'local.sqlite'),
       legacyDatabase: join(root, 'difflab.sqlite'),
+      credentials: join(root, CREDENTIALS_FILE),
     },
     host: parsed.HOST ?? '127.0.0.1',
     port: parsed.PORT ?? (mode === 'local' ? 0 : 8787),
@@ -251,8 +270,8 @@ export function loadDifflabConfig(options: DifflabConfigLoadOptions = {}): Diffl
     remote: useLocalDirect
       ? null
       : {
-          apiUrl: parsed.DIFFLAB_API_URL ?? DEFAULT_DIFFLAB_API_URL,
-          token: parsed.DIFFLAB_API_TOKEN,
+          apiUrl: parsed.DIFFLAB_API_URL ?? stored?.apiUrl ?? DEFAULT_DIFFLAB_API_URL,
+          token: parsed.DIFFLAB_API_TOKEN ?? stored?.token,
           organizationId,
           ...(deprecatedWorkspaceEnv ? { deprecatedWorkspaceEnv: true } : {}),
         },
@@ -399,6 +418,75 @@ export async function writeRepoConfig(
     await handle.close()
   }
   return file
+}
+
+/** Return the expected path to `credentials.json` inside Difflab state root `root`. */
+export function credentialsPath(root: string): string {
+  return join(root, CREDENTIALS_FILE)
+}
+
+/** Read and validate stored CLI credentials from `<root>/credentials.json`, returning `null` if absent, invalid, or expired. */
+export function readStoredCredentials(root: string): StoredCredentials | null {
+  const file = credentialsPath(root)
+  let rawText: string
+  try {
+    rawText = readFileSync(file, 'utf8')
+  } catch {
+    return null
+  }
+  let parsedJson: unknown
+  try {
+    parsedJson = JSON.parse(rawText)
+  } catch {
+    return null
+  }
+  const result = tryValidate(storedCredentialsSchema, parsedJson)
+  if (!result.ok) return null
+  if (result.data.expiresAt) {
+    const expiresMs = Date.parse(result.data.expiresAt)
+    if (Number.isFinite(expiresMs) && expiresMs <= Date.now()) {
+      return null
+    }
+  }
+  return result.data
+}
+
+/** Atomically write CLI credentials to `<root>/credentials.json` with `0600` file permissions. */
+export async function writeStoredCredentials(
+  root: string,
+  credentials: StoredCredentials,
+): Promise<string> {
+  const result = tryValidate(storedCredentialsSchema, credentials)
+  if (!result.ok) {
+    throw new DifflabConfigError(`Invalid credentials: ${result.error}`, { cause: result.cause })
+  }
+  await mkdir(root, { recursive: true, mode: 0o700 })
+  const file = credentialsPath(root)
+  const tempFile = `${file}.tmp.${process.pid}.${Date.now()}`
+  const body = `${JSON.stringify(result.data, null, 2)}\n`
+  try {
+    await writeFile(tempFile, body, { encoding: 'utf8', mode: 0o600 })
+    await chmod(tempFile, 0o600)
+    await rename(tempFile, file)
+    await chmod(file, 0o600)
+  } catch (error) {
+    await rm(tempFile, { force: true }).catch(() => undefined)
+    throw error
+  }
+  return file
+}
+
+/** Remove `<root>/credentials.json` if present, returning `true` when a file was deleted. */
+export async function deleteStoredCredentials(root: string): Promise<boolean> {
+  const file = credentialsPath(root)
+  try {
+    await unlink(file)
+    return true
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT') return false
+    throw error
+  }
 }
 
 // Helpers ---------------------------------------------------------------------

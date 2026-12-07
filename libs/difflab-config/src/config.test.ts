@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
@@ -6,9 +6,12 @@ import {
   DEFAULT_DIFFLAB_API_URL,
   DifflabConfigError,
   InvalidRepoConfig,
+  deleteStoredCredentials,
   loadDifflabConfig,
   readRepoConfig,
+  readStoredCredentials,
   writeRepoConfig,
+  writeStoredCredentials,
 } from './index.js'
 
 // Setup -----------------------------------------------------------------------
@@ -320,6 +323,61 @@ describe('given repository manifest compatibility', () => {
       expect((error as Error).message).toContain('workspace.id')
       expect((error as Error).message).toContain('Unrecognized key')
     }
+  })
+})
+
+describe('given stored CLI credentials in credentials.json', () => {
+  it('when credentials are written, then mode is 0600 and loadDifflabConfig falls back to them with zero env vars', async () => {
+    // Arrange
+    const stateRoot = join(temp, 'state')
+    const file = await writeStoredCredentials(stateRoot, {
+      apiUrl: 'https://difflab.example.com',
+      token: 'signed-cli-jwt',
+      organizationId: 'org-uuid-1',
+      handle: 'alice',
+      email: 'alice@example.com',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    })
+
+    // Act
+    const fileStat = await stat(file)
+    const config = loadDifflabConfig({ root: stateRoot, env: {} })
+    const overridden = loadDifflabConfig({
+      root: stateRoot,
+      env: {
+        DIFFLAB_API_URL: 'https://override.example.com',
+        DIFFLAB_API_TOKEN: 'override-token',
+        DIFFLAB_ORG: 'override-org',
+      },
+    })
+
+    // Assert
+    expect(fileStat.mode & 0o777).toBe(0o600)
+    expect(config.remote).toEqual({
+      apiUrl: 'https://difflab.example.com',
+      token: 'signed-cli-jwt',
+      organizationId: 'alice',
+    })
+    expect(overridden.remote).toEqual({
+      apiUrl: 'https://override.example.com',
+      token: 'override-token',
+      organizationId: 'override-org',
+    })
+  })
+
+  it('when stored credentials are expired or deleted, then readStoredCredentials returns null', async () => {
+    // Arrange
+    const stateRoot = join(temp, 'state-expired')
+    await writeStoredCredentials(stateRoot, {
+      apiUrl: 'https://difflab.example.com',
+      token: 'expired-jwt',
+      expiresAt: new Date(Date.now() - 5_000).toISOString(),
+    })
+
+    // Act / Assert
+    expect(readStoredCredentials(stateRoot)).toBeNull()
+    expect(await deleteStoredCredentials(stateRoot)).toBe(true)
+    expect(await deleteStoredCredentials(stateRoot)).toBe(false)
   })
 })
 

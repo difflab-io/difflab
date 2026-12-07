@@ -1,19 +1,24 @@
 // API -------------------------------------------------------------------------
 export {
   DEFAULT_DIFFLAB_API_URL,
+  credentialsPath,
+  deleteStoredCredentials,
   difflabEnvSchema,
   loadDifflabConfig,
   projectKeySchema,
   readRepoConfig,
+  readStoredCredentials,
   repoConfigPath,
   repoConfigSchema,
   repoConfigV1Schema,
   repoConfigV2Schema,
   resolveDifflabPaths,
+  storedCredentialsSchema,
   validateProjectKey,
   validateWorkspaceKey,
   workspaceKeySchema,
   writeRepoConfig,
+  writeStoredCredentials,
   type ApiMode,
   type ArtifactStorageConfig,
   type AuthProviderKind,
@@ -29,6 +34,7 @@ export {
   type RepoConfigV2,
   type S3StorageConfig,
   type StorageProviderKind,
+  type StoredCredentials,
   type WriteRepoConfigOptions,
 } from './config.js'
 export { DifflabConfigError, InvalidRepoConfig, MissingRepoConfig } from './errors.js'
