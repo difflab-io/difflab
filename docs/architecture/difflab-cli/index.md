@@ -243,5 +243,6 @@ Plans, reviews, and progress logs currently live only as files under `.difflab/`
 ## Two-Way Sync and Local Profile Derivation
 
 - Opening a local store automatically derives and persists a normalized Git-profile handle in `local_profile`.
-- `difflab sync [--org <handle>] [--dry-run] [--prefer local|remote] [--json]` runs bare two-way sync scoped to the caller's `users/<userUuid>/` subtree in `cloud` mode and exits `0` with a local-only notice in `local` mode.
+- `difflab login [--url <url>] [--no-open]` and `difflab logout` authenticate via browser-based OIDC handoff (`/cli/login`) and persist stateless CLI session JWTs in `~/.difflab/credentials.json` (`0600`).
+- `difflab sync [--org <handle>] [--workspace <key>] [--repo <slug>] [--dry-run] [--prefer local|remote] [--json]` runs non-destructive global two-way sync across `~/.difflab/workspaces/<WORKSPACE>/<repoSlug>` scoped strictly to the authenticated user's own `users/<userUuid>/` subtree (auto-creating missing remote workspaces, never deleting remote artifacts on missing local files, and preserving both sides on per-target concurrent conflicts), exiting `0` with a local-only notice in `local` mode.
 - Workspace transfer has no standalone CLI command and is exposed only via the API and Web UI.

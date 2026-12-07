@@ -97,28 +97,43 @@ export function createProgram(
 
   program
     .command('sync')
-    .description('Run two-way sync for local .difflab artifacts against remote cloud storage')
+    .description(
+      'Run non-destructive two-way sync across ~/.difflab/workspaces (auto-creating missing remote workspaces)',
+    )
     .option('--org <handle>', 'Target organization handle or ID (overrides DIFFLAB_ORG)')
+    .option('--workspace <key>', 'Limit sync to a single workspace key')
+    .option('--repo <slug>', 'Limit sync to a single repository slug or owner/repo')
     .option('--dry-run', 'Preview uploads, downloads, and conflicts without modifying files')
     .option('--prefer <side>', 'Resolve two-sided conflicts using local or remote')
     .option('--json', 'Output machine-readable JSON summary')
-    .action(async (flags: { org?: string; dryRun?: boolean; prefer?: string; json?: boolean }) => {
-      if (flags.prefer && flags.prefer !== 'local' && flags.prefer !== 'remote') {
-        throw new ProjectSetupError('--prefer must be either "local" or "remote"')
-      }
-      const { runDifflabSync } = await import('./commands/sync.js')
-      await runDifflabSync({
-        home: options.home,
-        cwd: options.cwd,
-        org: flags.org,
-        dryRun: flags.dryRun,
-        prefer: flags.prefer as 'local' | 'remote' | undefined,
-        json: flags.json,
-        client: options.client,
-        clientVersion: version,
-        write,
-      })
-    })
+    .action(
+      async (flags: {
+        org?: string
+        workspace?: string
+        repo?: string
+        dryRun?: boolean
+        prefer?: string
+        json?: boolean
+      }) => {
+        if (flags.prefer && flags.prefer !== 'local' && flags.prefer !== 'remote') {
+          throw new ProjectSetupError('--prefer must be either "local" or "remote"')
+        }
+        const { runDifflabSync } = await import('./commands/sync.js')
+        await runDifflabSync({
+          home: options.home,
+          cwd: options.cwd,
+          org: flags.org,
+          workspace: flags.workspace,
+          repo: flags.repo,
+          dryRun: flags.dryRun,
+          prefer: flags.prefer as 'local' | 'remote' | undefined,
+          json: flags.json,
+          client: options.client,
+          clientVersion: version,
+          write,
+        })
+      },
+    )
 
   program
     .command('setup')

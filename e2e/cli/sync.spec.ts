@@ -143,6 +143,238 @@ describe('given cloud mode with PGlite and the S3 emulator', () => {
     expect(resolveRes.exitCode).toBe(0)
     expect(await readFile(planFile2, 'utf8')).toContain('Version 2 from laptop 1.')
   })
+
+  it('when running difflab sync outside a Git repo across multiple global workspaces, then missing remote workspaces are auto-created, filters work, and a fresh machine pulls everything', async () => {
+    // Arrange
+    const ctx = await createE2EContext('cli', 'sync', 'global-store-auto-create-and-pull')
+    activeCtx = ctx
+    const pgServer = await ctx.startPostgres()
+    const s3 = await ctx.startS3Emulator()
+    await ctx.runApiMigrate({ DATABASE_URL: pgServer.connectionString })
+
+    const db = await DifflabDb.fromConfig({
+      dialect: 'postgres',
+      connectionString: pgServer.connectionString,
+    })
+    const alice = await db.users.createUser({ email: 'alice@example.com', displayName: 'Alice' })
+    const bob = await db.users.createUser({ email: 'bob@example.com', displayName: 'Bob' })
+    const org = await db.organizations.createOrganization({
+      slug: 'cloudvoyant',
+      name: 'Cloudvoyant',
+      ownerUserId: alice.id,
+    })
+    await db.organizations.upsertMember({
+      organizationId: org.organization.id,
+      userId: bob.id,
+      role: 'member',
+    })
+    await db.close()
+
+    const server = await ctx.startApiServer({
+      mode: 'cloud',
+      env: {
+        DATABASE_URL: pgServer.connectionString,
+        DIFFLAB_API_TOKEN: TOKEN,
+        DIFFLAB_STORAGE_PROVIDER: 's3',
+        DIFFLAB_STORAGE_BUCKET: s3.bucket,
+        DIFFLAB_STORAGE_REGION: s3.region,
+        DIFFLAB_STORAGE_ENDPOINT: s3.endpoint,
+        DIFFLAB_STORAGE_ACCESS_KEY_ID: s3.accessKeyId,
+        DIFFLAB_STORAGE_SECRET_ACCESS_KEY: s3.secretAccessKey,
+        DIFFLAB_STORAGE_FORCE_PATH_STYLE: 'true',
+      },
+    })
+
+    const env = {
+      DIFFLAB_MODE: 'cloud',
+      DIFFLAB_API_URL: server.apiUrl,
+      DIFFLAB_API_TOKEN: TOKEN,
+      DIFFLAB_ORG: org.organization.id,
+      DIFFLAB_USER_ID: alice.id,
+    }
+
+    // Seed two workspaces and three repos directly under ~/.difflab/workspaces (no remote workspaces created yet!)
+    const alphaRepo1 = join(ctx.difflabHome, 'workspaces', 'ALPHA', 'github.com--difflab-io--one')
+    const alphaRepo2 = join(ctx.difflabHome, 'workspaces', 'ALPHA', 'github.com--difflab-io--two')
+    const betaRepo1 = join(ctx.difflabHome, 'workspaces', 'BETA', 'github.com--difflab-io--three')
+    await mkdir(join(alphaRepo1, 'plans', '261206-alpha-one'), { recursive: true })
+    await mkdir(join(alphaRepo2, 'reviews', '261206-alpha-two'), { recursive: true })
+    await mkdir(join(betaRepo1, 'plans', '261206-beta-one'), { recursive: true })
+    await writeFile(
+      join(alphaRepo1, 'plans', '261206-alpha-one', 'PLAN.md'),
+      '# Alpha One\n\n- **Status:** draft\n',
+      'utf8',
+    )
+    await writeFile(
+      join(alphaRepo2, 'reviews', '261206-alpha-two', 'REVIEW.md'),
+      '# Alpha Two Review\n\n- **Status:** open\n',
+      'utf8',
+    )
+    await writeFile(
+      join(betaRepo1, 'plans', '261206-beta-one', 'PLAN.md'),
+      '# Beta One\n\n- **Status:** draft\n',
+      'utf8',
+    )
+
+    // Act 1: dry-run from a non-Git directory previews workspaces to create and filtered scope
+    const filteredDryRun = await ctx.runCli(
+      ['sync', '--dry-run', '--workspace', 'ALPHA', '--repo', 'difflab-io/one', '--json'],
+      { cwd: ctx.rootDir, env },
+    )
+    expect(filteredDryRun.exitCode).toBe(0)
+    const filteredDrySummary = JSON.parse(filteredDryRun.stdout) as {
+      uploads: number
+      workspacesToCreate: string[]
+      targets: Array<{ workspaceKey: string; repoSlug: string }>
+    }
+    expect(filteredDrySummary.uploads).toBe(1)
+    expect(filteredDrySummary.workspacesToCreate).toEqual(['ALPHA'])
+    expect(filteredDrySummary.targets).toHaveLength(1)
+
+    // Act 2: full global sync from non-Git directory auto-creates ALPHA & BETA and uploads all 3 files
+    const globalSync = await ctx.runCli(['sync', '--json'], { cwd: ctx.rootDir, env })
+    expect(globalSync.exitCode).toBe(0)
+    const globalSummary = JSON.parse(globalSync.stdout) as {
+      uploaded: number
+      downloaded: number
+      workspacesCreated: string[]
+      targets: Array<{ workspaceKey: string; repoSlug: string; uploaded: number }>
+    }
+    expect(globalSummary.uploaded).toBe(3)
+    expect(globalSummary.downloaded).toBe(0)
+    expect(globalSummary.workspacesCreated.sort()).toEqual(['ALPHA', 'BETA'])
+    expect(globalSummary.targets).toHaveLength(3)
+
+    // Act 3: Bob (another team member in the same org) uploads his own plan to ALPHA/one
+    const bobHome = join(ctx.rootDir, 'difflab-home-bob')
+    const bobPlanDir = join(
+      bobHome,
+      'workspaces',
+      'ALPHA',
+      'github.com--difflab-io--one',
+      'plans',
+      '261206-bob-private',
+    )
+    await mkdir(bobPlanDir, { recursive: true })
+    await writeFile(
+      join(bobPlanDir, 'PLAN.md'),
+      '# Bob Plan\n\n- **Status:** draft\n\nBelongs only to Bob.\n',
+      'utf8',
+    )
+    const bobSync = await ctx.runCli(['sync', '--json'], {
+      cwd: ctx.rootDir,
+      env: { ...env, DIFFLAB_HOME: bobHome, DIFFLAB_USER_ID: bob.id },
+    })
+    expect(bobSync.exitCode).toBe(0)
+    expect(JSON.parse(bobSync.stdout).uploaded).toBe(1)
+
+    // Act 4: fresh machine for Alice pulls ALL 3 of Alice's artifacts across workspaces and NEVER pulls Bob's
+    const freshHome = join(ctx.rootDir, 'difflab-home-fresh')
+    const freshSync = await ctx.runCli(['sync', '--json'], {
+      cwd: ctx.rootDir,
+      env: { ...env, DIFFLAB_HOME: freshHome },
+    })
+    expect(freshSync.exitCode).toBe(0)
+    const freshSummary = JSON.parse(freshSync.stdout) as {
+      uploaded: number
+      downloaded: number
+      targets: Array<{ workspaceKey: string; repoSlug: string }>
+    }
+    expect(freshSummary.uploaded).toBe(0)
+    expect(freshSummary.downloaded).toBe(3)
+    expect(freshSummary.targets).toHaveLength(3)
+    const freshBetaPlan = join(
+      freshHome,
+      'workspaces',
+      'BETA',
+      'github.com--difflab-io--three',
+      'plans',
+      '261206-beta-one',
+      'PLAN.md',
+    )
+    expect(await readFile(freshBetaPlan, 'utf8')).toContain('# Beta One')
+    await expect(
+      readFile(
+        join(
+          freshHome,
+          'workspaces',
+          'ALPHA',
+          'github.com--difflab-io--one',
+          'plans',
+          '261206-bob-private',
+          'PLAN.md',
+        ),
+        'utf8',
+      ),
+    ).rejects.toThrow()
+
+    // Act 5: concurrent remote edit in ALPHA/one + clean local edit in BETA/three
+    // Machine 1 pushes a newer edit to ALPHA/one
+    await writeFile(
+      join(alphaRepo1, 'plans', '261206-alpha-one', 'PLAN.md'),
+      '# Alpha One\n\n- **Status:** active\n\nNewer remote edit from agent 1.\n',
+      'utf8',
+    )
+    const agent1Push = await ctx.runCli(['sync', '--json'], {
+      cwd: ctx.rootDir,
+      env,
+    })
+    expect(agent1Push.exitCode).toBe(0)
+    expect(JSON.parse(agent1Push.stdout).uploaded).toBe(1)
+
+    // Fresh machine edits ALPHA/one (conflicting!) AND adds a brand-new plan in BETA/three (clean!)
+    const freshAlphaPlan = join(
+      freshHome,
+      'workspaces',
+      'ALPHA',
+      'github.com--difflab-io--one',
+      'plans',
+      '261206-alpha-one',
+      'PLAN.md',
+    )
+    await writeFile(
+      freshAlphaPlan,
+      '# Alpha One\n\n- **Status:** draft\n\nConflicting local edit from agent 2.\n',
+      'utf8',
+    )
+    const freshBetaNewDir = join(
+      freshHome,
+      'workspaces',
+      'BETA',
+      'github.com--difflab-io--three',
+      'plans',
+      '261206-beta-two',
+    )
+    await mkdir(freshBetaNewDir, { recursive: true })
+    await writeFile(
+      join(freshBetaNewDir, 'PLAN.md'),
+      '# Beta Two\n\n- **Status:** draft\n\nClean additive plan.\n',
+      'utf8',
+    )
+
+    const concurrentRes = await ctx.runCli(['sync', '--json'], {
+      cwd: ctx.rootDir,
+      env: { ...env, DIFFLAB_HOME: freshHome },
+    })
+    expect(concurrentRes.exitCode).toBe(1)
+    const concurrentSummary = JSON.parse(concurrentRes.stdout) as {
+      uploaded: number
+      conflicts: number
+    }
+    expect(concurrentSummary.uploaded).toBe(1)
+    expect(concurrentSummary.conflicts).toBe(1)
+    expect(concurrentRes.stderr).toContain(
+      'ALPHA/github.com--difflab-io--one: plan/261206-alpha-one/PLAN.md',
+    )
+    // Verify remote edit was NOT clobbered and local edit was preserved
+    expect(await readFile(freshAlphaPlan, 'utf8')).toContain('Conflicting local edit from agent 2.')
+    const verifyRemote = await ctx.runCli(['sync', '--prefer', 'remote', '--workspace', 'ALPHA'], {
+      cwd: ctx.rootDir,
+      env: { ...env, DIFFLAB_HOME: freshHome },
+    })
+    expect(verifyRemote.exitCode).toBe(0)
+    expect(await readFile(freshAlphaPlan, 'utf8')).toContain('Newer remote edit from agent 1.')
+  })
 })
 
 // Cleanup ---------------------------------------------------------------------

@@ -25,7 +25,7 @@ bucket/
 
 ## Brokered two-way sync
 
-`apps/difflab-cli` runs bare two-way `difflab sync` (`--dry-run`, `--prefer local|remote`, `--org <handle>`, `--json`). In `local` mode, `difflab sync` prints a local-only notice and exits `0` without network calls.
+`apps/difflab-cli` runs non-destructive global two-way `difflab sync` across `~/.difflab/workspaces/<WORKSPACE>/<repoSlug>` (`--workspace <key>`, `--repo <slug>`, `--dry-run`, `--prefer local|remote`, `--org <handle>`, `--json`), auto-creating missing remote workspaces and linking repositories while treating remote as the durable archive scoped strictly to the authenticated user's own `users/<userUuid>/` subtree (missing local files never delete remote artifacts, other team members' artifacts are never pulled, and concurrent conflicts preserve both sides per target). In `local` mode, `difflab sync` prints a local-only notice and exits `0` without network calls.
 
 In `cloud` mode:
 
