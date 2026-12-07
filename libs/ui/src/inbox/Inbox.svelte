@@ -7,7 +7,7 @@
     SelectItemText,
     SelectTrigger,
   } from '@cloudvoyant/helical-svelte'
-  import { ArrowUpDown, Menu } from 'lucide-svelte'
+  import { ArrowUpDown, Check, Menu } from 'lucide-svelte'
   import { inboxStyles } from './styles.js'
   import type { InboxFilterMode, InboxItem, InboxProps, InboxSortMode } from './types.js'
 
@@ -151,7 +151,9 @@
             {#each sortItems as item (item.value)}
               <SelectItem {item}>
                 <SelectItemText>{item.label}</SelectItemText>
-                <SelectItemIndicator />
+                <SelectItemIndicator>
+                  <Check class="size-3.5" aria-hidden="true" />
+                </SelectItemIndicator>
               </SelectItem>
             {/each}
           </SelectContent>

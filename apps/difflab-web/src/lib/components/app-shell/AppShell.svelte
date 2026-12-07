@@ -23,7 +23,7 @@
     themeService,
   } from '@cloudvoyant/helical-svelte'
   import { ForgeIcon, WorkspaceIcon, parseRepoRemote } from '@difflab/ui'
-  import { ClipboardCheck, GitPullRequest, User, Workflow } from 'lucide-svelte'
+  import { Check, ChevronDown, ClipboardCheck, GitPullRequest, User, Workflow } from 'lucide-svelte'
   import { DifflabLogo } from '../icons/index.js'
   import { appShellStyles } from './styles.js'
   import type { AppShellProps, ShellSection } from './types.js'
@@ -244,7 +244,9 @@
                   size={13}
                 />
                 <SelectValue placeholder={workspaceName ?? workspaceKey} />
-                <SelectIndicator />
+                <SelectIndicator>
+                  <ChevronDown class="size-3.5 text-muted-foreground" aria-hidden="true" />
+                </SelectIndicator>
               </SelectTrigger>
               <SelectContent class="min-w-44">
                 {#each workspaceSelectItems as item (item.value)}
@@ -253,10 +255,12 @@
                       <WorkspaceIcon icon={item.icon} color={item.color} size={13} />
                       <SelectItemText class="truncate">{item.label}</SelectItemText>
                     </span>
-                    <span class="ml-auto inline-flex shrink-0 items-center gap-1.5">
-                      <span class="font-mono text-[10px] text-muted-foreground">{item.key}</span>
-                      <SelectItemIndicator />
+                    <span class="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">
+                      {item.key}
                     </span>
+                    <SelectItemIndicator>
+                      <Check class="size-3.5" aria-hidden="true" />
+                    </SelectItemIndicator>
                   </SelectItem>
                 {/each}
               </SelectContent>
@@ -293,7 +297,9 @@
                 <ForgeIcon forge={repoInfo.forge} size={13} />
               {/if}
               <SelectValue placeholder={repoInfo?.displayName ?? 'All repositories'} />
-              <SelectIndicator />
+              <SelectIndicator>
+                <ChevronDown class="size-3.5 text-muted-foreground" aria-hidden="true" />
+              </SelectIndicator>
             </SelectTrigger>
             <SelectContent class="min-w-48">
               {#each repoSelectItems as item (item.value)}
@@ -304,7 +310,9 @@
                     {/if}
                     <SelectItemText class="truncate">{item.label}</SelectItemText>
                   </span>
-                  <SelectItemIndicator />
+                  <SelectItemIndicator>
+                    <Check class="size-3.5" aria-hidden="true" />
+                  </SelectItemIndicator>
                 </SelectItem>
               {/each}
             </SelectContent>
