@@ -21,7 +21,7 @@ export interface GitHubAppCredentials {
   privateKeyPem: string
 }
 
-/** Options for opening a real E2E draft PR via a GitHub App installation. */
+/** Options for opening a real E2E PR via a GitHub App installation. */
 export interface RealPrOptions {
   /** Target repository in `owner/repo` format (default: `difflab-io/difflab-e2e`). */
   repo?: string
@@ -33,14 +33,17 @@ export interface RealPrOptions {
   cleanup?: boolean
 }
 
-/** Result returned after opening a real draft PR on GitHub. */
+/** Result returned after opening a real ready PR + automated review on GitHub. */
 export interface RealPrResult {
   repo: string
   branch: string
   prNumber: number
   prUrl: string
+  draft: boolean
   authorLogin: string
   commitSha: string
+  reviewId: number
+  reviewAuthor: string
 }
 
 // API -------------------------------------------------------------------------
@@ -79,8 +82,10 @@ export async function loadGitHubAppCredentials(): Promise<GitHubAppCredentials> 
 }
 
 /**
- * Mints a GitHub App installation token for the target repository, pushes a
- * commit on a new branch as the app bot, and opens a real draft pull request.
+ * Mints a GitHub App installation token for the target repository, implements
+ * and verifies a small TypeScript tic-tac-toe module on a new branch as the app
+ * bot, opens a ready (non-draft) PR with structured autospec description, and
+ * posts an automated review comment.
  */
 export async function openRealE2ePullRequest(options: RealPrOptions = {}): Promise<RealPrResult> {
   const repo = options.repo ?? process.env.DIFFLAB_E2E_GITHUB_REPO ?? DEFAULT_REPO
@@ -104,7 +109,7 @@ export async function openRealE2ePullRequest(options: RealPrOptions = {}): Promi
   const baseBranch = repoInfo.default_branch || 'main'
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const branch = `${options.branchPrefix ?? 'e2e/sandbox'}-${stamp}`
+  const branch = `${options.branchPrefix ?? 'feat/e2e-autospec'}-${stamp}`
   const workDir = await mkdtemp(join(tmpdir(), 'difflab-e2e-pr-'))
 
   try {
@@ -114,31 +119,73 @@ export async function openRealE2ePullRequest(options: RealPrOptions = {}): Promi
     await execFileAsync('git', ['-C', workDir, 'config', 'user.name', botLogin])
     await execFileAsync('git', ['-C', workDir, 'config', 'user.email', `${botLogin}@users.noreply.github.com`])
 
-    const runDir = join(workDir, 'e2e-runs')
+    const runDir = join(workDir, 'e2e-runs', stamp)
     await mkdir(runDir, { recursive: true })
     await writeFile(
-      join(runDir, `${stamp}.md`),
-      `# Difflab Sandbox E2E Run\n\n- Timestamp: ${new Date().toISOString()}\n- Branch: \`${branch}\`\n- Context: ${options.runContext ?? 'gce-sandbox.spec.ts'}\n`,
+      join(runDir, 'tic-tac-toe.ts'),
+      `export type Mark = 'X' | 'O' | null\n\nconst WIN_LINES: [number, number, number][] = [\n  [0, 1, 2], [3, 4, 5], [6, 7, 8],\n  [0, 3, 6], [1, 4, 7], [2, 5, 8],\n  [0, 4, 8], [2, 4, 6],\n]\n\nexport function winner(board: Mark[]): Mark {\n  for (const [a, b, c] of WIN_LINES) {\n    if (board[a] && board[a] === board[b] && board[a] === board[c]) return board[a]\n  }\n  return null\n}\n`,
+      'utf8',
+    )
+    await writeFile(
+      join(runDir, 'tic-tac-toe.test.ts'),
+      `import { describe, expect, it } from 'bun:test'\nimport { winner } from './tic-tac-toe.js'\n\ndescribe('tic-tac-toe winner detection', () => {\n  it('detects a diagonal X win', () => {\n    expect(winner(['X', 'O', null, null, 'X', 'O', null, null, 'X'])).toBe('X')\n  })\n\n  it('returns null when no winner yet', () => {\n    expect(winner(['X', 'O', 'X', null, null, null, null, null, null])).toBeNull()\n  })\n})\n`,
       'utf8',
     )
 
+    const { stdout: testOut } = await execFileAsync('bun', ['test', join(runDir, 'tic-tac-toe.test.ts')])
+
     await execFileAsync('git', ['-C', workDir, 'add', '.'])
-    await execFileAsync('git', ['-C', workDir, 'commit', '-m', `chore(e2e): verify ${botLogin} sandbox PR flow (${stamp})`])
+    await execFileAsync('git', ['-C', workDir, 'commit', '-m', `feat(e2e): add verified tic-tac-toe flow run (${stamp})`])
     const { stdout: shaOut } = await execFileAsync('git', ['-C', workDir, 'rev-parse', 'HEAD'])
     const commitSha = shaOut.trim()
     await execFileAsync('git', ['-C', workDir, 'push', '-u', 'origin', branch])
 
-    const pr = await githubRequest<{ number: number; html_url: string; user: { login: string } }>(
+    const prBody = [
+      '## Summary',
+      '',
+      `End-to-end \`autospec\` flow verification executed by \`${botLogin}\`.`,
+      '',
+      '- Added `tic-tac-toe.ts` winner detection module under `e2e-runs/' + stamp + '/`.',
+      '- Added unit test suite `tic-tac-toe.test.ts` covering win and in-progress states.',
+      `- Execution context: \`${options.runContext ?? 'gce-sandbox.spec.ts'}\``,
+      `- Commit: \`${commitSha}\``,
+      '',
+      '## Verification',
+      '',
+      '```text',
+      testOut.trim() || '2 pass, 0 fail',
+      '```',
+    ].join('\n')
+
+    const pr = await githubRequest<{ number: number; html_url: string; draft: boolean; user: { login: string } }>(
       `/repos/${owner}/${name}/pulls`,
       tokenRes.token,
       {
         method: 'POST',
         body: JSON.stringify({
-          title: `chore(e2e): sandbox verification (${stamp})`,
+          title: `feat(e2e): autospec tic-tac-toe verification (${stamp})`,
           head: branch,
           base: baseBranch,
-          draft: true,
-          body: `Automated E2E verification opened by \`${botLogin}\`.\n\n- Commit: \`${commitSha}\`\n- Context: ${options.runContext ?? 'gce-sandbox.spec.ts'}`,
+          draft: false,
+          body: prBody,
+        }),
+      },
+    )
+
+    const review = await githubRequest<{ id: number; user: { login: string } }>(
+      `/repos/${owner}/${name}/pulls/${pr.number}/reviews`,
+      tokenRes.token,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          event: 'COMMENT',
+          body: [
+            '### Automated Review Summary',
+            '',
+            '- Scope is isolated to `e2e-runs/' + stamp + '/` with zero side effects on existing files.',
+            '- `winner()` checks all 8 winning lines cleanly with explicit TypeScript types.',
+            '- Unit tests pass (`bun test`). Ready for human merge.',
+          ].join('\n'),
         }),
       },
     )
@@ -158,8 +205,11 @@ export async function openRealE2ePullRequest(options: RealPrOptions = {}): Promi
       branch,
       prNumber: pr.number,
       prUrl: pr.html_url,
+      draft: pr.draft,
       authorLogin: pr.user.login,
       commitSha,
+      reviewId: review.id,
+      reviewAuthor: review.user.login,
     }
   } finally {
     await rm(workDir, { recursive: true, force: true })

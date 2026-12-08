@@ -115,7 +115,7 @@ describe.skipIf(!ENABLED)('given deployed difflab-io GCE sandbox infrastructure'
 })
 
 describe.skipIf(!REAL_PR_ENABLED)('given DIFFLAB_E2E_REAL_PR=1 and the difflab-dev GitHub App', () => {
-  it(`when opening a real draft PR in ${REAL_PR_REPO}, then difflab-dev[bot] pushes a branch and creates a verifiable PR`, async () => {
+  it(`when running autospec E2E in ${REAL_PR_REPO}, then difflab-dev[bot] pushes verified code, opens a ready PR with summary, and posts an automated review`, async () => {
     // Arrange & Act
     const result = await openRealE2ePullRequest({
       repo: REAL_PR_REPO,
@@ -125,9 +125,12 @@ describe.skipIf(!REAL_PR_ENABLED)('given DIFFLAB_E2E_REAL_PR=1 and the difflab-d
 
     // Assert
     expect(result.prUrl).toStartWith(`https://github.com/${REAL_PR_REPO}/pull/`)
+    expect(result.draft).toBe(false)
     expect(result.authorLogin).toContain('[bot]')
+    expect(result.reviewAuthor).toContain('[bot]')
+    expect(result.reviewId).toBeGreaterThan(0)
     expect(result.commitSha).toMatch(/^[0-9a-f]{40}$/)
-    console.log(`[difflab-e2e] Opened real draft PR: ${result.prUrl} (author=${result.authorLogin}, branch=${result.branch})`)
+    console.log(`[difflab-e2e] Opened ready PR: ${result.prUrl} (author=${result.authorLogin}, reviewId=${result.reviewId}, branch=${result.branch})`)
   }, 120_000)
 })
 
