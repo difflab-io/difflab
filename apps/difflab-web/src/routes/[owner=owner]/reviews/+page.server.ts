@@ -1,16 +1,16 @@
-import { loadOwnerArtifactPageData, resolveUiOwner } from '$lib/server/ui-loader.js'
+import { loadArtifactDetailFiles, resolveSelectedArtifactItem } from '$lib/server/ui-loader.js'
 import type { PageServerLoad } from './$types.js'
 
 // API -------------------------------------------------------------------------
-export const load: PageServerLoad = async ({ params, locals, url, isDataRequest }) => {
-  const resolved = await resolveUiOwner({ owner: params.owner, session: locals.session })
-  const pageData = await loadOwnerArtifactPageData({
-    resolved,
-    kind: 'review',
-    defaultFilter: 'mine',
-    url,
-    sectionPath: 'reviews',
-    streamDetail: isDataRequest,
-  })
-  return { ...resolved, ...pageData }
+export const load: PageServerLoad = async ({ parent, url }) => {
+  const layout = await parent()
+  const selected = resolveSelectedArtifactItem(layout.items, undefined, url)
+  return {
+    selected,
+    files: loadArtifactDetailFiles({
+      organizationId: layout.organizationId,
+      kind: 'review',
+      selected,
+    }),
+  }
 }

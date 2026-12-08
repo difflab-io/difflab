@@ -3,16 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./src/index.ts",
       "import": "./src/index.ts"
     },
-    "./git-remote": "./src/git-remote.ts",
     "./gitx": {
-      "types": "./src/gitx.ts",
-      "import": "./src/gitx.ts"
+      "types": "./src/gitx/index.ts",
+      "import": "./src/gitx/index.ts"
     },
+    "./gitx/*": "./src/gitx/*.ts",
     "./logx": {
       "types": "./src/logx.ts",
       "import": "./src/logx.ts"

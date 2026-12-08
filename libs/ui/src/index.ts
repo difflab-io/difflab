@@ -7,7 +7,9 @@ export {
 } from './auth-card/index.js'
 export {
   Inbox,
+  InboxDetail,
   inboxStyles,
+  type InboxDetailProps,
   type InboxFilterMode,
   type InboxGroup,
   type InboxItem,

@@ -209,14 +209,14 @@ describe('given a local Difflab server with a workspace, two repositories, and d
       await expectVisible(page.getByTestId('artifact-loading-skeleton'))
       releaseDataRequest!()
 
-      await page.waitForURL(/slug=261110-older-plan/)
+      await page.waitForURL(/\/plans\/261110-older-plan/)
       expect(page.url()).toContain('repoFilter=github.com--difflab-io--difflab')
       await expectVisible(page.getByText('Older plan body.'))
       await page.unroute('**/__data.json*')
 
       // Switch back to Browser Render Plan for widget checks
       await inboxRows.nth(0).click()
-      await page.waitForURL(/slug=261206-browser-plan/)
+      await page.waitForURL(/\/plans\/261206-browser-plan/)
       await expectVisible(page.locator('[data-code-block]').first())
     })
   })

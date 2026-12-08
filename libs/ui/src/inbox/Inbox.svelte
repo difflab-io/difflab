@@ -7,7 +7,8 @@
     SelectItemText,
     SelectTrigger,
   } from '@cloudvoyant/helical-svelte'
-  import { ArrowUpDown, Check, Menu } from 'lucide-svelte'
+  import { ArrowUpDown, Check } from 'lucide-svelte'
+  import { setInboxContext } from './context.js'
   import { inboxStyles } from './styles.js'
   import type { InboxFilterMode, InboxItem, InboxProps, InboxSortMode } from './types.js'
 
@@ -20,9 +21,6 @@
     defaultSort = 'newest',
     onSelect,
     listToolbarActions,
-    contentTabs,
-    contentToolbarActions,
-    rightSidebar,
     children,
   }: InboxProps = $props()
 
@@ -32,6 +30,15 @@
   let listWidth = $state(272)
   let resizingList = $state(false)
   let pendingSelectedId = $state<string | null>(null)
+
+  setInboxContext({
+    get listOpen() {
+      return listOpen
+    },
+    toggleList() {
+      listOpen = !listOpen
+    },
+  })
 
   $effect(() => {
     void selectedId
@@ -204,46 +211,5 @@
     {/if}
   </aside>
 
-  <div class={inboxStyles.detailColumn}>
-    <div
-      class="flex h-8 shrink-0 items-stretch justify-between border-b border-border bg-sidebar select-none"
-      data-testid="inbox-content-toolbar"
-    >
-      <div
-        class="flex min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        <button
-          type="button"
-          data-testid="toggle-inbox-list"
-          aria-label={listOpen ? 'Collapse list pane' : 'Expand list pane'}
-          title={listOpen ? 'Hide list' : 'Show list'}
-          aria-pressed={listOpen}
-          class="inline-flex h-full w-8 shrink-0 items-center justify-center border-r border-border transition-colors {listOpen
-            ? 'text-foreground hover:bg-accent/60'
-            : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
-          onclick={() => (listOpen = !listOpen)}
-        >
-          <Menu class="size-3.5" aria-hidden="true" />
-        </button>
-
-        {#if contentTabs}
-          {@render contentTabs()}
-        {/if}
-      </div>
-
-      {#if contentToolbarActions}
-        <div class="flex shrink-0 items-stretch">
-          {@render contentToolbarActions()}
-        </div>
-      {/if}
-    </div>
-
-    <section class={inboxStyles.detailPane}>
-      {@render children()}
-    </section>
-  </div>
-
-  {#if rightSidebar}
-    {@render rightSidebar()}
-  {/if}
+  {@render children()}
 </div>

@@ -1,9 +1,13 @@
+import type { Snippet } from 'svelte'
+
 // Types -----------------------------------------------------------------------
 /** Minimal artifact list item rendered in the contextual left sidebar. */
 export type UiArtifactItem = {
   readonly id: string
   readonly kind: 'plan' | 'flow' | 'review' | 'explore'
   readonly repoSlug: string
+  readonly rawRepoSlug?: string
+  readonly workspaceKey?: string
   readonly slug: string
   readonly title: string
   readonly status: string | null
@@ -26,18 +30,22 @@ export type UiArtifactFile = {
   readonly rawText: string
 }
 
-/** Props for `ArtifactView`. */
-export type ArtifactViewProps = {
+/** Props for `ArtifactInboxLayout`, which keeps the Inbox list mounted across child detail routes. */
+export type ArtifactInboxLayoutProps = {
   readonly heading: string
   readonly mode: 'local' | 'cloud'
   readonly authorFilter: 'mine' | 'all'
   readonly mineHref: string
   readonly allHref: string
-  readonly items: UiArtifactItem[]
-  readonly selectedId: string | null
-  readonly selectedTitle?: string | null
-  readonly selectedStatus?: string | null
-  readonly selectedRepoSlug?: string | null
-  readonly files?: ReadonlyArray<UiArtifactFile> | Promise<ReadonlyArray<UiArtifactFile>>
+  readonly items: readonly UiArtifactItem[]
+  readonly emptyMessage: string
+  readonly children: Snippet
+}
+
+/** Props for `ArtifactDetail`, rendered inside an `ArtifactInboxLayout` child route. */
+export type ArtifactDetailProps = {
+  readonly heading: string
+  readonly selected: UiArtifactItem | null
+  readonly files: ReadonlyArray<UiArtifactFile> | Promise<ReadonlyArray<UiArtifactFile>>
   readonly emptyMessage: string
 }

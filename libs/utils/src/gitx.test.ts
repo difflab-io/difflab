@@ -8,7 +8,8 @@ import {
   canonicalGitUrl,
   discoverGitRepository,
   repositorySlug,
-} from './gitx.js'
+} from './gitx/index.js'
+import { parseRepoRemote } from './gitx/parse-repo-remote.js'
 
 // Setup -----------------------------------------------------------------------
 let tempRoot: string
@@ -87,6 +88,30 @@ describe('Git URL normalization', () => {
 
     // Act / Assert
     for (const value of invalid) expect(() => canonicalGitUrl(value)).toThrow()
+  })
+})
+
+describe('Git remote display parsing', () => {
+  test('infers forge, displayName, and webUrl from HTTPS, SSH, and slug inputs', () => {
+    // Arrange / Act / Assert
+    expect(parseRepoRemote('https://github.com/difflab-io/difflab.git')).toEqual({
+      forge: 'github',
+      host: 'github.com',
+      displayName: 'difflab-io/difflab',
+      webUrl: 'https://github.com/difflab-io/difflab',
+    })
+    expect(parseRepoRemote('git@gitlab.com:group/sub/repo.git')).toEqual({
+      forge: 'gitlab',
+      host: 'gitlab.com',
+      displayName: 'group/sub/repo',
+      webUrl: 'https://gitlab.com/group/sub/repo',
+    })
+    expect(parseRepoRemote(null, 'codeberg.org--team--project')).toEqual({
+      forge: 'codeberg',
+      host: 'codeberg.org',
+      displayName: 'team/project',
+      webUrl: 'https://codeberg.org/team/project',
+    })
   })
 })
 

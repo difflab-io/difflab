@@ -34,6 +34,11 @@ export type InboxProps = {
   readonly defaultSort?: InboxSortMode
   readonly onSelect?: (item: InboxItem) => void
   readonly listToolbarActions?: Snippet
+  readonly children: Snippet
+}
+
+/** Props for `InboxDetail`, rendered inside an `Inbox` outlet. */
+export type InboxDetailProps = {
   readonly contentTabs?: Snippet
   readonly contentToolbarActions?: Snippet
   readonly rightSidebar?: Snippet

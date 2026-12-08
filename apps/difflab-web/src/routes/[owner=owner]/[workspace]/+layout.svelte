@@ -7,10 +7,11 @@
   let { data, children }: { data: LayoutData; children: Snippet } = $props()
 
   const activeSection = $derived.by((): ShellSection => {
-    const pathname = page.url.pathname
-    if (pathname.endsWith('/plans')) return 'plans'
-    if (pathname.endsWith('/flows')) return 'flows'
-    if (pathname.endsWith('/reviews')) return 'reviews'
+    const segments = page.url.pathname.split('/').filter(Boolean)
+    const section = segments[2]
+    if (section === 'plans') return 'plans'
+    if (section === 'flows') return 'flows'
+    if (section === 'reviews') return 'reviews'
     return 'home'
   })
 

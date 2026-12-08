@@ -9,12 +9,14 @@ export {
   type ShellWorkspaceOption,
 } from './app-shell/index.js'
 export {
-  ArtifactView,
+  ArtifactDetail,
+  ArtifactInboxLayout,
   artifactSortKey,
   artifactViewStyles,
   formatArtifactDate,
   parseSlugDateIso,
-  type ArtifactViewProps,
+  type ArtifactDetailProps,
+  type ArtifactInboxLayoutProps,
   type UiArtifactFile,
   type UiArtifactItem,
   type UiMarkdownBlock,

@@ -235,16 +235,15 @@ export async function resolveUiWorkspace(input: {
   }
 }
 
-/** Load sidebar list items and optional selected artifact detail for a Plans, Flows, or Reviews page. */
-export async function loadArtifactPageData(input: {
+/** Load filtered, YYMMDD-sorted Inbox list items for a workspace Plans, Flows, or Reviews layout. */
+export async function loadArtifactListData(input: {
   resolved: ResolvedUiWorkspace
   kind: ArtifactKind
   defaultFilter: 'mine' | 'all'
   url: URL
   sectionPath: 'plans' | 'flows' | 'reviews'
-  streamDetail?: boolean
 }) {
-  const { resolved, kind, defaultFilter, url, sectionPath, streamDetail = false } = input
+  const { resolved, kind, defaultFilter, url, sectionPath } = input
   const rawAuthor = url.searchParams.get('author')?.toLowerCase()
   const authorFilter: 'mine' | 'all' =
     resolved.mode === 'local'
@@ -280,58 +279,21 @@ export async function loadArtifactPageData(input: {
     if (authorQuery) params.set('author', authorFilter)
     if (filterRepo) params.set('repoFilter', filterRepo)
     params.set('repo', item.repoSlug)
-    params.set('slug', item.slug)
     if (item.createdByUserId) params.set('ownerUser', item.createdByUserId)
     return {
       id: item.id,
       kind: item.kind,
+      workspaceKey: resolved.workspace.key,
       repoSlug: item.repoSlug,
+      rawRepoSlug: item.repoSlug,
       slug: item.slug,
       title: item.title,
       status: item.status,
       createdByUserId: item.createdByUserId,
       updatedAt: item.updatedAt,
-      href: `${basePath}?${params.toString()}`,
+      href: `${basePath}/${encodeURIComponent(item.slug)}?${params.toString()}`,
     }
   })
-
-  const requestedRepo = url.searchParams.get('repo')
-  const requestedSlug = url.searchParams.get('slug')
-  const requestedOwner = url.searchParams.get('ownerUser') || undefined
-
-  const selected =
-    (requestedRepo && requestedSlug
-      ? items.find(
-          (item) =>
-            item.repoSlug === requestedRepo &&
-            item.slug === requestedSlug &&
-            (!requestedOwner || item.createdByUserId === requestedOwner),
-        )
-      : items[0]) ?? null
-
-  const loadFiles = async (): Promise<UiArtifactFile[]> => {
-    if (!selected) return []
-    const detail = await artifactService.getDetailForOrganization(resolved.organizationId, {
-      workspaceKey: resolved.workspace.key,
-      kind,
-      repoSlug: selected.repoSlug,
-      slug: selected.slug,
-      createdByUserId: selected.createdByUserId ?? undefined,
-    })
-    if (!detail) return []
-    return detail.files.map((file) => ({
-      relativePath: file.relativePath,
-      rawText: file.content,
-      html: file.relativePath.endsWith('.md') ? renderSafeMarkdown(file.content) : undefined,
-      blocks: file.relativePath.endsWith('.md')
-        ? renderSafeMarkdownBlocks(file.content)
-        : undefined,
-    }))
-  }
-
-  const files: UiArtifactFile[] | Promise<UiArtifactFile[]> = streamDetail
-    ? loadFiles()
-    : await loadFiles()
 
   const mineParams = new URLSearchParams({ author: 'mine' })
   const allParams = new URLSearchParams({ author: 'all' })
@@ -341,28 +303,25 @@ export async function loadArtifactPageData(input: {
   }
 
   return {
+    mode: resolved.mode,
+    organizationId: resolved.organizationId,
+    workspaceKey: resolved.workspace.key,
     authorFilter,
     mineHref: `${basePath}?${mineParams.toString()}`,
     allHref: `${basePath}?${allParams.toString()}`,
     items,
-    selectedId: selected?.id ?? null,
-    selectedTitle: selected?.title ?? null,
-    selectedStatus: selected?.status ?? null,
-    selectedRepoSlug: selected?.repoSlug ?? null,
-    files,
   }
 }
 
-/** Load org-wide Plans, Flows, or Reviews aggregated across all accessible workspaces under an owner. */
-export async function loadOwnerArtifactPageData(input: {
+/** Load org-wide Plans, Flows, or Reviews list aggregated across all accessible workspaces under an owner. */
+export async function loadOwnerArtifactListData(input: {
   resolved: ResolvedUiOwner
   kind: ArtifactKind
   defaultFilter: 'mine' | 'all'
   url: URL
   sectionPath: 'plans' | 'flows' | 'reviews'
-  streamDetail?: boolean
 }) {
-  const { resolved, kind, defaultFilter, url, sectionPath, streamDetail = false } = input
+  const { resolved, kind, defaultFilter, url, sectionPath } = input
   const rawAuthor = url.searchParams.get('author')?.toLowerCase()
   const authorFilter: 'mine' | 'all' =
     resolved.mode === 'local'
@@ -398,80 +357,80 @@ export async function loadOwnerArtifactPageData(input: {
   )
 
   const basePath = `/${encodeURIComponent(resolved.owner)}/${sectionPath}`
-  const items: Array<UiArtifactItem & { workspaceKey: string }> = allEntries.map(
-    ({ workspaceKey, summary }) => {
-      const params = new URLSearchParams()
-      if (resolved.mode === 'cloud') params.set('author', authorFilter)
-      params.set('ws', workspaceKey)
-      params.set('repo', summary.repoSlug)
-      params.set('slug', summary.slug)
-      if (summary.createdByUserId) params.set('ownerUser', summary.createdByUserId)
-      return {
-        id: summary.id,
-        workspaceKey,
-        kind: summary.kind,
-        repoSlug: `${workspaceKey} / ${summary.repoSlug}`,
-        slug: summary.slug,
-        title: summary.title,
-        status: summary.status,
-        createdByUserId: summary.createdByUserId,
-        updatedAt: summary.updatedAt,
-        href: `${basePath}?${params.toString()}`,
-      }
-    },
-  )
-
-  const requestedWs = url.searchParams.get('ws')
-  const requestedRepo = url.searchParams.get('repo')
-  const requestedSlug = url.searchParams.get('slug')
-  const requestedOwner = url.searchParams.get('ownerUser') || undefined
-
-  const selectedEntry =
-    (requestedWs && requestedRepo && requestedSlug
-      ? allEntries.find(
-          (entry) =>
-            entry.workspaceKey === requestedWs &&
-            entry.summary.repoSlug === requestedRepo &&
-            entry.summary.slug === requestedSlug &&
-            (!requestedOwner || entry.summary.createdByUserId === requestedOwner),
-        )
-      : allEntries[0]) ?? null
-
-  const loadFiles = async (): Promise<UiArtifactFile[]> => {
-    if (!selectedEntry) return []
-    const detail = await artifactService.getDetailForOrganization(resolved.organizationId, {
-      workspaceKey: selectedEntry.workspaceKey,
-      kind,
-      repoSlug: selectedEntry.summary.repoSlug,
-      slug: selectedEntry.summary.slug,
-      createdByUserId: selectedEntry.summary.createdByUserId ?? undefined,
-    })
-    if (!detail) return []
-    return detail.files.map((file) => ({
-      relativePath: file.relativePath,
-      rawText: file.content,
-      html: file.relativePath.endsWith('.md') ? renderSafeMarkdown(file.content) : undefined,
-      blocks: file.relativePath.endsWith('.md')
-        ? renderSafeMarkdownBlocks(file.content)
-        : undefined,
-    }))
-  }
-
-  const files: UiArtifactFile[] | Promise<UiArtifactFile[]> = streamDetail
-    ? loadFiles()
-    : await loadFiles()
+  const items: UiArtifactItem[] = allEntries.map(({ workspaceKey, summary }) => {
+    const params = new URLSearchParams()
+    if (resolved.mode === 'cloud') params.set('author', authorFilter)
+    params.set('ws', workspaceKey)
+    params.set('repo', summary.repoSlug)
+    if (summary.createdByUserId) params.set('ownerUser', summary.createdByUserId)
+    return {
+      id: summary.id,
+      workspaceKey,
+      kind: summary.kind,
+      repoSlug: `${workspaceKey} / ${summary.repoSlug}`,
+      rawRepoSlug: summary.repoSlug,
+      slug: summary.slug,
+      title: summary.title,
+      status: summary.status,
+      createdByUserId: summary.createdByUserId,
+      updatedAt: summary.updatedAt,
+      href: `${basePath}/${encodeURIComponent(summary.slug)}?${params.toString()}`,
+    }
+  })
 
   return {
     authorFilter,
     mineHref: `${basePath}?author=mine`,
     allHref: `${basePath}?author=all`,
     items,
-    selectedId: selectedEntry?.summary.id ?? null,
-    selectedTitle: selectedEntry?.summary.title ?? null,
-    selectedStatus: selectedEntry?.summary.status ?? null,
-    selectedRepoSlug: selectedEntry
-      ? `${selectedEntry.workspaceKey} / ${selectedEntry.summary.repoSlug}`
-      : null,
-    files,
   }
+}
+
+/** Resolve the active artifact item for a child detail route (`[slug]`) or default index route. */
+export function resolveSelectedArtifactItem(
+  items: readonly UiArtifactItem[],
+  slug: string | undefined,
+  url: URL,
+): UiArtifactItem | null {
+  if (!slug) return items[0] ?? null
+  const requestedWs = url.searchParams.get('ws')
+  const requestedRepo = url.searchParams.get('repo')
+  const requestedOwner = url.searchParams.get('ownerUser') || undefined
+  return (
+    items.find(
+      (item) =>
+        item.slug === slug &&
+        (!requestedWs || item.workspaceKey === requestedWs) &&
+        (!requestedRepo || (item.rawRepoSlug ?? item.repoSlug) === requestedRepo) &&
+        (!requestedOwner || item.createdByUserId === requestedOwner),
+    ) ?? null
+  )
+}
+
+/** Load and render all files for one selected artifact. */
+export async function loadArtifactDetailFiles(input: {
+  organizationId: string
+  workspaceKey?: string
+  kind: ArtifactKind
+  selected: UiArtifactItem | null
+}): Promise<UiArtifactFile[]> {
+  const { organizationId, workspaceKey, kind, selected } = input
+  if (!selected) return []
+  const targetWorkspaceKey = selected.workspaceKey ?? workspaceKey
+  if (!targetWorkspaceKey) return []
+  const artifactService = new ArtifactService()
+  const detail = await artifactService.getDetailForOrganization(organizationId, {
+    workspaceKey: targetWorkspaceKey,
+    kind,
+    repoSlug: selected.rawRepoSlug ?? selected.repoSlug,
+    slug: selected.slug,
+    createdByUserId: selected.createdByUserId ?? undefined,
+  })
+  if (!detail) return []
+  return detail.files.map((file) => ({
+    relativePath: file.relativePath,
+    rawText: file.content,
+    html: file.relativePath.endsWith('.md') ? renderSafeMarkdown(file.content) : undefined,
+    blocks: file.relativePath.endsWith('.md') ? renderSafeMarkdownBlocks(file.content) : undefined,
+  }))
 }

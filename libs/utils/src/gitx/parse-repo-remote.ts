@@ -1,14 +1,4 @@
-// Types -----------------------------------------------------------------------
-/** Recognized Git forge kinds for repository icon rendering. */
-export type GitForgeKind = 'github' | 'gitlab' | 'bitbucket' | 'codeberg' | 'git'
-
-/** Parsed display metadata derived from a repository remote URL and slug. */
-export type ParsedRepoRemote = {
-  readonly forge: GitForgeKind
-  readonly host: string
-  readonly displayName: string
-  readonly webUrl: string | null
-}
+import type { GitForgeKind, ParsedRepoRemote } from './types.js'
 
 // API -------------------------------------------------------------------------
 /** Infer forge, human-readable `owner/repo` label, and browsable HTTPS URL from any Git remote. */
