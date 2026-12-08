@@ -13,7 +13,14 @@
       "types": "./src/gitx/index.ts",
       "import": "./src/gitx/index.ts"
     },
-    "./gitx/*": "./src/gitx/*.ts",
+    "./gitx/add-path-to-git-excludes": "./src/gitx/add-path-to-git-excludes.ts",
+    "./gitx/canonical-git-url": "./src/gitx/canonical-git-url.ts",
+    "./gitx/discover-git-repository": "./src/gitx/discover-git-repository.ts",
+    "./gitx/git-root": "./src/gitx/git-root.ts",
+    "./gitx/parse-repo-remote": "./src/gitx/parse-repo-remote.ts",
+    "./gitx/read-local-git-user-profile": "./src/gitx/read-local-git-user-profile.ts",
+    "./gitx/repository-slug": "./src/gitx/repository-slug.ts",
+    "./gitx/types": "./src/gitx/types.ts",
     "./logx": {
       "types": "./src/logx.ts",
       "import": "./src/logx.ts"

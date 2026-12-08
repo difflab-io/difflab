@@ -15,5 +15,6 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
     accounts: resolved.accounts,
     workspaces: resolved.workspaces,
     userLabel: resolved.userLabel,
+    userId: resolved.userId,
   }
 }
