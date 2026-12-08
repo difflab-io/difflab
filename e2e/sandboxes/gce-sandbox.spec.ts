@@ -8,12 +8,18 @@ import {
   acquireRemoteSandbox,
   buildZeroTofuSshArgs,
 } from '../../apps/difflab-cli/src/services/sandbox.js'
+import { openRealE2ePullRequest } from './github-app-pr.js'
 
 // Setup -----------------------------------------------------------------------
 // Env-gated real-infra GCE E2E suite: skipped in difflab OSS CI by default;
 // executed in difflab-io deployed E2E (or temporarily during tandem dev) when
 // DIFFLAB_E2E_SANDBOX_ENABLED=1 and DIFFLAB_E2E_BASE_URL are set.
+// Set DIFFLAB_E2E_REAL_PR=1 to also push a real branch and open a draft PR in
+// difflab-io/difflab-e2e via the difflab-dev GitHub App.
 const ENABLED = process.env.DIFFLAB_E2E_SANDBOX_ENABLED === '1'
+const REAL_PR_ENABLED = process.env.DIFFLAB_E2E_REAL_PR === '1'
+const REAL_PR_CLEANUP = process.env.DIFFLAB_E2E_CLEANUP_PR === '1'
+const REAL_PR_REPO = process.env.DIFFLAB_E2E_GITHUB_REPO ?? 'difflab-io/difflab-e2e'
 const BASE_URL = process.env.DIFFLAB_E2E_BASE_URL ?? ''
 const API_TOKEN = process.env.DIFFLAB_E2E_TOKEN ?? ''
 const ORG_SLUG = process.env.DIFFLAB_E2E_ORG_SLUG ?? ''
@@ -81,6 +87,23 @@ describe.skipIf(!ENABLED)('given deployed difflab-io GCE sandbox infrastructure'
     expect(stdout.trim()).toContain('REMOTE_SANDBOX_OK:')
     const sshConfig = await readFile(first.sshConfigPath, 'utf8')
     expect(sshConfig).toContain(`Host ${first.handle.instanceName}`)
+  }, 120_000)
+})
+
+describe.skipIf(!REAL_PR_ENABLED)('given DIFFLAB_E2E_REAL_PR=1 and the difflab-dev GitHub App', () => {
+  it(`when opening a real draft PR in ${REAL_PR_REPO}, then difflab-dev[bot] pushes a branch and creates a verifiable PR`, async () => {
+    // Arrange & Act
+    const result = await openRealE2ePullRequest({
+      repo: REAL_PR_REPO,
+      cleanup: REAL_PR_CLEANUP,
+      runContext: ENABLED ? `deployed-gce (${BASE_URL})` : 'standalone-real-pr',
+    })
+
+    // Assert
+    expect(result.prUrl).toStartWith(`https://github.com/${REAL_PR_REPO}/pull/`)
+    expect(result.authorLogin).toContain('[bot]')
+    expect(result.commitSha).toMatch(/^[0-9a-f]{40}$/)
+    console.log(`[difflab-e2e] Opened real draft PR: ${result.prUrl} (author=${result.authorLogin}, branch=${result.branch})`)
   }, 120_000)
 })
 
