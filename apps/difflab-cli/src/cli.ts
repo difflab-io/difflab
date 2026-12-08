@@ -503,12 +503,13 @@ export function createProgram(
   const flow = program.command('flow').description('Run local or remote Difflab flows')
 
   flow
-    .command('go <flow>')
+    .command('go <flow> [prompt...]')
     .description('Launch a Difflab flow locally (host or Docker) or remotely (--remote)')
+    .option('-p, --prompt [text]', 'Prompt text (omit value or pass - to enter/pipe a multi-line prompt via stdin)')
     .option('--remote', 'Launch the flow inside a remote sandbox over SSH', false)
     .option('--local-mode <mode>', 'Local workstation mode: host|docker', 'host')
     .option('--mux <backend>', 'Mux backend: herdr|tmux', 'herdr')
-    .option('--command <cmd>', 'Command to execute inside the flow session')
+    .option('--command <cmd>', 'Command to execute inside the flow session (overrides -p/--prompt)')
     .option('--org <slug>', 'Organization slug (required with --remote)')
     .option('--workspace <key>', 'Workspace key (required with --remote)')
     .option('--url <url>', 'Difflab API URL (defaults to DIFFLAB_API_URL)')
@@ -516,7 +517,9 @@ export function createProgram(
     .action(
       async (
         flowName: string,
+        positionalPrompt: string[],
         flags: {
+          prompt?: string | boolean
           remote: boolean
           localMode: string
           mux: string
@@ -530,7 +533,9 @@ export function createProgram(
         const { runFlowGo } = await import('./commands/flow.js')
         await runFlowGo({
           flowName,
-          command: flags.command ?? `agy -p "Run Difflab flow ${flowName}"`,
+          command: flags.command,
+          prompt: flags.prompt,
+          positionalPrompt,
           cwd: options.cwd ?? process.cwd(),
           remote: flags.remote,
           localMode: flags.localMode === 'docker' ? 'docker' : 'host',
