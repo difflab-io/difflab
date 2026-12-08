@@ -243,7 +243,7 @@ export async function acquireRemoteSandbox(options: AcquireRemoteSandboxOptions)
   const headers: Record<string, string> = {
     'content-type': 'application/json',
     authorization: `Bearer ${options.token}`,
-    'x-difflab-api-version': '1',
+    'x-difflab-api-version': '0.18.0',
   }
   const bypassHeader = process.env.DIFFLAB_E2E_BYPASS_HEADER?.trim()
   const bypassValue = process.env.DIFFLAB_E2E_BYPASS_VALUE?.trim()

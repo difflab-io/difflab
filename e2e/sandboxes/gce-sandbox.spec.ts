@@ -38,7 +38,11 @@ beforeAll(async () => {
         token?: string
         handle?: string
       }
-      if (!apiToken && creds.token && creds.apiUrl?.replace(/\/+$/, '') === BASE_URL.replace(/\/+$/, '')) {
+      const sameHost = creds.apiUrl?.replace(/\/+$/, '') === BASE_URL.replace(/\/+$/, '')
+      const bothPreview = Boolean(
+        creds.apiUrl?.includes('.vercel.cloudvoyant.io') && BASE_URL.includes('.vercel.cloudvoyant.io'),
+      )
+      if (!apiToken && creds.token && (sameHost || bothPreview)) {
         apiToken = creds.token
       }
       if (!orgSlug && creds.handle) {
@@ -56,7 +60,7 @@ describe.skipIf(!ENABLED)('given deployed difflab-io GCE sandbox infrastructure'
     // Arrange & Act
     const headers: Record<string, string> = {
       'content-type': 'application/json',
-      'x-difflab-api-version': '1',
+      'x-difflab-api-version': '0.18.0',
     }
     if (process.env.DIFFLAB_E2E_BYPASS_HEADER && process.env.DIFFLAB_E2E_BYPASS_VALUE) {
       headers[process.env.DIFFLAB_E2E_BYPASS_HEADER] = process.env.DIFFLAB_E2E_BYPASS_VALUE
