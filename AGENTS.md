@@ -17,7 +17,7 @@
 - Keep one major model or entity per file.
 - Keep `libs/ui` limited to generic, domain-agnostic UI primitives; place app-specific shell, widgets, and domain views inside `apps/difflab-web/src/lib/components`.
 - Keep package `src/index.ts` entry points limited to re-exports and put implementation in dedicated modules.
-- Expose atomic per-function/per-concern modules with `"sideEffects": false` in `libs/utils` (such as `gitx/parse-repo-remote.ts` alongside `gitx/index.ts`) so browser and Node consumers tree-shake cleanly without splitting utilities across artificial browser-vs-Node modules.
+- Expose browser-safe `libs/utils` helpers under `src/client/` (`utils/client` and `utils/client/gitx`) and re-export them from their full Node-capable counterparts (`utils/gitx`) so client bundles never import `node:*` built-ins without duplicating modules.
 - Keep CLI command handlers (`src/commands/*.ts`) thin by delegating domain workflows (such as auth, sync, and workspace operations) to dedicated service modules with injected dependencies.
 
 ### Project conventions

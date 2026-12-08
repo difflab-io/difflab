@@ -1,1 +1,1 @@
-export * from './gitx/index.js'
+export * from './gitx.js'

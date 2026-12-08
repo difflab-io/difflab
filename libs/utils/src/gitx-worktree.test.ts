@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { lstat, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { addPathToGitExcludes, discoverGitRepository } from './gitx/index.js'
+import { addPathToGitExcludes, discoverGitRepository } from './gitx.js'
 
 // Setup -----------------------------------------------------------------------
 let temp: string

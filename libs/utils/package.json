@@ -9,18 +9,18 @@
       "types": "./src/index.ts",
       "import": "./src/index.ts"
     },
-    "./gitx": {
-      "types": "./src/gitx/index.ts",
-      "import": "./src/gitx/index.ts"
+    "./client": {
+      "types": "./src/client/index.ts",
+      "import": "./src/client/index.ts"
     },
-    "./gitx/add-path-to-git-excludes": "./src/gitx/add-path-to-git-excludes.ts",
-    "./gitx/canonical-git-url": "./src/gitx/canonical-git-url.ts",
-    "./gitx/discover-git-repository": "./src/gitx/discover-git-repository.ts",
-    "./gitx/git-root": "./src/gitx/git-root.ts",
-    "./gitx/parse-repo-remote": "./src/gitx/parse-repo-remote.ts",
-    "./gitx/read-local-git-user-profile": "./src/gitx/read-local-git-user-profile.ts",
-    "./gitx/repository-slug": "./src/gitx/repository-slug.ts",
-    "./gitx/types": "./src/gitx/types.ts",
+    "./client/gitx": {
+      "types": "./src/client/gitx.ts",
+      "import": "./src/client/gitx.ts"
+    },
+    "./gitx": {
+      "types": "./src/gitx.ts",
+      "import": "./src/gitx.ts"
+    },
     "./logx": {
       "types": "./src/logx.ts",
       "import": "./src/logx.ts"

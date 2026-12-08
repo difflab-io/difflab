@@ -3,13 +3,13 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { parseRepoRemote } from './client/gitx.js'
 import {
   addPathToGitExcludes,
   canonicalGitUrl,
   discoverGitRepository,
   repositorySlug,
-} from './gitx/index.js'
-import { parseRepoRemote } from './gitx/parse-repo-remote.js'
+} from './gitx.js'
 
 // Setup -----------------------------------------------------------------------
 let tempRoot: string
