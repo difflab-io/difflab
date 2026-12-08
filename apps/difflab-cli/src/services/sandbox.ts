@@ -240,13 +240,19 @@ export async function acquireRemoteSandbox(options: AcquireRemoteSandboxOptions)
 
   const fetchImpl = options.fetchImpl ?? fetch
   const url = `${options.apiUrl.replace(/\/+$/, '')}/api/sandboxes/acquire`
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    authorization: `Bearer ${options.token}`,
+    'x-difflab-api-version': '1',
+  }
+  const bypassHeader = process.env.DIFFLAB_E2E_BYPASS_HEADER?.trim()
+  const bypassValue = process.env.DIFFLAB_E2E_BYPASS_VALUE?.trim()
+  if (bypassHeader && bypassValue) {
+    headers[bypassHeader] = bypassValue
+  }
   const response = await fetchImpl(url, {
     method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      authorization: `Bearer ${options.token}`,
-      'x-difflab-api-version': '1',
-    },
+    headers,
     body: JSON.stringify({
       orgSlug: options.orgSlug,
       workspaceKey: options.workspaceKey,

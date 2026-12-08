@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
@@ -21,8 +21,8 @@ const REAL_PR_ENABLED = process.env.DIFFLAB_E2E_REAL_PR === '1'
 const REAL_PR_CLEANUP = process.env.DIFFLAB_E2E_CLEANUP_PR === '1'
 const REAL_PR_REPO = process.env.DIFFLAB_E2E_GITHUB_REPO ?? 'difflab-io/difflab-e2e'
 const BASE_URL = process.env.DIFFLAB_E2E_BASE_URL ?? ''
-const API_TOKEN = process.env.DIFFLAB_E2E_TOKEN ?? ''
-const ORG_SLUG = process.env.DIFFLAB_E2E_ORG_SLUG ?? ''
+let apiToken = process.env.DIFFLAB_E2E_TOKEN ?? process.env.DIFFLAB_API_TOKEN ?? ''
+let orgSlug = process.env.DIFFLAB_E2E_ORG_SLUG ?? ''
 const WORKSPACE_KEY = process.env.DIFFLAB_E2E_WORKSPACE_KEY ?? 'DIFFLAB'
 const execFileAsync = promisify(execFile)
 
@@ -31,17 +31,41 @@ let testHome = ''
 beforeAll(async () => {
   if (!ENABLED) return
   testHome = await mkdtemp(join(tmpdir(), 'difflab-e2e-gce-home-'))
+  if (!apiToken || !orgSlug) {
+    try {
+      const creds = JSON.parse(await readFile(join(homedir(), '.difflab', 'credentials.json'), 'utf8')) as {
+        apiUrl?: string
+        token?: string
+        handle?: string
+      }
+      if (!apiToken && creds.token && creds.apiUrl?.replace(/\/+$/, '') === BASE_URL.replace(/\/+$/, '')) {
+        apiToken = creds.token
+      }
+      if (!orgSlug && creds.handle) {
+        orgSlug = creds.handle
+      }
+    } catch {
+      // No local credentials file; rely on env vars.
+    }
+  }
 })
 
 // Tests -----------------------------------------------------------------------
 describe.skipIf(!ENABLED)('given deployed difflab-io GCE sandbox infrastructure', () => {
   it('when acquiring with an invalid JWT or invalid pubkey, then the API rejects with 401/400', async () => {
     // Arrange & Act
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+      'x-difflab-api-version': '1',
+    }
+    if (process.env.DIFFLAB_E2E_BYPASS_HEADER && process.env.DIFFLAB_E2E_BYPASS_VALUE) {
+      headers[process.env.DIFFLAB_E2E_BYPASS_HEADER] = process.env.DIFFLAB_E2E_BYPASS_VALUE
+    }
     const unauth = await fetch(`${BASE_URL.replace(/\/+$/, '')}/api/sandboxes/acquire`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-difflab-api-version': '1' },
+      headers,
       body: JSON.stringify({
-        orgSlug: ORG_SLUG,
+        orgSlug,
         workspaceKey: WORKSPACE_KEY,
         clientPublicKey: 'invalid',
       }),
@@ -55,8 +79,8 @@ describe.skipIf(!ENABLED)('given deployed difflab-io GCE sandbox infrastructure'
     // Arrange & Act
     const first = await acquireRemoteSandbox({
       apiUrl: BASE_URL,
-      token: API_TOKEN,
-      orgSlug: ORG_SLUG,
+      token: apiToken,
+      orgSlug,
       workspaceKey: WORKSPACE_KEY,
       muxBackend: 'herdr',
       flowRunId: 'e2e-tic-tac-toe',
@@ -64,8 +88,8 @@ describe.skipIf(!ENABLED)('given deployed difflab-io GCE sandbox infrastructure'
     })
     const second = await acquireRemoteSandbox({
       apiUrl: BASE_URL,
-      token: API_TOKEN,
-      orgSlug: ORG_SLUG,
+      token: apiToken,
+      orgSlug,
       workspaceKey: WORKSPACE_KEY,
       muxBackend: 'tmux',
       flowRunId: 'e2e-tic-tac-toe-2',
