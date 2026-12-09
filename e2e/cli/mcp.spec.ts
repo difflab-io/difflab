@@ -96,7 +96,7 @@ describe('when running difflab mcp setup', () => {
 })
 
 describe('given a difflab mcp serve session on an uninitialized workspace', () => {
-  it('listTools should expose project_context, log_append, template_list, and scaffold tools', async () => {
+  it('listTools should expose flow_event, project_context, log_append, template_list, and scaffold tools', async () => {
     // Arrange
     const ctx = await openContext('mcp-uninitialized--list-tools')
     const mcp = await connectMcp(ctx)
@@ -106,7 +106,14 @@ describe('given a difflab mcp serve session on an uninitialized workspace', () =
 
     // Assert
     expect(tools.map((tool) => tool.name).sort()).toEqual(
-      ['log_append', 'project_context', 'scaffold', 'template_list', 'workspace_context'].sort(),
+      [
+        'flow_event',
+        'log_append',
+        'project_context',
+        'scaffold',
+        'template_list',
+        'workspace_context',
+      ].sort(),
     )
   })
 
