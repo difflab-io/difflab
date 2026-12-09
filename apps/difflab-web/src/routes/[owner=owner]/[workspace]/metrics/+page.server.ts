@@ -1,6 +1,10 @@
+import { createAppLogger } from 'utils/logx'
 import { MetricsService } from '$lib/server/metrics/service.js'
 import { resolveUiOwner } from '$lib/server/ui-loader.js'
 import type { PageServerLoad } from './$types.js'
+
+// Constants -------------------------------------------------------------------
+const logger = createAppLogger(['web', 'metrics'])
 
 // API -------------------------------------------------------------------------
 export const load: PageServerLoad = async ({ params, locals, url }) => {
@@ -54,7 +58,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       from: from ?? metrics.orgCreatedAt.slice(0, 10),
       to,
     }
-  } catch {
+  } catch (err) {
+    logger
+      .withError(err)
+      .withMetadata({ owner: params.owner, workspaceKey })
+      .error('Failed to load workspace metrics')
     return {
       ...resolved,
       workspaceKey,

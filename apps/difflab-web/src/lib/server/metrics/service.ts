@@ -1,13 +1,14 @@
-import type {
-  AttributionOverrideInput,
-  DefectBucketDelta,
-  DifflabDb,
-  FlowRun,
-  FlowRunInput,
-  MetricsCounters,
-  MetricsGranularity,
-  MetricsQueryResult,
-  MetricsStore,
+import {
+  WorkspaceNotFoundError,
+  type AttributionOverrideInput,
+  type DefectBucketDelta,
+  type DifflabDb,
+  type FlowRun,
+  type FlowRunInput,
+  type MetricsCounters,
+  type MetricsGranularity,
+  type MetricsQueryResult,
+  type MetricsStore,
 } from 'difflab-db'
 import type { AuthenticatedSession } from '../auth/index.js'
 import { getWebRuntime } from '../runtime.js'
@@ -133,18 +134,27 @@ export class MetricsService {
     let gitRemoteId: string | null = null
 
     if (query.workspaceKey) {
+      let ws
       try {
-        const ws = await db.workspaces.getWorkspaceById(query.workspaceKey, {
+        ws = await db.workspaces.getWorkspaceById(query.workspaceKey, {
           organizationId,
           userId: session.userId,
         })
-        workspaceId = ws.id
-        if (query.repoFilter) {
-          const remote = ws.gitRemotes.find((r) => r.slug === query.repoFilter)
-          gitRemoteId = remote?.id ?? null
+      } catch (err) {
+        if (err instanceof WorkspaceNotFoundError) {
+          throw new MetricsNotFoundError(`Workspace not found: ${query.workspaceKey}`)
         }
-      } catch {
-        throw new MetricsNotFoundError(`Workspace not found: ${query.workspaceKey}`)
+        throw err
+      }
+      workspaceId = ws.id
+      if (query.repoFilter) {
+        const remote = ws.gitRemotes.find((r) => r.slug === query.repoFilter)
+        if (!remote) {
+          throw new MetricsNotFoundError(
+            `Repository not found in workspace ${query.workspaceKey}: ${query.repoFilter}`,
+          )
+        }
+        gitRemoteId = remote.id
       }
     }
 
