@@ -46,6 +46,7 @@ describe('when starting difflab-web', () => {
       '0004_projects_to_workspaces',
       '0007_workspace_visibility_local',
       '0009_workspace_appearance',
+      '0011_flow_runs',
     ])
   })
 
@@ -189,6 +190,8 @@ describe('when running difflab-db migrate on PostgreSQL', () => {
       '0008_artifacts_index',
       '0009_workspace_appearance',
       '0010_sandboxes',
+      '0011_flow_runs',
+      '0012_metrics_rollups_and_attribution',
     ])
   })
 })
