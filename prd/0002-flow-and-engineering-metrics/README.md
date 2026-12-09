@@ -3,11 +3,11 @@
 - Status: draft
 - Owner: Difflab
 - Date: 2026-12-08
-- Related ADRs: [ADR 0006](../../adr/0006-flow-and-engineering-metrics/ADR.md), [ADR 0005](../../adr/0005-inbound-webhooks-linear-and-github/ADR.md), [ADR 0004](../../adr/0004-workstations-sandboxes-and-remote-flows/ADR.md), [ADR 0002](../../adr/0002-org-team-workspace-taxonomy/ADR.md)
+- Related ADRs: [ADR 0006](../../adr/0006-flow-and-engineering-metrics/ADR.md), [ADR 0007](../../adr/0007-bot-and-human-attribution-model/ADR.md), [ADR 0005](../../adr/0005-inbound-webhooks-linear-and-github/ADR.md), [ADR 0004](../../adr/0004-workstations-sandboxes-and-remote-flows/ADR.md), [ADR 0002](../../adr/0002-org-team-workspace-taxonomy/ADR.md)
 
 ## Summary
 
-This PRD extends [PRD 0001](../0001-core-concepts/README.md) with a **Metrics** app inside `difflab-web`. It gives teams a single view of flow automation performance (`autospec`, `autoreview`, `automerge`, and custom flows) and overall engineering delivery metrics (PRs, LOC changed, bugs tracked, defect rate, spend, and estimated human labor saved). Every metric slices cleanly by the topnav `org / workspace / repo / user` scope and by `week / month / year` as far back as the organization's creation date.
+This PRD extends [PRD 0001](../0001-core-concepts/README.md) with a **Metrics** app inside `difflab-web`. It gives teams a single view of flow automation performance (`autospec`, `autoreview`, `automerge`, `autoblame`, and custom flows) and overall engineering delivery metrics (PRs, LOC changed, bugs tracked, defect rate, spend, and estimated human labor saved). Every metric slices cleanly by the topnav `org / workspace / repo / user (or bot)` scope and by `week / month / year` as far back as the organization's creation date.
 
 ## Problem and Evidence
 
@@ -29,14 +29,15 @@ Today, flow runs exist only as individual `FLOW.md` files and sandbox sessions. 
 
 ## Goals
 
-- Provide per-flow funnels and efficiency metrics for `autospec`, `autoreview`, `automerge`, and custom flows.
+- Provide per-flow funnels and efficiency metrics for `autospec`, `autoreview`, `automerge`, `autoblame`, and custom flows.
 - Provide overall delivery metrics (PRs, LOC changed, bugs tracked, defect rate, total spend, total human labor saved) sliced by `week`, `month`, and `year`.
-- Keep every view synchronized with the topnav `org / workspace / repo / user` selector so switching scope updates all cards, charts, and tables immediately.
-- Support historical reporting back to the organization's creation date and preserve granular underlying records for future custom report mining.
+- Keep every view synchronized with the topnav `org / workspace / repo / user (or bot)` selector so switching scope updates all cards, charts, and tables immediately.
+- Support historical reporting back to the organization's creation date and preserve `flow_runs` plus `metrics_rollups` behind a swappable `MetricsStore` for future custom report mining.
 
 ## Non-Goals
 
-- Custom SQL / BI query builder in v1 (granular event tables are preserved per [ADR 0006](../../adr/0006-flow-and-engineering-metrics/ADR.md) so report mining can be layered on later).
+- Custom SQL / BI query builder in v1 (`flow_runs` and `metrics_rollups` sit behind `MetricsStore` per [ADR 0006](../../adr/0006-flow-and-engineering-metrics/ADR.md) so an OLAP backend or report mining can be layered on later).
+- Reverse (`remote -> local`) metrics sync into `local.sqlite` (deferred to a follow-up ADR covering logout purge and multi-account isolation).
 - Individual developer performance ranking or stack-ranking dashboards.
 - Billing invoice generation or real-time spend hard-caps (covered separately under org billing/limits).
 
@@ -50,11 +51,11 @@ The **Metrics** app sits in the left icon-only app bar alongside Home, Plans, Re
 flowchart LR
   Org["Org (/acme)"] --> WS["Workspace (/acme/core-platform)"]
   WS --> Repo["Repo (?repoFilter=acme-difflab-web)"]
-  Repo --> User["User (?user=usr_123)"]
+  Repo --> User["User / Bot (?user=usr_123 | ?executorType=bot)"]
   User --> View["Metrics View (Overview | Flows | History) x (Week | Month | Year)"]
 ```
 
-- Changing **Org**, **Workspace**, **Repo**, or **User** in the topnav updates the URL and re-queries all metrics for that exact slice.
+- Changing **Org**, **Workspace**, **Repo**, or **User / Bot** in the topnav updates the URL and re-queries `GET /api/metrics` for that exact slice. User-scoped views include both human-run flows and `difflab-io` bot runs attributed to that user ([ADR 0007](../../adr/0007-bot-and-human-attribution-model/ADR.md)); selecting `Bot` isolates automated bot runs.
 - A granularity switch (`Week` | `Month` | `Year`) and a date-range picker sit in the page header. The date picker's earliest selectable date is the organization's `created_at` date, with quick presets (`Last 12 weeks`, `Last 12 months`, `Year to date`, `All time (since org creation)`).
 
 ### Screen 1: Overview & delivery trends
@@ -71,13 +72,15 @@ The **Flows** tab focuses on automation quality and cost. Three dedicated cards 
 - **Autoreview:** Total runs, PRs reviewed, tokens spent, spend, avg duration, and estimated effort saved.
 - **Automerge:** Runs / auto-merged PRs, defects or follow-up work caused (`%`), `% of PRs autorun`, and average review cycles before a PR becomes auto-mergeable.
 
-Below the cards, a sortable **All flows** table compares `autospec`, `autoreview`, `automerge`, custom flows, and the **Total** row across runs, executed/merged count, defects, tokens, spend (USD), total/average duration, and estimated human effort saved.
+Below the cards, a sortable **All flows** table compares `autospec`, `autoreview`, `automerge`, `autoblame`, custom flows, and the **Total** row across runs, executed/merged count, defects, tokens, spend (USD), total/average duration, and estimated human effort saved.
 
 ![Metrics flows dashboard](./metrics-flows.svg)
 
 ### Screen 3: Historical reports (History tab)
 
-The **History** tab provides a period-by-period archive table (one row per week, month, or year back to `organizations.created_at`) showing every overall and per-flow summary column, with one-click CSV export and drill-down links to the underlying flow runs, PRs, and attributed defects for any historical period.
+The **History** tab provides a period-by-period archive table (one row per week, month, or year back to `organizations.created_at`) showing every overall and per-flow summary column, with one-click CSV export and drill-down links to `flow_runs` (including `autoblame` runs and their external forge/tracker PR and bug links) for any historical period. Org admins can open an attribution drawer on any run to override `attributed_user_id`, `human_contribution`, or dismiss a false-positive `autoblame` defect (`PATCH /api/metrics/:flowRunId`).
+
+![Metrics history archive](./metrics-history.svg)
 
 ### Empty, backfill, and error states
 
@@ -101,9 +104,10 @@ The Flows tab and API must report, for any selected scope and time range:
 - `autospec`: total runs, executed count/rate, defect count/rate.
 - `autoreview`: total runs and PRs reviewed.
 - `automerge`: total runs, auto-merged count, defects/follow-up count/rate, `% of PRs autorun`, and average/median review cycles before a PR becomes auto-mergeable.
+- `autoblame`: blame runs, defects attributed to flows vs. human PRs, and cost/duration.
 - All flows (per-flow and total): money spent (USD), tokens spent (input/output/cached), wall-clock time taken (total and average), and estimated human effort saved (hours and optional org-rate USD value).
 
-**Acceptance:** Totals in the All flows table equal the sum of per-flow rows, and clicking a defect count lists the linked bug issues or revert/follow-up PRs.
+**Acceptance:** Totals in the All flows table equal the sum of per-flow rows, and clicking a defect count lists the `autoblame` runs or external PR/issue links that produced it (with an admin option to dismiss a false positive).
 
 ### Overall engineering metrics with historical slicing
 
@@ -119,7 +123,7 @@ Estimated human effort saved is computed formulaically from objective counts (co
 
 ### Future report extensibility
 
-All v1 views read from durable event tables and rollups ([ADR 0006](../../adr/0006-flow-and-engineering-metrics/ADR.md)), and every tabular view supports CSV export for the active scope and range.
+All v1 views read through `MetricsStore` (`flow_runs` and `metrics_rollups` in PostgreSQL, swappable to an OLAP store at high DAU per [ADR 0006](../../adr/0006-flow-and-engineering-metrics/ADR.md)), and every tabular view supports CSV export for the active scope and range.
 
 **Acceptance:** Exporting CSV from Overview, Flows, or History downloads the exact scoped, time-sliced dataset shown on screen.
 
@@ -138,7 +142,7 @@ All v1 views read from durable event tables and rollups ([ADR 0006](../../adr/00
 ## Risks and Dependencies
 
 - **Webhook and backfill coverage ([ADR 0005](../../adr/0005-inbound-webhooks-linear-and-github/ADR.md)):** Overall PR, LOC, review-cycle, and bug metrics depend on connected GitHub/GitLab and Linear/Jira integrations. Mitigation: show partial-data indicators and setup links when an integration is missing.
-- **Defect attribution accuracy:** Automated links between a bug or follow-up PR and an `autospec` or `automerge` run can have false positives or misses. Mitigation: surface the attribution method (`explicit_ref`, `revert_match`, `manual`) on drill-down and allow manual linking/unlinking.
+- **Defect attribution accuracy:** Hybrid attribution (deterministic revert/link check first, `autoblame` flow fallback when unlinked) can have false positives or misses. Mitigation: surface the originating `autoblame` run and external PR/issue link on drill-down and let org admins dismiss or override attribution via `PATCH /api/metrics/:flowRunId` ([ADR 0007](../../adr/0007-bot-and-human-attribution-model/ADR.md)).
 - **Estimated human effort skepticism:** Inflated or unexplained labor-saved numbers erode trust. Mitigation: use conservative, org-editable baselines and always display the formula alongside raw hours saved (backed by `flow_rev` on every run).
 
 ## Open Questions
@@ -151,4 +155,4 @@ All v1 views read from durable event tables and rollups ([ADR 0006](../../adr/00
 
 1. **Phase 1 (Data & ingestion):** Land `libs/difflab-db` metrics tables (`flow_runs`, `metrics_rollups` per [ADR 0006](../../adr/0006-flow-and-engineering-metrics/ADR.md)), MCP flow-run tracking, `autoblame` defect tracing, and ADR 0005 webhook ingestion for merged PRs, review cycles, and bugs.
 2. **Phase 2 (Metrics UI v1):** Ship the Metrics app (`Overview`, `Flows`, `History` tabs) with topnav `org / workspace / repo / user` slicing, `week / month / year` granularity, and CSV export.
-3. **Phase 3 (Historical backfill & custom reports):** Enable automatic historical backfill to `organizations.created_at` on integration setup and layer saved/custom report mining on top of the stored event tables.
+3. **Phase 3 (Historical backfill & custom reports):** Enable automatic historical backfill to `organizations.created_at` on integration setup and layer saved/custom report mining (or an optional `OlapMetricsStore`) on top of `MetricsStore`.
