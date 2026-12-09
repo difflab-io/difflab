@@ -148,10 +148,12 @@ export class SandboxService {
       throw new WorkspaceValidationError('Secret value must be nonempty')
     }
     const masterKey =
-      this.encryptionKey ??
-      process.env.DIFFLAB_ENCRYPTION_KEY ??
-      process.env.SESSION_SECRET ??
-      'difflab-local-dev-vault-key'
+      this.encryptionKey ?? process.env.DIFFLAB_ENCRYPTION_KEY ?? process.env.SESSION_SECRET ?? ''
+    if (!masterKey.trim()) {
+      throw new SandboxProviderUnavailableError(
+        'DIFFLAB_ENCRYPTION_KEY or SESSION_SECRET must be configured to store vault secrets',
+      )
+    }
     const ciphertext = encryptVaultSecret(input.value, masterKey)
     return await db.sandboxes.upsertVaultSecret({
       organizationId: org.id,

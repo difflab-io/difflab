@@ -1,5 +1,5 @@
 import type { MuxBackend } from 'difflab-db'
-import { runFlow } from '../services/sandbox.js'
+import { dispatchFlowToSandbox } from '../services/sandbox.js'
 
 // API -------------------------------------------------------------------------
 
@@ -60,7 +60,7 @@ export async function runFlowGo(options: {
 
   const command = options.command ?? buildFlowCommand(options.flowName, resolvedPrompt)
 
-  const result = await runFlow({
+  const result = await dispatchFlowToSandbox({
     flowName: options.flowName,
     command,
     cwd: options.cwd,

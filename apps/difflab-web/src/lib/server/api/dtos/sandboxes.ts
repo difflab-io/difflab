@@ -1,4 +1,5 @@
-import { muxBackendSchema } from 'difflab-db'
+import { muxBackendSchema, type OrgVaultSecret, type WorkstationConfig } from 'difflab-db'
+import { defineDTO } from 'utils/dto'
 import { z } from 'zod'
 
 // Constants -------------------------------------------------------------------
@@ -51,21 +52,22 @@ export const upsertWorkstationConfigRequestSchema = z.strictObject({
   fnoxToml: z.string().nullable().optional(),
 })
 
-/** Response schema for `GET` / `PUT /api/organizations/:slug/workstation`. */
+/** Serialized workstation config DTO schema. */
+export const workstationConfigDtoSchema = z.strictObject({
+  id: z.string().min(1),
+  organizationId: z.string().min(1),
+  workspaceId: z.string().nullable(),
+  miseToml: z.string(),
+  fnoxToml: z.string().nullable(),
+  sha256: z.string().min(1),
+  updatedByUserId: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+
+/** Response schema for `GET` / `PUT /api/sandboxes/workstations/:orgSlug`. */
 export const workstationConfigResponseSchema = z.strictObject({
-  config: z
-    .strictObject({
-      id: z.string().min(1),
-      organizationId: z.string().min(1),
-      workspaceId: z.string().nullable(),
-      miseToml: z.string(),
-      fnoxToml: z.string().nullable(),
-      sha256: z.string().min(1),
-      updatedByUserId: z.string().nullable(),
-      createdAt: z.string(),
-      updatedAt: z.string(),
-    })
-    .nullable(),
+  config: workstationConfigDtoSchema.nullable(),
 })
 
 /** Metadata for one encrypted org vault secret (plaintext is never returned). */
@@ -103,3 +105,50 @@ export const deleteVaultSecretResponseSchema = z.strictObject({
 export type AcquireSandboxRequest = z.infer<typeof acquireSandboxRequestSchema>
 export type AcquireSandboxResponse = z.infer<typeof acquireSandboxResponseSchema>
 export type UpsertWorkstationConfigRequest = z.infer<typeof upsertWorkstationConfigRequestSchema>
+export type ApiWorkstationConfig = z.infer<typeof workstationConfigDtoSchema>
+export type ApiVaultSecretMeta = z.infer<typeof vaultSecretMetaSchema>
+
+type VaultSecretMetaRow = Pick<
+  OrgVaultSecret,
+  'id' | 'key' | 'kmsKeyRef' | 'updatedByUserId' | 'updatedAt'
+>
+
+// API -------------------------------------------------------------------------
+/** Contract mapper between domain `WorkstationConfig` rows and API `ApiWorkstationConfig` payloads. */
+export const workstationConfigDTO = defineDTO<WorkstationConfig, typeof workstationConfigDtoSchema>(
+  {
+    schema: workstationConfigDtoSchema,
+    toDTO(config) {
+      return {
+        id: config.id,
+        organizationId: config.organizationId,
+        workspaceId: config.workspaceId ?? null,
+        miseToml: config.miseToml,
+        fnoxToml: config.fnoxToml ?? null,
+        sha256: config.sha256,
+        updatedByUserId: config.updatedByUserId ?? null,
+        createdAt: toIsoString(config.createdAt),
+        updatedAt: toIsoString(config.updatedAt),
+      }
+    },
+  },
+)
+
+/** Contract mapper between domain `OrgVaultSecret` metadata rows and API `ApiVaultSecretMeta` payloads. */
+export const vaultSecretMetaDTO = defineDTO<VaultSecretMetaRow, typeof vaultSecretMetaSchema>({
+  schema: vaultSecretMetaSchema,
+  toDTO(secret) {
+    return {
+      id: secret.id,
+      key: secret.key,
+      kmsKeyRef: secret.kmsKeyRef ?? null,
+      updatedByUserId: secret.updatedByUserId ?? null,
+      updatedAt: toIsoString(secret.updatedAt),
+    }
+  },
+})
+
+// Helpers ---------------------------------------------------------------------
+function toIsoString(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value
+}

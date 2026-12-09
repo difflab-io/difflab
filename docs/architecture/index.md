@@ -170,3 +170,22 @@ This repository stays vendor-neutral and ships no cloud infrastructure code. The
 ## Namespaces, Remote Sync, and Read-Only UI (ADR 0003)
 
 `difflab-web` includes `ObjectStorageAdapter` (`s3` for self-hosted, `gcs` for SaaS), `ArtifactService` (local filesystem in `local` mode, PostgreSQL `artifacts` index plus object storage in `cloud` mode), and minimal Helical UI read-only views at `/[owner=owner]/[workspace]/{,plans,flows,reviews}`. See [./sync/index.md](./sync/index.md) and [ADR 0003](../../adr/0003-namespaces-object-storage-and-sync/ADR.md).
+
+## Workstations, Sandboxes, and Remote Execution (ADR 0004–0005)
+
+Difflab keeps sandbox orchestration infrastructure-agnostic behind a `SandboxProvider` interface in `apps/difflab-web` (`webhook`, `ssh-pool`, and `script` providers) so self-hosted OSS installs and hosted cloud deployments share the same API, CLI, and database contract.
+
+```mermaid
+flowchart LR
+  CLI["difflab flow go --remote"] -->|"POST /api/sandboxes/acquire + Ed25519 pubkey"| Web["difflab-web SandboxService"]
+  Web -->|"merge mise.toml + sign 30m SSH User CA cert (utils/sshx)"| DB["difflab-db (workstations, sandboxes, sessions)"]
+  Web -->|"HMAC-signed acquire / status / release"| Provider["SandboxProvider (webhook / ssh-pool / script)"]
+  Provider -->|"provision or wake VM"| VM["Remote Sandbox VM (herdr / tmux + difflab sync)"]
+  CLI -->|"zero-TOFU SSH cert auth"| VM
+  VM -->|"15s difflab sync heartbeat"| Web
+```
+
+- **Declarative workstation layer:** Organizations store `mise.toml` (and optional `fnox.toml`) in `workstation_configs`; `utils/misex` layers mandatory platform env vars ahead of org tools.
+- **Zero-TOFU SSH transport:** `difflab-web` signs a short-lived (30-minute default) OpenSSH Ed25519 user certificate via pure `node:crypto` (`utils/sshx`) and returns the VM's host key so the CLI connects without interactive host-key prompts or static SSH keys.
+- **Multiplexer choice:** Users select `herdr` or `tmux` per invocation (`--mux`) or via `users.preferred_mux_backend`; remote runs start a background `difflab sync` heartbeat so `FLOW.md`, `PLAN.md`, `REVIEW.md`, and `logs.txt` stay visible in the Web UI.
+- **Hosted implementation boundary:** Cloud-specific GCE VM templates, Cloud Run `sandbox-runner`, and GCP Secret Manager vaults live in the companion `difflab-io` deployment repository (`ADR 0001–0002`).

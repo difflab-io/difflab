@@ -246,3 +246,27 @@ Plans, reviews, and progress logs currently live only as files under `.difflab/`
 - `difflab login [--url <url>] [--no-open]` and `difflab logout` authenticate via browser-based OIDC handoff (`/cli/login`) and persist stateless CLI session JWTs in `~/.difflab/credentials.json` (`0600`).
 - `difflab sync [--org <handle>] [--workspace <key>] [--repo <slug>] [--dry-run] [--prefer local|remote] [--json]` runs non-destructive global two-way sync across `~/.difflab/workspaces/<WORKSPACE>/<repoSlug>` scoped strictly to the authenticated user's own `users/<userUuid>/` subtree (auto-creating missing remote workspaces, never deleting remote artifacts on missing local files, and preserving both sides on per-target concurrent conflicts), exiting `0` with a local-only notice in `local` mode.
 - Workspace transfer has no standalone CLI command and is exposed only via the API and Web UI.
+
+## Remote Flow Dispatch and Sandbox Commands (ADR 0004)
+
+`apps/difflab-cli` orchestrates both local (`host` or persistent `docker`) and remote (`--remote`) flow execution through `dispatchFlowToSandbox` (`apps/difflab-cli/src/services/sandbox.ts`) and thin command handlers in `src/commands/flow.ts` and `src/commands/sandbox.ts`.
+
+```mermaid
+sequenceDiagram
+  participant User
+  participant CLI as difflab CLI
+  participant API as difflab-web /api/sandboxes
+  participant VM as Remote Sandbox VM
+
+  User->>CLI: difflab flow go autospec -p "..." --remote
+  CLI->>CLI: Ensure Ed25519 keypair in $DIFFLAB_HOME/.difflab/ssh
+  CLI->>API: POST /api/sandboxes/acquire (org, workspace, pubkey, mux)
+  API-->>CLI: host, port, user, hostPublicKey, signedUserCert, attachCommand
+  CLI->>CLI: Write cert, known_hosts, ssh/config (0600) + local FLOW.md
+  CLI->>VM: Zero-TOFU SSH launch in tmux/herdr with 15s difflab sync heartbeat
+  VM-->>API: Periodic difflab sync uploads FLOW.md, PLAN.md, REVIEW.md, logs.txt
+```
+
+- **`difflab flow go <flow> [prompt...] [-p [text]] [--remote] [--local-mode host|docker] [--mux herdr|tmux]`:** Accepts inline, positional, or stdin prompts, builds `/difflab-flow go <flow>` invocation commands, records execution metadata in `.difflab/flows/<run>/FLOW.md`, and launches locally or remotely.
+- **`difflab sandbox bootstrap`:** Installs mandatory platform tools (`difflab`, `diffbook`, `diffwiki`, `fnox`, `tmux`, `zinit`, `herdrcore`, `starship`) and merges the org `mise.toml`.
+- **`difflab sandbox attach`:** Acquires a fresh short-lived SSH User CA cert and attaches interactively (`ssh -t`) to the active `herdr` or `tmux` session.

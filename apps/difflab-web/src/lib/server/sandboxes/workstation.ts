@@ -1,4 +1,5 @@
 import type { MuxBackend } from 'difflab-db'
+import { mergeMiseToml } from 'utils/misex'
 
 // Constants -------------------------------------------------------------------
 /** Mandatory base tools opaquely layered onto every Difflab workstation by `difflab sandbox bootstrap`. */
@@ -13,18 +14,19 @@ export const MANDATORY_WORKSTATION_TOOLS = [
   'starship',
 ] as const
 
-const BASE_MISE_HEADER = `# Managed by Difflab platform base layer (cannot be removed by org mise.toml)
-[env]
-DIFFLAB_WORKSTATION = "1"
-`
-
 // API -------------------------------------------------------------------------
 /** Opaquely merge mandatory platform base settings with an organization's `mise.toml`. */
 export function mergeWorkstationMiseToml(orgMiseToml: string, instanceName: string): string {
-  const trimmed = orgMiseToml.trim()
-  const baseBlock = `${BASE_MISE_HEADER}DIFFLAB_INSTANCE_NAME = ${JSON.stringify(instanceName)}\n`
-  if (!trimmed) return baseBlock
-  return `${baseBlock}\n# Organization workstation_configs.mise_toml\n${trimmed}\n`
+  return mergeMiseToml({
+    baseHeaderComment:
+      'Managed by Difflab platform base layer (cannot be removed by org mise.toml)',
+    env: {
+      DIFFLAB_WORKSTATION: '1',
+      DIFFLAB_INSTANCE_NAME: instanceName,
+    },
+    overlayComment: 'Organization workstation_configs.mise_toml',
+    overlayToml: orgMiseToml,
+  })
 }
 
 /** Build the interactive mux attach command executed on a sandbox host for `backend` and `session`. */

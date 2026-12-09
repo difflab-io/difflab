@@ -63,8 +63,8 @@ export type AcquireRemoteSandboxOptions = {
   readonly fetchImpl?: typeof fetch
 }
 
-/** Options for launching a flow locally (`host` or `docker`) or remotely (`--remote`). */
-export type RunFlowOptions = {
+/** Options for dispatching a flow locally (`host` or `docker`) or remotely (`--remote`). */
+export type DispatchFlowToSandboxOptions = {
   readonly flowName: string
   readonly command: string
   readonly cwd: string
@@ -77,8 +77,8 @@ export type RunFlowOptions = {
   readonly remoteConfig?: Omit<AcquireRemoteSandboxOptions, 'muxBackend' | 'flowRunId' | 'home'>
 }
 
-/** Execution summary returned by `runFlow`. */
-export type RunFlowResult = {
+/** Execution summary returned by `dispatchFlowToSandbox`. */
+export type DispatchFlowToSandboxResult = {
   readonly flowDir: string
   readonly flowFile: string
   readonly executionLine: string
@@ -353,8 +353,10 @@ export async function attachToRemoteSandbox(input: {
   })
 }
 
-/** Launch a Difflab flow locally (`host` or persistent `docker`) or remotely (`--remote`), recording execution metadata in `FLOW.md`. */
-export async function runFlow(options: RunFlowOptions): Promise<RunFlowResult> {
+/** Dispatch a Difflab flow locally (`host` or persistent `docker`) or remotely (`--remote`), recording execution metadata in `FLOW.md`. */
+export async function dispatchFlowToSandbox(
+  options: DispatchFlowToSandboxOptions,
+): Promise<DispatchFlowToSandboxResult> {
   const now = new Date()
   const yymmdd = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
   const runSlug = `${yymmdd}-${normalizeMuxSession(options.flowName)}`

@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { bootstrapWorkstation, runFlow } from '../../apps/difflab-cli/src/services/sandbox.js'
+import {
+  bootstrapWorkstation,
+  dispatchFlowToSandbox,
+} from '../../apps/difflab-cli/src/services/sandbox.js'
 
 // Setup -----------------------------------------------------------------------
 const execFileAsync = promisify(execFile)
@@ -59,7 +62,7 @@ EOF
 bun "${gameScript}" > "${join(repoDir, 'result.txt')}"`
 
     // Act
-    const tmuxRun = await runFlow({
+    const tmuxRun = await dispatchFlowToSandbox({
       flowName: 'tic-tac-toe-tmux',
       command: createTicTacToeCmd,
       cwd: repoDir,
@@ -72,7 +75,7 @@ bun "${gameScript}" > "${join(repoDir, 'result.txt')}"`
     const tmuxOutput = (await readFile(join(repoDir, 'result.txt'), 'utf8')).trim()
     const tmuxFlowMd = await readFile(tmuxRun.flowFile, 'utf8')
 
-    const herdrRun = await runFlow({
+    const herdrRun = await dispatchFlowToSandbox({
       flowName: 'tic-tac-toe-herdr',
       command: `bun "${gameScript}" > "${join(repoDir, 'result-herdr.txt')}"`,
       cwd: repoDir,

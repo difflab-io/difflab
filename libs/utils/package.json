@@ -29,10 +29,12 @@
     "./model": "./src/model.ts",
     "./semver": "./src/semver.ts",
     "./fsx": "./src/fsx.ts",
+    "./misex": "./src/misex.ts",
     "./netx": "./src/netx.ts",
     "./osx": "./src/osx.ts",
     "./pathx": "./src/pathx.ts",
     "./processx": "./src/processx.ts",
+    "./sshx": "./src/sshx.ts",
     "./testx": "./src/testx.ts",
     "./zodx": "./src/zodx.ts"
   },

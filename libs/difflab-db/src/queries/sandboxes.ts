@@ -167,7 +167,9 @@ export function createSandboxQueries(
       const existing =
         input.id !== undefined
           ? await this.getSandboxById(input.id)
-          : await this.findOrgSandbox(orgId)
+          : input.userId !== null
+            ? await this.findUserSandbox(orgId, input.userId)
+            : await this.findOrgSandbox(orgId)
 
       if (existing) {
         const updated = await db

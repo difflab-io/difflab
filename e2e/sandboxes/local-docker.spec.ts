@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import {
   ensureLocalDockerWorkstation,
-  runFlow,
+  dispatchFlowToSandbox,
 } from '../../apps/difflab-cli/src/services/sandbox.js'
 
 // Setup -----------------------------------------------------------------------
@@ -56,7 +56,7 @@ console.log('DOCKER_TIC_TAC_TOE_OK:' + process.env.DIFFLAB_INSTANCE_NAME);
 EOF
 bun "${join(repoDir, 'tictactoe.mjs')}" > "${join(repoDir, 'docker-out.txt')}"`
 
-    const run = await runFlow({
+    const run = await dispatchFlowToSandbox({
       flowName: 'tic-tac-toe-docker',
       command: cmd,
       cwd: repoDir,

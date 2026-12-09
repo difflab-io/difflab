@@ -13,6 +13,8 @@ import {
   upsertVaultSecretRequestSchema,
   upsertVaultSecretResponseSchema,
   upsertWorkstationConfigRequestSchema,
+  vaultSecretMetaDTO,
+  workstationConfigDTO,
   workstationConfigResponseSchema,
 } from '../dtos/sandboxes.js'
 import { createRequireAuthMiddleware, handleValidationFailure } from '../middleware/index.js'
@@ -117,7 +119,7 @@ export function createSandboxRoutes(
         session,
         c.req.param('orgSlug') ?? '',
       )
-      return c.json({ config })
+      return c.json({ config: config ? workstationConfigDTO.toDTO(config) : null })
     },
   )
 
@@ -144,7 +146,7 @@ export function createSandboxRoutes(
         c.req.param('orgSlug') ?? '',
         body,
       )
-      return c.json({ config })
+      return c.json({ config: workstationConfigDTO.toDTO(config) })
     },
   )
 
@@ -163,7 +165,7 @@ export function createSandboxRoutes(
     async (c) => {
       const session = authService.requireSession(c)
       const secrets = await sandboxService.listVaultSecrets(session, c.req.param('orgSlug') ?? '')
-      return c.json({ secrets })
+      return c.json({ secrets: secrets.map(vaultSecretMetaDTO.toDTO) })
     },
   )
 
@@ -189,7 +191,7 @@ export function createSandboxRoutes(
         c.req.param('orgSlug') ?? '',
         body,
       )
-      return c.json({ secret })
+      return c.json({ secret: vaultSecretMetaDTO.toDTO(secret) })
     },
   )
 
