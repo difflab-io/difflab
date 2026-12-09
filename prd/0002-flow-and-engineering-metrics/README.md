@@ -32,11 +32,11 @@ Today, flow runs exist only as individual `FLOW.md` files and sandbox sessions. 
 - Provide per-flow funnels and efficiency metrics for `autospec`, `autoreview`, `automerge`, and custom flows.
 - Provide overall delivery metrics (PRs, LOC changed, bugs tracked, defect rate, total spend, total human labor saved) sliced by `week`, `month`, and `year`.
 - Keep every view synchronized with the topnav `org / workspace / repo / user` selector so switching scope updates all cards, charts, and tables immediately.
-- Support historical reporting back to the organization's creation date and preserve granular underlying facts for future custom report mining.
+- Support historical reporting back to the organization's creation date and preserve granular underlying records for future custom report mining.
 
 ## Non-Goals
 
-- Custom SQL / BI query builder in v1 (raw fact tables are preserved per [ADR 0006](../../adr/0006-flow-and-engineering-metrics/ADR.md) so report mining can be layered on later).
+- Custom SQL / BI query builder in v1 (granular event tables are preserved per [ADR 0006](../../adr/0006-flow-and-engineering-metrics/ADR.md) so report mining can be layered on later).
 - Individual developer performance ranking or stack-ranking dashboards.
 - Billing invoice generation or real-time spend hard-caps (covered separately under org billing/limits).
 
@@ -113,13 +113,13 @@ The Overview and History tabs must report PRs, LOC changed (`+added`, `-deleted`
 
 ### Transparent human-effort estimation
 
-Estimated human effort saved is computed formulaically from objective facts (completed flow counts and output size such as PR LOC) using org-configured per-flow baselines and an optional blended hourly rate — never from CI runtime. The UI displays the active formula in a tooltip or info drawer, and updating org baselines recalculates displayed estimates cleanly without modifying raw run facts.
+Estimated human effort saved is computed formulaically from objective counts (completed flow counts and output size such as PR LOC) using org-configured per-flow baselines and an optional blended hourly rate — never from CI runtime. The UI displays the active formula in a tooltip or info drawer, and updating org baselines recalculates displayed estimates cleanly without modifying stored run records.
 
 **Acceptance:** Hovering or clicking the info icon on "Labor saved" explains the exact baseline formula used for the displayed figure, and changing the org hourly rate updates displayed USD estimates immediately.
 
 ### Future report extensibility
 
-All v1 views read from durable fact tables and rollups ([ADR 0006](../../adr/0006-flow-and-engineering-metrics/ADR.md)), and every tabular view supports CSV export for the active scope and range.
+All v1 views read from durable event tables and rollups ([ADR 0006](../../adr/0006-flow-and-engineering-metrics/ADR.md)), and every tabular view supports CSV export for the active scope and range.
 
 **Acceptance:** Exporting CSV from Overview, Flows, or History downloads the exact scoped, time-sliced dataset shown on screen.
 
@@ -139,7 +139,7 @@ All v1 views read from durable fact tables and rollups ([ADR 0006](../../adr/000
 
 - **Webhook and backfill coverage ([ADR 0005](../../adr/0005-inbound-webhooks-linear-and-github/ADR.md)):** Overall PR, LOC, review-cycle, and bug metrics depend on connected GitHub/GitLab and Linear/Jira integrations. Mitigation: show partial-data indicators and setup links when an integration is missing.
 - **Defect attribution accuracy:** Automated links between a bug or follow-up PR and an `autospec` or `automerge` run can have false positives or misses. Mitigation: surface the attribution method (`explicit_ref`, `revert_match`, `manual`) on drill-down and allow manual linking/unlinking.
-- **Estimated human effort skepticism:** Inflated or unexplained labor-saved numbers erode trust. Mitigation: use conservative, org-editable baselines and always display the formula alongside raw hours saved (backed by `difflab_version` and `flow_rev` on every run).
+- **Estimated human effort skepticism:** Inflated or unexplained labor-saved numbers erode trust. Mitigation: use conservative, org-editable baselines and always display the formula alongside raw hours saved (backed by `flow_rev` on every run).
 
 ## Open Questions
 
@@ -149,6 +149,6 @@ All v1 views read from durable fact tables and rollups ([ADR 0006](../../adr/000
 
 ## Rollout
 
-1. **Phase 1 (Data & ingestion):** Land `libs/difflab-db` fact/rollup tables ([ADR 0006](../../adr/0006-flow-and-engineering-metrics/ADR.md)), CLI/sandbox flow-run telemetry reporting, and ADR 0005 webhook ingestion for PRs, review cycles, and bugs.
+1. **Phase 1 (Data & ingestion):** Land `libs/difflab-db` metrics tables (`flow_runs`, `metrics_rollups` per [ADR 0006](../../adr/0006-flow-and-engineering-metrics/ADR.md)), MCP flow-run tracking, `autoblame` defect tracing, and ADR 0005 webhook ingestion for merged PRs, review cycles, and bugs.
 2. **Phase 2 (Metrics UI v1):** Ship the Metrics app (`Overview`, `Flows`, `History` tabs) with topnav `org / workspace / repo / user` slicing, `week / month / year` granularity, and CSV export.
-3. **Phase 3 (Historical backfill & custom reports):** Enable automatic historical backfill to `organizations.created_at` on integration setup and layer saved/custom report mining on top of the stored fact tables.
+3. **Phase 3 (Historical backfill & custom reports):** Enable automatic historical backfill to `organizations.created_at` on integration setup and layer saved/custom report mining on top of the stored event tables.

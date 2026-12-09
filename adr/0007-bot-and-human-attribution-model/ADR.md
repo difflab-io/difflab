@@ -1,162 +1,158 @@
-# Bot and human attribution model across plans, reviews, flows, and metrics
+# Bot and human attribution model
 
-- **Status:** proposed
-- **Deciders:** Difflab maintainers
-- **Date:** 2026-12-08
+- Status: proposed
+- Deciders: Difflab maintainers
+- Date: 2026-12-08
 
 ## Context and Problem Statement
 
-Difflab executes work across three kinds of actors: humans running locally, local agents invoked by a human, and autonomous organization bots (such as the `difflab-io` bot triggered by webhooks). Today `users` only models humans (`email`, `username`), and existing designs leave automated attribution open ([ADR 0005](../0005-inbound-webhooks-linear-and-github/ADR.md), [PRD 0001](../../prd/0001-core-concepts/README.md)). Prior art like LGTM introduced non-human agent identities only for code reviews, not across plans, flows, artifact sync, sandboxes, and metrics.
+Difflab runs work through humans, local agents invoked by a human, and autonomous organization bots such as the `difflab-io` bot. Today, `users` models only humans (`email` and `username`), and automated attribution remains open ([ADR 0005](../0005-inbound-webhooks-linear-and-github/ADR.md), [PRD 0001](../../prd/0001-core-concepts/README.md)). Prior tools like LGTM model non-human agents only for code reviews.
 
-Without one platform-wide attribution model, either bots impersonate humans (breaking audit trails, credentials, and bot-vs-human analytics) or automated runs collapse into one opaque bot user (hiding a developer's automated PRs, reviews, and flows whenever the UI filters by user). We need a single principal and attribution contract across every Difflab surface.
+Static per-flow attribution rules break down in practice. For example, `autospec` running autonomously from a one-line ticket differs from `autospec` executing a human-authored `PLAN.md` with heavy review steering. We need one simple principal model plus an evidence-based `difflab-attribution` skill that `difflab-flow` `go` invokes to attribute work based on how much effort a person actually put in.
 
 ## Decision Drivers
 
-- **Never impersonate humans:** Bots hold their own principal IDs, credentials, permissions, and audit trails rather than borrowing a human's session or token.
-- **Preserve human ownership across bot chains:** When `difflab-io` bot runs `autospec` → opens a PR → runs `autoreview` → runs `automerge` for Alice's ticket, user-scoped views (`?user=alice`) must still show that work while clearly marking the executor as the bot.
-- **One model across all surfaces:** Generalize beyond code reviews (LGTM) to cover plans, reviews, flows, artifact sync ([ADR 0003](../0003-namespaces-object-storage-and-sync/ADR.md)), sandboxes ([ADR 0004](../0004-workstations-sandboxes-and-remote-flows/ADR.md)), webhooks ([ADR 0005](../0005-inbound-webhooks-linear-and-github/ADR.md)), and metrics ([ADR 0006](../0006-flow-and-engineering-metrics/ADR.md)).
-- **Graceful unmapped external authors:** External GitHub, GitLab, Linear, or Jira users who have not yet signed into Difflab must still be recorded cleanly and linked retroactively once they join.
-- **Zero-ceremony local mode:** Local offline SQLite flows stay user-scoped by default with no bot setup required.
+- Never let bots impersonate human credentials, sessions, or audit trails.
+- Separate objective execution identity (`executor_type`, `executor_id`) from actual human-vs-bot contribution.
+- Compute human attribution from real evidence (session history, linked `PLAN.md` / `REVIEW.md` artifacts, prior flows on the ticket, and Git commits) instead of brittle per-flow lookup tables.
+- Use one contract across plans, reviews, flows, artifact sync ([ADR 0003](../0003-namespaces-object-storage-and-sync/ADR.md)), sandboxes ([ADR 0004](../0004-workstations-sandboxes-and-remote-flows/ADR.md)), webhooks ([ADR 0005](../0005-inbound-webhooks-linear-and-github/ADR.md)), and metrics ([ADR 0006](../0006-flow-and-engineering-metrics/ADR.md)).
+- Keep local offline mode user-scoped by default with zero bot setup.
 
 ## Considered Options
 
-### Option A: Dual-axis attribution (`executor` principal + `attributed_user_id` owner) + `bot_principals` + `user_external_identities`
-
-#### Pros
-
-- Separates **who executed the action** (`executor_type`: `human` | `bot`, `executor_id`) from **who owns or requested the work** (`attributed_user_id` + `attribution_source`).
-- Supports both filtering by human owner (`?user=alice`, including bot runs on Alice's tickets/PRs) and filtering by executor (`actor=bot` vs. `actor=human`) across every surface.
-- Gives `difflab-io` bot (and future custom org/team agents) first-class `bot_principals` UUIDs so [ADR 0003](../0003-namespaces-object-storage-and-sync/ADR.md) artifact sync isolates bot runs cleanly under `users/<botPrincipalUuid>/`.
-- Maps external provider accounts (`github`, `gitlab`, `linear`, `jira`) to Difflab users in one `user_external_identities` table while retaining raw `external_author_ref` for unmapped users.
-
-#### Cons
-
-- Adds two small tenancy tables (`bot_principals`, `user_external_identities`) and a shared attribution column group on `flow_runs`, `artifacts`, `sandbox_sessions`, and fact tables.
-- Requires defining clear attribution precedence rules across ticket, PR, and CLI triggers.
-
-### Option B: Single `user_id` column (bot impersonates human, or bot is a synthetic `users` row)
-
-#### Pros
-
-- No schema changes to `users` or existing `user_id` foreign keys.
-
-#### Cons
-
-- If bots impersonate humans, audit logs cannot tell human edits from bot actions and bots risk inheriting human privileges.
-- If bots are synthetic `users` rows with a single `user_id`, human ownership is lost on automated chains and user-scoped metrics/views miss all bot-executed work.
-
-### Option C: Per-surface attribution (review-only agent identity like LGTM, ad-hoc fields in metrics/webhooks)
-
-#### Pros
-
-- Faster to ship for a single feature in isolation.
-
-#### Cons
-
-- Duplicates external-account resolution across reviews, webhooks, and metrics and breaks end-to-end lineage from ticket → `autospec` → PR → `autoreview` → `automerge` → defect.
-
-## Decision Outcome
-
-Chosen option: **Option A**, because separating the **executor principal** from the **attributed human owner** solves security, auditability, artifact sync isolation, and user-scoped metrics across the entire platform with one consistent contract.
-
-### 1. Dual-axis attribution across an end-to-end flow chain
+### Option A: `bot_principals` + `user_external_identities` + `difflab-attribution` skill called by `difflab-flow` `go`
 
 ```mermaid
 flowchart LR
-  Ticket["Linear / Jira Ticket (assignee: Alice)"] -->|"webhook"| Autospec["autospec (executor: difflab-io bot, owner: Alice)"]
-  Autospec -->|"opens PR"| BotPR["Bot PR (author: difflab-io bot, owner: Alice)"]
-  BotPR -->|"webhook"| Autoreview["autoreview (executor: difflab-io bot, owner: Alice)"]
-  Autoreview -->|"passes checks"| Automerge["automerge (executor: difflab-io bot, owner: Alice)"]
-  Automerge -->|"feeds"| Views["UI & Metrics (?user=alice sees chain; actor=bot isolates bot runs)"]
+  Go["difflab-flow go (end of run)"] --> Skill["difflab-attribution skill"]
+  Evidence["Session + prior ticket flows + PLAN.md / REVIEW.md + Git commits"] --> Skill
+  Skill -->|"Difflab MCP"| Record["flow_runs (executor_id + attributed_user_id + human_contribution + attribution_json)"]
 ```
 
-Every recorded event or entity carries two orthogonal facts:
+#### Pros
 
-- **Executor (`executor_type`, `executor_id`):** The principal that actually performed the action — either a `human` (`users.id`) or a `bot` (`bot_principals.id`, such as the default org `difflab-io` bot or a future custom agent).
-- **Attributed human owner (`attributed_user_id`, `attribution_source`, `external_author_ref`):** The human accountable for the work. Nullable when no human owner exists (for example, a scheduled org maintenance flow) or when an external provider user has not yet linked their Difflab account.
+- Replaces complex per-flow precedence tables with one reusable `difflab-attribution` skill called at the end of every flow.
+- Measures real human contribution (for example, zero-plan autonomous `autospec` vs. human-specced `PLAN.md` + steering) from session history and prior ticket artifacts.
+- Keeps `executor_type` (`human` | `bot`) and `executor_id` objective and tamper-free for credentials, audit trails, and [ADR 0003](../0003-namespaces-object-storage-and-sync/ADR.md) artifact sync.
+- Feeds accurate human-vs-bot effort splits directly into [ADR 0006](../0006-flow-and-engineering-metrics/ADR.md) metrics.
+
+#### Cons
+
+- Adds one short skill call (`difflab-attribution`) at the end of `difflab-flow` `go`.
+- Adds `bot_principals` and `user_external_identities` tables to `libs/difflab-db`.
+
+### Option B: Hardcoded per-flow attribution rules in `difflab-web`
+
+#### Pros
+
+- Runs deterministically in server code without an agent step.
+
+#### Cons
+
+- Cannot tell whether a human wrote a thorough plan, steered ten review turns, or only added a webhook label.
+- Requires new server code every time teams add a custom flow or change how a flow runs.
+
+### Option C: Single `user_id` column (bot impersonation or synthetic `users` row)
+
+#### Pros
+
+- Keeps existing `user_id` foreign keys unchanged.
+
+#### Cons
+
+- Impersonation breaks audit trails and risks granting bots human privileges.
+- A synthetic bot user drops human ownership across automated chains.
+
+## Decision Outcome
+
+Chosen option: Option A. Objective principal identity (`bot_principals` and `users`) handles security and sync isolation, while the `difflab-attribution` skill mines real session and ticket evidence to attribute human effort accurately across every flow.
+
+### 1. How `difflab-attribution` works inside `difflab-flow` `go`
+
+```mermaid
+flowchart TD
+  Run["difflab-flow go finishes steps"] --> Call["Invoke difflab-attribution skill"]
+  Call --> Mine1["1. Read current session (human prompts, edits, steering turns)"]
+  Call --> Mine2["2. Read prior flows & artifacts on external_issue_ref / branch_name (PLAN.md revisions, annotations, REVIEW.md)"]
+  Call --> Mine3["3. Read Git commits & ticket/PR metadata (assignee, author)"]
+  Mine1 --> Score["Classify human contribution band + contributor shares + evidence refs"]
+  Mine2 --> Score
+  Mine3 --> Score
+  Score --> MCP["Difflab MCP flow_run_finish -> save attribution_json to local.sqlite"]
+  MCP --> Sync["difflab sync -> PostgreSQL MetricsService (ADR 0006)"]
+```
 
 ### 2. Core data model
 
-```mermaid
-erDiagram
-  organizations ||--o{ bot_principals : owns
-  teams ||--o{ bot_principals : scopes_optional
-  users ||--o{ user_external_identities : links
-  organizations ||--o{ flow_runs : owns
-  bot_principals ||--o{ flow_runs : executes_as_bot
-  users ||--o{ flow_runs : executes_or_owns
+![Core data model](./diagrams/core-data-model.png)
 
-  bot_principals {
-    uuid id PK
-    uuid organization_id FK
-    uuid team_id FK "nullable; org-wide or team-scoped"
-    text slug "e.g. difflab-io, security-reviewer"
-    text display_name "e.g. Difflab Bot"
-    text kind "system_bot or custom_agent"
-    text status "active or disabled"
-    timestamp created_at
-  }
+Source: [core-data-model.mmd](./diagrams/core-data-model.mmd).
 
-  user_external_identities {
-    uuid id PK
-    uuid user_id FK
-    text provider "github, gitlab, linear, or jira"
-    text external_user_id "stable provider account ID"
-    text external_handle "login or username"
-    text verified_email "nullable; used for safe auto-linking"
-    timestamp linked_at
-  }
+### 3. Human contribution bands (output of `difflab-attribution`)
 
-  flow_runs {
-    uuid id PK
-    uuid organization_id FK
-    text executor_type "human or bot"
-    uuid executor_id "users.id when human, bot_principals.id when bot"
-    uuid attributed_user_id FK "nullable; human owner"
-    text attribution_source "cli_session, ticket_assignee, pr_author, mention_requester, parent_run, or none"
-    text external_author_ref "nullable; raw provider:handle when unmapped"
-  }
+| Band (`human_contribution`) | Meaning | Example evidence mined by `difflab-attribution` |
+| --- | --- | --- |
+| `autonomous` | Bot performed nearly all work | Webhook-triggered `autospec` from a brief ticket with zero prior `PLAN.md`, zero human edits, and auto-merge |
+| `light_steering` | Bot drove execution with minor human guidance | Human added a short prompt, approved a gate, or made one or two clarifying replies |
+| `co_authored` | Meaningful split between human and bot | Human authored a detailed `PLAN.md` or PRD before `autospec`, or iterated heavily on `REVIEW.md` comments |
+| `human_led` | Human drove most of the design and code | Local session with manual commits or heavy human edits where the agent ran targeted helper steps |
+
+`attribution_json` records the structured breakdown behind the band:
+
+```json
+{
+  "contributors": [
+    { "type": "human", "userId": "usr_alice", "roles": ["spec", "review"], "share": 0.45 },
+    { "type": "bot", "principalId": "bot_difflab", "roles": ["code", "test"], "share": 0.55 }
+  ],
+  "evidence": ["plan:261208-flow-metrics/PLAN.md", "ticket:DIFF-273", "session:3_human_turns"]
+}
 ```
 
-### 3. Attribution precedence by trigger
+### 4. External identity resolution
 
-| Trigger / Context | `executor_type` / `executor_id` | `attributed_user_id` Precedence | `attribution_source` |
-| --- | --- | --- | --- |
-| **Local CLI / MCP flow (`difflab sync`)** | `human` / authenticated `users.id` | Same authenticated `users.id` | `cli_session` |
-| **Manual remote flow from Web/CLI** | `human` (or `bot` if delegated) | Authenticated requester `users.id` | `cli_session` |
-| **Ticket webhook** (e.g., `autospec` from Linear/Jira/GitHub issue) | `bot` / org `difflab-io` `bot_principals.id` | 1. Ticket assignee (owner) → 2. User who added trigger label or `@difflab` mention → 3. Ticket creator | `ticket_assignee` / `mention_requester` |
-| **PR webhook on human PR** (e.g., `autoreview`, `automerge`) | `bot` / org `difflab-io` `bot_principals.id` | PR author | `pr_author` |
-| **PR webhook on bot-authored PR** | `bot` / org `difflab-io` `bot_principals.id` | Inherit from parent `flow_runs.attributed_user_id` → linked ticket assignee → `null` | `parent_run` / `ticket_assignee` |
-| **Scheduled org flow** (no ticket or PR) | `bot` / org `difflab-io` `bot_principals.id` | `null` (org-level automation) | `none` |
+```mermaid
+flowchart TD
+  Ext["External Author (provider, external_user_id, email, handle)"] --> IdMatch{"Match in user_external_identities?"}
+  IdMatch -->|"Yes"| Linked["Set attributed_user_id"]
+  IdMatch -->|"No"| EmailMatch{"Verified email matches org member users.email?"}
+  EmailMatch -->|"Yes"| AutoLink["Create user_external_identities row -> set attributed_user_id"]
+  EmailMatch -->|"No"| Fallback["Set attributed_user_id = null, store external_author_ref"]
+  Fallback -->|"User links account later"| Backfill["Backfill attributed_user_id in org"]
+```
 
-### 4. External identity resolution and retroactive linking
+Never auto-link accounts on unverified display names or handles alone.
 
-1. **Exact provider ID match:** Look up `(provider, external_user_id)` in `user_external_identities`.
-2. **Verified email fallback:** If no link exists and the provider supplies a verified email, match against `users.email` within the same organization's members (`organization_members`) and auto-create the `user_external_identities` row. Never auto-link on unverified display names or handles alone.
-3. **Unmapped fallback:** Leave `attributed_user_id = null` and store `external_author_ref` (for example `github:octocat` or `linear:usr_abc`). When that member later connects their external account, a lightweight backfill updates matching `attributed_user_id` rows inside their org.
+### 5. Security, sync, and Git boundaries
 
-### 5. Security, Git, and sync boundaries
+```mermaid
+flowchart LR
+  Bot["bot_principals (short-lived org token)"] -->|"difflab sync"| Prefix["orgs/<orgUuid>/.../users/<botPrincipalUuid>/"]
+  Bot -->|"git commit"| Git["Author: difflab-io bot + Co-authored-by: human contributor"]
+  Prefix --> Index["artifacts table (executor_id + attributed_user_id)"]
+```
 
-- **Credentials and permissions:** Each `bot_principals` row authenticates with its own short-lived org-scoped token and never inherits a human's personal credentials or admin role.
-- **Artifact sync isolation ([ADR 0003](../0003-namespaces-object-storage-and-sync/ADR.md)):** Bot-executed flows sync artifacts under `orgs/<orgUuid>/workspaces/<wsKey>/repos/<repoSlug>/users/<botPrincipalUuid>/`, preventing collisions with human local checkouts while `artifacts` rows still record `attributed_user_id` for `Mine` and `All` UI filters.
-- **Git commits and reviews:** Bot commits use the bot identity as Git `Author` (or `Committer`) and add `Co-authored-by:` / trailer attribution for the human owner where appropriate, keeping Forge audit trails accurate.
+- Each `bot_principals` record uses its own short-lived org-scoped token and never inherits human credentials or admin roles.
+- Bot artifacts sync under `users/<botPrincipalUuid>/` ([ADR 0003](../0003-namespaces-object-storage-and-sync/ADR.md)), while `artifacts` stores `attributed_user_id` for `Mine` and `All` UI filters.
+- Overridable attribution: `executor_type` and `executor_id` are immutable audit fields, while `attributed_user_id`, `human_contribution`, and `attribution_json` are overridable (by org admins or authorized reviewers in the future). An override preserves the original `difflab-attribution` output plus `overriddenByUserId`, `overriddenAt`, and `reason` inside `attribution_json`, and applies a matching decrement and increment to `metrics_rollups` ([ADR 0006](../0006-flow-and-engineering-metrics/ADR.md)) in one transaction.
 
 ### Positive Consequences
 
-- Resolves the open actor-attribution unknown in [ADR 0005](../0005-inbound-webhooks-linear-and-github/ADR.md) and enables clean user + bot slicing in [ADR 0006](../0006-flow-and-engineering-metrics/ADR.md).
-- Generalizes LGTM-style agent identity across plans, reviews, flows, sandboxes, and metrics under one schema.
-- Keeps local-only mode simple (every local run is `executor_type = 'human'` and user-scoped by default).
+- Simplifies attribution across all flows into one reusable `difflab-attribution` skill with zero per-flow hardcoded precedence matrices.
+- Captures real human effort (for example, human-specced `PLAN.md` vs. zero-plan `autospec`), improving defect analysis and labor-saved accuracy in [ADR 0006](../0006-flow-and-engineering-metrics/ADR.md).
+- Resolves the open external-actor unknown in [ADR 0005](../0005-inbound-webhooks-linear-and-github/ADR.md).
 
 ### Negative Consequences
 
-- Adds `bot_principals` and `user_external_identities` migrations to `libs/difflab-db` and requires provisioning a default `difflab-io` bot principal per organization.
-- Existing tables (`artifacts`, `sandbox_sessions`) will need nullable `executor_type` / `attributed_user_id` migration or view adapters as bot runs roll out.
+- Adds a new `difflab-attribution` skill and one final step in `difflab-flow` `go`.
+- Adds `bot_principals` and `user_external_identities` migrations to `libs/difflab-db`.
 
 ### Open Unknowns
 
-- Whether orgs can create custom team-scoped `bot_principals` (for example, `security-reviewer` vs. `difflab-io`) in v1 or start with one system `difflab-io` bot per organization.
-- Whether user-scoped UI views (`Mine` on Plans/Reviews/Flows and `?user=` on Metrics) include bot-executed work attributed to that user by default with a toggle to hide/isolate bot runs.
-- Exact Git commit trailer format when `difflab-io` bot commits on behalf of a ticket owner.
+- Exact rubric `difflab-attribution` uses to weigh flexible evidence signals (such as `PLAN.md` revision count, annotation threads, review iterations, session steering turns, and manual commits) consistently across harnesses.
+- Future enhancement: backing `difflab-attribution` with a provider-agnostic MCP classification tool (for example, calling a single-pass rubric API such as Gemini Decisions API) for fast, calibrated scoring.
+- Which roles beyond org admins (for example, workspace maintainers or the attributed user) can override attribution in v1.
+- Whether organizations can create custom team-scoped `bot_principals` in v1 or start with one system `difflab-io` bot per organization.
 
 ## References
 
@@ -164,4 +160,4 @@ erDiagram
 - [ADR 0003: Unified personal and org namespaces, UUID-scoped object storage, and per-user two-way sync](../0003-namespaces-object-storage-and-sync/ADR.md)
 - [ADR 0004: Cloud-agnostic `mise.toml` workstations, declarative `SandboxProvider` backends, and user-selectable mux sessions](../0004-workstations-sandboxes-and-remote-flows/ADR.md)
 - [ADR 0005: Inbound webhooks for Linear, Jira, GitHub, and GitLab events](../0005-inbound-webhooks-linear-and-github/ADR.md)
-- [ADR 0006: Flow and engineering metrics in PostgreSQL with fact tables, rollups, and scope slicing](../0006-flow-and-engineering-metrics/ADR.md)
+- [ADR 0006: Flow and engineering metrics in PostgreSQL](../0006-flow-and-engineering-metrics/ADR.md)
