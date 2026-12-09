@@ -9,7 +9,8 @@ import { runFlow } from '../services/sandbox.js'
  */
 export function buildFlowCommand(flowName: string, prompt?: string): string {
   const trimmed = prompt?.trim()
-  const fullPrompt = trimmed ? `Run Difflab flow ${flowName}\n\n${trimmed}` : `Run Difflab flow ${flowName}`
+  const header = `/difflab-flow go ${flowName}`
+  const fullPrompt = trimmed ? `${header}\n\n${trimmed}` : header
   return `agy -p '${fullPrompt.replace(/'/g, "'\\''")}'`
 }
 

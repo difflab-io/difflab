@@ -395,7 +395,12 @@ export async function runFlow(options: RunFlowOptions): Promise<RunFlowResult> {
     )
 
     const mux = createMuxAdapter(acquired.handle.mux.backend)
-    const wrappedRemoteCmd = `${options.command}; status=$?; difflab sync >/dev/null 2>&1 || true; exit $status`
+    const wrappedRemoteCmd = [
+      '(while true; do sleep 15; difflab sync >/dev/null 2>&1 || true; done) &',
+      'SYNC_PID=$!',
+      "trap 'kill $SYNC_PID 2>/dev/null || true; difflab sync >/dev/null 2>&1 || true' EXIT",
+      options.command,
+    ].join('\n')
     const remoteShell = mux.remoteLaunchShellCommand(
       acquired.handle.mux.session,
       wrappedRemoteCmd,
