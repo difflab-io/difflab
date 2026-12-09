@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb, type DatabaseConfig } from 'difflab-db'
 import type { AuthenticatedSession } from '../auth/index.js'
 import { matchDeterministicDefectLink, routeDefectEvent } from './defect-router.js'
-import { MetricsForbiddenError, MetricsService } from './service.js'
+import { MetricsForbiddenError, MetricsNotFoundError, MetricsService } from './service.js'
 
 // Setup -----------------------------------------------------------------------
 let db: DifflabDb
@@ -235,6 +235,18 @@ describe('given hybrid defect routing (deterministic link check + autoblame fall
       to: '2026-06-30',
     })
     expect(res.totals.bugsTracked).toBe(1)
+  })
+
+  it('when repoFilter does not match any remote on the workspace, then queryMetrics throws MetricsNotFoundError', async () => {
+    await expect(
+      service.queryMetrics(adminSession, {
+        workspaceKey: 'CORE',
+        repoFilter: 'nonexistent/repo',
+        granularity: 'month',
+        from: '2026-06-01',
+        to: '2026-06-30',
+      }),
+    ).rejects.toBeInstanceOf(MetricsNotFoundError)
   })
 })
 

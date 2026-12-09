@@ -78,15 +78,20 @@ export async function runMetricsHook(options: {
     return { attached: false, flowRunId: null }
   }
 
-  const db = await DifflabDb.open({ mode: 'local', stateDir: paths.root })
+  let db: DifflabDb | null = null
   try {
+    db = await DifflabDb.open({ mode: 'local', stateDir: paths.root })
     const updated = await db.sqliteMetrics?.attachUsage({
       flowRunId: options.flowRunId,
       ...usage,
     })
     return { attached: Boolean(updated), flowRunId: updated?.id ?? null }
+  } catch {
+    return { attached: false, flowRunId: null }
   } finally {
-    await db.close()
+    if (db) {
+      await db.close().catch(() => {})
+    }
   }
 }
 
