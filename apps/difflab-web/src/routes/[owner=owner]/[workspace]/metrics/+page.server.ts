@@ -19,6 +19,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
   const executorParam = url.searchParams.get('executorType')
   const executorType: 'human' | 'bot' | undefined =
     executorParam === 'human' || executorParam === 'bot' ? executorParam : undefined
+  const mineParam = url.searchParams.get('mine')
+  const mine = mineParam === 'true' || mineParam === '1'
   const repoFilter = url.searchParams.get('repoFilter') ?? undefined
   const from = url.searchParams.get('from') ?? undefined
   const to = url.searchParams.get('to') ?? new Date().toISOString().slice(0, 10)
@@ -32,6 +34,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       granularity,
       tab,
       executorType: executorType ?? null,
+      mine,
       from: from ?? '2026-01-01',
       to,
     }
@@ -43,6 +46,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       workspaceKey,
       repoFilter,
       executorType,
+      mine: mine || undefined,
       granularity,
       from,
       to,
@@ -55,6 +59,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       granularity,
       tab,
       executorType: executorType ?? null,
+      mine,
       from: from ?? metrics.orgCreatedAt.slice(0, 10),
       to,
     }
@@ -71,6 +76,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       granularity,
       tab,
       executorType: executorType ?? null,
+      mine,
       from: from ?? '2026-01-01',
       to,
     }

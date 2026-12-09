@@ -44,6 +44,10 @@ export const metricsQueryParamsSchema = z.object({
   workspaceKey: z.string().min(1).optional(),
   repoFilter: z.string().min(1).optional(),
   userId: z.string().min(1).optional(),
+  mine: z
+    .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
+    .transform((v) => v === true || v === 'true' || v === '1')
+    .optional(),
   executorType: executorTypeSchema.optional(),
   flowName: z.string().min(1).optional(),
   granularity: metricsGranularitySchema.default('month'),
