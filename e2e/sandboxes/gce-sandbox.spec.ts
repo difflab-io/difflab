@@ -33,7 +33,8 @@ beforeAll(async () => {
   testHome = await mkdtemp(join(tmpdir(), 'difflab-e2e-gce-home-'))
   if (!apiToken || !orgSlug) {
     try {
-      const creds = JSON.parse(await readFile(join(homedir(), '.difflab', 'credentials.json'), 'utf8')) as {
+      const credsPath = join(process.env.DIFFLAB_HOME || join(homedir(), '.difflab'), 'credentials.json')
+      const creds = JSON.parse(await readFile(credsPath, 'utf8')) as {
         apiUrl?: string
         token?: string
         handle?: string
