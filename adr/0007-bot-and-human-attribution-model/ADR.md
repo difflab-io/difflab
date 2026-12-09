@@ -78,7 +78,7 @@ flowchart TD
   Mine1 --> Score["Classify human contribution band + contributor shares + evidence refs"]
   Mine2 --> Score
   Mine3 --> Score
-  Score --> MCP["Difflab MCP flow_run_finish -> save attribution_json to local.sqlite"]
+  Score --> MCP["Difflab MCP flow_event (kind: finish) -> save attribution_json to local.sqlite"]
   MCP --> Sync["difflab sync -> PostgreSQL MetricsService (ADR 0006)"]
 ```
 

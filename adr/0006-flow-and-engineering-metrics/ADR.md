@@ -258,6 +258,7 @@ flowchart LR
 - Completion-only rollups: flow runs roll up on finish, PRs roll up on `merged` (when LOC and `review_cycles` are final; open PRs stay in the forge), and bugs roll up when recorded.
 - Root-cause defect attribution via `autoblame`: when a bug or revert PR arrives, `autoblame` traces the offending commit to its originating PR, linked issue, and `flow_runs`, then applies an atomic `+1` increment to `defects_caused` on that originating `(week, month)` bucket. Unlinking or overriding a defect applies a matching `-1` decrement.
 - Idempotent increments and decrements: `flow_runs` uses `ON CONFLICT DO NOTHING RETURNING id` and external webhooks use ADR 0005 `webhook_deliveries` uniqueness, so retries never double-count.
+- Generic `metrics_json` rollup rule: `number` keys sum into `counters_json.custom.<key>`, `boolean` keys increment `counters_json.custom.<key>` by `1` when `true` (`0` when `false`), and `string`/`object`/`array` keys remain on `flow_runs.metrics_json` only for drill-down. `PostgresMetricsStore` applies deltas inside a row-locked `FOR UPDATE` transaction using a shared TypeScript reducer, and `SqliteMetricsStore` runs that same reducer directly over local `flow_runs` rows (no SQLite rollup table required).
 - Zero cron or dirty flags: reads hit `metrics_rollups` directly with no background worker, no Vercel Cron, and no write-on-read refresh ([ADR 0001](../0001-self-contained-web-vs-composable-containers/ADR.md)).
 - Historical backfill: one-time historical imports (back to `organizations.created_at`) paginate forge/tracker history once and populate `metrics_rollups` for historical weeks and months.
 - Yearly buckets: yearly views are not stored separately. `GET /api/metrics/*` sums the 12 monthly rows on read.
@@ -284,10 +285,10 @@ Both local autonomous flows and remote sandbox flows run `difflab-flow` `go` and
 
 ```mermaid
 flowchart TD
-  Start["/difflab-flow go or difflab flow go (local or remote_sandbox)"] --> MCPStart["Difflab MCP flow_run_start -> insert flow_runs (running)"]
-  MCPStart --> Agent["Agent executes flow steps (agy, claude, codex, opencode, pi, cursor)"]
+  Start["/difflab-flow go or difflab flow go (local or remote_sandbox)"] --> MCPStart["Difflab MCP flow_event (kind: start) -> insert flow_runs (running)"]
+  MCPStart --> Agent["Agent executes flow steps + optional flow_event (kind: phase)"]
   Agent --> AttrSkill["difflab-attribution skill -> score human_contribution & attribution_json (ADR 0007)"]
-  AttrSkill --> MCPFinish["Difflab MCP flow_run_finish -> status, duration, branch, PR/issue, metrics_json, attribution"]
+  AttrSkill --> MCPFinish["Difflab MCP flow_event (kind: finish) -> status, duration, branch, PR/issue, metrics_json, attribution"]
   Agent -.->|"Host process outside LLM"| Collector["UsageCollector (difflab init hook, OTEL gen_ai.usage, or sandbox proxy)"]
   Collector -->|"difflab metrics hook --harness <name>"| SQLite["local.sqlite flow_runs (tokens_*, cost_usd_micros)"]
   MCPFinish --> SQLite
@@ -296,7 +297,7 @@ flowchart TD
 
 | Harness | Lifecycle and outcomes | Token and USD spend capture (host-level) | Fallback when unavailable |
 | --- | --- | --- | --- |
-| `agy` | Difflab MCP (`flow_run_start` / `flow_run_finish`) | Host hook or `transcript.jsonl` usage reader, or sandbox OTEL/proxy | `tokens_*` and `cost_usd_micros` stay `null` |
+| `agy` | Difflab MCP (`flow_event`: `start` / `phase` / `finish`) | Host hook or `transcript.jsonl` usage reader, or sandbox OTEL/proxy | `tokens_*` and `cost_usd_micros` stay `null` |
 | `claude` | Difflab MCP | `Stop` / `SessionEnd` hook reading JSONL `usage`, or native OTEL `gen_ai.usage.*` | `null` |
 | `codex` | Difflab MCP | Session JSONL usage log, CLI JSON output, or OTEL | `null` |
 | `opencode` | Difflab MCP | OpenCode plugin (`session.idle` message usage) or OTEL | `null` |
@@ -338,6 +339,7 @@ flowchart LR
 - Default per-flow baseline minutes and hourly rate for new organizations.
 - Trigger policy and confidence threshold for `autoblame` (for example, auto-run on every `bug` issue vs. on revert/hotfix PRs only).
 - Whether headline "% of PRs autorun" counts any flow (`autospec`, `autoreview`, or `automerge`) with per-flow breakdown on hover.
+- Follow-up ADR: reverse (`remote -> local`) `flow_runs` sync for offline history on new machines, including `difflab logout` purge and multi-account isolation rules.
 
 ## References
 

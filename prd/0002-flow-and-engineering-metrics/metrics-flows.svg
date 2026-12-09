@@ -228,12 +228,12 @@
     <text x="1080" y="550" text-anchor="end" font-size="12" font-weight="600" fill="#4f46e5">82 hrs ($8.2k)</text>
     <line x1="96" y1="568" x2="1080" y2="568" stroke="#f1f5f9" stroke-width="1" />
 
-    <!-- Row 4: custom flows -->
-    <rect x="96" y="586" width="8" height="8" rx="2" fill="#94a3b8" />
-    <text x="112" y="594" font-size="12.5" font-weight="600" fill="#0f172a">custom flows (3)</text>
+    <!-- Row 4: autoblame -->
+    <rect x="96" y="586" width="8" height="8" rx="2" fill="#e11d48" />
+    <text x="112" y="594" font-size="12.5" font-weight="600" fill="#0f172a">autoblame</text>
     <text x="278" y="594" text-anchor="end" font-size="12" fill="#334155">44</text>
-    <text x="396" y="594" text-anchor="end" font-size="12" fill="#334155">39 (89%)</text>
-    <text x="514" y="594" text-anchor="end" font-size="12" fill="#64748b">0</text>
+    <text x="396" y="594" text-anchor="end" font-size="12" fill="#334155">39 traced</text>
+    <text x="514" y="594" text-anchor="end" font-size="12" fill="#64748b">—</text>
     <text x="646" y="594" text-anchor="end" font-size="12" fill="#334155">12.4M</text>
     <text x="768" y="594" text-anchor="end" font-size="12" fill="#334155">$62.00</text>
     <text x="910" y="594" text-anchor="end" font-size="12" fill="#334155">2.1h · 2m 51s</text>
