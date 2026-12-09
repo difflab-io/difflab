@@ -2,7 +2,8 @@ import type { Snippet } from 'svelte'
 
 // Types -----------------------------------------------------------------------
 /** Navigation section active in the minimal Difflab read-only shell. */
-export type ShellSection = 'home' | 'plans' | 'flows' | 'reviews' | 'sandboxes' | 'profile'
+export type ShellSection =
+  'home' | 'plans' | 'flows' | 'reviews' | 'sandboxes' | 'metrics' | 'profile'
 
 /** Minimal account/organization option rendered in the cloud account switcher. */
 export type ShellAccountOption = {

@@ -1,0 +1,65 @@
+import { MetricsService } from '$lib/server/metrics/service.js'
+import { resolveUiOwner } from '$lib/server/ui-loader.js'
+import type { PageServerLoad } from './$types.js'
+
+// API -------------------------------------------------------------------------
+export const load: PageServerLoad = async ({ params, locals, url }) => {
+  const resolved = await resolveUiOwner({ owner: params.owner, session: locals.session })
+  const granularityParam = url.searchParams.get('granularity')
+  const granularity: 'week' | 'month' | 'year' =
+    granularityParam === 'week' || granularityParam === 'year' ? granularityParam : 'month'
+  const tabParam = url.searchParams.get('tab')
+  const tab: 'overview' | 'flows' | 'history' =
+    tabParam === 'flows' || tabParam === 'history' ? tabParam : 'overview'
+  const executorParam = url.searchParams.get('executorType')
+  const executorType: 'human' | 'bot' | undefined =
+    executorParam === 'human' || executorParam === 'bot' ? executorParam : undefined
+  const repoFilter = url.searchParams.get('repoFilter') ?? undefined
+  const from = url.searchParams.get('from') ?? undefined
+  const to = url.searchParams.get('to') ?? new Date().toISOString().slice(0, 10)
+
+  if (!locals.session) {
+    return {
+      ...resolved,
+      metrics: null,
+      repoFilter: repoFilter ?? null,
+      granularity,
+      tab,
+      executorType: executorType ?? null,
+      from: from ?? '2026-01-01',
+      to,
+    }
+  }
+
+  try {
+    const service = new MetricsService()
+    const metrics = await service.queryMetrics(locals.session, {
+      repoFilter,
+      executorType,
+      granularity,
+      from,
+      to,
+    })
+    return {
+      ...resolved,
+      metrics,
+      repoFilter: repoFilter ?? null,
+      granularity,
+      tab,
+      executorType: executorType ?? null,
+      from: from ?? metrics.orgCreatedAt.slice(0, 10),
+      to,
+    }
+  } catch {
+    return {
+      ...resolved,
+      metrics: null,
+      repoFilter: repoFilter ?? null,
+      granularity,
+      tab,
+      executorType: executorType ?? null,
+      from: from ?? '2026-01-01',
+      to,
+    }
+  }
+}

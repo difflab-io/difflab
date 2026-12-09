@@ -10,6 +10,8 @@ import { migration0007WorkspaceVisibilityLocal } from '../migrations/0007_worksp
 import { migration0008ArtifactsIndex } from '../migrations/0008_artifacts_index.js'
 import { migration0009WorkspaceAppearance } from '../migrations/0009_workspace_appearance.js'
 import { migration0010Sandboxes } from '../migrations/0010_sandboxes.js'
+import { migration0011FlowRuns } from '../migrations/0011_flow_runs.js'
+import { migration0012MetricsRollupsAndAttribution } from '../migrations/0012_metrics_rollups_and_attribution.js'
 import { DifflabDb, type DatabaseConfig } from './db.js'
 import { DifflabDbError } from './errors.js'
 import type { CoreDatabase, DifflabDatabase } from './schema/index.js'
@@ -123,6 +125,8 @@ function getAllMigrations(): readonly TaggedMigration[] {
     migration0008ArtifactsIndex,
     migration0009WorkspaceAppearance,
     migration0010Sandboxes,
+    migration0011FlowRuns,
+    migration0012MetricsRollupsAndAttribution,
   ]
 }
 
