@@ -4,6 +4,7 @@ PRDs explain a user problem and define the outcomes and requirements for a propo
 
 Start from [template.md](template.md). Give each PRD a numbered directory (`NNNN-kebab-title/`) with a `README.md` and keep its supporting assets alongside it. Number PRDs sequentially. Keep an idea in `draft` until its scope and acceptance criteria are ready for review.
 
-| PRD                                  | Status | Summary       |
-| ------------------------------------ | ------ | ------------- |
-| [0001](0001-core-concepts/README.md) | draft  | Core concepts |
+| PRD                                                 | Status | Summary                      |
+| --------------------------------------------------- | ------ | ---------------------------- |
+| [0001](0001-core-concepts/README.md)                | draft  | Core concepts                |
+| [0002](0002-flow-and-engineering-metrics/README.md) | draft  | Flow and engineering metrics |
