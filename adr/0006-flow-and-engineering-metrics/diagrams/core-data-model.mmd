@@ -1,0 +1,50 @@
+erDiagram
+  organizations ||--o{ flow_runs : owns
+  workspaces ||--o{ flow_runs : scopes_optional
+  git_remotes ||--o{ flow_runs : scopes_optional
+  flow_runs ||--o{ sandbox_sessions : runs_in
+  organizations ||--o{ metrics_rollups : owns
+
+  flow_runs {
+    uuid id PK
+    uuid organization_id FK
+    uuid workspace_id FK "nullable"
+    uuid git_remote_id FK "nullable"
+    text executor_type "immutable: human or bot (ADR 0007)"
+    uuid executor_id "immutable: users.id or bot_principals.id (ADR 0007)"
+    uuid attributed_user_id FK "nullable, overridable primary human contributor (ADR 0007)"
+    text external_author_ref "nullable, provider:handle"
+    text human_contribution "autonomous, light_steering, co_authored, human_led (ADR 0007)"
+    jsonb attribution_json "contributor shares, roles, evidence, and override audit (ADR 0007)"
+    uuid parent_flow_run_id FK "nullable"
+    text flow_name "autospec, autoreview, automerge, autoblame, custom"
+    text flow_rev "nullable, git SHA or definition hash"
+    text status "running, succeeded, failed, cancelled"
+    text execution_environment "local or remote_sandbox"
+    text trigger_source "cli, webhook, schedule"
+    text branch_name "nullable"
+    text external_pr_ref "nullable, e.g. github:org/repo#42"
+    text external_issue_ref "nullable, e.g. DIFF-273 or #142"
+    bigint duration_ms
+    bigint tokens_input
+    bigint tokens_output
+    bigint tokens_cached
+    bigint cost_usd_micros "LLM and compute cost in micro-USD"
+    jsonb metrics_json "flow-specific signals e.g. executed, merged, blamed_flow_run_id"
+    timestamp started_at
+    timestamp ended_at
+    timestamp synced_at "nullable, local SQLite drain watermark"
+  }
+
+  metrics_rollups {
+    uuid id PK
+    uuid organization_id FK
+    uuid workspace_id FK "nullable, null = org-wide"
+    uuid git_remote_id FK "nullable, null = all repos"
+    uuid user_id FK "nullable, null = all users"
+    text flow_name "nullable, null = overall"
+    text granularity "week or month"
+    date bucket_start "UTC week Monday or month start"
+    jsonb counters_json "PRs, LOC, bugs, defects, review cycles, runs, tokens, spend"
+    timestamp updated_at
+  }
