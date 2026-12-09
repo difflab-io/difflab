@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import {
@@ -116,6 +116,67 @@ describe.skipIf(!ENABLED)('given deployed difflab-io GCE sandbox infrastructure'
     expect(stdout.trim()).toContain('REMOTE_SANDBOX_OK:')
     const sshConfig = await readFile(first.sshConfigPath, 'utf8')
     expect(sshConfig).toContain(`Host ${first.handle.instanceName}`)
+
+    const sandboxesPage = await fetch(`${BASE_URL.replace(/\/+$/, '')}/${orgSlug}/sandboxes`, {
+      headers: buildAuthHeaders(apiToken),
+    })
+    expect(sandboxesPage.status).toBe(200)
+    expect(await sandboxesPage.text()).toContain(first.handle.instanceName)
+  }, 120_000)
+
+  it('when launching a remote flow via CLI and syncing, then the flow run is visible on /<org>/flows', async () => {
+    // Arrange
+    const cliEntry = resolve(import.meta.dir, '../../apps/difflab-cli/src/index.ts')
+    const workRepo = await mkdtemp(join(tmpdir(), 'difflab-e2e-flow-repo-'))
+    const env = {
+      ...process.env,
+      DIFFLAB_API_URL: BASE_URL,
+      DIFFLAB_API_TOKEN: apiToken,
+    }
+
+    try {
+      await execFileAsync('git', ['init', '-q'], { cwd: workRepo })
+      await execFileAsync('git', ['remote', 'add', 'origin', `https://github.com/${REAL_PR_REPO}.git`], { cwd: workRepo })
+      await execFileAsync('bun', ['run', cliEntry, 'init', WORKSPACE_KEY], { cwd: workRepo, env })
+
+      // Act
+      const { stdout: launchOut } = await execFileAsync(
+        'bun',
+        [
+          'run',
+          cliEntry,
+          'flow',
+          'go',
+          'autospec',
+          '-p',
+          'E2E remote flow visibility check',
+          '--remote',
+          '--mux',
+          'tmux',
+          '--org',
+          orgSlug,
+          '--workspace',
+          WORKSPACE_KEY,
+          '--url',
+          BASE_URL,
+        ],
+        { cwd: workRepo, env },
+      )
+      const flowPathMatch = launchOut.match(/->\s+(.+FLOW\.md)/)
+      expect(flowPathMatch?.[1]).toBeTruthy()
+      const flowSlug = basename(dirname(flowPathMatch![1]!))
+
+      await execFileAsync('bun', ['run', cliEntry, 'sync'], { cwd: workRepo, env })
+
+      // Assert
+      const flowsPage = await fetch(`${BASE_URL.replace(/\/+$/, '')}/${orgSlug}/flows`, {
+        headers: buildAuthHeaders(apiToken),
+      })
+      expect(flowsPage.status).toBe(200)
+      expect(await flowsPage.text()).toContain(flowSlug)
+    } finally {
+      await rm(workRepo, { recursive: true, force: true })
+    }
   }, 120_000)
 })
 
@@ -145,3 +206,15 @@ afterAll(async () => {
     await rm(testHome, { recursive: true, force: true })
   }
 })
+
+// Helpers ---------------------------------------------------------------------
+function buildAuthHeaders(token: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${token}`,
+    'x-difflab-api-version': '0.18.0',
+  }
+  if (process.env.DIFFLAB_E2E_BYPASS_HEADER && process.env.DIFFLAB_E2E_BYPASS_VALUE) {
+    headers[process.env.DIFFLAB_E2E_BYPASS_HEADER] = process.env.DIFFLAB_E2E_BYPASS_VALUE
+  }
+  return headers
+}
