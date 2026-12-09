@@ -1,4 +1,5 @@
-import { loadOwnerArtifactListData, resolveUiOwner } from '$lib/server/ui-loader.js'
+import { loadOwnerArtifactListData } from '$lib/server/artifacts/index.js'
+import { resolveUiOwner } from '$lib/server/workspace/index.js'
 import type { LayoutServerLoad } from './$types.js'
 
 // API -------------------------------------------------------------------------

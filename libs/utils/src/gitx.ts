@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { appendFile, readFile } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
-import { GitInspectionError } from './client/gitx.js'
 
 export * from './client/gitx.js'
 
@@ -71,7 +70,7 @@ function runGit(cwd: string, args: string[]): string {
       stdio: ['ignore', 'pipe', 'pipe'],
     }).trim()
   } catch (error) {
-    throw new GitInspectionError(`Cannot inspect Git repository (${args.join(' ')})`, {
+    throw new Error(`Cannot inspect Git repository (${args.join(' ')})`, {
       cause: error,
     })
   }

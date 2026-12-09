@@ -1,4 +1,7 @@
-import { loadArtifactDetailFiles, resolveSelectedArtifactItem } from '$lib/server/ui-loader.js'
+import {
+  loadArtifactDetailFiles,
+  resolveSelectedArtifactItem,
+} from '$lib/server/artifacts/index.js'
 import type { PageServerLoad } from './$types.js'
 
 // API -------------------------------------------------------------------------

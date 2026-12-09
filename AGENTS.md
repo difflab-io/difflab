@@ -19,6 +19,7 @@
 - Keep package `src/index.ts` entry points limited to re-exports and put implementation in dedicated modules.
 - Expose browser-safe `libs/utils` helpers under `src/client/` (`utils/client` and `utils/client/gitx`) and re-export them from their full Node-capable counterparts (`utils/gitx`) so client bundles never import `node:*` built-ins without duplicating modules.
 - Keep CLI command handlers (`src/commands/*.ts`) thin by delegating domain workflows (such as auth, sync, and workspace operations) to dedicated service modules with injected dependencies.
+- [Proposed] Split SvelteKit server loaders under `apps/difflab-web/src/lib/server/` by domain (such as `workspace/`, `artifacts/`, and `auth/`) rather than combining unrelated loaders in one module.
 
 ### Project conventions
 
@@ -63,6 +64,7 @@
 
 - Group component base class strings and `cva` variants in `styles.ts` under a single component-scoped object (for example `appShellStyles`) instead of exporting flat class constants.
 - Use `lucide-svelte` (matching `@cloudvoyant/helical-svelte`) for standard UI icons rather than hand-written inline `<svg>` markup, and extract custom brand or domain SVGs into dedicated icon components.
+- [Proposed] Prefer composable subcomponents (such as `InboxListToolbar`, `InboxContentToolbar`, and `InboxListItem`) and `@cloudvoyant/helical-svelte` layout primitives (`Col`, `Row`, `VStack`, `HStack`) over monolithic layout wrappers.
 
 ## Testing
 

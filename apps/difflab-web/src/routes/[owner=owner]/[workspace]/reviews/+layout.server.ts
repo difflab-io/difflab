@@ -1,4 +1,4 @@
-import { loadArtifactListData } from '$lib/server/ui-loader.js'
+import { loadArtifactListData } from '$lib/server/artifacts/index.js'
 import type { LayoutServerLoad } from './$types.js'
 
 // API -------------------------------------------------------------------------

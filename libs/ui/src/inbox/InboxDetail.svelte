@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Col, Row } from '@cloudvoyant/helical-svelte'
   import { Menu } from 'lucide-svelte'
   import { getInboxContext } from './context.js'
   import { inboxStyles } from './styles.js'
@@ -10,13 +11,13 @@
   const listOpen = $derived(inbox?.listOpen ?? true)
 </script>
 
-<div class={inboxStyles.detailColumn}>
-  <div
-    class="flex h-8 shrink-0 items-stretch justify-between border-b border-border bg-sidebar select-none"
+<Col class={inboxStyles.detailColumn}>
+  <Row
+    class="h-8 shrink-0 items-stretch justify-between border-b border-border bg-sidebar select-none"
     data-testid="inbox-content-toolbar"
   >
-    <div
-      class="flex min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    <Row
+      class="min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {#if inbox}
         <button
@@ -37,19 +38,19 @@
       {#if contentTabs}
         {@render contentTabs()}
       {/if}
-    </div>
+    </Row>
 
     {#if contentToolbarActions}
-      <div class="flex shrink-0 items-stretch">
+      <Row class="shrink-0 items-stretch">
         {@render contentToolbarActions()}
-      </div>
+      </Row>
     {/if}
-  </div>
+  </Row>
 
   <section class={inboxStyles.detailPane}>
     {@render children()}
   </section>
-</div>
+</Col>
 
 {#if rightSidebar}
   {@render rightSidebar()}

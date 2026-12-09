@@ -13,15 +13,6 @@ export type ParsedRepoRemote = {
   readonly webUrl: string | null
 }
 
-/** An error raised when Git metadata cannot be inspected or is invalid. */
-export class GitInspectionError extends Error {
-  /** Creates a Git inspection error with an optional underlying cause. */
-  constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options)
-    this.name = 'GitInspectionError'
-  }
-}
-
 // API -------------------------------------------------------------------------
 /** Normalizes a supported Git remote to a lowercase, credential-free HTTPS URL. */
 export function canonicalGitUrl(value: string): string {
@@ -45,7 +36,7 @@ export function canonicalGitUrl(value: string): string {
   try {
     parsed = new URL(input)
   } catch (error) {
-    throw new GitInspectionError(`Git origin is not a valid URL: ${value}`, { cause: error })
+    throw new TypeError(`Git origin is not a valid URL: ${value}`, { cause: error })
   }
 
   if (!GIT_PROTOCOLS.has(parsed.protocol) || parsed.search || parsed.hash || parsed.port)
@@ -72,8 +63,8 @@ export function repositorySlug(url: string): string {
     const parsed = new URL(canonicalGitUrl(url))
     return `${parsed.hostname}--${parsed.pathname.slice(1).replaceAll('/', '--')}`
   } catch (error) {
-    if (error instanceof GitInspectionError) throw error
-    throw new GitInspectionError(`Git origin does not identify a repository: ${url}`, {
+    if (error instanceof TypeError) throw error
+    throw new TypeError(`Git origin does not identify a repository: ${url}`, {
       cause: error,
     })
   }
@@ -120,8 +111,8 @@ export function parseRepoRemote(
 }
 
 // Helpers ---------------------------------------------------------------------
-function unsupportedOrigin(value: string): GitInspectionError {
-  return new GitInspectionError(`Git origin uses an unsupported URL form: ${value}`)
+function unsupportedOrigin(value: string): TypeError {
+  return new TypeError(`Git origin uses an unsupported URL form: ${value}`)
 }
 
 function parseRawRemote(raw: string): ParsedRepoRemote | null {

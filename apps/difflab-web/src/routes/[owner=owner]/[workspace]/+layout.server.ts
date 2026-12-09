@@ -1,4 +1,4 @@
-import { resolveUiWorkspace } from '$lib/server/ui-loader.js'
+import { resolveUiWorkspace } from '$lib/server/workspace/index.js'
 import type { LayoutServerLoad } from './$types.js'
 
 export const load: LayoutServerLoad = async ({ params, locals }) => {
