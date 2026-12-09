@@ -16,6 +16,7 @@
     initialTo: string
     initialGranularity: 'week' | 'month' | 'year'
     initialExecutorType?: 'human' | 'bot' | null
+    initialMine?: boolean
   }
 
   let {
@@ -29,6 +30,7 @@
     initialTo,
     initialGranularity,
     initialExecutorType = null,
+    initialMine = false,
   }: Props = $props()
 
   let activeTab = $state<'overview' | 'flows' | 'history'>('overview')
@@ -50,6 +52,7 @@
       from: fromDate || initialFrom,
       to: toDate || initialTo,
       executorType: initialExecutorType ?? undefined,
+      mine: initialMine ? 'true' : undefined,
       tab: activeTab,
       ...overrides,
     }
@@ -65,6 +68,7 @@
     if (workspaceKey) params.set('workspaceKey', workspaceKey)
     if (repoFilter) params.set('repoFilter', repoFilter)
     if (initialExecutorType) params.set('executorType', initialExecutorType)
+    if (initialMine) params.set('mine', 'true')
     params.set('granularity', initialGranularity)
     if (fromDate) params.set('from', fromDate)
     if (toDate) params.set('to', toDate)
@@ -132,6 +136,23 @@
     </div>
 
     <div class={metricsStyles.controlsRow}>
+      <div class={metricsStyles.segmented} aria-label="Attribution filter">
+        <button
+          type="button"
+          class={!initialMine ? metricsStyles.segmentedItemActive : metricsStyles.segmentedItem}
+          onclick={() => void goto(buildUrl({ mine: null }))}
+        >
+          Team
+        </button>
+        <button
+          type="button"
+          class={initialMine ? metricsStyles.segmentedItemActive : metricsStyles.segmentedItem}
+          onclick={() => void goto(buildUrl({ mine: 'true' }))}
+        >
+          Mine
+        </button>
+      </div>
+
       <div class={metricsStyles.segmented} aria-label="Executor filter">
         {#each [{ id: null, label: 'All' }, { id: 'human', label: 'Human' }, { id: 'bot', label: 'Bot' }] as const as opt (opt.label)}
           <button

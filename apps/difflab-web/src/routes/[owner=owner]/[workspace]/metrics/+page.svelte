@@ -30,5 +30,6 @@
     initialTo={data.to}
     initialGranularity={data.granularity}
     initialExecutorType={data.executorType}
+    initialMine={data.mine}
   />
 </AppShell>

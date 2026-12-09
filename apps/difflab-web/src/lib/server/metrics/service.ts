@@ -58,6 +58,7 @@ export type MetricsServiceQuery = {
   workspaceKey?: string
   repoFilter?: string
   userId?: string
+  mine?: boolean
   executorType?: 'human' | 'bot'
   flowName?: string
   granularity: MetricsGranularity
@@ -161,11 +162,19 @@ export class MetricsService {
     const from = query.from ?? orgCreatedAt.slice(0, 10)
     const to = query.to ?? new Date().toISOString().slice(0, 10)
 
+    let effectiveUserId: string | null = query.userId ?? null
+    if (query.mine) {
+      if (!session.userId) {
+        throw new MetricsForbiddenError('Authenticated user is required for mine=true metrics')
+      }
+      effectiveUserId = session.userId
+    }
+
     const result = await store.queryMetrics({
       organizationId,
       workspaceId,
       gitRemoteId,
-      userId: query.userId ?? null,
+      userId: effectiveUserId,
       executorType: query.executorType ?? null,
       flowName: query.flowName ?? null,
       granularity: query.granularity,
@@ -190,7 +199,7 @@ export class MetricsService {
         organizationId,
         workspaceKey: query.workspaceKey ?? null,
         repoFilter: query.repoFilter ?? null,
-        userId: query.userId ?? null,
+        userId: effectiveUserId,
         executorType: query.executorType ?? null,
         flowName: query.flowName ?? null,
       },

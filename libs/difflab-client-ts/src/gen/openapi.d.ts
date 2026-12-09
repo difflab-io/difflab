@@ -414,6 +414,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Query scoped flow and engineering metrics (JSON or CSV) */
+        get: operations["getMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metrics/{flowRunId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Override human attribution or dismiss a false-positive defect on a flow run (org admin) */
+        patch: operations["overrideFlowRunAttribution"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2550,6 +2584,40 @@ export interface operations {
                             sizeBytes: number;
                         }[];
                     }[];
+                    flowRuns?: {
+                        id: string;
+                        /** @enum {string} */
+                        executorType?: "human" | "bot";
+                        executorId?: string;
+                        attributedUserId?: string | null;
+                        externalAuthorRef?: string | null;
+                        humanContribution?: ("autonomous" | "light_steering" | "co_authored" | "human_led") | null;
+                        attributionJson?: {
+                            [key: string]: unknown;
+                        } | null;
+                        parentFlowRunId?: string | null;
+                        flowName: string;
+                        flowRev?: string | null;
+                        /** @enum {string} */
+                        status: "running" | "succeeded" | "failed" | "cancelled";
+                        /** @enum {string} */
+                        executionEnvironment?: "local" | "remote_sandbox";
+                        /** @enum {string} */
+                        triggerSource?: "cli" | "webhook" | "schedule";
+                        branchName?: string | null;
+                        externalPrRef?: string | null;
+                        externalIssueRef?: string | null;
+                        durationMs?: number | null;
+                        tokensInput?: number | null;
+                        tokensOutput?: number | null;
+                        tokensCached?: number | null;
+                        costUsdMicros?: number | null;
+                        metricsJson?: {
+                            [key: string]: unknown;
+                        } | null;
+                        startedAt: string;
+                        endedAt?: string | null;
+                    }[];
                 };
             };
         };
@@ -2574,6 +2642,8 @@ export interface operations {
                             updatedAt: string;
                             fileCount: number;
                         }[];
+                        /** @default [] */
+                        acceptedFlowRunIds: string[];
                     };
                 };
             };
@@ -3904,6 +3974,537 @@ export interface operations {
             };
             /** @description Organization not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getMetrics: {
+        parameters: {
+            query?: {
+                workspaceKey?: string;
+                repoFilter?: string;
+                userId?: string;
+                mine?: boolean | ("0" | "1" | "true" | "false");
+                executorType?: "human" | "bot";
+                flowName?: string;
+                granularity?: "week" | "month" | "year";
+                from?: string;
+                to?: string;
+                format?: "json" | "csv";
+                hourlyRateUsd?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped metrics response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        granularity: "week" | "month" | "year";
+                        orgCreatedAt: string;
+                        scope: {
+                            organizationId: string;
+                            workspaceKey: string | null;
+                            repoFilter: string | null;
+                            userId: string | null;
+                            executorType: ("human" | "bot") | null;
+                            flowName: string | null;
+                        };
+                        totals: {
+                            /** @default 0 */
+                            runs: number;
+                            /** @default 0 */
+                            succeeded: number;
+                            /** @default 0 */
+                            failed: number;
+                            /** @default 0 */
+                            cancelled: number;
+                            /** @default 0 */
+                            durationMs: number;
+                            /** @default 0 */
+                            tokensInput: number;
+                            /** @default 0 */
+                            tokensOutput: number;
+                            /** @default 0 */
+                            tokensCached: number;
+                            /** @default 0 */
+                            costUsdMicros: number;
+                            /** @default 0 */
+                            prsMerged: number;
+                            /** @default 0 */
+                            prsAutorun: number;
+                            /** @default 0 */
+                            prsAutomerged: number;
+                            /** @default 0 */
+                            linesAdded: number;
+                            /** @default 0 */
+                            linesDeleted: number;
+                            /** @default 0 */
+                            reviewCyclesSum: number;
+                            /** @default 0 */
+                            reviewCyclesCount: number;
+                            /** @default 0 */
+                            bugsTracked: number;
+                            /** @default 0 */
+                            defectsCaused: number;
+                            /** @default {} */
+                            custom: {
+                                [key: string]: number;
+                            };
+                        };
+                        buckets: {
+                            bucketStart: string;
+                            counters: {
+                                /** @default 0 */
+                                runs: number;
+                                /** @default 0 */
+                                succeeded: number;
+                                /** @default 0 */
+                                failed: number;
+                                /** @default 0 */
+                                cancelled: number;
+                                /** @default 0 */
+                                durationMs: number;
+                                /** @default 0 */
+                                tokensInput: number;
+                                /** @default 0 */
+                                tokensOutput: number;
+                                /** @default 0 */
+                                tokensCached: number;
+                                /** @default 0 */
+                                costUsdMicros: number;
+                                /** @default 0 */
+                                prsMerged: number;
+                                /** @default 0 */
+                                prsAutorun: number;
+                                /** @default 0 */
+                                prsAutomerged: number;
+                                /** @default 0 */
+                                linesAdded: number;
+                                /** @default 0 */
+                                linesDeleted: number;
+                                /** @default 0 */
+                                reviewCyclesSum: number;
+                                /** @default 0 */
+                                reviewCyclesCount: number;
+                                /** @default 0 */
+                                bugsTracked: number;
+                                /** @default 0 */
+                                defectsCaused: number;
+                                /** @default {} */
+                                custom: {
+                                    [key: string]: number;
+                                };
+                            };
+                        }[];
+                        byFlow: {
+                            flowName: string;
+                            counters: {
+                                /** @default 0 */
+                                runs: number;
+                                /** @default 0 */
+                                succeeded: number;
+                                /** @default 0 */
+                                failed: number;
+                                /** @default 0 */
+                                cancelled: number;
+                                /** @default 0 */
+                                durationMs: number;
+                                /** @default 0 */
+                                tokensInput: number;
+                                /** @default 0 */
+                                tokensOutput: number;
+                                /** @default 0 */
+                                tokensCached: number;
+                                /** @default 0 */
+                                costUsdMicros: number;
+                                /** @default 0 */
+                                prsMerged: number;
+                                /** @default 0 */
+                                prsAutorun: number;
+                                /** @default 0 */
+                                prsAutomerged: number;
+                                /** @default 0 */
+                                linesAdded: number;
+                                /** @default 0 */
+                                linesDeleted: number;
+                                /** @default 0 */
+                                reviewCyclesSum: number;
+                                /** @default 0 */
+                                reviewCyclesCount: number;
+                                /** @default 0 */
+                                bugsTracked: number;
+                                /** @default 0 */
+                                defectsCaused: number;
+                                /** @default {} */
+                                custom: {
+                                    [key: string]: number;
+                                };
+                            };
+                        }[];
+                        recentRuns: {
+                            id: string;
+                            organizationId: string;
+                            /** @default null */
+                            workspaceId: string | null;
+                            /** @default null */
+                            workspaceKey: string | null;
+                            /** @default null */
+                            gitRemoteId: string | null;
+                            /** @default null */
+                            repoSlug: string | null;
+                            /**
+                             * @default human
+                             * @enum {string}
+                             */
+                            executorType: "human" | "bot";
+                            executorId: string;
+                            /** @default null */
+                            attributedUserId: string | null;
+                            /** @default null */
+                            externalAuthorRef: string | null;
+                            /** @default null */
+                            humanContribution: ("autonomous" | "light_steering" | "co_authored" | "human_led") | null;
+                            /** @default null */
+                            attributionJson: string | null;
+                            /** @default null */
+                            parentFlowRunId: string | null;
+                            flowName: string;
+                            /** @default null */
+                            flowRev: string | null;
+                            /**
+                             * @default running
+                             * @enum {string}
+                             */
+                            status: "running" | "succeeded" | "failed" | "cancelled";
+                            /**
+                             * @default local
+                             * @enum {string}
+                             */
+                            executionEnvironment: "local" | "remote_sandbox";
+                            /**
+                             * @default cli
+                             * @enum {string}
+                             */
+                            triggerSource: "cli" | "webhook" | "schedule";
+                            /** @default null */
+                            branchName: string | null;
+                            /** @default null */
+                            externalPrRef: string | null;
+                            /** @default null */
+                            externalIssueRef: string | null;
+                            /** @default null */
+                            durationMs: number | null;
+                            /** @default null */
+                            tokensInput: number | null;
+                            /** @default null */
+                            tokensOutput: number | null;
+                            /** @default null */
+                            tokensCached: number | null;
+                            /** @default null */
+                            costUsdMicros: number | null;
+                            /** @default null */
+                            metricsJson: string | null;
+                            startedAt: string;
+                            /** @default null */
+                            endedAt: string | null;
+                            /** @default null */
+                            syncedAt: string | null;
+                        }[];
+                        laborSaved: {
+                            hours: number;
+                            usd: number;
+                            formula: {
+                                hourlyRateUsd: number;
+                                flowMinutes: {
+                                    [key: string]: number;
+                                };
+                                minutesPer100Loc: number;
+                            };
+                        };
+                        defectRate: number;
+                        autorunRate: number;
+                        avgReviewCycles: number;
+                    };
+                };
+            };
+            /** @description Invalid query parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    overrideFlowRunAttribution: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flowRunId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    attributedUserId?: string | null;
+                    humanContribution?: ("autonomous" | "light_steering" | "co_authored" | "human_led") | null;
+                    dismissedDefect?: boolean;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated flow run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        flowRun: {
+                            id: string;
+                            organizationId: string;
+                            /** @default null */
+                            workspaceId: string | null;
+                            /** @default null */
+                            workspaceKey: string | null;
+                            /** @default null */
+                            gitRemoteId: string | null;
+                            /** @default null */
+                            repoSlug: string | null;
+                            /**
+                             * @default human
+                             * @enum {string}
+                             */
+                            executorType: "human" | "bot";
+                            executorId: string;
+                            /** @default null */
+                            attributedUserId: string | null;
+                            /** @default null */
+                            externalAuthorRef: string | null;
+                            /** @default null */
+                            humanContribution: ("autonomous" | "light_steering" | "co_authored" | "human_led") | null;
+                            /** @default null */
+                            attributionJson: string | null;
+                            /** @default null */
+                            parentFlowRunId: string | null;
+                            flowName: string;
+                            /** @default null */
+                            flowRev: string | null;
+                            /**
+                             * @default running
+                             * @enum {string}
+                             */
+                            status: "running" | "succeeded" | "failed" | "cancelled";
+                            /**
+                             * @default local
+                             * @enum {string}
+                             */
+                            executionEnvironment: "local" | "remote_sandbox";
+                            /**
+                             * @default cli
+                             * @enum {string}
+                             */
+                            triggerSource: "cli" | "webhook" | "schedule";
+                            /** @default null */
+                            branchName: string | null;
+                            /** @default null */
+                            externalPrRef: string | null;
+                            /** @default null */
+                            externalIssueRef: string | null;
+                            /** @default null */
+                            durationMs: number | null;
+                            /** @default null */
+                            tokensInput: number | null;
+                            /** @default null */
+                            tokensOutput: number | null;
+                            /** @default null */
+                            tokensCached: number | null;
+                            /** @default null */
+                            costUsdMicros: number | null;
+                            /** @default null */
+                            metricsJson: string | null;
+                            startedAt: string;
+                            /** @default null */
+                            endedAt: string | null;
+                            /** @default null */
+                            syncedAt: string | null;
+                        };
+                    };
+                };
+            };
+            /** @description Validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden (admin required) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Flow run not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Upgrade required */
+            426: {
                 headers: {
                     [name: string]: unknown;
                 };
