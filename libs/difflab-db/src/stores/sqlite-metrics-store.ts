@@ -1,0 +1,321 @@
+import { randomUUID } from 'node:crypto'
+import type { Kysely } from 'kysely'
+import { LOCAL_ORGANIZATION_ID } from '../schema/common.js'
+import type { CoreDatabase, DifflabDatabase } from '../schema/index.js'
+import { parseFlowRunMetrics, type FlowRun } from '../schema/metrics.js'
+import {
+  reduceFlowRuns,
+  type FlowRunInput,
+  type MetricsQuery,
+  type MetricsQueryResult,
+  type MetricsStore,
+} from './metrics-store.js'
+
+// Types -----------------------------------------------------------------------
+/** Input for starting a local flow run via MCP `flow_event(kind: 'start')`. */
+export type StartLocalFlowRunInput = {
+  id?: string
+  workspaceKey?: string | null
+  repoSlug?: string | null
+  flowName: string
+  flowRev?: string | null
+  branchName?: string | null
+  externalIssueRef?: string | null
+  executionEnvironment?: FlowRun['executionEnvironment']
+  parentFlowRunId?: string | null
+  executorId?: string
+  startedAt?: string
+}
+
+/** Input for recording a phase transition via MCP `flow_event(kind: 'phase')`. */
+export type RecordFlowPhaseInput = {
+  flowRunId: string
+  phaseName: string
+  phaseStatus: 'started' | 'completed' | 'blocked' | 'failed'
+  currentStep?: number
+  totalSteps?: number
+  metricsJson?: Record<string, unknown>
+  at?: string
+}
+
+/** Input for finishing a local flow run via MCP `flow_event(kind: 'finish')`. */
+export type FinishLocalFlowRunInput = {
+  flowRunId: string
+  status: 'succeeded' | 'failed' | 'cancelled'
+  externalPrRef?: string | null
+  externalIssueRef?: string | null
+  metricsJson?: Record<string, unknown>
+  humanContribution?: FlowRun['humanContribution']
+  attributionJson?: Record<string, unknown> | null
+  endedAt?: string
+}
+
+/** Input for attaching host-level harness token and USD spend to a local flow run. */
+export type AttachUsageInput = {
+  flowRunId?: string
+  tokensInput?: number | null
+  tokensOutput?: number | null
+  tokensCached?: number | null
+  costUsdMicros?: number | null
+}
+
+// API -------------------------------------------------------------------------
+/** SQLite `MetricsStore` for local-only mode: user-scoped `flow_runs` outbox + in-memory reduction. */
+export class SqliteMetricsStore implements MetricsStore {
+  private readonly db: Kysely<CoreDatabase>
+
+  constructor(db: Kysely<DifflabDatabase> | Kysely<CoreDatabase>) {
+    this.db = db as Kysely<CoreDatabase>
+  }
+
+  /** Insert `flow_runs` rows into `local.sqlite` with `synced_at = null` (idempotent on UUID). */
+  async recordFlowRuns(
+    organizationId: string,
+    runs: FlowRunInput[],
+  ): Promise<{ acceptedIds: string[] }> {
+    const acceptedIds: string[] = []
+    for (const run of runs) {
+      await this.db
+        .insertInto('flow_runs')
+        .values({
+          id: run.id,
+          organizationId: organizationId || LOCAL_ORGANIZATION_ID,
+          workspaceId: run.workspaceId ?? null,
+          workspaceKey: run.workspaceKey ?? null,
+          gitRemoteId: run.gitRemoteId ?? null,
+          repoSlug: run.repoSlug ?? null,
+          executorType: run.executorType ?? 'human',
+          executorId: run.executorId,
+          attributedUserId: run.attributedUserId ?? null,
+          externalAuthorRef: run.externalAuthorRef ?? null,
+          humanContribution: run.humanContribution ?? null,
+          attributionJson: run.attributionJson ? JSON.stringify(run.attributionJson) : null,
+          parentFlowRunId: run.parentFlowRunId ?? null,
+          flowName: run.flowName,
+          flowRev: run.flowRev ?? null,
+          status: run.status,
+          executionEnvironment: run.executionEnvironment ?? 'local',
+          triggerSource: run.triggerSource ?? 'cli',
+          branchName: run.branchName ?? null,
+          externalPrRef: run.externalPrRef ?? null,
+          externalIssueRef: run.externalIssueRef ?? null,
+          durationMs: run.durationMs ?? null,
+          tokensInput: run.tokensInput ?? null,
+          tokensOutput: run.tokensOutput ?? null,
+          tokensCached: run.tokensCached ?? null,
+          costUsdMicros: run.costUsdMicros ?? null,
+          metricsJson: run.metricsJson ? JSON.stringify(run.metricsJson) : null,
+          startedAt: run.startedAt,
+          endedAt: run.endedAt ?? null,
+          syncedAt: null,
+        })
+        .onConflict((oc) => oc.column('id').doNothing())
+        .execute()
+      acceptedIds.push(run.id)
+    }
+    return { acceptedIds }
+  }
+
+  /** Start a new local flow run (`status = 'running'`, `synced_at = null`) and return its ID. */
+  async startFlowRun(input: StartLocalFlowRunInput): Promise<{ flowRunId: string }> {
+    const flowRunId = input.id ?? randomUUID()
+    const startedAt = input.startedAt ?? new Date().toISOString()
+    await this.recordFlowRuns(LOCAL_ORGANIZATION_ID, [
+      {
+        id: flowRunId,
+        workspaceKey: input.workspaceKey ?? null,
+        repoSlug: input.repoSlug ?? null,
+        executorType: 'human',
+        executorId: input.executorId ?? 'local',
+        flowName: input.flowName,
+        flowRev: input.flowRev ?? null,
+        status: 'running',
+        executionEnvironment: input.executionEnvironment ?? 'local',
+        triggerSource: 'cli',
+        branchName: input.branchName ?? null,
+        externalIssueRef: input.externalIssueRef ?? null,
+        parentFlowRunId: input.parentFlowRunId ?? null,
+        startedAt,
+      },
+    ])
+    return { flowRunId }
+  }
+
+  /** Append a phase transition and shallow-merge optional mid-run metrics into `metrics_json`. */
+  async recordPhaseEvent(input: RecordFlowPhaseInput): Promise<FlowRun | null> {
+    const existing = await this.getFlowRunById(LOCAL_ORGANIZATION_ID, input.flowRunId)
+    if (!existing) return null
+
+    const currentMetrics = parseFlowRunMetrics(existing.metricsJson) ?? {}
+    const phases = Array.isArray(currentMetrics.phases) ? [...currentMetrics.phases] : []
+    phases.push({
+      phaseName: input.phaseName,
+      phaseStatus: input.phaseStatus,
+      ...(input.currentStep !== undefined ? { currentStep: input.currentStep } : {}),
+      ...(input.totalSteps !== undefined ? { totalSteps: input.totalSteps } : {}),
+      at: input.at ?? new Date().toISOString(),
+    })
+
+    const mergedMetrics: Record<string, unknown> = {
+      ...currentMetrics,
+      ...(input.metricsJson ?? {}),
+      ...(input.currentStep !== undefined ? { currentStep: input.currentStep } : {}),
+      ...(input.totalSteps !== undefined ? { totalSteps: input.totalSteps } : {}),
+      phases,
+    }
+
+    const updated = await this.db
+      .updateTable('flow_runs')
+      .set({ metricsJson: JSON.stringify(mergedMetrics) })
+      .where('id', '=', input.flowRunId)
+      .returningAll()
+      .executeTakeFirst()
+    return updated ?? null
+  }
+
+  /** Finalize a local flow run with terminal status, `duration_ms`, attribution, and final `metrics_json`. */
+  async finishFlowRun(
+    input: FinishLocalFlowRunInput,
+  ): Promise<{ flowRunId: string; durationMs: number } | null> {
+    const existing = await this.getFlowRunById(LOCAL_ORGANIZATION_ID, input.flowRunId)
+    if (!existing) return null
+
+    const endedAt = input.endedAt ?? new Date().toISOString()
+    const durationMs = Math.max(0, Date.parse(endedAt) - Date.parse(existing.startedAt))
+    const mergedMetrics: Record<string, unknown> | null =
+      input.metricsJson || existing.metricsJson
+        ? {
+            ...(parseFlowRunMetrics(existing.metricsJson) ?? {}),
+            ...(input.metricsJson ?? {}),
+          }
+        : null
+
+    await this.db
+      .updateTable('flow_runs')
+      .set({
+        status: input.status,
+        endedAt,
+        durationMs,
+        externalPrRef: input.externalPrRef ?? existing.externalPrRef,
+        externalIssueRef: input.externalIssueRef ?? existing.externalIssueRef,
+        humanContribution: input.humanContribution ?? existing.humanContribution,
+        attributionJson: input.attributionJson
+          ? JSON.stringify(input.attributionJson)
+          : existing.attributionJson,
+        metricsJson: mergedMetrics ? JSON.stringify(mergedMetrics) : null,
+      })
+      .where('id', '=', input.flowRunId)
+      .execute()
+
+    return { flowRunId: input.flowRunId, durationMs }
+  }
+
+  /** Attach host-level harness token and USD spend to a specific or most recent local flow run. */
+  async attachUsage(input: AttachUsageInput): Promise<FlowRun | null> {
+    const target = input.flowRunId
+      ? await this.db
+          .selectFrom('flow_runs')
+          .selectAll()
+          .where('id', '=', input.flowRunId)
+          .executeTakeFirst()
+      : await this.db
+          .selectFrom('flow_runs')
+          .selectAll()
+          .orderBy('startedAt', 'desc')
+          .limit(1)
+          .executeTakeFirst()
+
+    if (!target) return null
+
+    const updated = await this.db
+      .updateTable('flow_runs')
+      .set({
+        tokensInput: input.tokensInput ?? target.tokensInput,
+        tokensOutput: input.tokensOutput ?? target.tokensOutput,
+        tokensCached: input.tokensCached ?? target.tokensCached,
+        costUsdMicros: input.costUsdMicros ?? target.costUsdMicros,
+      })
+      .where('id', '=', target.id)
+      .returningAll()
+      .executeTakeFirst()
+    return updated ?? null
+  }
+
+  /** List completed unsynced local `flow_runs` for `difflab sync` drain. */
+  async listUnsyncedFlowRuns(filter?: {
+    workspaceKey?: string | null
+    repoSlug?: string | null
+  }): Promise<FlowRun[]> {
+    let query = this.db
+      .selectFrom('flow_runs')
+      .selectAll()
+      .where('syncedAt', 'is', null)
+      .where('status', '!=', 'running')
+
+    if (filter?.workspaceKey) {
+      query = query.where('workspaceKey', '=', filter.workspaceKey)
+    }
+    if (filter?.repoSlug) {
+      query = query.where('repoSlug', '=', filter.repoSlug)
+    }
+    return await query.orderBy('startedAt', 'asc').execute()
+  }
+
+  /** Stamp `synced_at` on local `flow_runs` accepted by `/api/workspaces/:key/sync/commit`. */
+  async markFlowRunsSynced(
+    ids: readonly string[],
+    syncedAt = new Date().toISOString(),
+  ): Promise<number> {
+    if (ids.length === 0) return 0
+    const result = await this.db
+      .updateTable('flow_runs')
+      .set({ syncedAt })
+      .where('id', 'in', [...ids])
+      .executeTakeFirst()
+    return Number(result.numUpdatedRows ?? 0)
+  }
+
+  /** No-op in local-only SQLite mode (forge PR webhooks require cloud PostgreSQL). */
+  async recordMergedPr(): Promise<void> {}
+
+  /** No-op in local-only SQLite mode (tracker bug webhooks require cloud PostgreSQL). */
+  async recordBugEvent(): Promise<void> {}
+
+  /** No-op in local-only SQLite mode. */
+  async applyDefectDelta(): Promise<void> {}
+
+  /** No-op in local-only SQLite mode (admin overrides apply in cloud PostgreSQL). */
+  async overrideAttribution(): Promise<FlowRun | null> {
+    return null
+  }
+
+  /** Fetch one local flow run by ID. */
+  async getFlowRunById(_organizationId: string, flowRunId: string): Promise<FlowRun | null> {
+    const row = await this.db
+      .selectFrom('flow_runs')
+      .selectAll()
+      .where('id', '=', flowRunId)
+      .executeTakeFirst()
+    return row ?? null
+  }
+
+  /** Reduce user-scoped local `flow_runs` in memory using the shared TypeScript reducer. */
+  async queryMetrics(query: MetricsQuery): Promise<MetricsQueryResult> {
+    let q = this.db
+      .selectFrom('flow_runs')
+      .selectAll()
+      .where('status', '!=', 'running')
+      .where('startedAt', '>=', query.from)
+      .where('startedAt', '<=', `${query.to.slice(0, 10)}T23:59:59.999Z`)
+
+    if (query.workspaceId) q = q.where('workspaceId', '=', query.workspaceId)
+    if (query.gitRemoteId) q = q.where('gitRemoteId', '=', query.gitRemoteId)
+    if (query.flowName) q = q.where('flowName', '=', query.flowName)
+
+    const runs = await q.orderBy('startedAt', 'asc').execute()
+    return reduceFlowRuns(runs, query.granularity)
+  }
+
+  /** No-op in local-only SQLite mode (no rollup table stored in SQLite). */
+  async rebuildRollupsForRange(): Promise<void> {}
+}

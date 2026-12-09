@@ -24,6 +24,7 @@
   } from '@cloudvoyant/helical-svelte'
   import { ForgeIcon, WorkspaceIcon, parseRepoRemote } from '@difflab/ui'
   import {
+    BarChart3,
     Check,
     ChevronDown,
     ClipboardCheck,
@@ -66,6 +67,7 @@
     { id: 'plans', label: 'Plans', suffix: '/plans' },
     { id: 'reviews', label: 'Reviews', suffix: '/reviews' },
     { id: 'flows', label: 'Flows', suffix: '/flows' },
+    { id: 'metrics', label: 'Metrics', suffix: '/metrics' },
   ]
 
   const repoInfo = $derived(repoSlug ? parseRepoRemote(repoRemoteUrl, repoSlug) : null)
@@ -148,6 +150,8 @@
     <Workflow class="size-4 shrink-0" aria-hidden="true" />
   {:else if section === 'sandboxes'}
     <Laptop class="size-4 shrink-0" aria-hidden="true" />
+  {:else if section === 'metrics'}
+    <BarChart3 class="size-4 shrink-0" aria-hidden="true" />
   {:else}
     <GitPullRequest class="size-4 shrink-0" aria-hidden="true" />
   {/if}

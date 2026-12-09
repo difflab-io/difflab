@@ -1,0 +1,544 @@
+import { randomUUID } from 'node:crypto'
+import type { Kysely, Transaction } from 'kysely'
+import { parseAttributionPayload, type AttributionPayload } from '../schema/attribution.js'
+import type { DifflabDatabase } from '../schema/index.js'
+import {
+  emptyMetricsCounters,
+  parseFlowRunMetrics,
+  parseMetricsCounters,
+  type FlowRun,
+  type MetricsCounters,
+  type StoredRollupGranularity,
+} from '../schema/metrics.js'
+import {
+  applyMetricsDelta,
+  buildScopeKey,
+  expandRollupSlices,
+  flowRunToDelta,
+  getAffectedBuckets,
+  mergeMetricsCounters,
+  toUtcYearStart,
+  type AttributionOverrideInput,
+  type BugMetricEvent,
+  type DefectBucketDelta,
+  type FlowRunInput,
+  type FlowSummaryPoint,
+  type MergedPrMetricEvent,
+  type MetricsBucketPoint,
+  type MetricsQuery,
+  type MetricsQueryResult,
+  type MetricsStore,
+  type RollupSlice,
+} from './metrics-store.js'
+
+// API -------------------------------------------------------------------------
+/** PostgreSQL `MetricsStore` using deterministic write-time buckets and atomic `FOR UPDATE` deltas. */
+export class PostgresMetricsStore implements MetricsStore {
+  constructor(private readonly db: Kysely<DifflabDatabase>) {}
+
+  /** Idempotently insert `flow_runs` and atomically increment affected `(week, month)` rollups. */
+  async recordFlowRuns(
+    organizationId: string,
+    runs: FlowRunInput[],
+  ): Promise<{ acceptedIds: string[] }> {
+    if (runs.length === 0) return { acceptedIds: [] }
+    const acceptedIds: string[] = []
+    const now = new Date().toISOString()
+
+    await this.db.transaction().execute(async (trx) => {
+      for (const run of runs) {
+        const row = toFlowRunRow(organizationId, run, now)
+        const inserted = await trx
+          .insertInto('flow_runs')
+          .values(row)
+          .onConflict((oc) => oc.column('id').doNothing())
+          .returning('id')
+          .executeTakeFirst()
+
+        acceptedIds.push(run.id)
+        if (!inserted) {
+          // Duplicate retry: already counted in metrics_rollups.
+          continue
+        }
+
+        if (row.status === 'running') {
+          continue
+        }
+
+        const delta = flowRunToDelta(row, 1)
+        const slices = expandRollupSlices({
+          workspaceId: row.workspaceId,
+          gitRemoteId: row.gitRemoteId,
+          userId: row.attributedUserId,
+          executorType: row.executorType,
+          flowName: row.flowName,
+        })
+        await applyDeltaToBuckets(
+          trx,
+          organizationId,
+          row.endedAt ?? row.startedAt,
+          slices,
+          delta,
+          now,
+        )
+      }
+    })
+
+    return { acceptedIds }
+  }
+
+  /** Atomically increment merged-PR delivery counters in `(week, month)` rollups. */
+  async recordMergedPr(organizationId: string, event: MergedPrMetricEvent): Promise<void> {
+    const now = new Date().toISOString()
+    const delta = emptyMetricsCounters()
+    delta.prsMerged = 1
+    delta.prsAutorun = event.hadAutorun ? 1 : 0
+    delta.prsAutomerged = event.autoMerged ? 1 : 0
+    delta.linesAdded = Math.max(0, event.linesAdded)
+    delta.linesDeleted = Math.max(0, event.linesDeleted)
+    if (event.reviewCycles >= 0) {
+      delta.reviewCyclesSum = event.reviewCycles
+      delta.reviewCyclesCount = 1
+    }
+
+    const slices = expandRollupSlices({
+      workspaceId: event.workspaceId ?? null,
+      gitRemoteId: event.gitRemoteId ?? null,
+      userId: event.authorUserId ?? null,
+      executorType: event.executorType ?? null,
+      flowName: null,
+    })
+
+    await this.db.transaction().execute(async (trx) => {
+      await applyDeltaToBuckets(trx, organizationId, event.mergedAt, slices, delta, now)
+    })
+  }
+
+  /** Atomically increment `bugsTracked` in `(week, month)` rollups. */
+  async recordBugEvent(organizationId: string, event: BugMetricEvent): Promise<void> {
+    const now = new Date().toISOString()
+    const delta = emptyMetricsCounters()
+    delta.bugsTracked = 1
+
+    const slices = expandRollupSlices({
+      workspaceId: event.workspaceId ?? null,
+      gitRemoteId: event.gitRemoteId ?? null,
+      userId: event.reporterUserId ?? null,
+      executorType: null,
+      flowName: null,
+    })
+
+    await this.db.transaction().execute(async (trx) => {
+      await applyDeltaToBuckets(trx, organizationId, event.reportedAt, slices, delta, now)
+    })
+  }
+
+  /** Apply an atomic `+1` or `-1` `defectsCaused` delta to an originating `(week, month)` bucket. */
+  async applyDefectDelta(organizationId: string, input: DefectBucketDelta): Promise<void> {
+    const now = new Date().toISOString()
+    const delta = emptyMetricsCounters()
+    delta.defectsCaused = input.delta
+
+    const slices = expandRollupSlices({
+      workspaceId: input.workspaceId ?? null,
+      gitRemoteId: input.gitRemoteId ?? null,
+      userId: input.userId ?? null,
+      executorType: input.executorType ?? null,
+      flowName: input.flowName ?? null,
+    })
+
+    await this.db.transaction().execute(async (trx) => {
+      await applyDeltaToBuckets(trx, organizationId, input.originatedAt, slices, delta, now)
+    })
+  }
+
+  /**
+   * Override a flow run's human attribution or dismiss a false-positive `autoblame` defect.
+   * Preserves original attribution + audit fields and shifts affected rollup buckets atomically.
+   */
+  async overrideAttribution(
+    organizationId: string,
+    flowRunId: string,
+    input: AttributionOverrideInput,
+  ): Promise<FlowRun | null> {
+    const now = input.overriddenAt ?? new Date().toISOString()
+
+    return await this.db.transaction().execute(async (trx) => {
+      const existing = await trx
+        .selectFrom('flow_runs')
+        .selectAll()
+        .where('organizationId', '=', organizationId)
+        .where('id', '=', flowRunId)
+        .forUpdate()
+        .executeTakeFirst()
+
+      if (!existing) return null
+
+      const nextAttributedUserId =
+        input.attributedUserId !== undefined ? input.attributedUserId : existing.attributedUserId
+      const nextHumanContribution =
+        input.humanContribution !== undefined ? input.humanContribution : existing.humanContribution
+
+      const priorPayload: AttributionPayload = parseAttributionPayload(
+        existing.attributionJson,
+      ) ?? {
+        contributors: [],
+        evidence: [],
+      }
+      const updatedPayload: AttributionPayload = {
+        ...priorPayload,
+        override: {
+          overriddenByUserId: input.overriddenByUserId,
+          overriddenAt: now,
+          reason: input.reason,
+          previousAttributedUserId: existing.attributedUserId,
+          previousHumanContribution: existing.humanContribution,
+          dismissedDefect: input.dismissedDefect,
+        },
+      }
+
+      const updated = await trx
+        .updateTable('flow_runs')
+        .set({
+          attributedUserId: nextAttributedUserId,
+          humanContribution: nextHumanContribution,
+          attributionJson: JSON.stringify(updatedPayload),
+        })
+        .where('organizationId', '=', organizationId)
+        .where('id', '=', flowRunId)
+        .returningAll()
+        .executeTakeFirstOrThrow()
+
+      // Shift user-scoped rollup buckets if attributedUserId changed on a completed run.
+      if (existing.status !== 'running' && existing.attributedUserId !== nextAttributedUserId) {
+        const eventTs = existing.endedAt ?? existing.startedAt
+        if (existing.attributedUserId) {
+          const decSlices = expandUserOnlySlices({
+            workspaceId: existing.workspaceId,
+            gitRemoteId: existing.gitRemoteId,
+            userId: existing.attributedUserId,
+            executorType: existing.executorType,
+            flowName: existing.flowName,
+          })
+          await applyDeltaToBuckets(
+            trx,
+            organizationId,
+            eventTs,
+            decSlices,
+            flowRunToDelta(existing, -1),
+            now,
+          )
+        }
+        if (nextAttributedUserId) {
+          const incSlices = expandUserOnlySlices({
+            workspaceId: existing.workspaceId,
+            gitRemoteId: existing.gitRemoteId,
+            userId: nextAttributedUserId,
+            executorType: existing.executorType,
+            flowName: existing.flowName,
+          })
+          await applyDeltaToBuckets(
+            trx,
+            organizationId,
+            eventTs,
+            incSlices,
+            flowRunToDelta(existing, 1),
+            now,
+          )
+        }
+      }
+
+      // If dismissing an autoblame defect, decrement defectsCaused on the blamed run's originating bucket.
+      if (input.dismissedDefect && !priorPayload.override?.dismissedDefect) {
+        const runMetrics = parseFlowRunMetrics(existing.metricsJson)
+        const blamedRunId =
+          typeof runMetrics?.blamedFlowRunId === 'string' ? runMetrics.blamedFlowRunId : null
+        if (blamedRunId) {
+          const blamedRun = await trx
+            .selectFrom('flow_runs')
+            .selectAll()
+            .where('organizationId', '=', organizationId)
+            .where('id', '=', blamedRunId)
+            .executeTakeFirst()
+          if (blamedRun) {
+            const dec = emptyMetricsCounters()
+            dec.defectsCaused = -1
+            const blamedSlices = expandRollupSlices({
+              workspaceId: blamedRun.workspaceId,
+              gitRemoteId: blamedRun.gitRemoteId,
+              userId: blamedRun.attributedUserId,
+              executorType: blamedRun.executorType,
+              flowName: blamedRun.flowName,
+            })
+            await applyDeltaToBuckets(
+              trx,
+              organizationId,
+              blamedRun.endedAt ?? blamedRun.startedAt,
+              blamedSlices,
+              dec,
+              now,
+            )
+          }
+        }
+      }
+
+      return updated
+    })
+  }
+
+  /** Fetch one flow run by ID within an organization. */
+  async getFlowRunById(organizationId: string, flowRunId: string): Promise<FlowRun | null> {
+    const row = await this.db
+      .selectFrom('flow_runs')
+      .selectAll()
+      .where('organizationId', '=', organizationId)
+      .where('id', '=', flowRunId)
+      .executeTakeFirst()
+    return row ?? null
+  }
+
+  /** Query scoped rollups (`week`, `month`, or `year` summed from 12 `month` rows) and per-flow summaries. */
+  async queryMetrics(query: MetricsQuery): Promise<MetricsQueryResult> {
+    const storedGranularity: StoredRollupGranularity =
+      query.granularity === 'week' ? 'week' : 'month'
+
+    const targetScopeKey = buildScopeKey({
+      workspaceId: query.workspaceId ?? null,
+      gitRemoteId: query.gitRemoteId ?? null,
+      userId: query.userId ?? null,
+      executorType: query.executorType ?? 'all',
+      flowName: query.flowName ?? null,
+    })
+
+    const rows = await this.db
+      .selectFrom('metrics_rollups')
+      .selectAll()
+      .where('organizationId', '=', query.organizationId)
+      .where('scopeKey', '=', targetScopeKey)
+      .where('granularity', '=', storedGranularity)
+      .where('bucketStart', '>=', query.from.slice(0, 10))
+      .where('bucketStart', '<=', query.to.slice(0, 10))
+      .orderBy('bucketStart', 'asc')
+      .execute()
+
+    const bucketMap = new Map<string, MetricsCounters>()
+    for (const row of rows) {
+      const counters = parseMetricsCounters(row.countersJson)
+      const bucketKey =
+        query.granularity === 'year' ? toUtcYearStart(row.bucketStart) : row.bucketStart
+      const existing = bucketMap.get(bucketKey) ?? emptyMetricsCounters()
+      bucketMap.set(bucketKey, applyMetricsDelta(existing, counters))
+    }
+
+    const buckets: MetricsBucketPoint[] = [...bucketMap.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([bucketStart, counters]) => ({ bucketStart, counters }))
+
+    const totals = mergeMetricsCounters(buckets.map((b) => b.counters))
+
+    // Query per-flow rollups for the same scope.
+    let flowQuery = this.db
+      .selectFrom('metrics_rollups')
+      .select(['flowName', 'countersJson'])
+      .where('organizationId', '=', query.organizationId)
+      .where('granularity', '=', storedGranularity)
+      .where('bucketStart', '>=', query.from.slice(0, 10))
+      .where('bucketStart', '<=', query.to.slice(0, 10))
+      .where('flowName', 'is not', null)
+      .where('executorType', '=', query.executorType ?? 'all')
+
+    flowQuery = query.workspaceId
+      ? flowQuery.where('workspaceId', '=', query.workspaceId)
+      : flowQuery.where('workspaceId', 'is', null)
+    flowQuery = query.gitRemoteId
+      ? flowQuery.where('gitRemoteId', '=', query.gitRemoteId)
+      : flowQuery.where('gitRemoteId', 'is', null)
+    flowQuery = query.userId
+      ? flowQuery.where('userId', '=', query.userId)
+      : flowQuery.where('userId', 'is', null)
+    if (query.flowName) {
+      flowQuery = flowQuery.where('flowName', '=', query.flowName)
+    }
+
+    const flowRows = await flowQuery.execute()
+    const flowMap = new Map<string, MetricsCounters>()
+    for (const row of flowRows) {
+      if (!row.flowName) continue
+      const existing = flowMap.get(row.flowName) ?? emptyMetricsCounters()
+      flowMap.set(row.flowName, applyMetricsDelta(existing, parseMetricsCounters(row.countersJson)))
+    }
+    const byFlow: FlowSummaryPoint[] = [...flowMap.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([flowName, counters]) => ({ flowName, counters }))
+
+    // Recent flow_runs for History drill-down.
+    let recentQuery = this.db
+      .selectFrom('flow_runs')
+      .selectAll()
+      .where('organizationId', '=', query.organizationId)
+      .where('startedAt', '>=', query.from)
+      .where('startedAt', '<=', `${query.to.slice(0, 10)}T23:59:59.999Z`)
+
+    if (query.workspaceId) recentQuery = recentQuery.where('workspaceId', '=', query.workspaceId)
+    if (query.gitRemoteId) recentQuery = recentQuery.where('gitRemoteId', '=', query.gitRemoteId)
+    if (query.userId) recentQuery = recentQuery.where('attributedUserId', '=', query.userId)
+    if (query.executorType) recentQuery = recentQuery.where('executorType', '=', query.executorType)
+    if (query.flowName) recentQuery = recentQuery.where('flowName', '=', query.flowName)
+
+    const recentRuns = await recentQuery.orderBy('startedAt', 'desc').limit(50).execute()
+
+    return {
+      granularity: query.granularity,
+      totals,
+      buckets,
+      byFlow,
+      recentRuns,
+    }
+  }
+
+  /** Rebuild `flow_runs`-derived rollups for a range after a bulk historical import or repair. */
+  async rebuildRollupsForRange(organizationId: string, from: string, to: string): Promise<void> {
+    const now = new Date().toISOString()
+    await this.db.transaction().execute(async (trx) => {
+      const runs = await trx
+        .selectFrom('flow_runs')
+        .selectAll()
+        .where('organizationId', '=', organizationId)
+        .where('status', '!=', 'running')
+        .where('startedAt', '>=', from)
+        .where('startedAt', '<=', `${to.slice(0, 10)}T23:59:59.999Z`)
+        .execute()
+
+      await trx
+        .deleteFrom('metrics_rollups')
+        .where('organizationId', '=', organizationId)
+        .where('bucketStart', '>=', from.slice(0, 10))
+        .where('bucketStart', '<=', to.slice(0, 10))
+        .execute()
+
+      for (const run of runs) {
+        const delta = flowRunToDelta(run, 1)
+        const slices = expandRollupSlices({
+          workspaceId: run.workspaceId,
+          gitRemoteId: run.gitRemoteId,
+          userId: run.attributedUserId,
+          executorType: run.executorType,
+          flowName: run.flowName,
+        })
+        await applyDeltaToBuckets(
+          trx,
+          organizationId,
+          run.endedAt ?? run.startedAt,
+          slices,
+          delta,
+          now,
+        )
+      }
+    })
+  }
+}
+
+// Helpers ---------------------------------------------------------------------
+function toFlowRunRow(organizationId: string, run: FlowRunInput, now: string): FlowRun {
+  return {
+    id: run.id,
+    organizationId,
+    workspaceId: run.workspaceId ?? null,
+    workspaceKey: run.workspaceKey ?? null,
+    gitRemoteId: run.gitRemoteId ?? null,
+    repoSlug: run.repoSlug ?? null,
+    executorType: run.executorType ?? 'human',
+    executorId: run.executorId,
+    attributedUserId: run.attributedUserId ?? null,
+    externalAuthorRef: run.externalAuthorRef ?? null,
+    humanContribution: run.humanContribution ?? null,
+    attributionJson: run.attributionJson ? JSON.stringify(run.attributionJson) : null,
+    parentFlowRunId: run.parentFlowRunId ?? null,
+    flowName: run.flowName,
+    flowRev: run.flowRev ?? null,
+    status: run.status,
+    executionEnvironment: run.executionEnvironment ?? 'local',
+    triggerSource: run.triggerSource ?? 'cli',
+    branchName: run.branchName ?? null,
+    externalPrRef: run.externalPrRef ?? null,
+    externalIssueRef: run.externalIssueRef ?? null,
+    durationMs: run.durationMs ?? null,
+    tokensInput: run.tokensInput ?? null,
+    tokensOutput: run.tokensOutput ?? null,
+    tokensCached: run.tokensCached ?? null,
+    costUsdMicros: run.costUsdMicros ?? null,
+    metricsJson: run.metricsJson ? JSON.stringify(run.metricsJson) : null,
+    startedAt: run.startedAt,
+    endedAt: run.endedAt ?? null,
+    syncedAt: now,
+  }
+}
+
+function expandUserOnlySlices(input: {
+  workspaceId: string | null
+  gitRemoteId: string | null
+  userId: string
+  executorType: FlowRun['executorType']
+  flowName: string
+}): RollupSlice[] {
+  return expandRollupSlices(input).filter((slice) => slice.userId === input.userId)
+}
+
+async function applyDeltaToBuckets(
+  trx: Transaction<DifflabDatabase>,
+  organizationId: string,
+  isoTimestamp: string,
+  slices: readonly RollupSlice[],
+  delta: MetricsCounters,
+  now: string,
+): Promise<void> {
+  const buckets = getAffectedBuckets(isoTimestamp)
+
+  for (const { granularity, bucketStart } of buckets) {
+    for (const slice of slices) {
+      const existing = await trx
+        .selectFrom('metrics_rollups')
+        .selectAll()
+        .where('organizationId', '=', organizationId)
+        .where('scopeKey', '=', slice.scopeKey)
+        .where('granularity', '=', granularity)
+        .where('bucketStart', '=', bucketStart)
+        .forUpdate()
+        .executeTakeFirst()
+
+      if (existing) {
+        const nextCounters = applyMetricsDelta(parseMetricsCounters(existing.countersJson), delta)
+        await trx
+          .updateTable('metrics_rollups')
+          .set({
+            countersJson: JSON.stringify(nextCounters),
+            updatedAt: now,
+          })
+          .where('id', '=', existing.id)
+          .execute()
+      } else {
+        const initialCounters = applyMetricsDelta(emptyMetricsCounters(), delta)
+        await trx
+          .insertInto('metrics_rollups')
+          .values({
+            id: randomUUID(),
+            organizationId,
+            workspaceId: slice.workspaceId,
+            gitRemoteId: slice.gitRemoteId,
+            userId: slice.userId,
+            executorType: slice.executorType,
+            flowName: slice.flowName,
+            granularity,
+            bucketStart,
+            scopeKey: slice.scopeKey,
+            countersJson: JSON.stringify(initialCounters),
+            updatedAt: now,
+          })
+          .onConflict((oc) =>
+            oc.columns(['organizationId', 'scopeKey', 'granularity', 'bucketStart']).doNothing(),
+          )
+          .execute()
+      }
+    }
+  }
+}

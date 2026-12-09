@@ -1,6 +1,8 @@
 import type { ArtifactRow } from './artifact.js'
+import type { BotPrincipal, UserExternalIdentity } from './attribution.js'
 import type { GitRemote } from './git-remote.js'
 import type { LocalProfile } from './local-profile.js'
+import type { FlowRun, MetricsRollup } from './metrics.js'
 import type { Organization, OrganizationMember } from './organization.js'
 import type { Sandbox, SandboxSession, WorkstationConfig } from './sandbox.js'
 import type { Team, TeamMember } from './team.js'
@@ -13,6 +15,7 @@ export type CoreDatabase = {
   workspaces: Workspace
   git_remotes: GitRemote
   local_profile: LocalProfile
+  flow_runs: FlowRun
 }
 
 /** Kysely table map for cloud-only tenancy tables present on PostgreSQL. */
@@ -26,6 +29,9 @@ export type CloudDatabase = {
   workstation_configs: WorkstationConfig
   sandboxes: Sandbox
   sandbox_sessions: SandboxSession
+  bot_principals: BotPrincipal
+  user_external_identities: UserExternalIdentity
+  metrics_rollups: MetricsRollup
 }
 
 /** Complete Kysely table map across shared and cloud-only tables. */
@@ -56,6 +62,56 @@ export {
   type ArtifactRecord,
   type ArtifactRow,
 } from './artifact.js'
+export {
+  attributionContributorSchema,
+  attributionOverrideAuditSchema,
+  attributionPayloadSchema,
+  BotPrincipalModel,
+  botPrincipalKindSchema,
+  botPrincipalSchema,
+  botPrincipalStatusSchema,
+  executorTypeSchema,
+  externalIdentityProviderSchema,
+  humanContributionSchema,
+  parseAttributionPayload,
+  UserExternalIdentityModel,
+  userExternalIdentitySchema,
+  type AttributionContributor,
+  type AttributionOverrideAudit,
+  type AttributionPayload,
+  type BotPrincipal,
+  type BotPrincipalKind,
+  type BotPrincipalStatus,
+  type ExecutorType,
+  type ExternalIdentityProvider,
+  type HumanContribution,
+  type UserExternalIdentity,
+} from './attribution.js'
+export {
+  emptyMetricsCounters,
+  executionEnvironmentSchema,
+  FlowRunModel,
+  flowRunSchema,
+  flowRunStatusSchema,
+  metricsCountersSchema,
+  metricsGranularitySchema,
+  MetricsRollupModel,
+  metricsRollupSchema,
+  parseFlowRunMetrics,
+  parseMetricsCounters,
+  rollupExecutorFilterSchema,
+  storedRollupGranularitySchema,
+  triggerSourceSchema,
+  type ExecutionEnvironment,
+  type FlowRun,
+  type FlowRunStatus,
+  type MetricsCounters,
+  type MetricsGranularity,
+  type MetricsRollup,
+  type RollupExecutorFilter,
+  type StoredRollupGranularity,
+  type TriggerSource,
+} from './metrics.js'
 export { GitRemoteModel, gitRemoteSchema, type GitRemote } from './git-remote.js'
 export {
   DEFAULT_LOCAL_HANDLE,

@@ -284,15 +284,35 @@ export class SyncService {
       })
     }
 
+    let acceptedFlowRunIds: string[] = []
+    if (input.flowRuns && input.flowRuns.length > 0) {
+      const remote = workspace.gitRemotes.find((r) => r.slug === input.repoSlug)
+      const drained = await db.metrics.recordFlowRuns(
+        org.id,
+        input.flowRuns.map((run) => ({
+          ...run,
+          workspaceId: workspace.id,
+          workspaceKey: workspace.key,
+          gitRemoteId: remote?.id ?? null,
+          repoSlug: input.repoSlug,
+          executorType: run.executorType ?? 'human',
+          executorId: run.executorId ?? userId,
+          attributedUserId: run.attributedUserId !== undefined ? run.attributedUserId : userId,
+        })),
+      )
+      acceptedFlowRunIds = drained.acceptedIds
+    }
+
     this.logger
       .withMetadata({
         organization: org.id,
         workspace_key: workspace.key,
         committed: committed.length,
+        flow_runs_accepted: acceptedFlowRunIds.length,
       })
       .debug('api.sync.committed')
 
-    return { committed }
+    return { committed, acceptedFlowRunIds }
   }
 
   async prepareWorkspaceObjectTransfer(input: {
