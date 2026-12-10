@@ -15,11 +15,13 @@
 - Put general package-wide types in `src/types.ts` rather than mixing non-database types into database schema modules.
 - Colocate module-scoped types alongside their functions instead of creating separate `types.ts` files.
 - Keep one major model or entity per file.
+- [Proposed] Keep each adapter implementation in its own file.
 - Keep `libs/ui` limited to generic, domain-agnostic UI primitives; place app-specific shell, widgets, and domain views inside `apps/difflab-web/src/lib/components`.
 - Keep package `src/index.ts` entry points limited to re-exports and put implementation in dedicated modules.
 - Expose browser-safe `libs/utils` entry points under `src/client/` (`utils/client` and `utils/client/gitx`) as pure re-exports of internal runtime-agnostic modules (also re-exported by `utils/gitx`) so client bundles never import `node:*` built-ins without duplicating modules.
 - Keep CLI command handlers (`src/commands/*.ts`) thin by delegating domain workflows (such as auth, sync, and workspace operations) to dedicated service modules with injected dependencies.
 - Split SvelteKit server loaders under `apps/difflab-web/src/lib/server/` by domain (such as `workspace/`, `artifacts/`, and `auth/`) rather than combining unrelated loaders in one module.
+- [Proposed] Avoid pass-through CLI command wrappers when `cli.ts` can invoke a service directly or register Commander subcommands from the command module.
 
 ### Project conventions
 
@@ -28,6 +30,7 @@
 - Prefer provider-agnostic environment variables (such as `DIFFLAB_STORAGE_*` and `OIDC_*`) over provider-prefixed variable sets when multiple backends share the same configuration shape.
 - Name code generation tasks `codegen` and `codegen:check` consistently with `format` and `format:check`.
 - Avoid bespoke CLI scripts for maintenance tasks (such as database migrations) when a `mise` task suffices.
+- [Proposed] Prefer battle-tested, actively maintained libraries over hand-rolled cryptography or wire-format implementations.
 
 ### TypeScript files
 
@@ -56,6 +59,7 @@
 - Document every public class, function, type, and exported object with a concise JSDoc docstring.
 - Make section divider comments 80 columns wide, using `//`, the section name, and trailing hyphens. Use the same format in test files.
 - Use semantic exceptions for failures that callers need to catch and handle.
+- [Proposed] Prefer static top-level ES imports over dynamic `await import(...)` unless lazy loading is explicitly required.
 - [Proposed] Name each package's base error class after the package (for example `DifflabConfigError`, `DifflabClientError`, `DifflabDbError`) and derive package-specific errors from it.
 - [Proposed] Prefer class-based APIs with static factories such as `withOptions(...)` or `open(...)` over large sets of standalone module functions, and keep transport clients decoupled from daemon or process lifecycle.
 - Define persisted domain models with Zod schemas and `defineModel(...)` (`utils/model`) so Kysely owns table row types directly (via `CamelCasePlugin`) without row-to-entity translation layers; keep wire-to-model mapping exclusively in DTOs. Prefer domain names such as `git-remotes` over `repositories` to avoid confusion with data-access repositories.

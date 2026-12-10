@@ -41,6 +41,7 @@
   "dependencies": {
     "@loglayer/transport-logtape": "^2.3.0",
     "@logtape/logtape": "^2.4.2",
+    "@peculiar/ssh": "^3.0.0",
     "loglayer": "^9.4.0",
     "zod": "4.6.5"
   },

@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import {
   acquireRemoteSandbox,
   buildZeroTofuSshArgs,
-} from '../../apps/difflab-cli/src/services/sandbox.js'
+} from '../../apps/difflab-cli/src/sandbox/index.js'
 import { openRealE2ePullRequest } from './github-app-pr.js'
 
 // Setup -----------------------------------------------------------------------
@@ -33,7 +33,10 @@ beforeAll(async () => {
   testHome = await mkdtemp(join(tmpdir(), 'difflab-e2e-gce-home-'))
   if (!apiToken || !orgSlug) {
     try {
-      const credsPath = join(process.env.DIFFLAB_HOME || join(homedir(), '.difflab'), 'credentials.json')
+      const credsPath = join(
+        process.env.DIFFLAB_HOME || join(homedir(), '.difflab'),
+        'credentials.json',
+      )
       const creds = JSON.parse(await readFile(credsPath, 'utf8')) as {
         apiUrl?: string
         token?: string
@@ -41,7 +44,8 @@ beforeAll(async () => {
       }
       const sameHost = creds.apiUrl?.replace(/\/+$/, '') === BASE_URL.replace(/\/+$/, '')
       const bothPreview = Boolean(
-        creds.apiUrl?.includes('.vercel.cloudvoyant.io') && BASE_URL.includes('.vercel.cloudvoyant.io'),
+        creds.apiUrl?.includes('.vercel.cloudvoyant.io') &&
+        BASE_URL.includes('.vercel.cloudvoyant.io'),
       )
       if (!apiToken && creds.token && (sameHost || bothPreview)) {
         apiToken = creds.token
@@ -136,7 +140,11 @@ describe.skipIf(!ENABLED)('given deployed difflab-io GCE sandbox infrastructure'
 
     try {
       await execFileAsync('git', ['init', '-q'], { cwd: workRepo })
-      await execFileAsync('git', ['remote', 'add', 'origin', `https://github.com/${REAL_PR_REPO}.git`], { cwd: workRepo })
+      await execFileAsync(
+        'git',
+        ['remote', 'add', 'origin', `https://github.com/${REAL_PR_REPO}.git`],
+        { cwd: workRepo },
+      )
       await execFileAsync('bun', ['run', cliEntry, 'init', WORKSPACE_KEY], { cwd: workRepo, env })
 
       // Act
@@ -180,25 +188,30 @@ describe.skipIf(!ENABLED)('given deployed difflab-io GCE sandbox infrastructure'
   }, 120_000)
 })
 
-describe.skipIf(!REAL_PR_ENABLED)('given DIFFLAB_E2E_REAL_PR=1 and the difflab-dev GitHub App', () => {
-  it(`when running autospec E2E in ${REAL_PR_REPO}, then difflab-dev[bot] pushes verified code, opens a ready PR with summary, and posts an automated review`, async () => {
-    // Arrange & Act
-    const result = await openRealE2ePullRequest({
-      repo: REAL_PR_REPO,
-      cleanup: REAL_PR_CLEANUP,
-      runContext: ENABLED ? `deployed-gce (${BASE_URL})` : 'standalone-real-pr',
-    })
+describe.skipIf(!REAL_PR_ENABLED)(
+  'given DIFFLAB_E2E_REAL_PR=1 and the difflab-dev GitHub App',
+  () => {
+    it(`when running autospec E2E in ${REAL_PR_REPO}, then difflab-dev[bot] pushes verified code, opens a ready PR with summary, and posts an automated review`, async () => {
+      // Arrange & Act
+      const result = await openRealE2ePullRequest({
+        repo: REAL_PR_REPO,
+        cleanup: REAL_PR_CLEANUP,
+        runContext: ENABLED ? `deployed-gce (${BASE_URL})` : 'standalone-real-pr',
+      })
 
-    // Assert
-    expect(result.prUrl).toStartWith(`https://github.com/${REAL_PR_REPO}/pull/`)
-    expect(result.draft).toBe(false)
-    expect(result.authorLogin).toContain('[bot]')
-    expect(result.reviewAuthor).toContain('[bot]')
-    expect(result.reviewId).toBeGreaterThan(0)
-    expect(result.commitSha).toMatch(/^[0-9a-f]{40}$/)
-    console.log(`[difflab-e2e] Opened ready PR: ${result.prUrl} (author=${result.authorLogin}, reviewId=${result.reviewId}, branch=${result.branch})`)
-  }, 120_000)
-})
+      // Assert
+      expect(result.prUrl).toStartWith(`https://github.com/${REAL_PR_REPO}/pull/`)
+      expect(result.draft).toBe(false)
+      expect(result.authorLogin).toContain('[bot]')
+      expect(result.reviewAuthor).toContain('[bot]')
+      expect(result.reviewId).toBeGreaterThan(0)
+      expect(result.commitSha).toMatch(/^[0-9a-f]{40}$/)
+      console.log(
+        `[difflab-e2e] Opened ready PR: ${result.prUrl} (author=${result.authorLogin}, reviewId=${result.reviewId}, branch=${result.branch})`,
+      )
+    }, 120_000)
+  },
+)
 
 // Cleanup ---------------------------------------------------------------------
 afterAll(async () => {

@@ -8,7 +8,7 @@ import {
   bootstrapWorkstation,
   dispatchFlowToSandbox,
   LOCAL_HERDR_SANDBOX_SESSION,
-} from '../../apps/difflab-cli/src/services/sandbox.js'
+} from '../../apps/difflab-cli/src/sandbox/index.js'
 
 // Setup -----------------------------------------------------------------------
 const execFileAsync = promisify(execFile)

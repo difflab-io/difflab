@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import {
   ensureLocalDockerWorkstation,
   dispatchFlowToSandbox,
-} from '../../apps/difflab-cli/src/services/sandbox.js'
+} from '../../apps/difflab-cli/src/sandbox/index.js'
 
 // Setup -----------------------------------------------------------------------
 const execFileAsync = promisify(execFile)
