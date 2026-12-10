@@ -165,6 +165,73 @@ describe('When a user opens and edits sandbox settings', () => {
         )
         expect([400, 403]).toContain(res.status)
       }, 30_000)
+
+      const describeLiveSandbox =
+        target.token && process.env.DIFFLAB_E2E_GCE_LIVE === '1' ? describe : describe.skip
+
+      describeLiveSandbox(
+        'When the user acquires a live sandbox and opens their sandbox settings',
+        () => {
+          let sandboxId = ''
+          let instanceName = ''
+          let liveStatus = ''
+          let pageHtml = ''
+
+          beforeAll(async () => {
+            const authHeaders = headers({
+              'content-type': 'application/json',
+              authorization: `Bearer ${target.token}`,
+              ...(target.cookie ? { cookie: target.cookie } : {}),
+            })
+            const acqRes = await fetch(`${target.baseUrl}/api/sandboxes/acquire`, {
+              method: 'POST',
+              headers: authHeaders,
+              body: JSON.stringify({
+                orgSlug: target.org,
+                workspaceKey: process.env.DIFFLAB_E2E_WORKSPACE?.trim() || 'DIFFLAB',
+                clientPublicKey:
+                  process.env.DIFFLAB_E2E_SSH_PUBKEY?.trim() ||
+                  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl e2e',
+                muxBackend: 'herdr',
+              }),
+            })
+            expect(acqRes.status).toBe(200)
+            const acquired = (await acqRes.json()) as { sandboxId: string; instanceName: string }
+            sandboxId = acquired.sandboxId
+            instanceName = acquired.instanceName
+
+            const statusRes = await fetch(
+              `${target.baseUrl}/api/sandboxes/${encodeURIComponent(sandboxId)}/status`,
+              { headers: authHeaders },
+            )
+            expect(statusRes.status).toBe(200)
+            const statusBody = (await statusRes.json()) as { status: string }
+            liveStatus = statusBody.status
+
+            const pageRes = await fetch(
+              `${target.baseUrl}/${encodeURIComponent(target.org)}/sandboxes`,
+              {
+                headers: headers({
+                  authorization: `Bearer ${target.token}`,
+                  ...(target.cookie ? { cookie: target.cookie } : {}),
+                }),
+              },
+            )
+            expect(pageRes.status).toBe(200)
+            pageHtml = await pageRes.text()
+          }, 120_000)
+
+          it('reports the sandbox as live and ready', () => {
+            expect(sandboxId).toBeTruthy()
+            expect(['ready', 'bootstrapping']).toContain(liveStatus)
+          })
+
+          it('reflects the live sandbox status and instance name on the user Sandboxes page', () => {
+            expect(pageHtml).toContain(`Sandbox: ${liveStatus}`)
+            expect(pageHtml).toContain(instanceName)
+          })
+        },
+      )
     })
   }
 })
