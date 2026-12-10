@@ -1,8 +1,8 @@
 <script lang="ts">
   import { Badge, Button, Card } from '@cloudvoyant/helical-svelte'
   import { AppShell } from '$lib/components/index.js'
-  import { FileCode2, Plus, Save, Terminal, X } from 'lucide-svelte'
-  import { parseMiseTools, serializeMiseTools } from 'utils/misex'
+  import { FileCode2, Laptop, Plus, Save, X } from 'lucide-svelte'
+  import { parseMiseTools, serializeMiseTools, validateMiseTools } from 'utils/misex'
   import type { PageData } from './$types.js'
 
   type ToolRow = {
@@ -36,12 +36,18 @@
     tools = remaining.length > 0 ? remaining : [{ id: nextId++, name: '', version: 'latest' }]
   }
 
+  const validation = $derived(validateMiseTools(tools))
+
   async function saveWorkstation() {
-    saving = true
     saveMessage = null
     saveError = null
+    if (!validation.valid) {
+      saveError = validation.error
+      return
+    }
+    saving = true
     try {
-      const miseToml = serializeMiseTools(tools)
+      const miseToml = serializeMiseTools(validation.tools)
       const res = await fetch(`/api/sandboxes/workstations/${encodeURIComponent(data.owner)}`, {
         method: 'PUT',
         headers: {
@@ -78,7 +84,7 @@
   <div class="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
     <div class="flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <Terminal class="size-5 text-primary" aria-hidden="true" />
+        <Laptop class="size-5 text-primary" aria-hidden="true" />
         <div>
           <h1 class="text-xl font-semibold">Sandboxes</h1>
           <p class="text-sm text-muted-foreground">
@@ -207,16 +213,19 @@ difflab sandbox attach --org {data.owner} --workspace DIFFLAB</pre>
         <Button
           type="button"
           onclick={saveWorkstation}
-          disabled={saving || data.mode !== 'cloud'}
+          disabled={saving || data.mode !== 'cloud' || !validation.valid}
           data-testid="sandbox-save-config"
         >
           <Save class="mr-1.5 size-4" aria-hidden="true" />
           {saving ? 'Saving...' : 'Save workstation config'}
         </Button>
-        {#if saveMessage}
+        {#if !validation.valid}
+          <span class="text-xs text-destructive" data-testid="sandbox-validation-error">
+            {validation.error}
+          </span>
+        {:else if saveMessage}
           <span class="text-xs text-emerald-600 dark:text-emerald-400">{saveMessage}</span>
-        {/if}
-        {#if saveError}
+        {:else if saveError}
           <span class="text-xs text-destructive">{saveError}</span>
         {/if}
       </div>

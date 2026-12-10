@@ -9,6 +9,7 @@ import {
   type WorkstationConfig,
 } from 'difflab-db'
 import { createAppLogger, type ILogLayer } from 'utils/logx'
+import { serializeMiseTools, validateMiseToolsToml } from 'utils/misex'
 import type { AuthenticatedSession } from '../auth/index.js'
 import { getWebRuntime } from '../runtime.js'
 import {
@@ -128,11 +129,15 @@ export class SandboxService {
     orgSlug: string,
     input: { miseToml: string; fnoxToml?: string | null },
   ): Promise<WorkstationConfig> {
+    const validated = validateMiseToolsToml(input.miseToml)
+    if (!validated.valid) {
+      throw new WorkspaceValidationError(validated.error)
+    }
     const db = await this.getDb()
     const org = await this.requireOrgAdmin(db, session, orgSlug)
     return await db.sandboxes.upsertWorkstationConfig({
       organizationId: org.id,
-      miseToml: input.miseToml,
+      miseToml: serializeMiseTools(validated.tools),
       fnoxToml: input.fnoxToml ?? null,
       updatedByUserId: session.userId,
     })

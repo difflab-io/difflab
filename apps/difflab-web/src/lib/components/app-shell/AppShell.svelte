@@ -28,7 +28,7 @@
     ChevronDown,
     ClipboardCheck,
     GitPullRequest,
-    Terminal,
+    Laptop,
     User,
     Workflow,
   } from 'lucide-svelte'
@@ -66,7 +66,6 @@
     { id: 'plans', label: 'Plans', suffix: '/plans' },
     { id: 'reviews', label: 'Reviews', suffix: '/reviews' },
     { id: 'flows', label: 'Flows', suffix: '/flows' },
-    { id: 'sandboxes', label: 'Sandboxes', suffix: '/sandboxes' },
   ]
 
   const repoInfo = $derived(repoSlug ? parseRepoRemote(repoRemoteUrl, repoSlug) : null)
@@ -148,7 +147,7 @@
   {:else if section === 'flows'}
     <Workflow class="size-4 shrink-0" aria-hidden="true" />
   {:else if section === 'sandboxes'}
-    <Terminal class="size-4 shrink-0" aria-hidden="true" />
+    <Laptop class="size-4 shrink-0" aria-hidden="true" />
   {:else}
     <GitPullRequest class="size-4 shrink-0" aria-hidden="true" />
   {/if}
@@ -171,9 +170,7 @@
             <SidebarMenuLink
               href={item.id === 'home' || !hasRealOwner
                 ? '/'
-                : item.id === 'sandboxes'
-                  ? `${ownerPath}/sandboxes`
-                  : `${basePath}${item.suffix}${repoQuery}`}
+                : `${basePath}${item.suffix}${repoQuery}`}
               isActive={effectiveActiveSection === item.id}
               tooltip={item.label}
               aria-label={item.label}
@@ -192,20 +189,38 @@
       </SidebarGroup>
     </SidebarContent>
 
-    {#if userLabel}
+    {#if hasRealOwner || userLabel}
       <SidebarFooter>
         <SidebarMenu>
-          <SidebarMenuLink
-            href="/user/profile"
-            isActive={activeSection === 'profile'}
-            tooltip={userLabel}
-            aria-label="Profile"
-          >
-            {#snippet icon()}
-              {@render profileIcon()}
-            {/snippet}
-            {userLabel}
-          </SidebarMenuLink>
+          {#if hasRealOwner}
+            <SidebarMenuLink
+              href={`${ownerPath}/sandboxes`}
+              isActive={effectiveActiveSection === 'sandboxes'}
+              tooltip="Sandboxes"
+              aria-label="Sandboxes"
+              onclick={() => {
+                if (activeSection !== 'sandboxes') pendingSection = 'sandboxes'
+              }}
+            >
+              {#snippet icon()}
+                {@render sectionIcon('sandboxes')}
+              {/snippet}
+              Sandboxes
+            </SidebarMenuLink>
+          {/if}
+          {#if userLabel}
+            <SidebarMenuLink
+              href="/user/profile"
+              isActive={activeSection === 'profile'}
+              tooltip={userLabel}
+              aria-label="Profile"
+            >
+              {#snippet icon()}
+                {@render profileIcon()}
+              {/snippet}
+              {userLabel}
+            </SidebarMenuLink>
+          {/if}
         </SidebarMenu>
       </SidebarFooter>
     {/if}

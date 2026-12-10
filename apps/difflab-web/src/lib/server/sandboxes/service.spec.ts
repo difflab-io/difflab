@@ -280,6 +280,28 @@ describe('given SandboxService on PostgreSQL', () => {
     expect(ended.status).toBe('ended')
     expect(ended.endedAt).not.toBeNull()
   })
+
+  it('when saving a workstation mise.toml with non-[tools] sections, malformed syntax, or duplicate tools, then it rejects with WorkspaceValidationError', async () => {
+    const service = new SandboxService({ db })
+
+    await expect(
+      service.upsertWorkstationConfig(memberSession, 'acme-sandboxes', {
+        miseToml: '[env]\nFOO = "bar"\n',
+      }),
+    ).rejects.toThrow(WorkspaceValidationError)
+
+    await expect(
+      service.upsertWorkstationConfig(memberSession, 'acme-sandboxes', {
+        miseToml: '[tools]\nnode = "22"\nnode = "20"\n',
+      }),
+    ).rejects.toThrow(WorkspaceValidationError)
+
+    await expect(
+      service.upsertWorkstationConfig(memberSession, 'acme-sandboxes', {
+        miseToml: '[tools]\nnot valid toml\n',
+      }),
+    ).rejects.toThrow(WorkspaceValidationError)
+  })
 })
 
 // Cleanup ---------------------------------------------------------------------
