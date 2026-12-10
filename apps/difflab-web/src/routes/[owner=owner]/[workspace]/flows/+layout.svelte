@@ -1,19 +1,41 @@
 <script lang="ts">
-  import { ArtifactInboxLayout } from '$lib/components/index.js'
+  import { page } from '$app/state'
+  import { InboxLayout, InboxList, WidgetService, setWidgetService } from '@difflab/ui'
+  import {
+    AuthorFilterPills,
+    FlowListItem,
+    groupArtifactItems,
+    resolveSelectedArtifactId,
+  } from '$lib/components/index.js'
   import type { Snippet } from 'svelte'
   import type { LayoutData } from './$types.js'
 
   let { data, children }: { data: LayoutData; children: Snippet } = $props()
+
+  setWidgetService(new WidgetService({ defaultWidgetId: 'logs' }))
+
+  const groups = $derived(groupArtifactItems(data.items))
+  const selectedId = $derived(
+    resolveSelectedArtifactId(data.items, page.params.slug, page.url.searchParams),
+  )
 </script>
 
-<ArtifactInboxLayout
-  heading="Flows"
-  mode={data.mode}
-  authorFilter={data.authorFilter}
-  mineHref={data.mineHref}
-  allHref={data.allHref}
-  items={data.items}
-  emptyMessage="No flows found for this filter."
->
+<InboxLayout heading="Flows">
+  {#snippet list()}
+    <InboxList {groups} {selectedId} emptyMessage="No flows found for this filter.">
+      {#snippet toolbarActions()}
+        <AuthorFilterPills
+          mode={data.mode}
+          authorFilter={data.authorFilter}
+          mineHref={data.mineHref}
+          allHref={data.allHref}
+        />
+      {/snippet}
+      {#snippet renderItem(row, selected, onSelect)}
+        <FlowListItem {row} {selected} {onSelect} />
+      {/snippet}
+    </InboxList>
+  {/snippet}
+
   {@render children()}
-</ArtifactInboxLayout>
+</InboxLayout>

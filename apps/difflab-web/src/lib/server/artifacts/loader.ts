@@ -1,5 +1,11 @@
 import type { ArtifactKind } from 'difflab-db'
-import { artifactSortKey, type UiArtifactFile, type UiArtifactItem } from '$lib/components/index.js'
+import { parseRepoRemote } from 'utils/client/gitx'
+import {
+  artifactSortKey,
+  type UiArtifactFile,
+  type UiArtifactItem,
+  type UiArtifactRepoDisplay,
+} from '$lib/components/index.js'
 import { ArtifactService } from '../api/services/artifacts.js'
 import { renderSafeMarkdown, renderSafeMarkdownBlocks } from '../markdown.js'
 import type { ResolvedUiOwner, ResolvedUiWorkspace } from '../workspace/index.js'
@@ -56,6 +62,7 @@ export async function loadArtifactListData(input: {
       workspaceKey: resolved.workspace.key,
       repoSlug: item.repoSlug,
       rawRepoSlug: item.repoSlug,
+      repoDisplay: buildRepoDisplay(item.repoSlug, null),
       slug: item.slug,
       title: item.title,
       status: item.status,
@@ -139,6 +146,7 @@ export async function loadOwnerArtifactListData(input: {
       kind: summary.kind,
       repoSlug: `${workspaceKey} / ${summary.repoSlug}`,
       rawRepoSlug: summary.repoSlug,
+      repoDisplay: buildRepoDisplay(summary.repoSlug, workspaceKey),
       slug: summary.slug,
       title: summary.title,
       status: summary.status,
@@ -203,4 +211,19 @@ export async function loadArtifactDetailFiles(input: {
     html: file.relativePath.endsWith('.md') ? renderSafeMarkdown(file.content) : undefined,
     blocks: file.relativePath.endsWith('.md') ? renderSafeMarkdownBlocks(file.content) : undefined,
   }))
+}
+
+// Helpers ---------------------------------------------------------------------
+function buildRepoDisplay(
+  rawRepoSlug: string,
+  workspacePrefix: string | null,
+): UiArtifactRepoDisplay | null {
+  const slug = rawRepoSlug.trim()
+  if (!slug) return null
+  const parsed = parseRepoRemote(null, slug)
+  return {
+    workspacePrefix,
+    forge: parsed.forge,
+    displayName: parsed.displayName,
+  }
 }

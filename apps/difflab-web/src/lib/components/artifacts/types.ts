@@ -1,6 +1,13 @@
-import type { Snippet } from 'svelte'
+import type { GitForgeKind } from '@difflab/ui'
 
 // Types -----------------------------------------------------------------------
+/** Precomputed repository display metadata for artifact rows and detail headers. */
+export type UiArtifactRepoDisplay = {
+  readonly workspacePrefix: string | null
+  readonly forge: GitForgeKind
+  readonly displayName: string
+}
+
 /** Minimal artifact list item rendered in the contextual left sidebar. */
 export type UiArtifactItem = {
   readonly id: string
@@ -8,6 +15,7 @@ export type UiArtifactItem = {
   readonly repoSlug: string
   readonly rawRepoSlug?: string
   readonly workspaceKey?: string
+  readonly repoDisplay: UiArtifactRepoDisplay | null
   readonly slug: string
   readonly title: string
   readonly status: string | null
@@ -28,24 +36,4 @@ export type UiArtifactFile = {
   readonly html?: string
   readonly blocks?: readonly UiMarkdownBlock[]
   readonly rawText: string
-}
-
-/** Props for `ArtifactInboxLayout`, which keeps the Inbox list mounted across child detail routes. */
-export type ArtifactInboxLayoutProps = {
-  readonly heading: string
-  readonly mode: 'local' | 'cloud'
-  readonly authorFilter: 'mine' | 'all'
-  readonly mineHref: string
-  readonly allHref: string
-  readonly items: readonly UiArtifactItem[]
-  readonly emptyMessage: string
-  readonly children: Snippet
-}
-
-/** Props for `ArtifactDetail`, rendered inside an `ArtifactInboxLayout` child route. */
-export type ArtifactDetailProps = {
-  readonly heading: string
-  readonly selected: UiArtifactItem | null
-  readonly files: ReadonlyArray<UiArtifactFile> | Promise<ReadonlyArray<UiArtifactFile>>
-  readonly emptyMessage: string
 }

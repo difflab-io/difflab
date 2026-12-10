@@ -64,7 +64,7 @@
 
 - Group component base class strings and `cva` variants in `styles.ts` under a single component-scoped object (for example `appShellStyles`) instead of exporting flat class constants.
 - Use `lucide-svelte` (matching `@cloudvoyant/helical-svelte`) for standard UI icons rather than hand-written inline `<svg>` markup, and extract custom brand or domain SVGs into dedicated icon components.
-- [Proposed] Prefer composable subcomponents (such as `InboxListToolbar`, `InboxContentToolbar`, and `InboxListItem`) and `@cloudvoyant/helical-svelte` layout primitives (`Col`, `Row`, `VStack`, `HStack`) over monolithic layout wrappers.
+- [Proposed] Prefer composable UI primitives in `libs/ui` (`InboxLayout`, `InboxList`, `InboxListToolbar`, `InboxListItem`, `InboxDetail`, `InboxContentToolbar`, `WidgetMenu`, `WidgetContent`, `WidgetService`) and `@cloudvoyant/helical-svelte` layout primitives (`Col`, `Row`, `VStack`, `HStack`), and compose feature-specific components under `apps/difflab-web/src/lib/components/<feature>/` directly in routes rather than monolithic generic wrappers.
 
 ## Testing
 

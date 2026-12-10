@@ -254,16 +254,19 @@ describe('given a local Difflab server with a workspace, two repositories, and d
     })
 
     it('then the widget sidebar opens revision files and renders logs', async () => {
-      await page.getByTestId('toggle-widget-sidebar').click()
+      await page.getByTestId('widget-trigger-explorer').click()
       await expectVisible(page.getByTestId('widget-sidebar'))
       await page.getByRole('button', { name: /revisions/ }).click()
       await page.getByRole('button', { name: '001.md' }).click()
       await expectVisible(page.getByText('Initial draft.'))
 
-      await page.getByRole('button', { name: 'Logs', exact: true }).click()
+      await page.getByTestId('widget-trigger-logs').click()
       await expectVisible(page.getByTestId('logs-widget'))
       await expectVisible(page.getByText('plan seeded'))
       await page.screenshot({ path: join(ctx.rootDir, 'plans-widgets.png') })
+
+      await page.getByTestId('close-widget-sidebar').click()
+      expect(await page.getByTestId('widget-sidebar').getAttribute('aria-hidden')).toBe('true')
     })
   })
 

@@ -6,16 +6,34 @@ export {
   type AuthCardUser,
 } from './auth-card/index.js'
 export {
-  Inbox,
+  InboxContentToolbar,
   InboxDetail,
+  InboxLayout,
+  InboxList,
+  InboxListItem,
+  InboxListToolbar,
   inboxStyles,
+  type InboxContentToolbarProps,
   type InboxDetailProps,
   type InboxFilterMode,
   type InboxGroup,
   type InboxItem,
-  type InboxProps,
+  type InboxLayoutProps,
+  type InboxListItemProps,
+  type InboxListProps,
+  type InboxListToolbarProps,
   type InboxSortMode,
 } from './inbox/index.js'
+export {
+  WidgetContent,
+  WidgetMenu,
+  WidgetService,
+  getWidgetService,
+  setWidgetService,
+  type WidgetContentProps,
+  type WidgetMenuItem,
+  type WidgetMenuProps,
+} from './widgets/index.js'
 export {
   WORKSPACE_COLORS,
   WORKSPACE_ICONS,

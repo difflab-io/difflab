@@ -52,7 +52,7 @@ describe('given difflab-web in local mode with a scaffolded plan on disk', () =>
     expect(html).toContain('data-testid="inbox-list-toolbar"')
     expect(html).toContain('data-testid="inbox-content-toolbar"')
     expect(html).toContain('data-testid="toggle-inbox-list"')
-    expect(html).toContain('data-testid="toggle-widget-sidebar"')
+    expect(html).toContain('data-testid="inbox-widget-actions"')
   })
 })
 
