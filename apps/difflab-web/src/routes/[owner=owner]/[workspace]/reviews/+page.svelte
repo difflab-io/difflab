@@ -1,21 +1,12 @@
 <script lang="ts">
-  import { ArtifactView } from '$lib/components/index.js'
+  import { ReviewDetail } from '$lib/components/index.js'
   import type { PageData } from './$types.js'
 
   let { data }: { data: PageData } = $props()
 </script>
 
-<ArtifactView
-  heading="Reviews"
-  mode={data.mode}
-  authorFilter={data.authorFilter}
-  mineHref={data.mineHref}
-  allHref={data.allHref}
-  items={data.items}
-  selectedId={data.selectedId}
-  selectedTitle={data.selectedTitle}
-  selectedStatus={data.selectedStatus}
-  selectedRepoSlug={data.selectedRepoSlug}
+<ReviewDetail
+  selected={data.selected}
   files={data.files}
   emptyMessage="No reviews found for this filter."
 />

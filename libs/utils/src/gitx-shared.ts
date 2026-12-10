@@ -1,3 +1,6 @@
+// Constants -------------------------------------------------------------------
+const GIT_PROTOCOLS = new Set(['https:', 'ssh:'])
+
 // Types -----------------------------------------------------------------------
 /** Recognized Git forge kinds for repository icon rendering. */
 export type GitForgeKind = 'github' | 'gitlab' | 'bitbucket' | 'codeberg' | 'git'
@@ -11,6 +14,62 @@ export type ParsedRepoRemote = {
 }
 
 // API -------------------------------------------------------------------------
+/** Normalizes a supported Git remote to a lowercase, credential-free HTTPS URL. */
+export function canonicalGitUrl(value: string): string {
+  const raw = value.trim()
+  if (
+    !raw ||
+    /[?#]/.test(raw) ||
+    raw.split('/').some((segment) => segment === '.' || segment === '..') ||
+    /%2e/i.test(raw)
+  )
+    throw unsupportedOrigin(value)
+
+  let input = raw
+  if (raw.startsWith('git@')) {
+    const match = /^git@([^/:?#]+):(.+)$/.exec(raw)
+    if (!match) throw unsupportedOrigin(value)
+    input = `ssh://git@${match[1]}/${match[2]}`
+  }
+
+  let parsed: URL
+  try {
+    parsed = new URL(input)
+  } catch (error) {
+    throw new TypeError(`Git origin is not a valid URL: ${value}`, { cause: error })
+  }
+
+  if (!GIT_PROTOCOLS.has(parsed.protocol) || parsed.search || parsed.hash || parsed.port)
+    throw unsupportedOrigin(value)
+  if (parsed.protocol === 'https:' && parsed.username) throw unsupportedOrigin(value)
+  if (parsed.protocol === 'ssh:' && parsed.username !== 'git') throw unsupportedOrigin(value)
+  if (parsed.password || !parsed.hostname || !parsed.pathname || parsed.pathname === '/')
+    throw unsupportedOrigin(value)
+
+  const rawPathParts = parsed.pathname.slice(1).split('/')
+  if (rawPathParts.some((part) => part === '.' || part === '..' || !part))
+    throw unsupportedOrigin(value)
+  const parts = rawPathParts.filter(Boolean)
+  if (parts.length === 0) throw unsupportedOrigin(value)
+  const last = parts.at(-1)!
+  if (/\.git$/i.test(last)) parts[parts.length - 1] = last.slice(0, -4)
+  if (!parts.at(-1)) throw unsupportedOrigin(value)
+  return `https://${parsed.hostname.toLowerCase()}/${parts.join('/').toLowerCase()}`
+}
+
+/** Returns a filesystem-safe stable slug for a canonical repository URL. */
+export function repositorySlug(url: string): string {
+  try {
+    const parsed = new URL(canonicalGitUrl(url))
+    return `${parsed.hostname}--${parsed.pathname.slice(1).replaceAll('/', '--')}`
+  } catch (error) {
+    if (error instanceof TypeError) throw error
+    throw new TypeError(`Git origin does not identify a repository: ${url}`, {
+      cause: error,
+    })
+  }
+}
+
 /** Infer forge, human-readable `owner/repo` label, and browsable HTTPS URL from any Git remote. */
 export function parseRepoRemote(
   remoteUrl?: string | null,
@@ -52,6 +111,10 @@ export function parseRepoRemote(
 }
 
 // Helpers ---------------------------------------------------------------------
+function unsupportedOrigin(value: string): TypeError {
+  return new TypeError(`Git origin uses an unsupported URL form: ${value}`)
+}
+
 function parseRawRemote(raw: string): ParsedRepoRemote | null {
   // SCP-style SSH: git@host:owner/repo(.git)
   const scpMatch = raw.match(/^(?:[^@]+@)?([^:/\s]+):(.+)$/)

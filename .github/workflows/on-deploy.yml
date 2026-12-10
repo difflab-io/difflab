@@ -27,4 +27,5 @@ jobs:
         with:
           flow: on-release
           environment: ${{ inputs.environment }}
-          install-premise: build
+          install-premise: pre-built
+          premise-version: v0.4.2

@@ -17,8 +17,9 @@
 - Keep one major model or entity per file.
 - Keep `libs/ui` limited to generic, domain-agnostic UI primitives; place app-specific shell, widgets, and domain views inside `apps/difflab-web/src/lib/components`.
 - Keep package `src/index.ts` entry points limited to re-exports and put implementation in dedicated modules.
-- Place generic Git remote parsing and local Git config helpers in `libs/utils` (`gitx.ts` for Node/CLI git helpers, `git-remote.ts` for browser-safe remote parsing) rather than duplicating them in UI or app packages.
+- Expose browser-safe `libs/utils` entry points under `src/client/` (`utils/client` and `utils/client/gitx`) as pure re-exports of internal runtime-agnostic modules (also re-exported by `utils/gitx`) so client bundles never import `node:*` built-ins without duplicating modules.
 - Keep CLI command handlers (`src/commands/*.ts`) thin by delegating domain workflows (such as auth, sync, and workspace operations) to dedicated service modules with injected dependencies.
+- Split SvelteKit server loaders under `apps/difflab-web/src/lib/server/` by domain (such as `workspace/`, `artifacts/`, and `auth/`) rather than combining unrelated loaders in one module.
 
 ### Project conventions
 
@@ -63,6 +64,7 @@
 
 - Group component base class strings and `cva` variants in `styles.ts` under a single component-scoped object (for example `appShellStyles`) instead of exporting flat class constants.
 - Use `lucide-svelte` (matching `@cloudvoyant/helical-svelte`) for standard UI icons rather than hand-written inline `<svg>` markup, and extract custom brand or domain SVGs into dedicated icon components.
+- Prefer composable UI primitives in `libs/ui` (`InboxLayout`, `InboxList`, `InboxListToolbar`, `InboxListItem`, `InboxDetail`, `InboxContentToolbar`, `WidgetMenu`, `WidgetContent`, `WidgetService`) and `@cloudvoyant/helical-svelte` layout primitives (`Col`, `Row`, `VStack`, `HStack`), and compose feature-specific components under `apps/difflab-web/src/lib/components/<feature>/` directly in routes rather than monolithic generic wrappers.
 
 ## Testing
 

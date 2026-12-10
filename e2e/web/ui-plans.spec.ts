@@ -52,7 +52,7 @@ describe('given difflab-web in local mode with a scaffolded plan on disk', () =>
     expect(html).toContain('data-testid="inbox-list-toolbar"')
     expect(html).toContain('data-testid="inbox-content-toolbar"')
     expect(html).toContain('data-testid="toggle-inbox-list"')
-    expect(html).toContain('data-testid="toggle-widget-sidebar"')
+    expect(html).toContain('data-testid="inbox-widget-actions"')
   })
 })
 
@@ -163,7 +163,7 @@ describe('given difflab-web in cloud mode with synced plans from two users', () 
     expect(allHtml).toContain('Bob Cloud Plan')
     expect(filteredRes.status).toBe(200)
     expect(filteredHtml).toContain(
-      `author=all&amp;repoFilter=${encodeURIComponent(repoSlug)}&amp;repo=${encodeURIComponent(repoSlug)}&amp;slug=261205-alice`,
+      `/cloudvoyant/DIFF/plans/261205-alice?author=all&amp;repoFilter=${encodeURIComponent(repoSlug)}&amp;repo=${encodeURIComponent(repoSlug)}`,
     )
     expect(filteredHtml).toContain(`author=mine&amp;repoFilter=${encodeURIComponent(repoSlug)}`)
   })

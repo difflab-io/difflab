@@ -9,28 +9,23 @@ export {
   type ShellWorkspaceOption,
 } from './app-shell/index.js'
 export {
-  ArtifactView,
+  ArtifactHeader,
+  AuthorFilterPills,
   artifactSortKey,
   artifactViewStyles,
   formatArtifactDate,
+  groupArtifactItems,
   parseSlugDateIso,
-  type ArtifactViewProps,
+  resolveSelectedArtifactId,
+  type ArtifactInboxRow,
   type UiArtifactFile,
   type UiArtifactItem,
+  type UiArtifactRepoDisplay,
   type UiMarkdownBlock,
 } from './artifacts/index.js'
+export { FlowDetail, FlowListItem } from './flows/index.js'
 export { DifflabLogo } from './icons/index.js'
 export { LandingPage, type LandingPageProps } from './landing/index.js'
+export { PlanDetail, PlanListItem } from './plans/index.js'
+export { ReviewDetail, ReviewListItem } from './reviews/index.js'
 export { WorkspaceSettingsDialog } from './workspace-settings/index.js'
-export {
-  FileExplorerWidget,
-  LogsWidget,
-  WidgetSidebar,
-  widgetStyles,
-  type FileExplorerNode,
-  type FileExplorerWidgetProps,
-  type LogsWidgetProps,
-  type WidgetDefinition,
-  type WidgetIconKind,
-  type WidgetSidebarProps,
-} from './widgets/index.js'

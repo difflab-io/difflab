@@ -1,15 +1,24 @@
 import type { Snippet } from 'svelte'
 
 // Types -----------------------------------------------------------------------
-/** Built-in icon keys for right-sidebar widget tabs. */
-export type WidgetIconKind = 'explorer' | 'logs'
-
-/** Descriptor for an app-specific widget available in the right widget sidebar. */
-export type WidgetDefinition = {
+/** Registered widget descriptor rendered in `WidgetMenu` and `WidgetContent`. */
+export type WidgetRegistration = {
   readonly id: string
   readonly label: string
-  readonly icon: WidgetIconKind
   readonly badge?: number | null
+  readonly icon: Snippet
+  readonly content?: Snippet
+}
+
+/** Props for `WidgetMenu`. */
+export type WidgetMenuProps = {
+  readonly widgets?: readonly WidgetRegistration[]
+  readonly disabled?: boolean
+}
+
+/** Props for `WidgetContent`. */
+export type WidgetContentProps = {
+  readonly widgets?: readonly WidgetRegistration[]
 }
 
 /** Hierarchical file-tree node used by `FileExplorerWidget`. */
@@ -18,17 +27,6 @@ export type FileExplorerNode = {
   readonly path: string
   readonly kind: 'dir' | 'file'
   readonly children?: FileExplorerNode[]
-}
-
-/** Props for `WidgetSidebar`. */
-export type WidgetSidebarProps = {
-  readonly open: boolean
-  readonly widgets: ReadonlyArray<WidgetDefinition>
-  readonly activeWidgetId: string
-  readonly onSelectWidget: (id: string) => void
-  readonly onClose: () => void
-  readonly defaultWidth?: number
-  readonly children: Snippet<[string]>
 }
 
 /** Props for `FileExplorerWidget`. */

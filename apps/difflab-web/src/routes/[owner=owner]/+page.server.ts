@@ -1,5 +1,5 @@
 import { ArtifactService } from '$lib/server/api/services/artifacts.js'
-import { resolveUiOwner } from '$lib/server/ui-loader.js'
+import { resolveUiOwner } from '$lib/server/workspace/index.js'
 import type { PageServerLoad } from './$types.js'
 
 // API -------------------------------------------------------------------------

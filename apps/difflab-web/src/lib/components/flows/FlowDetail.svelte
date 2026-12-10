@@ -1,0 +1,152 @@
+<script lang="ts">
+  import { navigating } from '$app/state'
+  import { VStack } from '@cloudvoyant/helical-svelte'
+  import {
+    FileExplorerWidget,
+    FileViewer,
+    FileViewerService,
+    FileViewerSkeleton,
+    FileViewerTabs,
+    InboxDetail,
+    LogsWidget,
+    WidgetContent,
+    WidgetMenu,
+    type WidgetRegistration,
+  } from '@difflab/ui'
+  import { FolderTree, ScrollText } from 'lucide-svelte'
+  import { ArtifactHeader, type UiArtifactFile, type UiArtifactItem } from '../artifacts/index.js'
+
+  let {
+    selected,
+    files,
+    emptyMessage,
+  }: {
+    selected: UiArtifactItem | null
+    files: ReadonlyArray<UiArtifactFile> | Promise<ReadonlyArray<UiArtifactFile>>
+    emptyMessage: string
+  } = $props()
+
+  const viewer = new FileViewerService()
+  const isNavigating = $derived(Boolean(navigating.to))
+
+  function findLogFile(list: ReadonlyArray<UiArtifactFile>): UiArtifactFile | null {
+    return (
+      list.find(
+        (file) =>
+          /(^|\/)logs?\.txt$/i.test(file.relativePath) ||
+          /(^|\/)logs?\.jsonl?$/i.test(file.relativePath),
+      ) ?? null
+    )
+  }
+
+  function findPrimaryFile(
+    list: ReadonlyArray<UiArtifactFile>,
+    logFile: UiArtifactFile | null,
+  ): UiArtifactFile | null {
+    return (
+      list.find((file) => file.relativePath === 'FLOW.md') ??
+      list.find(
+        (file) =>
+          !file.relativePath.startsWith('revisions/') &&
+          file.relativePath !== logFile?.relativePath,
+      ) ??
+      list[0] ??
+      null
+    )
+  }
+</script>
+
+{#snippet logsIcon()}
+  <ScrollText class="size-3.5 shrink-0" aria-hidden="true" />
+{/snippet}
+
+{#snippet explorerIcon()}
+  <FolderTree class="size-3.5 shrink-0" aria-hidden="true" />
+{/snippet}
+
+{#snippet skeleton()}
+  {@const skeletonWidgets: readonly WidgetRegistration[] = [
+    { id: 'logs', label: 'Logs', icon: logsIcon },
+    { id: 'explorer', label: 'Files', icon: explorerIcon },
+  ]}
+  <InboxDetail>
+    {#snippet contentToolbarActions()}
+      <WidgetMenu widgets={skeletonWidgets} disabled />
+    {/snippet}
+    <FileViewerSkeleton>
+      {#snippet header()}
+        {#if selected && !isNavigating}
+          <ArtifactHeader item={selected} />
+        {/if}
+      {/snippet}
+    </FileViewerSkeleton>
+  </InboxDetail>
+{/snippet}
+
+{#if isNavigating}
+  {@render skeleton()}
+{:else}
+  {#await files}
+    {@render skeleton()}
+  {:then loadedFiles}
+    {@const logFile = findLogFile(loadedFiles)}
+    {@const primaryFile = findPrimaryFile(loadedFiles, logFile)}
+    {@const primaryPath = primaryFile?.relativePath ?? null}
+    {@const selectionKey = selected?.id ?? null}
+    {@const openTabs = viewer.getOpenTabs(selectionKey, primaryPath)}
+    {@const activeTabPath = viewer.getActiveTabPath(selectionKey, primaryPath)}
+    {@const activeFile =
+      loadedFiles.find((file) => file.relativePath === activeTabPath) ?? primaryFile}
+    {#snippet logsContent()}
+      <LogsWidget content={logFile?.rawText ?? null} sourcePath={logFile?.relativePath ?? null} />
+    {/snippet}
+    {#snippet explorerContent()}
+      <FileExplorerWidget
+        paths={loadedFiles.map((file) => file.relativePath)}
+        activePath={activeTabPath}
+        rootLabel={selected?.repoDisplay?.displayName ?? selected?.repoSlug ?? null}
+        onSelect={(path) => viewer.openTab(selectionKey, primaryPath, path)}
+      />
+    {/snippet}
+    {@const widgets: readonly WidgetRegistration[] = [
+      { id: 'logs', label: 'Logs', icon: logsIcon, content: logsContent },
+      { id: 'explorer', label: 'Files', icon: explorerIcon, content: explorerContent },
+    ]}
+    <InboxDetail>
+      {#snippet contentTabs()}
+        <FileViewerTabs
+          {openTabs}
+          {activeTabPath}
+          {primaryPath}
+          onActivate={(path) => viewer.activateTab(selectionKey, primaryPath, path)}
+          onClose={(path) => viewer.closeTab(selectionKey, primaryPath, path)}
+        />
+      {/snippet}
+
+      {#snippet contentToolbarActions()}
+        <WidgetMenu {widgets} />
+      {/snippet}
+
+      {#snippet rightSidebar()}
+        <WidgetContent {widgets} />
+      {/snippet}
+
+      {#if selected && activeFile}
+        <VStack class="mx-auto max-w-4xl gap-5">
+          <ArtifactHeader item={selected} />
+          <FileViewer file={activeFile} />
+        </VStack>
+      {:else}
+        <div class="flex h-full items-center justify-center">
+          <p class="text-xs text-muted-foreground">{emptyMessage}</p>
+        </div>
+      {/if}
+    </InboxDetail>
+  {:catch}
+    <InboxDetail>
+      <div class="flex h-full items-center justify-center">
+        <p class="text-xs text-muted-foreground">{emptyMessage}</p>
+      </div>
+    </InboxDetail>
+  {/await}
+{/if}
