@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { runGitHubAppPrFlowE2E } from '../common/github-app-pr.js'
+import { openRealE2ePullRequest } from '../common/github-app-pr.js'
 
 // Setup -----------------------------------------------------------------------
 const CLOUD_TARGETS = [
@@ -49,14 +49,14 @@ describe('When a user inspects synced remote flows', () => {
 
 describeRealPr('When an autonomous autospec flow completes against the E2E repository', () => {
   it('pushes a verified branch, opens a ready pull request, and posts automated review findings', async () => {
-    const result = await runGitHubAppPrFlowE2E({
+    const result = await openRealE2ePullRequest({
       repo: REAL_PR_REPO,
-      appId: process.env.GITHUB_APP_ID!,
-      privateKeyPem: process.env.GITHUB_APP_PRIVATE_KEY!,
+      cleanup: process.env.DIFFLAB_E2E_KEEP_PR !== '1',
     })
     expect(result.prNumber).toBeGreaterThan(0)
     expect(result.prUrl).toContain(`github.com/${REAL_PR_REPO}/pull/`)
-    expect(result.botAuthor).toContain('[bot]')
+    expect(result.draft).toBe(false)
+    expect(result.authorLogin).toContain('[bot]')
     expect(result.reviewId).toBeGreaterThan(0)
   }, 120_000)
 })
