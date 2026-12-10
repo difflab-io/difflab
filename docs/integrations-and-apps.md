@@ -101,4 +101,4 @@ printf '%s' "$GITHUB_WEBHOOK_SECRET" | gcloud secrets versions add difflab-dev-g
 ## References
 
 - [ADR 0004: Sandboxes: Workstations, Infra-Agnostic Execution, Lifecycle, LLM Providers, and Secrets](../adr/0004-sandboxes/ADR.md)
-- [ADR 0005: Inbound webhooks for Linear, Jira, GitHub, and GitLab events](../adr/0005-inbound-webhooks-linear-and-github/ADR.md)
+- [ADR 0005: Remote Flows: Dispatch, Inbound Webhooks, Store Sync, Live Progress, and Attach](../adr/0005-remote-flows/ADR.md)

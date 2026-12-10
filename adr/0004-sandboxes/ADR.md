@@ -353,7 +353,7 @@ sequenceDiagram
   Note over API: Force stop / kill task: org admin or sandbox owner calls POST /:id/release
 ```
 
-- **Attach, store reconstruction, and flow progress:** Detailed in [ADR 0006: Remote Flows](../0006-remote-flows/ADR.md) (scoped `difflab sync`, 15s heartbeat + `304` polling, `FLOW.md` execution metadata, and `difflab sandbox attach`).
+- **Attach, store reconstruction, and flow progress:** Detailed in [ADR 0005: Remote Flows](../0005-remote-flows/ADR.md) (CLI dispatch, inbound webhooks, scoped `difflab sync`, 15s heartbeat + `304` polling, `FLOW.md` execution metadata, and `difflab sandbox attach`).
 
 ### 4. Data model and storage split
 
@@ -502,7 +502,7 @@ command = "/usr/local/bin/my-sandbox-hook" # JSON stdin -> JSON stdout
 - Zero-fork self-hosting across any cloud (`ssh-pool`, `webhook`, `script`, `gce`).
 - Consistent `herdr` or `tmux` UX locally and remotely with automatic `mise_config_sha256` drift convergence.
 - Clear security boundary separating OAuth/App integrations from write-only encrypted cloud/LLM vault secrets and restricting shutdown to watchdog/runner/owner/admin.
-- `difflab flow --remote`, CLI attach, Web UI, and [ADR 0005](../0005-inbound-webhooks-linear-and-github/ADR.md) webhooks share one `SandboxHandle` contract.
+- `difflab flow --remote`, CLI attach, Web UI, and [ADR 0005](../0005-remote-flows/ADR.md) webhooks share one `SandboxHandle` contract.
 
 ### Negative Consequences
 
@@ -528,5 +528,4 @@ command = "/usr/local/bin/my-sandbox-hook" # JSON stdin -> JSON stdout
 - [ADR 0001: Self-contained `difflab-web` with injected execution adapters](../0001-self-contained-web-vs-composable-containers/ADR.md)
 - [ADR 0002: Organization, Team, and Workspace taxonomy](../0002-org-team-workspace-taxonomy/ADR.md)
 - [ADR 0003: Unified personal and org namespaces, UUID-scoped object storage, and per-user two-way sync](../0003-namespaces-object-storage-and-sync/ADR.md)
-- [ADR 0005: Inbound webhooks for Linear, Jira, GitHub, and GitLab events](../0005-inbound-webhooks-linear-and-github/ADR.md)
-- [ADR 0006: Remote Flows: Dispatch, Store Reconstruction, Live Progress, and Attach](../0006-remote-flows/ADR.md)
+- [ADR 0005: Remote Flows: Dispatch, Inbound Webhooks, Store Sync, Live Progress, and Attach](../0005-remote-flows/ADR.md)
