@@ -6,7 +6,7 @@
 
 ## Context and Problem Statement
 
-Difflab needs inbound webhooks from **Linear**, **Jira** (Cloud and Data Center), **GitHub**, and **GitLab** to trigger remote flows in sandboxes ([ADR 0004](../0004-workstations-sandboxes-and-remote-flows/ADR.md)). Per [ADR 0001](../0001-self-contained-web-vs-composable-containers/ADR.md), `/api/webhooks/*` lives inside `apps/difflab-web` (Vercel serverless in hosted mode).
+Difflab needs inbound webhooks from **Linear**, **Jira** (Cloud and Data Center), **GitHub**, and **GitLab** to trigger remote flows in sandboxes ([ADR 0004](../0004-sandboxes/ADR.md)). Per [ADR 0001](../0001-self-contained-web-vs-composable-containers/ADR.md), `/api/webhooks/*` lives inside `apps/difflab-web` (Vercel serverless in hosted mode).
 
 These four providers differ in auth (HMAC-SHA256, static tokens, Atlassian JWTs), delivery-ID headers, and app vs. per-org routing. We need one safe, idempotent ingestion and user-onboarding design with zero always-on queue daemons in the OSS repo.
 
@@ -166,4 +166,4 @@ erDiagram
 
 - [ADR 0001: Self-contained `difflab-web` with injected execution adapters](../0001-self-contained-web-vs-composable-containers/ADR.md)
 - [ADR 0003: Unified personal and org namespaces, UUID-scoped object storage, and per-user two-way sync](../0003-namespaces-object-storage-and-sync/ADR.md)
-- [ADR 0004: Cloud-agnostic `mise.toml` workstations, declarative `SandboxProvider` backends, and user-selectable mux sessions](../0004-workstations-sandboxes-and-remote-flows/ADR.md)
+- [ADR 0004: Sandboxes: Workstations, Infra-Agnostic Execution, Lifecycle, LLM Providers, and Secrets](../0004-sandboxes/ADR.md)

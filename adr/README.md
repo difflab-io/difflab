@@ -7,8 +7,9 @@ Records use a [MADR](https://adr.github.io/madr/)-derived format that compares o
 | [0001](0001-self-contained-web-vs-composable-containers/ADR.md) | proposed | Self-contained `difflab-web` with injected execution adapters vs. composable containers |
 | [0002](0002-org-team-workspace-taxonomy/ADR.md) | proposed | Organization, Team, and Workspace taxonomy with zero-ceremony local mode and seamless local-to-cloud crossover |
 | [0003](0003-namespaces-object-storage-and-sync/ADR.md) | proposed | Unified personal and org namespaces, UUID-scoped object storage with per-user org isolation, and brokered two-way sync |
-| [0004](0004-workstations-sandboxes-and-remote-flows/ADR.md) | proposed | Cloud-agnostic `mise.toml` workstations (`difflab sandbox bootstrap`), declarative remote `SandboxProvider` backends (`gce`, `ssh-pool`, `webhook`/`script` hooks), and user-selectable mux backends (`herdr`/`tmux`) |
+| [0004](0004-sandboxes/ADR.md) | proposed | Sandboxes: declarative `mise.toml` environments, infra-agnostic `SandboxProvider` & `MuxBackend`, lifecycle/SSH User CA/shutdown API, BYO LLM providers, and OAuth + Org/Team Vault secrets |
 | [0005](0005-inbound-webhooks-linear-and-github/ADR.md) | proposed | Verified `/api/webhooks/*` ingestion for Linear, Jira, GitHub, and GitLab in `difflab-web` via provider `WebhookAdapter`s, dual app/per-integration routes, idempotent PostgreSQL delivery logs, and async sandbox dispatch |
+| [0006](0006-remote-flows/ADR.md) | proposed | Remote flows: CLI dispatch (`dispatchFlowToSandbox`), user/org-scoped `difflab sync` store reconstruction, 15s heartbeat + `304` Web UI polling, and native Herdr/`ssh -t` attach |
 
 ## References
 

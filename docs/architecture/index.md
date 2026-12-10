@@ -185,6 +185,7 @@ flowchart LR
   VM -->|"15s difflab sync heartbeat"| Web
 ```
 
+- **Swappable compute mechanics (`SandboxProvider`):** `difflab-web`, the CLI, and `difflab-db` depend only on the 3-method `SandboxProvider` contract (`acquire`, `status`, `release`), selected declaratively via `DIFFLAB_SANDBOX_PROVIDER` (`webhook`, `ssh-pool`, `script`, or a future native backend). Deployments can swap persistent VMs, ephemeral microVMs/containers (Fly, E2B, Modal, Kubernetes), Spot VMs, or bare-metal Tailscale pools without changing Difflab OSS code or schema (see [ADR 0004](../../adr/0004-sandboxes/ADR.md) and [ADR 0006](../../adr/0006-remote-flows/ADR.md)).
 - **Declarative workstation layer:** Organizations store `mise.toml` (and optional `fnox.toml`) in `workstation_configs`; `utils/misex` layers mandatory platform env vars ahead of org tools.
 - **Zero-TOFU SSH transport:** `difflab-web` signs a short-lived (30-minute default) OpenSSH Ed25519 user certificate via pure `node:crypto` (`utils/sshx`) and returns the VM's host key so the CLI connects without interactive host-key prompts or static SSH keys.
 - **Multiplexer choice:** Users select `herdr` or `tmux` per invocation (`--mux`) or via `users.preferred_mux_backend`; remote runs start a background `difflab sync` heartbeat so `FLOW.md`, `PLAN.md`, `REVIEW.md`, and `logs.txt` stay visible in the Web UI.
