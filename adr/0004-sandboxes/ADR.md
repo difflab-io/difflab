@@ -134,9 +134,9 @@ stateDiagram-v2
   ready --> bootstrapping : POST /acquire (miseConfigSha256 mismatch)
   ready --> idle : no active SSH / mux activity
   idle --> ready : new SSH / POST /acquire
-  idle --> stopped : 30m local idle watchdog (shutdown -h now; disk preserved)
-  ready --> stopped : owner/admin POST /release (kill-switch; disk preserved)
-  stopped --> ready : POST /acquire (warm wake; disk reused)
+  idle --> stopped : 30m local idle watchdog (shutdown -h now, disk preserved)
+  ready --> stopped : owner/admin POST /release (kill-switch, disk preserved)
+  stopped --> ready : POST /acquire (warm wake, disk reused)
   stopped --> terminated : admin / retention cleanup (never self-terminated)
   terminated --> [*]
 ```
@@ -291,7 +291,7 @@ flowchart TD
 
   subgraph Sandbox["Remote Sandbox Host / VM"]
     Boot["difflab sandbox bootstrap (utils/misex + org mise.toml + fnox)"]
-    Mux["herdr or tmux (agent flow + OAuth/App & BYO LLM creds)"]
+    Mux["herdr or tmux (agent flow + OAuth/App and BYO LLM creds)"]
     Watch["Local Idle Watchdog (30m shutdown -h now)"]
     Sync["15s difflab sync heartbeat (sync-only token)"]
     Boot --> Mux
@@ -346,11 +346,11 @@ sequenceDiagram
   API-->>CLI: SandboxHandle (transport, mux, status, needsBootstrap)
   CLI->>VM: Zero-TOFU SSH (cert + pinned hostPublicKey)
   opt needsBootstrap == true
-    CLI->>VM: difflab sandbox bootstrap --instance <instanceName>
+    CLI->>VM: difflab sandbox bootstrap --instance INSTANCE
   end
-  CLI->>VM: Launch flow in herdr/tmux + 15s difflab sync heartbeat
-  Note over VM: Routine stop: local 30m idle watchdog (no control-plane token on VM)
-  Note over API: Force stop / kill task: org admin or sandbox owner calls POST /:id/release
+  CLI->>VM: Launch flow in herdr or tmux + 15s difflab sync heartbeat
+  Note over VM: Routine stop via local 30m idle watchdog (no control-plane token on VM)
+  Note over API: Force stop via org admin or sandbox owner calling POST /api/sandboxes/id/release
 ```
 
 - **Attach, store reconstruction, and flow progress:** Detailed in [ADR 0005: Remote Flows](../0005-remote-flows/ADR.md) (CLI dispatch, inbound webhooks, scoped `difflab sync`, 15s heartbeat + `304` polling, `FLOW.md` execution metadata, and `difflab sandbox attach`).

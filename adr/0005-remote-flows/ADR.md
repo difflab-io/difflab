@@ -182,20 +182,20 @@ sequenceDiagram
   participant VM as Remote Sandbox VM
   participant Obj as S3 / GCS + Postgres
 
-  User->>CLI: difflab flow go autospec -p "..." --remote
+  User->>CLI: difflab flow go autospec -p prompt --remote
   CLI->>API: POST /api/sandboxes/acquire (org, workspace, pubkey, mux, flowRunId)
   API-->>CLI: SandboxHandle (cert, hostPublicKey, mux, needsBootstrap)
   CLI->>CLI: Write cert, known_hosts, ssh/config (0600) + local FLOW.md metadata
-  CLI->>VM: Zero-TOFU SSH -> start herdr/tmux session
+  CLI->>VM: Zero-TOFU SSH -> start herdr or tmux session
   opt needsBootstrap == true
-    VM->>VM: difflab sandbox bootstrap --instance <name>
+    VM->>VM: difflab sandbox bootstrap --instance INSTANCE
   end
   VM->>Obj: Initial difflab sync (scoped orgId + userId)
-  VM->>VM: Agent executes /difflab-flow go <flow> (writes FLOW.md, PLAN.md, REVIEW.md, logs.txt)
+  VM->>VM: Agent executes /difflab-flow go FLOW (writes FLOW.md, PLAN.md, REVIEW.md, logs.txt)
   loop Every 15s + on trap EXIT
     VM->>Obj: difflab sync (delta upload, sync-only token)
   end
-  Note over VM: VM holds no control-plane lifecycle token; routine stop is local idle shutdown
+  Note over VM: VM holds no control-plane lifecycle token and routine stop is local idle shutdown
 ```
 
 - **Prompt inputs:** `difflab flow go <flow> [prompt...] [-p [text]]` accepts positional text, `-p "<text>"`, or multi-line stdin (`-p` / `-p -`), building `/difflab-flow go <flow>\n\n<prompt>` for the remote agent.
