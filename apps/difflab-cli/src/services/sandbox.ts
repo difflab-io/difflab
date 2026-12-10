@@ -501,9 +501,9 @@ async function hasLocalCloudCredentials(home?: string): Promise<boolean> {
 
 function wrapCommandWithSyncHeartbeat(command: string, syncCommand: string): string {
   const script = [
-    `(while true; do sleep 15; ${syncCommand} >/dev/null 2>&1 || true; done) &`,
+    `(while true; do sleep 15; (${syncCommand}) >/dev/null 2>&1 || true; done) &`,
     'SYNC_PID=$!',
-    `trap 'kill $SYNC_PID 2>/dev/null || true; ${syncCommand} >/dev/null 2>&1 || true' EXIT`,
+    `trap 'kill $SYNC_PID 2>/dev/null || true; (${syncCommand}) >/dev/null 2>&1 || true' EXIT`,
     command,
   ].join('\n')
   return `bash -lc '${script.replaceAll("'", "'\\''")}'`
