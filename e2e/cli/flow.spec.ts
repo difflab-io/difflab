@@ -164,6 +164,7 @@ describe('When a user launches a flow', () => {
     let logsText = ''
 
     beforeAll(async () => {
+      await removeWorkstationContainers()
       ctx = await createE2EContext('cli', 'flow', 'local-docker')
       repoDir = join(ctx.difflabHome, 'repo')
       await mkdir(repoDir, { recursive: true })
@@ -185,13 +186,16 @@ describe('When a user launches a flow', () => {
           env: { HOME: ctx.difflabHome },
         },
       )
-      expect(res.exitCode).toBe(0)
+      if (res.exitCode !== 0) {
+        throw new Error(`docker flow failed: ${res.stderr || res.stdout}`)
+      }
       flowFile = extractFlowFilePath(res.stdout)
       flowMarkdown = await readFile(flowFile, 'utf8')
       logsText = await readFile(join(dirname(flowFile), 'logs.txt'), 'utf8')
     }, 60_000)
 
     afterAll(async () => {
+      await removeWorkstationContainers()
       await ctx?.cleanup()
     })
 
@@ -289,5 +293,25 @@ async function isDockerAvailable(): Promise<boolean> {
     return true
   } catch {
     return false
+  }
+}
+
+async function removeWorkstationContainers(): Promise<void> {
+  try {
+    const { stdout } = await execFileAsync('docker', [
+      'ps',
+      '-aq',
+      '--filter',
+      'name=difflab-workstation-',
+    ])
+    const ids = stdout
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    if (ids.length > 0) {
+      await execFileAsync('docker', ['rm', '-f', ...ids])
+    }
+  } catch {
+    // Ignore cleanup errors when no workstation containers exist.
   }
 }

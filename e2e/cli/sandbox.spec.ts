@@ -94,6 +94,7 @@ describe('When a user provisions a persistent sandbox', () => {
     let flowMarkdown = ''
 
     beforeAll(async () => {
+      await removeWorkstationContainers()
       ctx = await createE2EContext('cli', 'sandbox', 'local-docker')
       repoDir = join(ctx.difflabHome, 'repo')
       await mkdir(repoDir, { recursive: true })
@@ -115,7 +116,9 @@ describe('When a user provisions a persistent sandbox', () => {
           env: { HOME: ctx.difflabHome },
         },
       )
-      expect(first.exitCode).toBe(0)
+      if (first.exitCode !== 0) {
+        throw new Error(`first docker flow failed: ${first.stderr || first.stdout}`)
+      }
       containerIdFirst = await inspectWorkstationContainerId()
 
       const second = await ctx.runCli(
@@ -135,7 +138,9 @@ describe('When a user provisions a persistent sandbox', () => {
           env: { HOME: ctx.difflabHome },
         },
       )
-      expect(second.exitCode).toBe(0)
+      if (second.exitCode !== 0) {
+        throw new Error(`second docker flow failed: ${second.stderr || second.stdout}`)
+      }
       containerIdSecond = await inspectWorkstationContainerId()
 
       const match = /->\s+(.+FLOW\.md)/.exec(first.stdout)
@@ -143,6 +148,7 @@ describe('When a user provisions a persistent sandbox', () => {
     }, 60_000)
 
     afterAll(async () => {
+      await removeWorkstationContainers()
       await ctx?.cleanup()
     })
 
@@ -306,4 +312,24 @@ async function inspectWorkstationContainerId(): Promise<string> {
     'name=difflab-workstation-',
   ])
   return stdout.trim().split('\n')[0] ?? ''
+}
+
+async function removeWorkstationContainers(): Promise<void> {
+  try {
+    const { stdout } = await execFileAsync('docker', [
+      'ps',
+      '-aq',
+      '--filter',
+      'name=difflab-workstation-',
+    ])
+    const ids = stdout
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    if (ids.length > 0) {
+      await execFileAsync('docker', ['rm', '-f', ...ids])
+    }
+  } catch {
+    // Ignore cleanup errors when no workstation containers exist.
+  }
 }
