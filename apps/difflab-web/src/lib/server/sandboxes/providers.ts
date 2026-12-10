@@ -16,6 +16,7 @@ export type ProviderAcquireInput = {
   readonly muxBackend: MuxBackend
   readonly muxSession: string
   readonly flowRunId?: string
+  readonly needsBootstrap?: boolean
 }
 
 /** Compute-layer coordinates returned by a `SandboxProvider` prior to SSH User CA signing. */

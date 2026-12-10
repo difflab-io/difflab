@@ -2,13 +2,14 @@
 
 - **Status:** proposed
 - **Deciders:** Difflab maintainers
-- **Date:** 2026-12-07
+- **Date:** 2026-12-09
 
 ## Context and Problem Statement
 
 Difflab needs reproducible workstations ("devenvs") across local machines, hosted GCE VMs, and self-hosted clouds without forcing self-hosters to fork `difflab-web`. [ADR 0001](../0001-self-contained-web-vs-composable-containers/ADR.md) left the remote runner contract undefined.
 
 We must decouple three layers:
+
 1. **Workstation setup:** Org `mise.toml` (and optional `fnox.toml`) + mandatory base tools.
 2. **Compute lifecycle:** Provisioning or connecting to SSH-reachable hosts (`SandboxProvider`).
 3. **Session multiplexing:** User-selected `herdr` or `tmux` for every flow and SSH attach.
@@ -175,6 +176,7 @@ erDiagram
   sandboxes ||--o{ sandbox_sessions : runs
   workspaces ||--o{ sandbox_sessions : scopes
   users ||--o{ sandbox_sessions : launches
+  organizations ||--o{ org_vault_secrets : stores_optional
 
   workstation_configs {
     uuid id PK
@@ -211,49 +213,58 @@ erDiagram
     text flow_run_id "nullable"
     text status "active or ended"
   }
+  org_vault_secrets {
+    uuid id PK
+    uuid organization_id FK
+    uuid team_id FK "nullable; future team override"
+    text key "UPPER_SNAKE_CASE"
+    text ciphertext "AES-256-GCM; plaintext never returned"
+    text kms_key_ref "nullable"
+    uuid updated_by_user_id FK
+  }
 ```
 
-- **PostgreSQL (`libs/difflab-db`):** `workstation_configs`, `sandboxes`, `sandbox_sessions` (all `organization_id` RLS), plus `users.preferred_mux_backend`.
+- **PostgreSQL (`libs/difflab-db`):** `workstation_configs`, `sandboxes`, `sandbox_sessions`, and optional `org_vault_secrets` (all `organization_id` RLS), plus `users.preferred_mux_backend`.
 - **Deployment env / secret store (outside DB):** `DIFFLAB_SANDBOX_PROVIDER`, cloud credentials, `ssh-pool` hosts, `webhook` secrets, and the SSH User CA private key.
 - **Local mode (`local.sqlite`):** Stores only local mux preference.
 
 ### 6. Interfaces and declarative config
 
 ```ts
-type MuxBackend = "herdr" | "tmux";
+type MuxBackend = 'herdr' | 'tmux'
 
 interface SandboxAcquireInput {
-  orgId: string;
-  workspaceKey: string;
-  userId: string;
-  instanceName: string;
-  mergedMiseToml: string;
-  muxBackend: MuxBackend;
-  clientPublicKey: string;
-  flowRunId?: string;
+  orgId: string
+  workspaceKey: string
+  userId: string
+  instanceName: string
+  mergedMiseToml: string
+  muxBackend: MuxBackend
+  clientPublicKey: string
+  flowRunId?: string
 }
 
 interface SandboxHandle {
-  sandboxId: string;
-  instanceName: string;
+  sandboxId: string
+  instanceName: string
   transport: {
-    kind: "ssh";
-    host: string;
-    port: number;
-    user: string;
-    hostPublicKey: string;
-    signedUserCert: string;
-    proxyCommand?: string;
-  };
-  mux: { backend: MuxBackend; session: string; attachCommand: string };
-  status: "ready" | "bootstrapping";
+    kind: 'ssh'
+    host: string
+    port: number
+    user: string
+    hostPublicKey: string
+    signedUserCert: string
+    proxyCommand?: string
+  }
+  mux: { backend: MuxBackend; session: string; attachCommand: string }
+  status: 'ready' | 'bootstrapping'
 }
 
 interface SandboxProvider {
-  readonly kind: "gce" | "ssh-pool" | "webhook" | "script";
-  acquire(input: SandboxAcquireInput): Promise<SandboxHandle>;
-  status(sandboxId: string): Promise<"ready" | "stopped" | "missing">;
-  release(sandboxId: string): Promise<void>;
+  readonly kind: 'gce' | 'ssh-pool' | 'webhook' | 'script'
+  acquire(input: SandboxAcquireInput): Promise<SandboxHandle>
+  status(sandboxId: string): Promise<'ready' | 'stopped' | 'missing'>
+  release(sandboxId: string): Promise<void>
 }
 ```
 
@@ -287,6 +298,38 @@ signing_secret_env = "DIFFLAB_SANDBOX_WEBHOOK_SECRET"
 command = "/usr/local/bin/my-sandbox-hook" # JSON stdin -> JSON stdout
 ```
 
+### 7. Control-plane API, shutdown ownership, sessions, and secrets
+
+All control-plane routes live under `/api/sandboxes/*`, enforce authentication and org membership, and map database rows through dedicated DTO mappers (`workstationConfigDTO`, `vaultSecretMetaDTO`).
+
+| Endpoint | Allowed callers | Purpose and lifecycle ownership |
+| --- | --- | --- |
+| `POST /api/sandboxes/acquire` | Authenticated org member | Provision or wake the caller's sandbox (`findUserSandbox`), sign a 15–60m least-privilege SSH User CA cert (`permit-pty`, `permit-user-rc`, `permit-port-forwarding`; no X11 or agent forwarding), and create an `active` `sandbox_sessions` row. |
+| `GET /api/sandboxes/:id/status` | Sandbox owner, org admin, or runner | Return live host status (`provisioning`, `bootstrapping`, `ready`, `stopped`, `terminated`) and active session count. |
+| `POST /api/sandboxes/:id/release` | Sandbox process manager / runner token, sandbox owner, or org admin | Stop or release a sandbox. Routine stops are initiated by the VM idle watchdog or process manager—not arbitrary org members. |
+| `GET /api/sandboxes/:id/sessions` | Sandbox owner, org admin, or runner | List `active` and `ended` `sandbox_sessions` for the sandbox so CLI attach and Web UI can display running flows. |
+| `POST /api/sandboxes/:id/sessions/:sessionId/end` | Sandbox process manager / `trap EXIT` hook, session owner, or org admin | Mark a `sandbox_sessions` row `ended` with `ended_at` when a flow exits. |
+| `GET /api/sandboxes/workstations/:orgSlug` | Authenticated org member | Fetch the org `mise.toml`, `fnox.toml`, and `sha256` (no plaintext secrets). |
+| `PUT /api/sandboxes/workstations/:orgSlug` | Org `owner` or `admin` only | Update org `mise.toml` / `fnox.toml`, recompute `sha256`, and trigger convergence (`difflab sandbox bootstrap`) on next `acquire` when a sandbox's `mise_config_sha256` mismatches. |
+| `GET/PUT/DELETE /api/sandboxes/vault/:orgSlug` | Org `owner` or `admin` only (optional) | Write-only metadata list, encrypt-and-store, and delete for `org_vault_secrets`; plaintext values are never returned over HTTP. |
+
+#### Secrets and vault strategy
+
+- **OAuth and App integrations:** GitHub, issue trackers (Linear/Jira), and MCP servers authenticate via OAuth or GitHub App installation tokens rather than static secrets.
+- **Org/Team Vault (`org_vault_secrets` + `fnox`):** Required for customer cloud environments (AWS, GCP, Azure, Vercel) and BYO LLM provider keys (OpenRouter, Anthropic, OpenAI). Secrets are write-only and encrypted at rest via AES-256-GCM with a mandatory `DIFFLAB_ENCRYPTION_KEY` or KMS key (never a hardcoded fallback, and platform LLM keys are never shared across tenants). A dedicated Vault UI and optional `team_id` overrides follow up on the existing write-only API.
+
+#### Shutdown and process-manager boundary
+
+```mermaid
+flowchart LR
+  Idle["VM idle watchdog (30m)"] -->|"signed runner token"| Release["POST /api/sandboxes/:id/release"]
+  Exit["Flow trap EXIT / process manager"] -->|"scoped token"| EndSess["POST /api/sandboxes/:id/sessions/:sessionId/end"]
+  Admin["Sandbox owner / Org admin"] -->|"explicit force stop"| Release
+  Release --> Provider["SandboxProvider.release() -> stop VM"]
+```
+
+- Regular org members cannot stop another user's sandbox. Routine shutdown is driven by the VM's idle watchdog (default 30 minutes on GCE) or the sandbox process manager reporting session exit, with explicit `release` restricted to the sandbox owner, org admins, or the authenticated runner.
+
 ### Positive Consequences
 
 - Zero-fork self-hosting across any cloud (`ssh-pool`, `webhook`, `script`, `gce`).
@@ -311,6 +354,10 @@ command = "/usr/local/bin/my-sandbox-hook" # JSON stdin -> JSON stdout
 - Idle-shutdown signal and default timeout on GCE VMs.
 - Workspace-level `mise.toml` merge precedence when added later.
 - Future workstation extensions via `difflab sandbox bootstrap` (e.g., optional dotfiles/preconfigured `nvim` bundle and headless `lgtm`).
+
+## Decision History
+
+- **2026-12-09 (clarification):** Extended ADR 0004 with Section 7 specifying the `/api/sandboxes/*` control-plane API contract, caller authorization boundaries, sandbox process-manager/idle-watchdog shutdown ownership, `sandbox_sessions` lifecycle endpoints, `mise_config_sha256` mismatch convergence, least-privilege SSH cert extensions, and the OAuth/BYO-first vs. optional write-only Org Vault secrets model.
 
 ## References
 

@@ -32,6 +32,7 @@ export const acquireSandboxResponseSchema = z.strictObject({
     attachCommand: z.string().min(1),
   }),
   status: z.enum(['ready', 'bootstrapping']),
+  needsBootstrap: z.boolean().optional(),
 })
 
 /** Response schema for `GET /api/sandboxes/:id/status`. */

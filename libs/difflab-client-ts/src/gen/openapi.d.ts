@@ -3202,6 +3202,7 @@ export interface operations {
                         };
                         /** @enum {string} */
                         status: "ready" | "bootstrapping";
+                        needsBootstrap?: boolean;
                     };
                 };
             };

@@ -55,6 +55,7 @@ export type SandboxHandle = {
     readonly attachCommand: string
   }
   readonly status: 'ready' | 'bootstrapping'
+  readonly needsBootstrap: boolean
 }
 
 /** Injectable options for `SandboxService`. */
@@ -233,6 +234,10 @@ export class SandboxService {
     const user = await db.users.getUserById(session.userId)
     const muxBackend: MuxBackend = req.muxBackend ?? user?.preferredMuxBackend ?? 'herdr'
     const workstation = await db.sandboxes.getWorkstationConfig(org.id)
+    const existingSandbox = await db.sandboxes.findUserSandbox(org.id, session.userId)
+    const targetMiseSha = workstation?.sha256 ?? null
+    const needsBootstrap =
+      targetMiseSha !== null && existingSandbox?.miseConfigSha256 !== targetMiseSha
     const instanceName = buildSandboxInstanceName(org.slug, session.userId)
     const mergedMiseToml = mergeWorkstationMiseToml(workstation?.miseToml ?? '', instanceName)
     const muxSession = sanitizeMuxSessionName(
@@ -250,6 +255,7 @@ export class SandboxService {
       muxBackend,
       muxSession,
       flowRunId: req.flowRunId,
+      needsBootstrap,
     })
 
     const signedUserCert = await signOpenSshUserCertificate({
@@ -313,6 +319,7 @@ export class SandboxService {
         attachCommand: buildMuxAttachCommand(muxBackend, muxSession),
       },
       status: acquired.status,
+      needsBootstrap,
     }
   }
 

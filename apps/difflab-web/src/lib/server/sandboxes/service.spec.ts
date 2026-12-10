@@ -158,6 +158,8 @@ describe('given SandboxService on PostgreSQL', () => {
 
       // Assert
       expect(herdrHandle.sandboxId).toBe(tmuxHandle.sandboxId)
+      expect(herdrHandle.needsBootstrap).toBe(true)
+      expect(tmuxHandle.needsBootstrap).toBe(false)
       expect(herdrHandle.transport.signedUserCert).toStartWith('ssh-ed25519-cert-v01@openssh.com ')
       expect(herdrHandle.transport.hostPublicKey).toBe(
         'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHostKey',
@@ -203,6 +205,30 @@ describe('given SandboxService on PostgreSQL', () => {
       ).rejects.toThrow(SandboxProviderUnavailableError)
       const afterCount = existing ? (await db.sandboxes.listSandboxSessions(existing.id)).length : 0
       expect(afterCount).toBe(beforeCount)
+    })
+
+    it('when org mise.toml changes after a previous acquire, then the next acquire flags needsBootstrap and updates miseConfigSha256', async () => {
+      // Arrange
+      const provider = new SshPoolSandboxProvider({
+        hosts: ['box-1.tailnet.ts.net'],
+        hostPublicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHostKey',
+      })
+      const service = new SandboxService({ db, provider, sshCaPrivateKeyPem: caPrivateKeyPem })
+      const updatedConfig = await service.upsertWorkstationConfig(memberSession, 'acme-sandboxes', {
+        miseToml: '[tools]\nagy = "latest"\nbun = "1.4.2"\n',
+      })
+
+      // Act
+      const reacquired = await service.acquire(memberSession, {
+        orgSlug: 'acme-sandboxes',
+        workspaceKey: 'DIFFLAB',
+        clientPublicKey: clientPubKey,
+      })
+      const sandbox = await db.sandboxes.findUserSandbox(orgId, memberSession.userId!)
+
+      // Assert
+      expect(reacquired.needsBootstrap).toBe(true)
+      expect(sandbox?.miseConfigSha256).toBe(updatedConfig.sha256)
     })
   })
 

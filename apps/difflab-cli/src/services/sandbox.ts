@@ -49,6 +49,7 @@ export type RemoteSandboxHandle = {
     readonly attachCommand: string
   }
   readonly status: 'ready' | 'bootstrapping'
+  readonly needsBootstrap?: boolean
 }
 
 /** Options for acquiring a remote sandbox over HTTPS from `difflab-web`. */
@@ -397,10 +398,14 @@ export async function dispatchFlowToSandbox(
     )
 
     const mux = createMuxAdapter(acquired.handle.mux.backend)
+    const bootstrapStep = acquired.handle.needsBootstrap
+      ? [`difflab sandbox bootstrap --instance ${JSON.stringify(acquired.handle.instanceName)}`]
+      : []
     const wrappedRemoteCmd = [
       '(while true; do sleep 15; difflab sync >/dev/null 2>&1 || true; done) &',
       'SYNC_PID=$!',
       "trap 'kill $SYNC_PID 2>/dev/null || true; difflab sync >/dev/null 2>&1 || true' EXIT",
+      ...bootstrapStep,
       options.command,
     ].join('\n')
     const remoteShell = mux.remoteLaunchShellCommand(
