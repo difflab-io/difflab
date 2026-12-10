@@ -24,7 +24,7 @@ run = "bunx --no-install playwright install chromium"
 
 [tasks.test]
 description = "Run outside-in E2E specs for difflab-web (including /api/* and deployed web)"
-depends = ["install", "//apps/difflab-web:build"]
+depends = ["install", "playwright:install", "//apps/difflab-web:build"]
 dir = "{{ config_root }}"
 run = "bun test --timeout 180000 ."
 
