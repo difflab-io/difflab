@@ -35,4 +35,5 @@ jobs:
         with:
           flow: on-merge
           release: auto
-          install-premise: build
+          install-premise: pre-built
+          premise-version: v0.4.2

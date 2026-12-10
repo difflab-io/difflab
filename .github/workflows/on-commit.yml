@@ -39,4 +39,5 @@ jobs:
         with:
           flow: on-commit
           release: auto
-          install-premise: build
+          install-premise: pre-built
+          premise-version: v0.4.2
