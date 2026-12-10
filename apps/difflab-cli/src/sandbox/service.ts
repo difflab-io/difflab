@@ -211,8 +211,18 @@ export class SandboxService {
         : []
       const remoteLogFile = `/tmp/${acquired.handle.mux.session}.log`
       const wsKey = remoteConfig.workspaceKey
+      const bypassHeader = this.env.DIFFLAB_E2E_BYPASS_HEADER?.trim()
+      const bypassValue = this.env.DIFFLAB_E2E_BYPASS_VALUE?.trim()
+      const bypassExports =
+        bypassHeader && bypassValue
+          ? [
+              `export DIFFLAB_E2E_BYPASS_HEADER=${JSON.stringify(bypassHeader)}`,
+              `export DIFFLAB_E2E_BYPASS_VALUE=${JSON.stringify(bypassValue)}`,
+            ]
+          : []
       const wrappedRemoteCmd = [
         'export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$HOME/.bun/bin:$PATH"',
+        ...bypassExports,
         `REMOTE_WS_DIR="$HOME/.difflab/workspaces/${wsKey}"`,
         'REMOTE_REPO_DIR="$(find "$REMOTE_WS_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1)"',
         'if [[ -z "$REMOTE_REPO_DIR" ]]; then REMOTE_REPO_DIR="$REMOTE_WS_DIR/remote"; fi',
