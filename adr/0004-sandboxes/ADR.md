@@ -98,7 +98,7 @@ flowchart LR
 
 ##### Pros
 
-- Every developer's own machine acts as a zero-cost, offline-capable sandbox by running Difflab flows inside an isolated Herdr session named `difflab` (keeping agent runs separate from the developer's main Herdr session, with optional `difflab sync` to the org Web UI).
+- Every developer's own machine acts as a zero-cost sandbox by running Difflab flows inside an isolated Herdr session named `difflab` across **all three deployment modes**: offline local mode, self-hosted `difflab-web` (local launch with `difflab sync`, or remote dispatch over Tailscale/`ssh-pool`), and hosted SaaS (`difflab-io`, syncing artifacts into the same org UI alongside cloud VMs).
 - Zero-fork self-hosting across any cloud or on-prem host (`ssh-pool`, `webhook`, `script`, or hosted `gce`).
 - `herdr` and `tmux` work identically on local host, local Docker (`~` mounted), and remote VMs.
 - Keeps cloud-specific GCE/Cloud Run provisioning cleanly isolated in `openbase` and `difflab-io` per [ADR 0001](../0001-self-contained-web-vs-composable-containers/ADR.md).
