@@ -207,6 +207,7 @@ export class SandboxService {
         ? [`difflab sandbox bootstrap --instance ${JSON.stringify(acquired.handle.instanceName)}`]
         : []
       const wrappedRemoteCmd = [
+        'export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$HOME/.bun/bin:$PATH"',
         '(while true; do sleep 15; difflab sync >/dev/null 2>&1 || true; done) &',
         'SYNC_PID=$!',
         "trap 'kill $SYNC_PID 2>/dev/null || true; difflab sync >/dev/null 2>&1 || true' EXIT",
@@ -336,12 +337,24 @@ export function formatFlowExecutionLine(input: {
   return `- **Execution:** local (${input.localMode ?? 'host'}, mux \`${input.muxBackend}\`, session \`${input.session}\`)`
 }
 
-/** Build the default `agy -p ...` command for a flow launch, single-quoting multi-line prompts for POSIX shells. */
+/** Build the default agent CLI command for a flow launch, auto-selecting `agy`, `opencode`, or `claude`. */
 export function buildFlowCommand(flowName: string, prompt?: string): string {
   const trimmed = prompt?.trim()
   const header = `/difflab-flow go ${flowName}`
   const fullPrompt = trimmed ? `${header}\n\n${trimmed}` : header
-  return `agy -p '${fullPrompt.replace(/'/g, "'\\''")}'`
+  const quoted = `'${fullPrompt.replace(/'/g, "'\\''")}'`
+  return [
+    'if command -v agy >/dev/null 2>&1; then',
+    `  agy -p ${quoted}`,
+    'elif command -v opencode >/dev/null 2>&1; then',
+    `  opencode run ${quoted} < /dev/null`,
+    'elif command -v claude >/dev/null 2>&1; then',
+    `  claude -p ${quoted}`,
+    'else',
+    '  echo "No supported coding agent CLI found on PATH (expected agy, opencode, or claude)" >&2',
+    '  exit 127',
+    'fi',
+  ].join('\n')
 }
 
 /** Read a multi-line prompt from stdin (interactive TTY or piped/heredoc). */

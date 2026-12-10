@@ -46,6 +46,6 @@ export class HerdrMuxAdapter implements MuxAdapter {
     const scriptPath = `/tmp/difflab-${safe}.sh`
     const encoded = Buffer.from(command, 'utf8').toString('base64')
     const cwdExpr = cwd === '$HOME' ? '"$HOME"' : shellQuote(cwd)
-    return `printf '%s' ${shellQuote(encoded)} | base64 -d > ${scriptPath} && chmod 700 ${scriptPath} && cd ${cwdExpr} && (command -v herdr >/dev/null 2>&1 && herdr session start --name ${safe} --cwd ${cwdExpr} >/dev/null 2>&1 || true) && nohup bash ${scriptPath} >/tmp/${safe}.log 2>&1 &`
+    return `printf '%s' ${shellQuote(encoded)} | base64 -d > ${scriptPath} && chmod 700 ${scriptPath} && cd ${cwdExpr} && (command -v herdr >/dev/null 2>&1 && herdr session start --name ${safe} --cwd ${cwdExpr} >/dev/null 2>&1 || true) && nohup bash -l ${scriptPath} >/tmp/${safe}.log 2>&1 &`
   }
 }

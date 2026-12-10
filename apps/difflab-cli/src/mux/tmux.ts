@@ -35,6 +35,6 @@ export class TmuxMuxAdapter implements MuxAdapter {
     const scriptPath = `/tmp/difflab-${safe}.sh`
     const encoded = Buffer.from(command, 'utf8').toString('base64')
     const cwdExpr = cwd === '$HOME' ? '"$HOME"' : shellQuote(cwd)
-    return `printf '%s' ${shellQuote(encoded)} | base64 -d > ${scriptPath} && chmod 700 ${scriptPath} && (tmux has-session -t ${safe} 2>/dev/null || tmux new-session -d -s ${safe} -c ${cwdExpr}) && tmux send-keys -t ${safe} "bash ${scriptPath}" C-m`
+    return `printf '%s' ${shellQuote(encoded)} | base64 -d > ${scriptPath} && chmod 700 ${scriptPath} && (tmux has-session -t ${safe} 2>/dev/null || tmux new-session -d -s ${safe} -c ${cwdExpr}) && tmux send-keys -t ${safe} "bash -l ${scriptPath}" C-m`
   }
 }
