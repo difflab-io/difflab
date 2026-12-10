@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import {
   bootstrapWorkstation,
   dispatchFlowToSandbox,
+  LOCAL_HERDR_SANDBOX_SESSION,
 } from '../../apps/difflab-cli/src/services/sandbox.js'
 
 // Setup -----------------------------------------------------------------------
@@ -91,11 +92,52 @@ bun "${gameScript}" > "${join(repoDir, 'result.txt')}"`
     // Assert
     expect(tmuxOutput).toBe('TIC_TAC_TOE_OK')
     expect(tmuxFlowMd).toContain('- **Execution:** local (host, mux `tmux`')
+    expect(tmuxRun.syncEnabled).toBe(false)
     expect(herdrOutput).toBe('TIC_TAC_TOE_OK')
-    expect(herdrFlowMd).toContain('- **Execution:** local (host, mux `herdr`')
+    expect(herdrRun.session).toBe(LOCAL_HERDR_SANDBOX_SESSION)
+    expect(herdrRun.syncEnabled).toBe(false)
+    expect(herdrFlowMd).toContain('- **Execution:** local (host, mux `herdr`, session `difflab`)')
 
     // Clean up tmux test session
     await execFileAsync('tmux', ['kill-session', '-t', tmuxRun.session]).catch(() => {})
+  })
+
+  it('when local credentials.json exists, then local herdr dispatch uses session difflab and triggers difflab sync on exit', async () => {
+    // Arrange: simulate a signed-in developer workstation with local credentials.json
+    const signedInHome = await mkdtemp(join(tmpdir(), 'difflab-e2e-signedin-home-'))
+    const syncMarker = join(repoDir, 'local-sync-triggered.txt')
+    const flowMarker = join(repoDir, 'local-signedin-flow.txt')
+    await writeFile(
+      join(signedInHome, 'credentials.json'),
+      JSON.stringify({ token: 'e2e-local-token', url: 'https://app.difflab.io' }),
+      'utf8',
+    )
+
+    try {
+      // Act
+      const run = await dispatchFlowToSandbox({
+        flowName: 'local-signedin-autospec',
+        command: `echo "LOCAL_FLOW_OK" > "${flowMarker}"`,
+        cwd: repoDir,
+        remote: false,
+        localMode: 'host',
+        muxBackend: 'herdr',
+        home: signedInHome,
+        syncCommand: `echo "SYNC_OK" > "${syncMarker}"`,
+      })
+      await waitForFile(flowMarker)
+      await waitForFile(syncMarker)
+      const flowMd = await readFile(run.flowFile, 'utf8')
+
+      // Assert
+      expect(run.session).toBe(LOCAL_HERDR_SANDBOX_SESSION)
+      expect(run.syncEnabled).toBe(true)
+      expect(flowMd).toContain('- **Execution:** local (host, mux `herdr`, session `difflab`)')
+      expect((await readFile(flowMarker, 'utf8')).trim()).toBe('LOCAL_FLOW_OK')
+      expect((await readFile(syncMarker, 'utf8')).trim()).toBe('SYNC_OK')
+    } finally {
+      await rm(signedInHome, { recursive: true, force: true })
+    }
   })
 })
 

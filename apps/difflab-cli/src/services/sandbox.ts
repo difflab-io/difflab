@@ -8,6 +8,9 @@ import { createMuxAdapter, normalizeMuxSession } from '../mux/adapter.js'
 
 // Constants -------------------------------------------------------------------
 const execFileAsync = promisify(execFile)
+
+/** Dedicated Herdr session name used when running Difflab flows in a local user-machine sandbox. */
+export const LOCAL_HERDR_SANDBOX_SESSION = 'difflab'
 const DEFAULT_LOCAL_DOCKER_IMAGE = 'debian:bookworm-slim'
 
 // Types -----------------------------------------------------------------------
@@ -75,6 +78,7 @@ export type DispatchFlowToSandboxOptions = {
   readonly dockerImage?: string
   readonly dockerContainerName?: string
   readonly home?: string
+  readonly syncCommand?: string
   readonly remoteConfig?: Omit<AcquireRemoteSandboxOptions, 'muxBackend' | 'flowRunId' | 'home'>
 }
 
@@ -84,6 +88,7 @@ export type DispatchFlowToSandboxResult = {
   readonly flowFile: string
   readonly executionLine: string
   readonly session: string
+  readonly syncEnabled?: boolean
   readonly handle?: RemoteSandboxHandle
 }
 
@@ -430,11 +435,17 @@ export async function dispatchFlowToSandbox(
     }
   }
 
+  const localSession = options.muxBackend === 'herdr' ? LOCAL_HERDR_SANDBOX_SESSION : session
+  const syncEnabled = await hasLocalCloudCredentials(options.home)
+  const localCommand = syncEnabled
+    ? wrapCommandWithSyncHeartbeat(options.command, options.syncCommand ?? 'difflab sync')
+    : options.command
+
   const executionLine = formatFlowExecutionLine({
     mode: 'local',
     localMode: options.localMode,
     muxBackend: options.muxBackend,
-    session,
+    session: localSession,
   })
   await writeFile(
     flowFile,
@@ -443,7 +454,7 @@ export async function dispatchFlowToSandbox(
   )
   await writeFile(
     logsFile,
-    `[${yymmdd}] Local (${options.localMode}) flow started in ${options.muxBackend}\n`,
+    `[${yymmdd}] Local (${options.localMode}) flow started in ${options.muxBackend} (session ${localSession})\n`,
     'utf8',
   )
 
@@ -460,17 +471,43 @@ export async function dispatchFlowToSandbox(
       containerName,
       'bash',
       '-lc',
-      options.command,
+      localCommand,
     ])
-    return { flowDir, flowFile, executionLine, session }
+    return { flowDir, flowFile, executionLine, session: localSession, syncEnabled }
   }
 
   const mux = createMuxAdapter(options.muxBackend)
-  await mux.launchCommand(session, options.command, options.cwd)
-  return { flowDir, flowFile, executionLine, session }
+  await mux.launchCommand(localSession, localCommand, options.cwd)
+  return { flowDir, flowFile, executionLine, session: localSession, syncEnabled }
 }
 
 // Helpers ---------------------------------------------------------------------
+async function hasLocalCloudCredentials(home?: string): Promise<boolean> {
+  if (process.env.DIFFLAB_API_TOKEN?.trim()) return true
+  const baseHome = home ?? process.env.DIFFLAB_HOME ?? homedir()
+  for (const candidate of [
+    join(baseHome, 'credentials.json'),
+    join(baseHome, '.difflab', 'credentials.json'),
+  ]) {
+    try {
+      const raw = await readFile(candidate, 'utf8')
+      if (raw.trim().length > 2) return true
+    } catch {
+      // Missing or unreadable credential file means offline/local-only mode.
+    }
+  }
+  return false
+}
+
+function wrapCommandWithSyncHeartbeat(command: string, syncCommand: string): string {
+  const script = [
+    `(while true; do sleep 15; ${syncCommand} >/dev/null 2>&1 || true; done) &`,
+    'SYNC_PID=$!',
+    `trap 'kill $SYNC_PID 2>/dev/null || true; ${syncCommand} >/dev/null 2>&1 || true' EXIT`,
+    command,
+  ].join('\n')
+  return `bash -lc '${script.replaceAll("'", "'\\''")}'`
+}
 function sanitizeContainerName(value: string): string {
   return value.toLowerCase().replaceAll(/[^a-z0-9_.-]+/g, '-') || 'dev'
 }
