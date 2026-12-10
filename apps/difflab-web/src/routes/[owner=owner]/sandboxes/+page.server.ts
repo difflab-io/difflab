@@ -1,5 +1,5 @@
 import { SandboxService } from '$lib/server/sandboxes/service.js'
-import { resolveUiOwner } from '$lib/server/ui-loader.js'
+import { resolveUiOwner } from '$lib/server/workspace/loader.js'
 import type { PageServerLoad } from './$types.js'
 
 // API -------------------------------------------------------------------------
