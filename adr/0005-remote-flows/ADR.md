@@ -12,7 +12,7 @@ Per [ADR 0001](../0001-self-contained-web-vs-composable-containers/ADR.md), `/ap
 
 ## Decision Drivers
 
-- **Local/remote parity:** The same `difflab flow go` command, `.difflab` symlink layout, MCP tools (`project_context`, `scaffold`, `log_append`), and flow definitions (`~/.difflab/flows/*.md`) must work unchanged locally and remotely.
+- **Local/remote parity:** The same `difflab flow go` command, `.difflab` symlink layout, MCP tools (`project_context`, `scaffold`, `log_append`), and flow definitions (`~/.difflab/flows/*.md`) work unchanged whether running in a developer's local machine sandbox (dedicated Herdr session `difflab` or local Docker) or on a remote VM.
 - **Fast, verified, idempotent webhook ingestion:** Acknowledge HTTP `2xx` within provider timeouts (e.g., GitHub 10s), verify every delivery before trusting payload fields, deduplicate retries in PostgreSQL, and support both 1-click multi-tenant App installs and zero-app manual webhook URLs.
 - **Zero stateful streaming or broker infra on Vercel:** Flow progress updates and async webhook handoffs must work cleanly on Vercel serverless without always-on OSS brokers or WebSockets.
 - **Strict tenant isolation on remote disk:** Remote sandboxes reconstruct only the caller's (or mapped bot actor's) `(organization_id, user_id)` store—never personal or other-org workspaces.

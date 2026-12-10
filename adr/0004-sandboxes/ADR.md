@@ -18,7 +18,7 @@ A complete sandbox design must resolve five coupled axes:
 
 ## Decision Drivers
 
-- **Zero-fork self-hosting:** Swap compute backends (`gce`, `ssh-pool`, `webhook`, `script`) purely via declarative config.
+- **Zero-fork self-hosting and local-machine parity:** Treat every developer's local machine (running flows inside a dedicated Herdr session named `difflab`, or local Docker / `tmux`) and remote compute backends (`gce`, `ssh-pool`, `webhook`, `script`) as sandboxes under one unified model, swapping remote backends purely via declarative config.
 - **Reproducible environments:** Organizations declare tools in `mise.toml` (and secret references in `fnox.toml`) layered opaquely on top of mandatory Difflab base tools (`difflab`, `diffbook`, `diffwiki`, `fnox`, `tmux`, `zinit`, `herdrcore`, `starship`).
 - **Orthogonal mux and local parity:** Users choose `herdr` or `tmux` independently of compute, with identical `.difflab` store semantics locally (`host` or `docker`) and remotely.
 - **Least-privilege security:** Short-lived zero-TOFU SSH User CA certificates, per-user sandbox isolation, zero control-plane lifecycle tokens on sandboxes (owner/admin-only kill-switch + local idle shutdown), and zero shared platform LLM keys.
@@ -80,7 +80,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  subgraph OSS["difflab (OSS)"]
+  subgraph Local["Local User Machine Sandbox (Default)"]
+    LCLI["difflab CLI"] --> LHerdr["Herdr session: difflab (or local Docker / tmux)"]
+    LHerdr -.->|"optional difflab sync"| Web
+  end
+  subgraph OSS["difflab (OSS Control Plane)"]
     CLI["CLI + MuxAdapter (herdr | tmux)"] --> Web["difflab-web SandboxService"]
     Web --> Prov["SandboxProvider Interface (ssh-pool | webhook | script)"]
   end
@@ -90,10 +94,11 @@ flowchart LR
   end
 ```
 
-#### Option 2A: Decoupled `SandboxProvider` + orthogonal `MuxBackend` + local `host`/`docker` parity
+#### Option 2A: Unified local + remote sandbox model (`local` Herdr session `difflab` / Docker + decoupled remote `SandboxProvider` + orthogonal `MuxBackend`)
 
 ##### Pros
 
+- Every developer's own machine acts as a zero-cost, offline-capable sandbox by running Difflab flows inside an isolated Herdr session named `difflab` (keeping agent runs separate from the developer's main Herdr session, with optional `difflab sync` to the org Web UI).
 - Zero-fork self-hosting across any cloud or on-prem host (`ssh-pool`, `webhook`, `script`, or hosted `gce`).
 - `herdr` and `tmux` work identically on local host, local Docker (`~` mounted), and remote VMs.
 - Keeps cloud-specific GCE/Cloud Run provisioning cleanly isolated in `openbase` and `difflab-io` per [ADR 0001](../0001-self-contained-web-vs-composable-containers/ADR.md).
@@ -311,11 +316,11 @@ flowchart TD
 flowchart TD
   Cmd["difflab flow go FLOW"] --> Flag{"--remote flag?"}
 
-  Flag -->|"No (Local, offline-capable)"| LocalMode{"Local mode?"}
-  LocalMode -->|"host (default)"| HostMux["Run directly in local herdr or tmux"]
+  Flag -->|"No (Local Machine Sandbox)"| LocalMode{"Local mode?"}
+  LocalMode -->|"host (default)"| HostMux["Run in dedicated local Herdr session: difflab (or tmux)"]
   LocalMode -->|"docker"| LocalDoc["Start/reuse local Docker (~ mounted) + bootstrap"]
-  LocalDoc --> DocMux["docker exec into container herdr or tmux"]
-  HostMux --> LocalDisk["Writes .difflab/ on disk (optional difflab sync)"]
+  LocalDoc --> DocMux["docker exec into container Herdr session: difflab (or tmux)"]
+  HostMux --> LocalDisk["Writes .difflab/ on disk (optional difflab sync -> org UI)"]
   DocMux --> LocalDisk
 
   Flag -->|"Yes (Remote)"| Acquire["POST /api/sandboxes/acquire (JWT + pubkey + mux)"]
@@ -381,7 +386,7 @@ erDiagram
     uuid id PK
     uuid organization_id FK
     uuid user_id FK "set in v1; nullable for future ephemeral"
-    text provider_kind "gce, ssh-pool, webhook, or script"
+    text provider_kind "local, gce, ssh-pool, webhook, or script"
     text external_id
     text instance_name "shown in starship prompt"
     text status "provisioning, bootstrapping, ready, stopped, terminated"
