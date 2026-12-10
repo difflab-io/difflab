@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFile, readFile } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 
-export * from './client/gitx.js'
+export * from './gitx-shared.js'
 
 // Types -----------------------------------------------------------------------
 /** A Git repository's local root, origin, and exclude file. */
