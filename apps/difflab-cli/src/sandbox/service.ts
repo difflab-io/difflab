@@ -209,11 +209,22 @@ export class SandboxService {
       const bootstrapStep = acquired.handle.needsBootstrap
         ? [`difflab sandbox bootstrap --instance ${JSON.stringify(acquired.handle.instanceName)}`]
         : []
+      const remoteLogFile = `/tmp/${acquired.handle.mux.session}.log`
+      const wsKey = remoteConfig.workspaceKey
       const wrappedRemoteCmd = [
         'export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$HOME/.bun/bin:$PATH"',
+        `REMOTE_WS_DIR="$HOME/.difflab/workspaces/${wsKey}"`,
+        'REMOTE_REPO_DIR="$(find "$REMOTE_WS_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1)"',
+        'if [[ -z "$REMOTE_REPO_DIR" ]]; then REMOTE_REPO_DIR="$REMOTE_WS_DIR/remote"; fi',
+        `REMOTE_FLOW_DIR="$REMOTE_REPO_DIR/flows/${runSlug}"`,
+        'mkdir -p "$REMOTE_FLOW_DIR"',
+        `cat <<'FLOWEOF' > "$REMOTE_FLOW_DIR/FLOW.md"\n# Flow run: ${options.flowName}\n\n- **Status:** in progress\n${executionLine}\nFLOWEOF`,
+        `printf '[%s] Remote flow started on %s\\n' ${JSON.stringify(yymmdd)} ${JSON.stringify(acquired.handle.instanceName)} >> "$REMOTE_FLOW_DIR/logs.txt"`,
+        'difflab sync >/dev/null 2>&1 || true',
         '(while true; do sleep 15; difflab sync >/dev/null 2>&1 || true; done) &',
         'SYNC_PID=$!',
-        "trap 'kill $SYNC_PID 2>/dev/null || true; difflab sync >/dev/null 2>&1 || true' EXIT",
+        `on_exit() { rc=$?; kill $SYNC_PID 2>/dev/null || true; if [[ $rc -ne 0 ]]; then sed -i.bak "s/- \\*\\*Status:\\*\\* in progress/- **Status:** failed (exit $rc)/" "$REMOTE_FLOW_DIR/FLOW.md" 2>/dev/null || true; rm -f "$REMOTE_FLOW_DIR/FLOW.md.bak"; printf '[%s] Remote flow failed (exit %s)\\n' ${JSON.stringify(yymmdd)} "$rc" >> "$REMOTE_FLOW_DIR/logs.txt"; tail -n 20 ${JSON.stringify(remoteLogFile)} >> "$REMOTE_FLOW_DIR/logs.txt" 2>/dev/null || true; fi; difflab sync >/dev/null 2>&1 || true; }`,
+        'trap on_exit EXIT',
         ...bootstrapStep,
         options.command,
       ].join('\n')
