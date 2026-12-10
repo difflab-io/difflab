@@ -9,7 +9,7 @@ import {
   type SandboxProvider,
 } from './providers.js'
 import { SandboxForbiddenError, SandboxService } from './service.js'
-import { generateEd25519Keypair } from './ssh-ca.js'
+import { generateEd25519Keypair } from 'utils/sshx'
 
 // Setup -----------------------------------------------------------------------
 let db: DifflabDb

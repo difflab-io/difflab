@@ -55,6 +55,10 @@ export function createSandboxRoutes(
         mux_backend: body.muxBackend,
       })
       const handle = await sandboxService.acquire(session, body)
+      annotateWideEvent({
+        sandbox_id: handle.sandboxId,
+        sandbox_status: handle.status,
+      })
       return c.json(handle)
     },
   )

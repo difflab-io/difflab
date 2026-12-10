@@ -16,6 +16,7 @@ import {
 } from 'utils/gitx'
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 import { MissingGlobalConfig, MissingRepoConfig, RepoStoreError } from './errors.js'
+import { SandboxService } from './sandbox/index.js'
 import { AuthService } from './services/auth.js'
 import { ArtifactSyncService } from './services/sync.js'
 import { WorkspaceService } from './services/workspace.js'
@@ -68,6 +69,7 @@ export type CliContext = {
   readonly client: DifflabClient | null
   readonly workspaces: WorkspaceService | null
   readonly sync: ArtifactSyncService | null
+  readonly sandbox: SandboxService
 }
 
 /** Resolved workspace and repository metadata returned to CLI commands and MCP tools. */
@@ -124,7 +126,14 @@ export function createCliContext(options: CliContextOptions = {}): CliContext {
         })
       : null
 
-  return { config, logger, auth, client, workspaces, sync }
+  const sandbox = SandboxService.withOptions({
+    config,
+    logger,
+    home: options.home,
+    env,
+  })
+
+  return { config, logger, auth, client, workspaces, sync, sandbox }
 }
 
 /** Run `fn` against remote `/api/*` by default (or overridden `DIFFLAB_API_URL`), or local SQLite when `DIFFLAB_MODE=local`. */

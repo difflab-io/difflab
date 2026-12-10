@@ -1,13 +1,21 @@
 import { execFile } from 'node:child_process'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import type { DifflabConfig } from 'difflab-config'
 import type { MuxBackend } from 'difflab-db'
+import { createAppLogger, type ILogLayer } from 'utils/logx'
 import { createMuxAdapter, normalizeMuxSession } from '../mux/adapter.js'
+import {
+  bootstrapWorkstation,
+  type BootstrapWorkstationOptions,
+  type BootstrapWorkstationResult,
+} from './bootstrap.js'
 import { ensureLocalDockerWorkstation } from './docker.js'
 import {
   acquireRemoteSandbox,
+  attachToRemoteSandbox,
   buildZeroTofuSshArgs,
   type AcquireRemoteSandboxOptions,
   type RemoteSandboxHandle,
@@ -20,6 +28,30 @@ const execFileAsync = promisify(execFile)
 export const LOCAL_HERDR_SANDBOX_SESSION = 'difflab'
 
 // Types -----------------------------------------------------------------------
+/** Dependencies injected into `SandboxService`. */
+export type SandboxServiceOptions = {
+  readonly config?: DifflabConfig
+  readonly logger?: ILogLayer
+  readonly home?: string
+  readonly env?: NodeJS.ProcessEnv
+  readonly fetchImpl?: typeof fetch
+}
+
+/** Options for acquiring a remote sandbox through `SandboxService`. */
+export type SandboxServiceAcquireOptions = {
+  readonly orgSlug?: string
+  readonly workspaceKey: string
+  readonly muxBackend?: MuxBackend
+  readonly flowRunId?: string
+  readonly apiUrl?: string
+  readonly token?: string
+}
+
+/** Options for attaching to a remote sandbox through `SandboxService`. */
+export type SandboxServiceAttachOptions = SandboxServiceAcquireOptions & {
+  readonly directSsh?: boolean
+}
+
 /** Options for dispatching a flow locally (`host` or `docker`) or remotely (`--remote`). */
 export type DispatchFlowToSandboxOptions = {
   readonly flowName: string
@@ -32,10 +64,14 @@ export type DispatchFlowToSandboxOptions = {
   readonly dockerContainerName?: string
   readonly home?: string
   readonly syncCommand?: string
+  readonly orgSlug?: string
+  readonly workspaceKey?: string
+  readonly apiUrl?: string
+  readonly token?: string
   readonly remoteConfig?: Omit<AcquireRemoteSandboxOptions, 'muxBackend' | 'flowRunId' | 'home'>
 }
 
-/** Execution summary returned by `dispatchFlowToSandbox`. */
+/** Execution summary returned by `SandboxService.dispatchFlow` / `dispatchFlowToSandbox`. */
 export type DispatchFlowToSandboxResult = {
   readonly flowDir: string
   readonly flowFile: string
@@ -46,6 +82,245 @@ export type DispatchFlowToSandboxResult = {
 }
 
 // API -------------------------------------------------------------------------
+/** Class-based CLI sandbox service with injected config, logger, home, and auth context. */
+export class SandboxService {
+  private readonly config?: DifflabConfig
+  private readonly logger: ILogLayer
+  private readonly home?: string
+  private readonly env: NodeJS.ProcessEnv
+  private readonly fetchImpl?: typeof fetch
+
+  private constructor(options: SandboxServiceOptions) {
+    this.config = options.config
+    this.logger = options.logger ?? createAppLogger('difflab-cli:sandbox')
+    this.home = options.home
+    this.env = options.env ?? process.env
+    this.fetchImpl = options.fetchImpl
+  }
+
+  /** Construct a `SandboxService` with injected CLI dependencies. */
+  static withOptions(options: SandboxServiceOptions = {}): SandboxService {
+    return new SandboxService(options)
+  }
+
+  /** Bootstrap the current workstation (`mise.toml`, optional `fnox.toml`, `starship` prompt). */
+  async bootstrap(
+    options: Omit<BootstrapWorkstationOptions, 'instanceName' | 'home'> & {
+      readonly instanceName?: string
+    } = {},
+  ): Promise<BootstrapWorkstationResult> {
+    const instanceName = options.instanceName?.trim() || hostname()
+    this.logger.withMetadata({ instanceName }).info('Bootstrapping workstation')
+    return await bootstrapWorkstation({
+      ...options,
+      instanceName,
+      home: this.home,
+    })
+  }
+
+  /** Acquire a remote sandbox using explicit overrides or the signed-in CLI config. */
+  async acquire(options: SandboxServiceAcquireOptions) {
+    const resolved = this.resolveRemoteCredentials(options)
+    this.logger
+      .withMetadata({ orgSlug: resolved.orgSlug, workspaceKey: resolved.workspaceKey })
+      .info('Acquiring remote sandbox')
+    return await acquireRemoteSandbox({
+      ...resolved,
+      muxBackend: options.muxBackend,
+      flowRunId: options.flowRunId,
+      home: this.home,
+      fetchImpl: this.fetchImpl,
+    })
+  }
+
+  /** Acquire and attach interactively to a remote sandbox mux session. */
+  async attach(options: SandboxServiceAttachOptions): Promise<{
+    readonly handle: RemoteSandboxHandle
+    readonly exitCode: number
+  }> {
+    const acquired = await this.acquire(options)
+    const exitCode = await attachToRemoteSandbox({
+      handle: acquired.handle,
+      keyPath: acquired.keyPath,
+      certPath: acquired.certPath,
+      knownHostsPath: acquired.knownHostsPath,
+      directSsh: options.directSsh,
+    })
+    return { handle: acquired.handle, exitCode }
+  }
+
+  /** Dispatch a Difflab flow locally (`host` or persistent `docker`) or remotely (`--remote`). */
+  async dispatchFlow(options: DispatchFlowToSandboxOptions): Promise<DispatchFlowToSandboxResult> {
+    const home = options.home ?? this.home
+    const now = new Date()
+    const yymmdd = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
+    const runSlug = `${yymmdd}-${normalizeMuxSession(options.flowName)}`
+    const session = normalizeMuxSession(`flow-${runSlug}`)
+    const flowDir = join(options.cwd, '.difflab', 'flows', runSlug)
+    const flowFile = join(flowDir, 'FLOW.md')
+    const logsFile = join(flowDir, 'logs.txt')
+    await mkdir(flowDir, { recursive: true })
+
+    if (options.remote) {
+      const remoteConfig =
+        options.remoteConfig ??
+        (options.workspaceKey
+          ? this.resolveRemoteCredentials({
+              apiUrl: options.apiUrl,
+              token: options.token,
+              orgSlug: options.orgSlug,
+              workspaceKey: options.workspaceKey,
+            })
+          : null)
+      if (!remoteConfig) {
+        throw new Error(
+          'Remote flow execution requires API URL, auth token, orgSlug, and workspaceKey',
+        )
+      }
+      const acquired = await acquireRemoteSandbox({
+        ...remoteConfig,
+        muxBackend: options.muxBackend,
+        flowRunId: runSlug,
+        home,
+        fetchImpl: remoteConfig.fetchImpl ?? this.fetchImpl,
+      })
+      const executionLine = formatFlowExecutionLine({
+        mode: 'remote',
+        provider: 'sandbox',
+        instanceName: acquired.handle.instanceName,
+        muxBackend: acquired.handle.mux.backend,
+        session: acquired.handle.mux.session,
+      })
+      await writeFile(
+        flowFile,
+        `# Flow run: ${options.flowName}\n\n- **Status:** in progress\n${executionLine}\n`,
+        'utf8',
+      )
+      await writeFile(
+        logsFile,
+        `[${yymmdd}] Remote flow started on ${acquired.handle.instanceName}\n`,
+        'utf8',
+      )
+
+      const mux = createMuxAdapter(acquired.handle.mux.backend)
+      const bootstrapStep = acquired.handle.needsBootstrap
+        ? [`difflab sandbox bootstrap --instance ${JSON.stringify(acquired.handle.instanceName)}`]
+        : []
+      const wrappedRemoteCmd = [
+        '(while true; do sleep 15; difflab sync >/dev/null 2>&1 || true; done) &',
+        'SYNC_PID=$!',
+        "trap 'kill $SYNC_PID 2>/dev/null || true; difflab sync >/dev/null 2>&1 || true' EXIT",
+        ...bootstrapStep,
+        options.command,
+      ].join('\n')
+      const remoteShell = mux.remoteLaunchShellCommand(
+        acquired.handle.mux.session,
+        wrappedRemoteCmd,
+        '$HOME',
+      )
+      const sshArgs = buildZeroTofuSshArgs({
+        handle: acquired.handle,
+        keyPath: acquired.keyPath,
+        certPath: acquired.certPath,
+        knownHostsPath: acquired.knownHostsPath,
+        remoteCommand: remoteShell,
+      })
+      await execFileAsync('ssh', sshArgs)
+      return {
+        flowDir,
+        flowFile,
+        executionLine,
+        session: acquired.handle.mux.session,
+        handle: acquired.handle,
+      }
+    }
+
+    const localSession = options.muxBackend === 'herdr' ? LOCAL_HERDR_SANDBOX_SESSION : session
+    const syncEnabled = await this.hasCloudCredentials(home)
+    const localCommand = syncEnabled
+      ? wrapCommandWithSyncHeartbeat(options.command, options.syncCommand ?? 'difflab sync')
+      : options.command
+
+    const executionLine = formatFlowExecutionLine({
+      mode: 'local',
+      localMode: options.localMode,
+      muxBackend: options.muxBackend,
+      session: localSession,
+    })
+    await writeFile(
+      flowFile,
+      `# Flow run: ${options.flowName}\n\n- **Status:** in progress\n${executionLine}\n`,
+      'utf8',
+    )
+    await writeFile(
+      logsFile,
+      `[${yymmdd}] Local (${options.localMode}) flow started in ${options.muxBackend} (session ${localSession})\n`,
+      'utf8',
+    )
+
+    if (options.localMode === 'docker') {
+      const { containerName } = await ensureLocalDockerWorkstation({
+        home,
+        image: options.dockerImage,
+        containerName: options.dockerContainerName,
+      })
+      await execFileAsync('docker', [
+        'exec',
+        '-w',
+        options.cwd,
+        containerName,
+        'bash',
+        '-lc',
+        localCommand,
+      ])
+      return { flowDir, flowFile, executionLine, session: localSession, syncEnabled }
+    }
+
+    const mux = createMuxAdapter(options.muxBackend)
+    await mux.launchCommand(localSession, localCommand, options.cwd)
+    return { flowDir, flowFile, executionLine, session: localSession, syncEnabled }
+  }
+
+  private resolveRemoteCredentials(options: {
+    readonly apiUrl?: string
+    readonly token?: string
+    readonly orgSlug?: string
+    readonly workspaceKey: string
+  }): Omit<AcquireRemoteSandboxOptions, 'muxBackend' | 'flowRunId' | 'home'> {
+    const apiUrl =
+      options.apiUrl ??
+      this.config?.remote?.apiUrl ??
+      this.env.DIFFLAB_API_URL ??
+      'https://app.difflab.io'
+    const token = options.token ?? this.config?.remote?.token ?? this.env.DIFFLAB_API_TOKEN ?? ''
+    const orgSlug =
+      options.orgSlug ?? this.config?.remote?.organizationId ?? this.env.DIFFLAB_ORG ?? ''
+    if (!apiUrl || !token || !orgSlug || !options.workspaceKey) {
+      throw new Error(
+        'Remote sandbox operations require API URL, auth token, --org, and --workspace (or `difflab login`)',
+      )
+    }
+    return { apiUrl, token, orgSlug, workspaceKey: options.workspaceKey }
+  }
+
+  private async hasCloudCredentials(home?: string): Promise<boolean> {
+    if (this.config?.remote?.token || this.env.DIFFLAB_API_TOKEN?.trim()) return true
+    const baseHome = home ?? this.env.DIFFLAB_HOME ?? homedir()
+    for (const candidate of [
+      join(baseHome, 'credentials.json'),
+      join(baseHome, '.difflab', 'credentials.json'),
+    ]) {
+      try {
+        const raw = await readFile(candidate, 'utf8')
+        if (raw.trim().length > 2) return true
+      } catch {
+        // Missing or unreadable credential file means offline/local-only mode.
+      }
+    }
+    return false
+  }
+}
+
 /** Format the plain Markdown execution metadata line written into `FLOW.md`. */
 export function formatFlowExecutionLine(input: {
   mode: 'local' | 'remote'
@@ -84,146 +359,14 @@ export async function readPromptFromStdin(
   return Buffer.concat(chunks).toString('utf8').trim()
 }
 
-/** Dispatch a Difflab flow locally (`host` or persistent `docker`) or remotely (`--remote`), recording execution metadata in `FLOW.md`. */
+/** Dispatch a Difflab flow locally (`host` or persistent `docker`) or remotely (`--remote`). */
 export async function dispatchFlowToSandbox(
   options: DispatchFlowToSandboxOptions,
 ): Promise<DispatchFlowToSandboxResult> {
-  const now = new Date()
-  const yymmdd = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
-  const runSlug = `${yymmdd}-${normalizeMuxSession(options.flowName)}`
-  const session = normalizeMuxSession(`flow-${runSlug}`)
-  const flowDir = join(options.cwd, '.difflab', 'flows', runSlug)
-  const flowFile = join(flowDir, 'FLOW.md')
-  const logsFile = join(flowDir, 'logs.txt')
-  await mkdir(flowDir, { recursive: true })
-
-  if (options.remote) {
-    if (!options.remoteConfig) {
-      throw new Error(
-        'Remote flow execution requires API URL, auth token, orgSlug, and workspaceKey',
-      )
-    }
-    const acquired = await acquireRemoteSandbox({
-      ...options.remoteConfig,
-      muxBackend: options.muxBackend,
-      flowRunId: runSlug,
-      home: options.home,
-    })
-    const executionLine = formatFlowExecutionLine({
-      mode: 'remote',
-      provider: 'sandbox',
-      instanceName: acquired.handle.instanceName,
-      muxBackend: acquired.handle.mux.backend,
-      session: acquired.handle.mux.session,
-    })
-    await writeFile(
-      flowFile,
-      `# Flow run: ${options.flowName}\n\n- **Status:** in progress\n${executionLine}\n`,
-      'utf8',
-    )
-    await writeFile(
-      logsFile,
-      `[${yymmdd}] Remote flow started on ${acquired.handle.instanceName}\n`,
-      'utf8',
-    )
-
-    const mux = createMuxAdapter(acquired.handle.mux.backend)
-    const bootstrapStep = acquired.handle.needsBootstrap
-      ? [`difflab sandbox bootstrap --instance ${JSON.stringify(acquired.handle.instanceName)}`]
-      : []
-    const wrappedRemoteCmd = [
-      '(while true; do sleep 15; difflab sync >/dev/null 2>&1 || true; done) &',
-      'SYNC_PID=$!',
-      "trap 'kill $SYNC_PID 2>/dev/null || true; difflab sync >/dev/null 2>&1 || true' EXIT",
-      ...bootstrapStep,
-      options.command,
-    ].join('\n')
-    const remoteShell = mux.remoteLaunchShellCommand(
-      acquired.handle.mux.session,
-      wrappedRemoteCmd,
-      '$HOME',
-    )
-    const sshArgs = buildZeroTofuSshArgs({
-      handle: acquired.handle,
-      keyPath: acquired.keyPath,
-      certPath: acquired.certPath,
-      knownHostsPath: acquired.knownHostsPath,
-      remoteCommand: remoteShell,
-    })
-    await execFileAsync('ssh', sshArgs)
-    return {
-      flowDir,
-      flowFile,
-      executionLine,
-      session: acquired.handle.mux.session,
-      handle: acquired.handle,
-    }
-  }
-
-  const localSession = options.muxBackend === 'herdr' ? LOCAL_HERDR_SANDBOX_SESSION : session
-  const syncEnabled = await hasLocalCloudCredentials(options.home)
-  const localCommand = syncEnabled
-    ? wrapCommandWithSyncHeartbeat(options.command, options.syncCommand ?? 'difflab sync')
-    : options.command
-
-  const executionLine = formatFlowExecutionLine({
-    mode: 'local',
-    localMode: options.localMode,
-    muxBackend: options.muxBackend,
-    session: localSession,
-  })
-  await writeFile(
-    flowFile,
-    `# Flow run: ${options.flowName}\n\n- **Status:** in progress\n${executionLine}\n`,
-    'utf8',
-  )
-  await writeFile(
-    logsFile,
-    `[${yymmdd}] Local (${options.localMode}) flow started in ${options.muxBackend} (session ${localSession})\n`,
-    'utf8',
-  )
-
-  if (options.localMode === 'docker') {
-    const { containerName } = await ensureLocalDockerWorkstation({
-      home: options.home,
-      image: options.dockerImage,
-      containerName: options.dockerContainerName,
-    })
-    await execFileAsync('docker', [
-      'exec',
-      '-w',
-      options.cwd,
-      containerName,
-      'bash',
-      '-lc',
-      localCommand,
-    ])
-    return { flowDir, flowFile, executionLine, session: localSession, syncEnabled }
-  }
-
-  const mux = createMuxAdapter(options.muxBackend)
-  await mux.launchCommand(localSession, localCommand, options.cwd)
-  return { flowDir, flowFile, executionLine, session: localSession, syncEnabled }
+  return await SandboxService.withOptions({ home: options.home }).dispatchFlow(options)
 }
 
 // Helpers ---------------------------------------------------------------------
-async function hasLocalCloudCredentials(home?: string): Promise<boolean> {
-  if (process.env.DIFFLAB_API_TOKEN?.trim()) return true
-  const baseHome = home ?? process.env.DIFFLAB_HOME ?? homedir()
-  for (const candidate of [
-    join(baseHome, 'credentials.json'),
-    join(baseHome, '.difflab', 'credentials.json'),
-  ]) {
-    try {
-      const raw = await readFile(candidate, 'utf8')
-      if (raw.trim().length > 2) return true
-    } catch {
-      // Missing or unreadable credential file means offline/local-only mode.
-    }
-  }
-  return false
-}
-
 function wrapCommandWithSyncHeartbeat(command: string, syncCommand: string): string {
   const script = [
     `(while true; do sleep 15; (${syncCommand}) >/dev/null 2>&1 || true; done) &`,

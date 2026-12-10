@@ -10,8 +10,12 @@ export {
   formatFlowExecutionLine,
   LOCAL_HERDR_SANDBOX_SESSION,
   readPromptFromStdin,
+  SandboxService,
   type DispatchFlowToSandboxOptions,
   type DispatchFlowToSandboxResult,
+  type SandboxServiceAcquireOptions,
+  type SandboxServiceAttachOptions,
+  type SandboxServiceOptions,
 } from './service.js'
 export {
   acquireRemoteSandbox,

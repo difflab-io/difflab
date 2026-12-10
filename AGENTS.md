@@ -59,7 +59,7 @@
 - Document every public class, function, type, and exported object with a concise JSDoc docstring.
 - Make section divider comments 80 columns wide, using `//`, the section name, and trailing hyphens. Use the same format in test files.
 - Use semantic exceptions for failures that callers need to catch and handle.
-- [Proposed] Prefer static top-level ES imports over dynamic `await import(...)` unless lazy loading is explicitly required.
+- Never use dynamic `await import(...)` unless lazy loading is strictly required; use static top-level ES imports.
 - [Proposed] Name each package's base error class after the package (for example `DifflabConfigError`, `DifflabClientError`, `DifflabDbError`) and derive package-specific errors from it.
 - [Proposed] Prefer class-based APIs with static factories such as `withOptions(...)` or `open(...)` over large sets of standalone module functions, and keep transport clients decoupled from daemon or process lifecycle.
 - Define persisted domain models with Zod schemas and `defineModel(...)` (`utils/model`) so Kysely owns table row types directly (via `CamelCasePlugin`) without row-to-entity translation layers; keep wire-to-model mapping exclusively in DTOs. Prefer domain names such as `git-remotes` over `repositories` to avoid confusion with data-access repositories.

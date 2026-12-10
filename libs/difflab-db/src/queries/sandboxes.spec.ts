@@ -1,7 +1,14 @@
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { DifflabDb, type DatabaseConfig } from '../index.js'
+import {
+  DifflabDb,
+  type DatabaseConfig,
+  type Sandbox,
+  type SandboxSession,
+  type User,
+  type WorkstationConfig,
+} from '../index.js'
 
 // Setup -----------------------------------------------------------------------
 let db: DifflabDb
@@ -54,86 +61,106 @@ beforeAll(async () => {
 
 // Tests -----------------------------------------------------------------------
 describe('given workstation_configs, sandboxes, and sandbox_sessions on PostgreSQL', () => {
-  it('when saving org mise.toml and fnox.toml, then sha256 updates and org B sees no org A config', async () => {
-    // Arrange
-    const miseV1 = '[tools]\nagy = "latest"\n'
-    const miseV2 = '[tools]\nagy = "latest"\nnode = "22"\n'
+  describe('when saving org mise.toml and fnox.toml', () => {
     const fnox = '[secrets]\nOPENROUTER_API_KEY = { provider = "gcp-sm" }\n'
+    let first: WorkstationConfig
+    let second: WorkstationConfig
+    let otherOrgConfig: WorkstationConfig | null
 
-    // Act
-    const first = await db.sandboxes.upsertWorkstationConfig({
-      organizationId: orgAId,
-      miseToml: miseV1,
-      fnoxToml: fnox,
-      updatedByUserId: userAId,
+    beforeAll(async () => {
+      first = await db.sandboxes.upsertWorkstationConfig({
+        organizationId: orgAId,
+        miseToml: '[tools]\nagy = "latest"\n',
+        fnoxToml: fnox,
+        updatedByUserId: userAId,
+      })
+      second = await db.sandboxes.upsertWorkstationConfig({
+        organizationId: orgAId,
+        miseToml: '[tools]\nagy = "latest"\nnode = "22"\n',
+        fnoxToml: fnox,
+        updatedByUserId: userAId,
+      })
+      otherOrgConfig = await db.sandboxes.getWorkstationConfig(orgBId)
     })
-    const second = await db.sandboxes.upsertWorkstationConfig({
-      organizationId: orgAId,
-      miseToml: miseV2,
-      fnoxToml: fnox,
-      updatedByUserId: userAId,
-    })
-    const otherOrgConfig = await db.sandboxes.getWorkstationConfig(orgBId)
 
-    // Assert
-    expect(second.id).toBe(first.id)
-    expect(second.sha256).not.toBe(first.sha256)
-    expect(second.fnoxToml).toBe(fnox)
-    expect(otherOrgConfig).toBeNull()
+    it('then it updates the existing workstation config in place with a new sha256', () => {
+      expect(second.id).toBe(first.id)
+      expect(second.sha256).not.toBe(first.sha256)
+      expect(second.fnoxToml).toBe(fnox)
+    })
+
+    it('then another organization sees no config from org A', () => {
+      expect(otherOrgConfig).toBeNull()
+    })
   })
 
-  it('when acquiring a persistent user sandbox, then one sandbox maps to multiple mux sessions and user mux preference persists', async () => {
-    // Arrange & Act
-    const sandbox = await db.sandboxes.upsertSandbox({
-      organizationId: orgAId,
-      userId: userAId,
-      providerKind: 'webhook',
-      externalId: 'gce-vm-001',
-      instanceName: 'difflab-alice-org-sandbox-a',
-      status: 'ready',
-      sshHost: '34.120.0.10',
-      sshPort: 22,
-      sshUser: 'openbase',
-      hostPublicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHostKey',
-    })
-    const reused = await db.sandboxes.upsertSandbox({
-      organizationId: orgAId,
-      userId: userAId,
-      providerKind: 'webhook',
-      externalId: 'gce-vm-001',
-      instanceName: 'difflab-alice-org-sandbox-a',
-      status: 'ready',
-      sshHost: '34.120.0.10',
-      hostPublicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHostKey',
-    })
-    const s1 = await db.sandboxes.createSandboxSession({
-      sandboxId: sandbox.id,
-      organizationId: orgAId,
-      workspaceId: workspaceAId,
-      userId: userAId,
-      muxBackend: 'herdr',
-      muxSessionName: 'flow-261207-tic-tac-toe',
-      flowRunId: '261207-tic-tac-toe',
-    })
-    const s2 = await db.sandboxes.createSandboxSession({
-      sandboxId: sandbox.id,
-      organizationId: orgAId,
-      workspaceId: workspaceAId,
-      userId: userAId,
-      muxBackend: 'tmux',
-      muxSessionName: 'flow-261207-review',
-    })
-    await db.sandboxes.endSandboxSession(s1.id)
-    await db.sandboxes.setUserPreferredMuxBackend(userAId, 'tmux')
-    const sessions = await db.sandboxes.listSandboxSessions(sandbox.id)
-    const user = await db.users.getUserById(userAId)
+  describe('when acquiring a persistent user sandbox with multiple mux sessions', () => {
+    let sandbox: Sandbox
+    let reused: Sandbox
+    let s1: SandboxSession
+    let s2: SandboxSession
+    let sessions: SandboxSession[]
+    let user: User | null
 
-    // Assert
-    expect(reused.id).toBe(sandbox.id)
-    expect(sessions).toHaveLength(2)
-    expect(sessions.find((s) => s.id === s1.id)?.status).toBe('ended')
-    expect(sessions.find((s) => s.id === s2.id)?.status).toBe('active')
-    expect(user?.preferredMuxBackend).toBe('tmux')
+    beforeAll(async () => {
+      sandbox = await db.sandboxes.upsertSandbox({
+        organizationId: orgAId,
+        userId: userAId,
+        providerKind: 'webhook',
+        externalId: 'gce-vm-001',
+        instanceName: 'difflab-alice-org-sandbox-a',
+        status: 'ready',
+        sshHost: '34.120.0.10',
+        sshPort: 22,
+        sshUser: 'openbase',
+        hostPublicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHostKey',
+      })
+      reused = await db.sandboxes.upsertSandbox({
+        organizationId: orgAId,
+        userId: userAId,
+        providerKind: 'webhook',
+        externalId: 'gce-vm-001',
+        instanceName: 'difflab-alice-org-sandbox-a',
+        status: 'ready',
+        sshHost: '34.120.0.10',
+        hostPublicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHostKey',
+      })
+      s1 = await db.sandboxes.createSandboxSession({
+        sandboxId: sandbox.id,
+        organizationId: orgAId,
+        workspaceId: workspaceAId,
+        userId: userAId,
+        muxBackend: 'herdr',
+        muxSessionName: 'flow-261207-tic-tac-toe',
+        flowRunId: '261207-tic-tac-toe',
+      })
+      s2 = await db.sandboxes.createSandboxSession({
+        sandboxId: sandbox.id,
+        organizationId: orgAId,
+        workspaceId: workspaceAId,
+        userId: userAId,
+        muxBackend: 'tmux',
+        muxSessionName: 'flow-261207-review',
+      })
+      await db.sandboxes.endSandboxSession(s1.id)
+      await db.sandboxes.setUserPreferredMuxBackend(userAId, 'tmux')
+      sessions = await db.sandboxes.listSandboxSessions(sandbox.id)
+      user = await db.users.getUserById(userAId)
+    })
+
+    it('then re-acquiring reuses the same persistent sandbox record', () => {
+      expect(reused.id).toBe(sandbox.id)
+    })
+
+    it('then one sandbox tracks both ended and active mux sessions', () => {
+      expect(sessions).toHaveLength(2)
+      expect(sessions.find((s) => s.id === s1.id)?.status).toBe('ended')
+      expect(sessions.find((s) => s.id === s2.id)?.status).toBe('active')
+    })
+
+    it('then the user preferred mux backend persists', () => {
+      expect(user?.preferredMuxBackend).toBe('tmux')
+    })
   })
 })
 

@@ -1,4 +1,3 @@
-import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { Command, Option } from 'commander'
 import { DifflabApiError, DifflabUpgradeRequiredError, type DifflabClient } from 'difflab-client-ts'
@@ -18,14 +17,7 @@ import {
   type CliContext,
 } from './context.js'
 import { ProjectSetupError, RepoStoreError } from './errors.js'
-import {
-  acquireRemoteSandbox,
-  attachToRemoteSandbox,
-  bootstrapWorkstation,
-  buildFlowCommand,
-  dispatchFlowToSandbox,
-  readPromptFromStdin,
-} from './sandbox/index.js'
+import { buildFlowCommand, readPromptFromStdin } from './sandbox/index.js'
 import type { TemplateService } from './templates/service.js'
 import {
   ensureRepoStore,
@@ -462,9 +454,10 @@ export function createProgram(
         caPub?: string
         skipInstall?: boolean
       }) => {
-        const result = await bootstrapWorkstation({
-          instanceName: flags.instanceName?.trim() || hostname(),
-          home: options.home,
+        const ctx =
+          options.cliContext ?? createCliContext({ home: options.home, logger: options.logger })
+        const result = await ctx.sandbox.bootstrap({
+          instanceName: flags.instanceName,
           miseTomlPath: flags.miseToml,
           fnoxTomlPath: flags.fnoxToml,
           caPubPath: flags.caPub,
@@ -495,25 +488,18 @@ export function createProgram(
           directSsh?: boolean
         },
       ) => {
-        const acquired = await acquireRemoteSandbox({
-          apiUrl: flags.url ?? process.env.DIFFLAB_API_URL ?? 'https://app.difflab.io',
-          token: process.env.DIFFLAB_API_TOKEN ?? '',
-          orgSlug: flags.org ?? '',
+        const ctx =
+          options.cliContext ??
+          createCliContext({ home: options.home, org: flags.org, logger: options.logger })
+        const { handle } = await ctx.sandbox.attach({
+          apiUrl: flags.url,
+          orgSlug: flags.org,
           workspaceKey: flags.workspace ?? '',
           muxBackend: flags.mux === 'tmux' ? 'tmux' : 'herdr',
           flowRunId: session,
-          home: options.home,
-        })
-        write(
-          `Connecting to ${acquired.handle.instanceName} (${acquired.handle.mux.backend}:${acquired.handle.mux.session})...`,
-        )
-        await attachToRemoteSandbox({
-          handle: acquired.handle,
-          keyPath: acquired.keyPath,
-          certPath: acquired.certPath,
-          knownHostsPath: acquired.knownHostsPath,
           directSsh: flags.directSsh,
         })
+        write(`Attached to ${handle.instanceName} (${handle.mux.backend}:${handle.mux.session}).`)
       },
     )
 
@@ -559,9 +545,10 @@ export function createProgram(
           resolvedPrompt = positionalPrompt.join(' ')
         }
 
-        const apiUrl = flags.url ?? process.env.DIFFLAB_API_URL
-        const token = process.env.DIFFLAB_API_TOKEN
-        const result = await dispatchFlowToSandbox({
+        const ctx =
+          options.cliContext ??
+          createCliContext({ home: options.home, org: flags.org, logger: options.logger })
+        const result = await ctx.sandbox.dispatchFlow({
           flowName,
           command: flags.command ?? buildFlowCommand(flowName, resolvedPrompt),
           cwd: options.cwd ?? process.cwd(),
@@ -569,16 +556,9 @@ export function createProgram(
           localMode: flags.localMode === 'docker' ? 'docker' : 'host',
           muxBackend: flags.mux === 'tmux' ? 'tmux' : 'herdr',
           dockerImage: flags.dockerImage,
-          home: options.home,
-          remoteConfig:
-            flags.remote && apiUrl && token && flags.org && flags.workspace
-              ? {
-                  apiUrl,
-                  token,
-                  orgSlug: flags.org,
-                  workspaceKey: flags.workspace,
-                }
-              : undefined,
+          apiUrl: flags.url,
+          orgSlug: flags.org,
+          workspaceKey: flags.workspace,
         })
         write(`Launched flow ${flowName} (${result.session}) -> ${result.flowFile}`)
       },

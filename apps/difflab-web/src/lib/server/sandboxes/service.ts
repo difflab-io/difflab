@@ -17,7 +17,7 @@ import {
   SandboxProviderUnavailableError,
   type SandboxProvider,
 } from './providers.js'
-import { isValidEd25519PublicKey, signOpenSshUserCertificate } from './ssh-ca.js'
+import { isValidEd25519PublicKey, signOpenSshUserCertificate } from 'utils/sshx'
 import {
   buildMuxAttachCommand,
   buildSandboxInstanceName,

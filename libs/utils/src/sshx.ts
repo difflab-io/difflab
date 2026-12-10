@@ -1,4 +1,5 @@
-import { SSH, SshPrivateKey, SshPublicKey } from '@peculiar/ssh'
+import { randomBytes } from 'node:crypto'
+import sshpk from 'sshpk'
 
 // Constants -------------------------------------------------------------------
 const ED25519_PUBKEY_RE = /^ssh-ed25519\s+([A-Za-z0-9+/]+={0,2})(?:\s+[^\r\n]+)?$/
@@ -37,7 +38,7 @@ export function isValidEd25519PublicKey(key: string): boolean {
 
 /**
  * Sign `clientPublicKey` with an unencrypted OpenSSH Ed25519 CA private key
- * using `@peculiar/ssh` (WebCrypto-backed, no `ssh-keygen` binary required).
+ * using `sshpk` (no `ssh-keygen` binary required).
  */
 export async function signOpenSshUserCertificate(input: SignOpenSshUserCertInput): Promise<string> {
   if (!isValidEd25519PublicKey(input.clientPublicKey)) {
@@ -45,38 +46,45 @@ export async function signOpenSshUserCertificate(input: SignOpenSshUserCertInput
   }
 
   const ttlMinutes = Math.min(Math.max(input.ttlMinutes ?? 30, 5), 60)
-  const clientKey = await SshPublicKey.fromSSH(input.clientPublicKey.trim())
-  const caPrivateKey = await SshPrivateKey.fromSSH(normalizePem(input.caPrivateKeyPem))
-  const caPublicKey = await caPrivateKey.getPublicKey()
+  const clientKey = sshpk.parseKey(input.clientPublicKey.trim(), 'ssh')
+  const caKey = sshpk.parsePrivateKey(normalizePem(input.caPrivateKeyPem), 'openssh')
 
-  const nowSec = Math.floor(Date.now() / 1000)
-  const extensions = Object.fromEntries(
-    (input.extensions ?? DEFAULT_USER_CERT_EXTENSIONS).map((ext) => [ext, '']),
-  )
+  const nowMs = Date.now()
+  const extensions = (input.extensions ?? DEFAULT_USER_CERT_EXTENSIONS).map((name) => ({
+    critical: false,
+    name,
+    data: Buffer.alloc(0),
+  }))
 
-  const cert = await SSH.createCertificate(clientKey)
-    .setType('user')
-    .setSerialRandom(8)
-    .setKeyId(input.keyId)
-    .setValidPrincipals([input.principal])
-    .setValidity(BigInt(nowSec - 60), BigInt(nowSec + ttlMinutes * 60))
-    .setExtensions(extensions)
-    .sign({
-      signatureKey: caPublicKey,
-      privateKey: caPrivateKey.toWebCrypto(),
-    })
+  // sshpk's @types/sshpk omits `signatures` on Certificate constructor options, though openssh-cert.js reads `signatures.openssh.{keyId,exts}`.
+  const cert = new sshpk.Certificate({
+    subjects: [sshpk.identityForUser(input.principal)],
+    issuer: sshpk.identityForUser('difflab-ca'),
+    subjectKey: clientKey,
+    issuerKey: caKey.toPublic(),
+    serial: randomBytes(8),
+    validFrom: new Date(nowMs - 60_000),
+    validUntil: new Date(nowMs + ttlMinutes * 60_000),
+    signatures: {
+      openssh: {
+        keyId: input.keyId,
+        exts: extensions,
+      },
+    },
+  } as unknown as ConstructorParameters<typeof sshpk.Certificate>[0])
 
-  const serialized = (await cert.toSSH()).trim()
-  return `${serialized} ${input.keyId}`
+  cert.signWith(caKey)
+  return cert.toString('openssh', { comment: input.keyId })
 }
 
-/** Generate an ephemeral Ed25519 OpenSSH keypair via `@peculiar/ssh`. */
+/** Generate an ephemeral Ed25519 OpenSSH keypair via `sshpk`. */
 export async function generateEd25519Keypair(comment = 'difflab'): Promise<OpenSshKeypair> {
-  const { publicKey, privateKey } = await SSH.createKeyPair('ed25519')
-  const [privateKeyPem, publicKeyLine] = await Promise.all([privateKey.toSSH(), publicKey.toSSH()])
+  const privateKey = sshpk.generatePrivateKey('ed25519')
+  const privateKeyPem = privateKey.toString('openssh')
+  const publicKeyLine = privateKey.toPublic().toString('ssh', { comment })
   return {
     privateKey: privateKeyPem.endsWith('\n') ? privateKeyPem : `${privateKeyPem}\n`,
-    publicKey: `${publicKeyLine.trim()} ${comment}`,
+    publicKey: publicKeyLine.trim(),
   }
 }
 
