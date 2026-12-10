@@ -6,20 +6,15 @@
 
   let { data }: { data: PageData } = $props()
 
-  const DEFAULT_MISE =
-    '# Org workstation tools (mandatory base tools are layered automatically)\n[tools]\nagy = "latest"\n'
-  const DEFAULT_FNOX =
-    '# Secret references only (never store plaintext secrets here)\n[secrets]\nOPENROUTER_API_KEY = { provider = "gcp-sm" }\n'
+  const DEFAULT_MISE = '# Additional tools for your organization sandboxes\n[tools]\n'
 
   let miseToml = $state(DEFAULT_MISE)
-  let fnoxToml = $state(DEFAULT_FNOX)
   let saveMessage = $state<string | null>(null)
   let saveError = $state<string | null>(null)
   let saving = $state(false)
 
   $effect(() => {
     miseToml = data.workstation?.miseToml ?? DEFAULT_MISE
-    fnoxToml = data.workstation?.fnoxToml ?? DEFAULT_FNOX
   })
 
   async function saveWorkstation() {
@@ -35,7 +30,6 @@
         },
         body: JSON.stringify({
           miseToml,
-          fnoxToml: fnoxToml.trim() ? fnoxToml : null,
         }),
       })
       if (!res.ok) {
@@ -112,11 +106,11 @@ difflab sandbox attach --org {data.owner} --workspace DIFFLAB</pre>
 
     <Card class="flex flex-col gap-4 p-5">
       <div>
-        <h2 class="text-base font-medium">Workstation Configuration (`mise.toml` + `fnox.toml`)</h2>
+        <h2 class="text-base font-medium">Workstation Configuration</h2>
         <p class="text-xs text-muted-foreground">
-          Mandatory platform tools (`difflab`, `diffbook`, `diffwiki`, `fnox`, `zinit`, `starship`,
-          `herdrcore`, `tmux`) are layered opaquely at bootstrap. Never put plaintext secrets in
-          `mise.toml`.
+          Declare additional tools for your organization&rsquo;s sandboxes in
+          <code class="font-mono">mise.toml</code>. Platform runtime tools are managed
+          automatically.
         </p>
       </div>
 
@@ -127,15 +121,6 @@ difflab sandbox attach --org {data.owner} --workspace DIFFLAB</pre>
           rows="7"
           class="w-full rounded-md border bg-background p-3 font-mono text-xs"
           data-testid="sandbox-mise-toml"></textarea>
-      </label>
-
-      <label class="flex flex-col gap-1.5 text-sm">
-        <span class="font-medium font-mono text-xs">fnox.toml (optional secret references)</span>
-        <textarea
-          bind:value={fnoxToml}
-          rows="4"
-          class="w-full rounded-md border bg-background p-3 font-mono text-xs"
-          data-testid="sandbox-fnox-toml"></textarea>
       </label>
 
       <div class="flex items-center gap-3">
