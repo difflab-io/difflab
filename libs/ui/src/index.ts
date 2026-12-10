@@ -6,6 +6,14 @@ export {
   type AuthCardUser,
 } from './auth-card/index.js'
 export {
+  FileViewer,
+  FileViewerService,
+  FileViewerSkeleton,
+  FileViewerTabs,
+  type FileViewerDocument,
+  type FileViewerMarkdownBlock,
+} from './file-viewer/index.js'
+export {
   InboxContentToolbar,
   InboxDetail,
   InboxLayout,
@@ -25,14 +33,20 @@ export {
   type InboxSortMode,
 } from './inbox/index.js'
 export {
+  FileExplorerWidget,
+  LogsWidget,
   WidgetContent,
   WidgetMenu,
   WidgetService,
   getWidgetService,
   setWidgetService,
+  widgetStyles,
+  type FileExplorerNode,
+  type FileExplorerWidgetProps,
+  type LogsWidgetProps,
   type WidgetContentProps,
-  type WidgetMenuItem,
   type WidgetMenuProps,
+  type WidgetRegistration,
 } from './widgets/index.js'
 export {
   WORKSPACE_COLORS,

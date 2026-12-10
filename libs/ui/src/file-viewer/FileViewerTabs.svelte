@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { inboxStyles } from '@difflab/ui'
   import { X } from 'lucide-svelte'
+  import { inboxStyles } from '../inbox/styles.js'
 
   let {
     openTabs,

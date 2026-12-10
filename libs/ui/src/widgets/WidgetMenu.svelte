@@ -1,12 +1,14 @@
 <script lang="ts">
   import { Row } from '@cloudvoyant/helical-svelte'
   import { X } from 'lucide-svelte'
-  import { WidgetService, getWidgetService, type WidgetMenuProps } from './widget-service.svelte.js'
+  import type { WidgetMenuProps } from './types.js'
+  import { WidgetService, getWidgetService } from './widget-service.svelte.js'
 
-  let { widgets, disabled = false, icon }: WidgetMenuProps = $props()
+  let { widgets, disabled = false }: WidgetMenuProps = $props()
 
   const service = getWidgetService() ?? new WidgetService()
-  const activeId = $derived(service.resolveActiveId(widgets))
+  const list = $derived(widgets ?? service.widgets)
+  const activeId = $derived(service.resolveActiveId(list))
 </script>
 
 <Row
@@ -17,7 +19,7 @@
     : ''}"
 >
   <Row class="h-full items-stretch">
-    {#each widgets as widget (widget.id)}
+    {#each list as widget (widget.id)}
       {@const isActive = !disabled && service.open && activeId === widget.id}
       <button
         type="button"
@@ -33,7 +35,7 @@
             : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}"
         onclick={() => service.toggle(widget.id)}
       >
-        {@render icon(widget)}
+        {@render widget.icon()}
       </button>
     {/each}
   </Row>

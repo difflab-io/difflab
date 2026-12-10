@@ -1,16 +1,19 @@
 <script lang="ts">
   import { navigating } from '$app/state'
   import { VStack } from '@cloudvoyant/helical-svelte'
-  import { InboxDetail, WidgetContent, WidgetMenu, type WidgetMenuItem } from '@difflab/ui'
-  import { FolderTree } from 'lucide-svelte'
-  import { ArtifactHeader, type UiArtifactFile, type UiArtifactItem } from '../artifacts/index.js'
   import {
+    FileExplorerWidget,
     FileViewer,
     FileViewerService,
     FileViewerSkeleton,
     FileViewerTabs,
-  } from '../file-viewer/index.js'
-  import { FileExplorerWidget } from '../widgets/index.js'
+    InboxDetail,
+    WidgetContent,
+    WidgetMenu,
+    type WidgetRegistration,
+  } from '@difflab/ui'
+  import { FolderTree } from 'lucide-svelte'
+  import { ArtifactHeader, type UiArtifactFile, type UiArtifactItem } from '../artifacts/index.js'
 
   let {
     selected,
@@ -25,8 +28,6 @@
   const viewer = new FileViewerService()
   const isNavigating = $derived(Boolean(navigating.to))
 
-  const baseWidgets: readonly WidgetMenuItem[] = [{ id: 'explorer', label: 'Files' }]
-
   function findPrimaryFile(list: ReadonlyArray<UiArtifactFile>): UiArtifactFile | null {
     return (
       list.find((file) => file.relativePath === 'REVIEW.md') ??
@@ -37,14 +38,17 @@
   }
 </script>
 
-{#snippet widgetIcon()}
+{#snippet explorerIcon()}
   <FolderTree class="size-3.5 shrink-0" aria-hidden="true" />
 {/snippet}
 
 {#snippet skeleton()}
+  {@const skeletonWidgets: readonly WidgetRegistration[] = [
+    { id: 'explorer', label: 'Files', icon: explorerIcon },
+  ]}
   <InboxDetail>
     {#snippet contentToolbarActions()}
-      <WidgetMenu widgets={baseWidgets} disabled icon={widgetIcon} />
+      <WidgetMenu widgets={skeletonWidgets} disabled />
     {/snippet}
     <FileViewerSkeleton>
       {#snippet header()}
@@ -69,6 +73,17 @@
     {@const activeTabPath = viewer.getActiveTabPath(selectionKey, primaryPath)}
     {@const activeFile =
       loadedFiles.find((file) => file.relativePath === activeTabPath) ?? primaryFile}
+    {#snippet explorerContent()}
+      <FileExplorerWidget
+        paths={loadedFiles.map((file) => file.relativePath)}
+        activePath={activeTabPath}
+        rootLabel={selected?.repoDisplay?.displayName ?? selected?.repoSlug ?? null}
+        onSelect={(path) => viewer.openTab(selectionKey, primaryPath, path)}
+      />
+    {/snippet}
+    {@const widgets: readonly WidgetRegistration[] = [
+      { id: 'explorer', label: 'Files', icon: explorerIcon, content: explorerContent },
+    ]}
     <InboxDetail>
       {#snippet contentTabs()}
         <FileViewerTabs
@@ -81,20 +96,11 @@
       {/snippet}
 
       {#snippet contentToolbarActions()}
-        <WidgetMenu widgets={baseWidgets} icon={widgetIcon} />
+        <WidgetMenu {widgets} />
       {/snippet}
 
       {#snippet rightSidebar()}
-        <WidgetContent widgets={baseWidgets}>
-          {#snippet children()}
-            <FileExplorerWidget
-              paths={loadedFiles.map((file) => file.relativePath)}
-              activePath={activeTabPath}
-              rootLabel={selected?.repoDisplay?.displayName ?? selected?.repoSlug ?? null}
-              onSelect={(path) => viewer.openTab(selectionKey, primaryPath, path)}
-            />
-          {/snippet}
-        </WidgetContent>
+        <WidgetContent {widgets} />
       {/snippet}
 
       {#if selected && activeFile}

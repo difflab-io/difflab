@@ -1,4 +1,4 @@
-import type { GitForgeKind } from '@difflab/ui'
+import type { FileViewerDocument, FileViewerMarkdownBlock, GitForgeKind } from '@difflab/ui'
 
 // Types -----------------------------------------------------------------------
 /** Precomputed repository display metadata for artifact rows and detail headers. */
@@ -25,15 +25,7 @@ export type UiArtifactItem = {
 }
 
 /** One renderable block inside a Markdown document (prose HTML, Mermaid diagram, or fenced code block). */
-export type UiMarkdownBlock =
-  | { readonly kind: 'html'; readonly html: string }
-  | { readonly kind: 'mermaid'; readonly code: string }
-  | { readonly kind: 'code'; readonly language: string; readonly code: string }
+export type UiMarkdownBlock = FileViewerMarkdownBlock
 
 /** One rendered file inside a read-only artifact detail panel. */
-export type UiArtifactFile = {
-  readonly relativePath: string
-  readonly html?: string
-  readonly blocks?: readonly UiMarkdownBlock[]
-  readonly rawText: string
-}
+export type UiArtifactFile = FileViewerDocument

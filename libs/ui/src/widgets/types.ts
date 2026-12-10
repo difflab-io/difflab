@@ -1,4 +1,26 @@
+import type { Snippet } from 'svelte'
+
 // Types -----------------------------------------------------------------------
+/** Registered widget descriptor rendered in `WidgetMenu` and `WidgetContent`. */
+export type WidgetRegistration = {
+  readonly id: string
+  readonly label: string
+  readonly badge?: number | null
+  readonly icon: Snippet
+  readonly content?: Snippet
+}
+
+/** Props for `WidgetMenu`. */
+export type WidgetMenuProps = {
+  readonly widgets?: readonly WidgetRegistration[]
+  readonly disabled?: boolean
+}
+
+/** Props for `WidgetContent`. */
+export type WidgetContentProps = {
+  readonly widgets?: readonly WidgetRegistration[]
+}
+
 /** Hierarchical file-tree node used by `FileExplorerWidget`. */
 export type FileExplorerNode = {
   readonly name: string

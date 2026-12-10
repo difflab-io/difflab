@@ -2,9 +2,9 @@
   import { Prose } from '@cloudvoyant/helical-svelte'
   import { CodeBlock } from '@cloudvoyant/helical-svelte/code-block'
   import { Mermaid } from '@cloudvoyant/helical-svelte/mermaid'
-  import type { UiArtifactFile } from '../artifacts/types.js'
+  import type { FileViewerDocument } from './types.js'
 
-  let { file }: { file: UiArtifactFile } = $props()
+  let { file }: { file: FileViewerDocument } = $props()
 
   function inferLanguage(relativePath: string): string {
     const ext = relativePath.split('.').pop()?.toLowerCase()
