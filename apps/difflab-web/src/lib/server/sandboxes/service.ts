@@ -6,6 +6,7 @@ import {
   type MuxBackend,
   type OrgVaultSecret,
   type Sandbox,
+  type SandboxSession,
   type WorkstationConfig,
 } from 'difflab-db'
 import { createAppLogger, type ILogLayer } from 'utils/logx'
@@ -130,7 +131,7 @@ export class SandboxService {
     Array<Pick<OrgVaultSecret, 'id' | 'key' | 'kmsKeyRef' | 'updatedByUserId' | 'updatedAt'>>
   > {
     const db = await this.getDb()
-    const org = await this.requireOrgMembership(db, session, orgSlug)
+    const org = await this.requireOrgAdmin(db, session, orgSlug)
     return await db.sandboxes.listVaultSecrets(org.id)
   }
 
@@ -140,7 +141,7 @@ export class SandboxService {
     input: { key: string; value: string; kmsKeyRef?: string | null },
   ): Promise<Pick<OrgVaultSecret, 'id' | 'key' | 'kmsKeyRef' | 'updatedByUserId' | 'updatedAt'>> {
     const db = await this.getDb()
-    const org = await this.requireOrgMembership(db, session, orgSlug)
+    const org = await this.requireOrgAdmin(db, session, orgSlug)
     const keyName = input.key.trim().toUpperCase()
     if (!/^[A-Z][A-Z0-9_]{1,63}$/.test(keyName)) {
       throw new WorkspaceValidationError('Secret key must be UPPER_SNAKE_CASE (2-64 chars)')
@@ -171,7 +172,7 @@ export class SandboxService {
     key: string,
   ): Promise<{ deleted: boolean }> {
     const db = await this.getDb()
-    const org = await this.requireOrgMembership(db, session, orgSlug)
+    const org = await this.requireOrgAdmin(db, session, orgSlug)
     const deleted = await db.sandboxes.deleteVaultSecret(org.id, key)
     return { deleted }
   }
@@ -191,7 +192,7 @@ export class SandboxService {
     input: { miseToml: string; fnoxToml?: string | null },
   ): Promise<WorkstationConfig> {
     const db = await this.getDb()
-    const org = await this.requireOrgMembership(db, session, orgSlug)
+    const org = await this.requireOrgAdmin(db, session, orgSlug)
     return await db.sandboxes.upsertWorkstationConfig({
       organizationId: org.id,
       miseToml: input.miseToml,
@@ -332,7 +333,7 @@ export class SandboxService {
     if (!sandbox) {
       throw new WorkspaceNotFoundError(`Sandbox not found: ${sandboxId}`)
     }
-    await this.requireOrgMembershipById(db, session, sandbox.organizationId)
+    await this.requireSandboxOwnerOrAdmin(db, session, sandbox)
     const provider = this.resolveProvider()
     const liveStatus = await provider.status(sandbox.externalId)
     const mappedStatus = liveStatus === 'missing' ? 'terminated' : liveStatus
@@ -348,11 +349,39 @@ export class SandboxService {
     if (!sandbox) {
       throw new WorkspaceNotFoundError(`Sandbox not found: ${sandboxId}`)
     }
-    await this.requireOrgMembershipById(db, session, sandbox.organizationId)
+    await this.requireSandboxOwnerOrAdmin(db, session, sandbox)
     const provider = this.resolveProvider()
     await provider.release(sandbox.externalId)
     await db.sandboxes.updateSandboxStatus(sandbox.id, 'stopped')
     return { ok: true }
+  }
+
+  async listSessions(session: AuthenticatedSession, sandboxId: string): Promise<SandboxSession[]> {
+    const db = await this.getDb()
+    const sandbox = await db.sandboxes.getSandboxById(sandboxId)
+    if (!sandbox) {
+      throw new WorkspaceNotFoundError(`Sandbox not found: ${sandboxId}`)
+    }
+    await this.requireSandboxOwnerOrAdmin(db, session, sandbox)
+    return await db.sandboxes.listSandboxSessions(sandbox.id)
+  }
+
+  async endSession(
+    session: AuthenticatedSession,
+    sandboxId: string,
+    sessionId: string,
+  ): Promise<SandboxSession> {
+    const db = await this.getDb()
+    const sandbox = await db.sandboxes.getSandboxById(sandboxId)
+    if (!sandbox) {
+      throw new WorkspaceNotFoundError(`Sandbox not found: ${sandboxId}`)
+    }
+    await this.requireSandboxOwnerOrAdmin(db, session, sandbox)
+    const ended = await db.sandboxes.endSandboxSession(sessionId)
+    if (!ended || ended.sandboxId !== sandbox.id) {
+      throw new WorkspaceNotFoundError(`Sandbox session not found: ${sessionId}`)
+    }
+    return ended
   }
 
   // Helpers -------------------------------------------------------------------
@@ -393,6 +422,30 @@ export class SandboxService {
     const orgs = await db.organizations.listOrganizationsForUser(session.userId)
     if (!orgs.some((org) => org.id === organizationId)) {
       throw new SandboxForbiddenError('Caller is not a member of the target organization')
+    }
+  }
+
+  private async requireOrgAdmin(db: DifflabDb, session: AuthenticatedSession, orgSlug: string) {
+    const org = await this.requireOrgMembership(db, session, orgSlug)
+    const role = await db.organizations.getMemberRole(org.id, session.userId!)
+    if (role !== 'owner' && role !== 'admin') {
+      throw new SandboxForbiddenError('Organization owner or admin role is required')
+    }
+    return org
+  }
+
+  private async requireSandboxOwnerOrAdmin(
+    db: DifflabDb,
+    session: AuthenticatedSession,
+    sandbox: Sandbox,
+  ): Promise<void> {
+    await this.requireOrgMembershipById(db, session, sandbox.organizationId)
+    if (sandbox.userId && sandbox.userId === session.userId) {
+      return
+    }
+    const role = await db.organizations.getMemberRole(sandbox.organizationId, session.userId!)
+    if (role !== 'owner' && role !== 'admin') {
+      throw new SandboxForbiddenError('Sandbox owner or organization admin role is required')
     }
   }
 }

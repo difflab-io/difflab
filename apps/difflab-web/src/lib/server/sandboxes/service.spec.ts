@@ -17,6 +17,7 @@ let db: DifflabDb
 let pglite: PGlite
 let server: PGLiteSocketServer
 let memberSession: AuthenticatedSession
+let regularMemberSession: AuthenticatedSession
 let outsiderSession: AuthenticatedSession
 let caPrivateKeyPem = ''
 let clientPubKey = ''
@@ -44,12 +45,22 @@ beforeAll(async () => {
     email: 'bob@example.com',
     displayName: 'Bob',
   })
+  const carol = await db.users.createUser({
+    id: 'user-carol',
+    email: 'carol@example.com',
+    displayName: 'Carol',
+  })
   const created = await db.organizations.createOrganization({
     slug: 'acme-sandboxes',
     name: 'Acme Sandboxes',
     ownerUserId: alice.id,
   })
   orgId = created.organization.id
+  await db.organizations.upsertMember({
+    organizationId: orgId,
+    userId: carol.id,
+    role: 'member',
+  })
   await db.workspaces.createWorkspace('DIFFLAB', 'Difflab', [], {
     organizationId: orgId,
     userId: alice.id,
@@ -59,6 +70,13 @@ beforeAll(async () => {
     userId: alice.id,
     email: alice.email,
     name: alice.displayName,
+    organizationId: orgId,
+    via: 'bearer',
+  }
+  regularMemberSession = {
+    userId: carol.id,
+    email: carol.email,
+    name: carol.displayName,
     organizationId: orgId,
     via: 'bearer',
   }
@@ -260,6 +278,45 @@ describe('given SandboxService on PostgreSQL', () => {
       'sk-or-v1-super-secret-value',
     )
     expect(deleted.deleted).toBe(true)
+  })
+
+  it('when a regular org member tries to mutate workstation config, vault, or release another user sandbox, then it throws SandboxForbiddenError while the owner can list and end sessions', async () => {
+    // Arrange
+    const provider = new SshPoolSandboxProvider({
+      hosts: ['box-1.tailnet.ts.net'],
+      hostPublicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHostKey',
+    })
+    const service = new SandboxService({
+      db,
+      provider,
+      sshCaPrivateKeyPem: caPrivateKeyPem,
+      encryptionKey: 'test-kms-master-key-32bytes-min',
+    })
+    const aliceSandbox = await db.sandboxes.findUserSandbox(orgId, memberSession.userId!)
+    expect(aliceSandbox).not.toBeNull()
+
+    // Act & Assert: non-admin org member is forbidden
+    await expect(
+      service.upsertWorkstationConfig(regularMemberSession, 'acme-sandboxes', {
+        miseToml: '[tools]\nnode = "22"\n',
+      }),
+    ).rejects.toThrow(SandboxForbiddenError)
+    await expect(
+      service.upsertVaultSecret(regularMemberSession, 'acme-sandboxes', {
+        key: 'ANTHROPIC_API_KEY',
+        value: 'sk-ant-test',
+      }),
+    ).rejects.toThrow(SandboxForbiddenError)
+    await expect(service.release(regularMemberSession, aliceSandbox!.id)).rejects.toThrow(
+      SandboxForbiddenError,
+    )
+
+    // Act & Assert: owner can list and end active sessions
+    const sessions = await service.listSessions(memberSession, aliceSandbox!.id)
+    expect(sessions.length).toBeGreaterThanOrEqual(1)
+    const ended = await service.endSession(memberSession, aliceSandbox!.id, sessions[0]!.id)
+    expect(ended.status).toBe('ended')
+    expect(ended.endedAt).not.toBeNull()
   })
 })
 

@@ -1,4 +1,10 @@
-import { muxBackendSchema, type OrgVaultSecret, type WorkstationConfig } from 'difflab-db'
+import {
+  muxBackendSchema,
+  sandboxSessionStatusSchema,
+  type OrgVaultSecret,
+  type SandboxSession,
+  type WorkstationConfig,
+} from 'difflab-db'
 import { defineDTO } from 'utils/dto'
 import { z } from 'zod'
 
@@ -45,6 +51,31 @@ export const sandboxStatusResponseSchema = z.strictObject({
 /** Response schema for `POST /api/sandboxes/:id/release`. */
 export const releaseSandboxResponseSchema = z.strictObject({
   ok: z.literal(true),
+})
+
+/** Serialized sandbox mux session DTO schema. */
+export const sandboxSessionDtoSchema = z.strictObject({
+  id: z.string().min(1),
+  sandboxId: z.string().min(1),
+  organizationId: z.string().min(1),
+  workspaceId: z.string().min(1),
+  userId: z.string().min(1),
+  muxBackend: muxBackendSchema,
+  muxSessionName: z.string().min(1),
+  flowRunId: z.string().nullable(),
+  status: sandboxSessionStatusSchema,
+  createdAt: z.string(),
+  endedAt: z.string().nullable(),
+})
+
+/** Response schema for `GET /api/sandboxes/:id/sessions`. */
+export const listSandboxSessionsResponseSchema = z.strictObject({
+  sessions: z.array(sandboxSessionDtoSchema),
+})
+
+/** Response schema for `POST /api/sandboxes/:id/sessions/:sessionId/end`. */
+export const endSandboxSessionResponseSchema = z.strictObject({
+  session: sandboxSessionDtoSchema,
 })
 
 /** Request schema for `PUT /api/organizations/:slug/workstation`. */
@@ -108,6 +139,7 @@ export type AcquireSandboxResponse = z.infer<typeof acquireSandboxResponseSchema
 export type UpsertWorkstationConfigRequest = z.infer<typeof upsertWorkstationConfigRequestSchema>
 export type ApiWorkstationConfig = z.infer<typeof workstationConfigDtoSchema>
 export type ApiVaultSecretMeta = z.infer<typeof vaultSecretMetaSchema>
+export type ApiSandboxSession = z.infer<typeof sandboxSessionDtoSchema>
 
 type VaultSecretMetaRow = Pick<
   OrgVaultSecret,
@@ -145,6 +177,26 @@ export const vaultSecretMetaDTO = defineDTO<VaultSecretMetaRow, typeof vaultSecr
       kmsKeyRef: secret.kmsKeyRef ?? null,
       updatedByUserId: secret.updatedByUserId ?? null,
       updatedAt: toIsoString(secret.updatedAt),
+    }
+  },
+})
+
+/** Contract mapper between domain `SandboxSession` rows and API `ApiSandboxSession` payloads. */
+export const sandboxSessionDTO = defineDTO<SandboxSession, typeof sandboxSessionDtoSchema>({
+  schema: sandboxSessionDtoSchema,
+  toDTO(session) {
+    return {
+      id: session.id,
+      sandboxId: session.sandboxId,
+      organizationId: session.organizationId,
+      workspaceId: session.workspaceId,
+      userId: session.userId,
+      muxBackend: session.muxBackend,
+      muxSessionName: session.muxSessionName,
+      flowRunId: session.flowRunId ?? null,
+      status: session.status,
+      createdAt: toIsoString(session.createdAt),
+      endedAt: session.endedAt ? toIsoString(session.endedAt) : null,
     }
   },
 })

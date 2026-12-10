@@ -7,8 +7,11 @@ import {
   acquireSandboxRequestSchema,
   acquireSandboxResponseSchema,
   deleteVaultSecretResponseSchema,
+  endSandboxSessionResponseSchema,
+  listSandboxSessionsResponseSchema,
   listVaultSecretsResponseSchema,
   releaseSandboxResponseSchema,
+  sandboxSessionDTO,
   sandboxStatusResponseSchema,
   upsertVaultSecretRequestSchema,
   upsertVaultSecretResponseSchema,
@@ -98,6 +101,48 @@ export function createSandboxRoutes(
       const session = authService.requireSession(c)
       const result = await sandboxService.release(session, c.req.param('id') ?? '')
       return c.json(result)
+    },
+  )
+
+  router.get(
+    '/:id/sessions',
+    describeRoute({
+      operationId: 'listSandboxSessions',
+      summary: 'List active and ended mux sessions for a sandbox (owner or org admin)',
+      responses: {
+        200: jsonDoc('Sandbox sessions', listSandboxSessionsResponseSchema),
+        401: jsonDoc('Unauthorized', apiErrorResponseSchema),
+        403: jsonDoc('Forbidden', apiErrorResponseSchema),
+        404: jsonDoc('Sandbox not found', apiErrorResponseSchema),
+      },
+    }),
+    async (c) => {
+      const session = authService.requireSession(c)
+      const sessions = await sandboxService.listSessions(session, c.req.param('id') ?? '')
+      return c.json({ sessions: sessions.map(sandboxSessionDTO.toDTO) })
+    },
+  )
+
+  router.post(
+    '/:id/sessions/:sessionId/end',
+    describeRoute({
+      operationId: 'endSandboxSession',
+      summary: 'Mark an active sandbox mux session ended (owner or org admin)',
+      responses: {
+        200: jsonDoc('Ended sandbox session', endSandboxSessionResponseSchema),
+        401: jsonDoc('Unauthorized', apiErrorResponseSchema),
+        403: jsonDoc('Forbidden', apiErrorResponseSchema),
+        404: jsonDoc('Sandbox or session not found', apiErrorResponseSchema),
+      },
+    }),
+    async (c) => {
+      const session = authService.requireSession(c)
+      const ended = await sandboxService.endSession(
+        session,
+        c.req.param('id') ?? '',
+        c.req.param('sessionId') ?? '',
+      )
+      return c.json({ session: sandboxSessionDTO.toDTO(ended) })
     },
   )
 
