@@ -54,9 +54,13 @@ export interface RealPrResult {
  * Secret Manager (`devops-466002/difflab-dev-github-app`).
  */
 export async function loadGitHubAppCredentials(): Promise<GitHubAppCredentials> {
-  if (process.env.GITHUB_APP_ID && (process.env.GITHUB_APP_PRIVATE_KEY || process.env.GITHUB_APP_PRIVATE_KEY_PATH)) {
-    const privateKeyPem = process.env.GITHUB_APP_PRIVATE_KEY
-      ?? await readFile(process.env.GITHUB_APP_PRIVATE_KEY_PATH!, 'utf8')
+  if (
+    process.env.GITHUB_APP_ID &&
+    (process.env.GITHUB_APP_PRIVATE_KEY || process.env.GITHUB_APP_PRIVATE_KEY_PATH)
+  ) {
+    const privateKeyPem =
+      process.env.GITHUB_APP_PRIVATE_KEY ??
+      (await readFile(process.env.GITHUB_APP_PRIVATE_KEY_PATH!, 'utf8'))
     return { appId: process.env.GITHUB_APP_ID.trim(), privateKeyPem }
   }
 
@@ -65,7 +69,10 @@ export async function loadGitHubAppCredentials(): Promise<GitHubAppCredentials> 
     const project = process.env.DIFFLAB_E2E_GCP_SECRET_PROJECT ?? DEFAULT_GCP_PROJECT
     const secretName = process.env.DIFFLAB_E2E_GITHUB_SECRET_NAME ?? DEFAULT_SECRET_NAME
     const { stdout } = await execFileAsync('gcloud', [
-      'secrets', 'versions', 'access', 'latest',
+      'secrets',
+      'versions',
+      'access',
+      'latest',
       `--secret=${secretName}`,
       `--project=${project}`,
     ])
@@ -99,13 +106,19 @@ export async function openRealE2ePullRequest(options: RealPrOptions = {}): Promi
   const appInfo = await githubRequest<{ slug: string }>('/app', jwt)
   const botLogin = `${appInfo.slug}[bot]`
 
-  const installation = await githubRequest<{ id: number }>(`/repos/${owner}/${name}/installation`, jwt)
+  const installation = await githubRequest<{ id: number }>(
+    `/repos/${owner}/${name}/installation`,
+    jwt,
+  )
   const tokenRes = await githubRequest<{ token: string }>(
     `/app/installations/${installation.id}/access_tokens`,
     jwt,
     { method: 'POST', body: JSON.stringify({ repositories: [name] }) },
   )
-  const repoInfo = await githubRequest<{ default_branch: string }>(`/repos/${owner}/${name}`, tokenRes.token)
+  const repoInfo = await githubRequest<{ default_branch: string }>(
+    `/repos/${owner}/${name}`,
+    tokenRes.token,
+  )
   const baseBranch = repoInfo.default_branch || 'main'
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
@@ -117,7 +130,13 @@ export async function openRealE2ePullRequest(options: RealPrOptions = {}): Promi
     await execFileAsync('git', ['clone', '--depth=1', '--branch', baseBranch, remoteUrl, workDir])
     await execFileAsync('git', ['-C', workDir, 'checkout', '-b', branch])
     await execFileAsync('git', ['-C', workDir, 'config', 'user.name', botLogin])
-    await execFileAsync('git', ['-C', workDir, 'config', 'user.email', `${botLogin}@users.noreply.github.com`])
+    await execFileAsync('git', [
+      '-C',
+      workDir,
+      'config',
+      'user.email',
+      `${botLogin}@users.noreply.github.com`,
+    ])
 
     const runDir = join(workDir, 'e2e-runs', stamp)
     await mkdir(runDir, { recursive: true })
@@ -132,10 +151,19 @@ export async function openRealE2ePullRequest(options: RealPrOptions = {}): Promi
       'utf8',
     )
 
-    const { stdout: testOut } = await execFileAsync('bun', ['test', join(runDir, 'tic-tac-toe.test.ts')])
+    const { stdout: testOut } = await execFileAsync('bun', [
+      'test',
+      join(runDir, 'tic-tac-toe.test.ts'),
+    ])
 
     await execFileAsync('git', ['-C', workDir, 'add', '.'])
-    await execFileAsync('git', ['-C', workDir, 'commit', '-m', `feat(e2e): add verified tic-tac-toe flow run (${stamp})`])
+    await execFileAsync('git', [
+      '-C',
+      workDir,
+      'commit',
+      '-m',
+      `feat(e2e): add verified tic-tac-toe flow run (${stamp})`,
+    ])
     const { stdout: shaOut } = await execFileAsync('git', ['-C', workDir, 'rev-parse', 'HEAD'])
     const commitSha = shaOut.trim()
     await execFileAsync('git', ['-C', workDir, 'push', '-u', 'origin', branch])
@@ -157,20 +185,21 @@ export async function openRealE2ePullRequest(options: RealPrOptions = {}): Promi
       '```',
     ].join('\n')
 
-    const pr = await githubRequest<{ number: number; html_url: string; draft: boolean; user: { login: string } }>(
-      `/repos/${owner}/${name}/pulls`,
-      tokenRes.token,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          title: `feat(e2e): autospec tic-tac-toe verification (${stamp})`,
-          head: branch,
-          base: baseBranch,
-          draft: false,
-          body: prBody,
-        }),
-      },
-    )
+    const pr = await githubRequest<{
+      number: number
+      html_url: string
+      draft: boolean
+      user: { login: string }
+    }>(`/repos/${owner}/${name}/pulls`, tokenRes.token, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: `feat(e2e): autospec tic-tac-toe verification (${stamp})`,
+        head: branch,
+        base: baseBranch,
+        draft: false,
+        body: prBody,
+      }),
+    })
 
     const review = await githubRequest<{ id: number; user: { login: string } }>(
       `/repos/${owner}/${name}/pulls/${pr.number}/reviews`,
@@ -182,7 +211,9 @@ export async function openRealE2ePullRequest(options: RealPrOptions = {}): Promi
           body: [
             '### Automated Review Summary',
             '',
-            '- Scope is isolated to `e2e-runs/' + stamp + '/` with zero side effects on existing files.',
+            '- Scope is isolated to `e2e-runs/' +
+              stamp +
+              '/` with zero side effects on existing files.',
             '- `winner()` checks all 8 winning lines cleanly with explicit TypeScript types.',
             '- Unit tests pass (`bun test`). Ready for human merge.',
           ].join('\n'),
@@ -195,9 +226,13 @@ export async function openRealE2ePullRequest(options: RealPrOptions = {}): Promi
         method: 'PATCH',
         body: JSON.stringify({ state: 'closed' }),
       })
-      await githubRequest(`/repos/${owner}/${name}/git/refs/heads/${encodeURIComponent(branch)}`, tokenRes.token, {
-        method: 'DELETE',
-      })
+      await githubRequest(
+        `/repos/${owner}/${name}/git/refs/heads/${encodeURIComponent(branch)}`,
+        tokenRes.token,
+        {
+          method: 'DELETE',
+        },
+      )
     }
 
     return {
