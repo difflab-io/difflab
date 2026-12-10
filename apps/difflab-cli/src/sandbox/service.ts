@@ -28,6 +28,9 @@ const execFileAsync = promisify(execFile)
 export const LOCAL_HERDR_SANDBOX_SESSION = 'difflab'
 
 // Types -----------------------------------------------------------------------
+/** Supported coding agent CLIs for autonomous flow execution. */
+export type FlowAgentKind = 'auto' | 'agy' | 'opencode' | 'codex' | 'claude' | 'cursor'
+
 /** Dependencies injected into `SandboxService`. */
 export type SandboxServiceOptions = {
   readonly config?: DifflabConfig
@@ -337,21 +340,42 @@ export function formatFlowExecutionLine(input: {
   return `- **Execution:** local (${input.localMode ?? 'host'}, mux \`${input.muxBackend}\`, session \`${input.session}\`)`
 }
 
-/** Build the default agent CLI command for a flow launch, auto-selecting `agy`, `opencode`, or `claude`. */
-export function buildFlowCommand(flowName: string, prompt?: string): string {
+/** Build the autonomous agent CLI command for a flow launch (`auto`, `agy`, `opencode`, `codex`, `claude`, or `cursor`). */
+export function buildFlowCommand(
+  flowName: string,
+  prompt?: string,
+  agent: FlowAgentKind = 'auto',
+): string {
   const trimmed = prompt?.trim()
   const header = `/difflab-flow go ${flowName}`
   const fullPrompt = trimmed ? `${header}\n\n${trimmed}` : header
   const quoted = `'${fullPrompt.replace(/'/g, "'\\''")}'`
+
+  const commands: Record<Exclude<FlowAgentKind, 'auto'>, string> = {
+    agy: `agy --dangerously-skip-permissions --print ${quoted}`,
+    opencode: `opencode run ${quoted} < /dev/null`,
+    codex: `codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check ${quoted}`,
+    claude: `claude --dangerously-skip-permissions --print ${quoted}`,
+    cursor: `cursor-agent --print --force ${quoted}`,
+  }
+
+  if (agent !== 'auto') {
+    return commands[agent]
+  }
+
   return [
     'if command -v agy >/dev/null 2>&1; then',
-    `  agy -p ${quoted}`,
+    `  ${commands.agy}`,
     'elif command -v opencode >/dev/null 2>&1; then',
-    `  opencode run ${quoted} < /dev/null`,
+    `  ${commands.opencode}`,
     'elif command -v claude >/dev/null 2>&1; then',
-    `  claude -p ${quoted}`,
+    `  ${commands.claude}`,
+    'elif command -v codex >/dev/null 2>&1; then',
+    `  ${commands.codex}`,
+    'elif command -v cursor-agent >/dev/null 2>&1; then',
+    `  ${commands.cursor}`,
     'else',
-    '  echo "No supported coding agent CLI found on PATH (expected agy, opencode, or claude)" >&2',
+    '  echo "No supported coding agent CLI found on PATH (expected agy, opencode, claude, codex, or cursor-agent)" >&2',
     '  exit 127',
     'fi',
   ].join('\n')

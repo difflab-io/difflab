@@ -13,6 +13,7 @@ export {
   SandboxService,
   type DispatchFlowToSandboxOptions,
   type DispatchFlowToSandboxResult,
+  type FlowAgentKind,
   type SandboxServiceAcquireOptions,
   type SandboxServiceAttachOptions,
   type SandboxServiceOptions,

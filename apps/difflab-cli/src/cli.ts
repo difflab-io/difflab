@@ -17,7 +17,7 @@ import {
   type CliContext,
 } from './context.js'
 import { ProjectSetupError, RepoStoreError } from './errors.js'
-import { buildFlowCommand, readPromptFromStdin } from './sandbox/index.js'
+import { buildFlowCommand, readPromptFromStdin, type FlowAgentKind } from './sandbox/index.js'
 import type { TemplateService } from './templates/service.js'
 import {
   ensureRepoStore,
@@ -515,6 +515,7 @@ export function createProgram(
     .option('--remote', 'Launch the flow inside a remote sandbox over SSH', false)
     .option('--local-mode <mode>', 'Local workstation mode: host|docker', 'host')
     .option('--mux <backend>', 'Mux backend: herdr|tmux', 'herdr')
+    .option('--agent <agent>', 'Coding agent CLI: auto|agy|opencode|codex|claude|cursor', 'auto')
     .option('--command <cmd>', 'Command to execute inside the flow session (overrides -p/--prompt)')
     .option('--org <slug>', 'Organization slug (required with --remote)')
     .option('--workspace <key>', 'Workspace key (required with --remote)')
@@ -529,6 +530,7 @@ export function createProgram(
           remote: boolean
           localMode: string
           mux: string
+          agent: string
           command?: string
           org?: string
           workspace?: string
@@ -545,12 +547,21 @@ export function createProgram(
           resolvedPrompt = positionalPrompt.join(' ')
         }
 
+        const agent: FlowAgentKind =
+          flags.agent === 'agy' ||
+          flags.agent === 'opencode' ||
+          flags.agent === 'codex' ||
+          flags.agent === 'claude' ||
+          flags.agent === 'cursor'
+            ? flags.agent
+            : 'auto'
+
         const ctx =
           options.cliContext ??
           createCliContext({ home: options.home, org: flags.org, logger: options.logger })
         const result = await ctx.sandbox.dispatchFlow({
           flowName,
-          command: flags.command ?? buildFlowCommand(flowName, resolvedPrompt),
+          command: flags.command ?? buildFlowCommand(flowName, resolvedPrompt, agent),
           cwd: options.cwd ?? process.cwd(),
           remote: flags.remote,
           localMode: flags.localMode === 'docker' ? 'docker' : 'host',
