@@ -83,13 +83,13 @@ describe('given workstation_configs, sandboxes, and sandbox_sessions on PostgreS
       otherOrgConfig = await db.sandboxes.getWorkstationConfig(orgBId)
     })
 
-    it('then it updates the existing workstation config in place with a new sha256', () => {
+    it('updates the existing workstation config in place with a new sha256', () => {
       expect(second.id).toBe(first.id)
       expect(second.sha256).not.toBe(first.sha256)
       expect(second.fnoxToml).toBe(fnox)
     })
 
-    it('then another organization sees no config from org A', () => {
+    it('isolates configs across organizations', () => {
       expect(otherOrgConfig).toBeNull()
     })
   })
@@ -148,17 +148,17 @@ describe('given workstation_configs, sandboxes, and sandbox_sessions on PostgreS
       user = await db.users.getUserById(userAId)
     })
 
-    it('then re-acquiring reuses the same persistent sandbox record', () => {
+    it('reuses the same persistent sandbox record on re-acquire', () => {
       expect(reused.id).toBe(sandbox.id)
     })
 
-    it('then one sandbox tracks both ended and active mux sessions', () => {
+    it('tracks ended and active mux sessions under one sandbox', () => {
       expect(sessions).toHaveLength(2)
       expect(sessions.find((s) => s.id === s1.id)?.status).toBe('ended')
       expect(sessions.find((s) => s.id === s2.id)?.status).toBe('active')
     })
 
-    it('then the user preferred mux backend persists', () => {
+    it('persists the user preferred mux backend', () => {
       expect(user?.preferredMuxBackend).toBe('tmux')
     })
   })

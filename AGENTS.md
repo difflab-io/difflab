@@ -75,6 +75,8 @@
 - Colocate unit tests in `.test.ts` files and integration tests in `.spec.ts` files.
 - Treat local CLI and stdio protocol tests as integration tests. Keep them beside the feature they exercise.
 - Put tests that depend on external services in an `e2e` directory outside application and library source trees.
+- Organize `e2e/` directories by app or library (`e2e/cli/`, `e2e/web/`, `e2e/migrations/`) and place shared helpers in `e2e/common/`.
+- Never import application source internals in `e2e/` tests; exercise only public client boundaries (CLI subprocess, HTTP API, or browser UI) and retain inspectable logs under `e2e/outputs/`.
 - Keep each test readable with separate Arrange, Act, and Assert steps.
 - Put generic shared test utilities in `src/extensions`.
 - Do not test the structure of static assets or templates, the test apparatus itself, or write regression tests for changes introduced within the same changeset or for alpha projects without users.
