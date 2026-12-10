@@ -2,6 +2,7 @@ import { defineModel } from 'utils/model'
 import { z } from 'zod'
 import { isoTimestampSchema } from './common.js'
 import { organizationSlugSchema } from './organization.js'
+import { muxBackendSchema } from './sandbox.js'
 
 // Constants -------------------------------------------------------------------
 /** Zod schema for a `users` record (mapped directly via Kysely `CamelCasePlugin`). */
@@ -10,6 +11,7 @@ export const userSchema = z.strictObject({
   email: z.string().trim().toLowerCase().email('User email must be valid'),
   displayName: z.string().trim().min(1, 'User display name must be nonempty'),
   username: organizationSlugSchema.nullable().default(null),
+  preferredMuxBackend: muxBackendSchema.default('herdr'),
   createdAt: isoTimestampSchema,
 })
 

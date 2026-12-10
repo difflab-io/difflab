@@ -23,7 +23,15 @@
     themeService,
   } from '@cloudvoyant/helical-svelte'
   import { ForgeIcon, WorkspaceIcon, parseRepoRemote } from '@difflab/ui'
-  import { Check, ChevronDown, ClipboardCheck, GitPullRequest, User, Workflow } from 'lucide-svelte'
+  import {
+    Check,
+    ChevronDown,
+    ClipboardCheck,
+    GitPullRequest,
+    Laptop,
+    User,
+    Workflow,
+  } from 'lucide-svelte'
   import { DifflabLogo } from '../icons/index.js'
   import { appShellStyles } from './styles.js'
   import type { AppShellProps, ShellSection } from './types.js'
@@ -138,6 +146,8 @@
     <ClipboardCheck class="size-4 shrink-0" aria-hidden="true" />
   {:else if section === 'flows'}
     <Workflow class="size-4 shrink-0" aria-hidden="true" />
+  {:else if section === 'sandboxes'}
+    <Laptop class="size-4 shrink-0" aria-hidden="true" />
   {:else}
     <GitPullRequest class="size-4 shrink-0" aria-hidden="true" />
   {/if}
@@ -179,20 +189,38 @@
       </SidebarGroup>
     </SidebarContent>
 
-    {#if userLabel}
+    {#if hasRealOwner || userLabel}
       <SidebarFooter>
         <SidebarMenu>
-          <SidebarMenuLink
-            href="/user/profile"
-            isActive={activeSection === 'profile'}
-            tooltip={userLabel}
-            aria-label="Profile"
-          >
-            {#snippet icon()}
-              {@render profileIcon()}
-            {/snippet}
-            {userLabel}
-          </SidebarMenuLink>
+          {#if hasRealOwner}
+            <SidebarMenuLink
+              href={`${ownerPath}/sandboxes`}
+              isActive={effectiveActiveSection === 'sandboxes'}
+              tooltip="Sandboxes"
+              aria-label="Sandboxes"
+              onclick={() => {
+                if (activeSection !== 'sandboxes') pendingSection = 'sandboxes'
+              }}
+            >
+              {#snippet icon()}
+                {@render sectionIcon('sandboxes')}
+              {/snippet}
+              Sandboxes
+            </SidebarMenuLink>
+          {/if}
+          {#if userLabel}
+            <SidebarMenuLink
+              href="/user/profile"
+              isActive={activeSection === 'profile'}
+              tooltip={userLabel}
+              aria-label="Profile"
+            >
+              {#snippet icon()}
+                {@render profileIcon()}
+              {/snippet}
+              {userLabel}
+            </SidebarMenuLink>
+          {/if}
         </SidebarMenu>
       </SidebarFooter>
     {/if}

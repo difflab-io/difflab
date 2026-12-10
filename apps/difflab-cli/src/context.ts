@@ -16,6 +16,7 @@ import {
 } from 'utils/gitx'
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 import { MissingGlobalConfig, MissingRepoConfig, RepoStoreError } from './errors.js'
+import { SandboxService } from './sandbox/index.js'
 import { AuthService } from './services/auth.js'
 import { ArtifactSyncService } from './services/sync.js'
 import { WorkspaceService } from './services/workspace.js'
@@ -68,6 +69,7 @@ export type CliContext = {
   readonly client: DifflabClient | null
   readonly workspaces: WorkspaceService | null
   readonly sync: ArtifactSyncService | null
+  readonly sandbox: SandboxService
 }
 
 /** Resolved workspace and repository metadata returned to CLI commands and MCP tools. */
@@ -103,7 +105,14 @@ export function createCliContext(options: CliContextOptions = {}): CliContext {
             organizationId,
             clientVersion: options.clientVersion ?? env.PREMISE_PACKAGE_VERSION ?? '0.1.0',
           },
-          { fetch: createUserHeaderFetch(env.DIFFLAB_USER_ID?.trim()) },
+          {
+            fetch: createUserHeaderFetch(
+              env.DIFFLAB_USER_ID?.trim(),
+              config.remote.apiUrl,
+              env.DIFFLAB_E2E_BYPASS_HEADER?.trim(),
+              env.DIFFLAB_E2E_BYPASS_VALUE?.trim(),
+            ),
+          },
         )
       : null)
 
@@ -124,7 +133,14 @@ export function createCliContext(options: CliContextOptions = {}): CliContext {
         })
       : null
 
-  return { config, logger, auth, client, workspaces, sync }
+  const sandbox = SandboxService.withOptions({
+    config,
+    logger,
+    home: options.home,
+    env,
+  })
+
+  return { config, logger, auth, client, workspaces, sync, sandbox }
 }
 
 /** Run `fn` against remote `/api/*` by default (or overridden `DIFFLAB_API_URL`), or local SQLite when `DIFFLAB_MODE=local`. */
@@ -249,19 +265,48 @@ export async function getWorkspaceContext(
 }
 
 // Helpers ---------------------------------------------------------------------
-function createUserHeaderFetch(userIdHeader?: string): typeof fetch {
+function createUserHeaderFetch(
+  userIdHeader?: string,
+  apiUrl?: string,
+  bypassHeader?: string,
+  bypassValue?: string,
+): typeof fetch {
+  let apiOrigin = ''
+  if (apiUrl) {
+    try {
+      apiOrigin = new URL(apiUrl).origin
+    } catch {
+      apiOrigin = ''
+    }
+  }
   return (async (input: string | URL | Request, init?: RequestInit) => {
-    if (!userIdHeader) return fetch(input, init)
+    const urlStr =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    let sameOrigin = false
+    if (apiOrigin && bypassHeader && bypassValue) {
+      try {
+        sameOrigin = new URL(urlStr).origin === apiOrigin
+      } catch {
+        sameOrigin = false
+      }
+    }
+    if (!userIdHeader && !sameOrigin) return fetch(input, init)
     if (input instanceof Request) {
       const cloned = new Request(input, init)
-      if (!cloned.headers.has('x-difflab-user')) {
+      if (userIdHeader && !cloned.headers.has('x-difflab-user')) {
         cloned.headers.set('x-difflab-user', userIdHeader)
+      }
+      if (sameOrigin && bypassHeader && bypassValue && !cloned.headers.has(bypassHeader)) {
+        cloned.headers.set(bypassHeader, bypassValue)
       }
       return fetch(cloned)
     }
     const headers = new Headers(init?.headers)
-    if (!headers.has('x-difflab-user')) {
+    if (userIdHeader && !headers.has('x-difflab-user')) {
       headers.set('x-difflab-user', userIdHeader)
+    }
+    if (sameOrigin && bypassHeader && bypassValue && !headers.has(bypassHeader)) {
+      headers.set(bypassHeader, bypassValue)
     }
     return fetch(input, { ...init, headers })
   }) as typeof fetch

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { Hono } from 'hono'
 import { describeRoute, validator } from 'hono-openapi'
 import { annotateWideEvent } from 'utils/logx'
@@ -255,6 +256,14 @@ export function createWorkspaceRoutes(
         slug: c.req.param('slug') ?? '',
         createdByUserId: c.req.query('createdByUserId') || undefined,
       })
+      const etag = `"${createHash('sha256')
+        .update(JSON.stringify(artifact.files.map((f) => `${f.relativePath}:${f.content}`)))
+        .update(`:${artifact.status ?? ''}`)
+        .digest('hex')}"`
+      c.header('ETag', etag)
+      if (c.req.header('if-none-match') === etag) {
+        return c.body(null, 304)
+      }
       return c.json({ artifact })
     },
   )

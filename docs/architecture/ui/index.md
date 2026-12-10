@@ -44,3 +44,11 @@ flowchart LR
 - `src/repo-forge/` (`ForgeIcon.svelte`, `parse.ts`) parses SSH and HTTPS remote URLs from any Git forge (GitHub, GitLab, Bitbucket, Codeberg/Forgejo, or generic Git) into a forge icon, display name, and browsable web URL.
 - `src/auth-card/` (`AuthCard.svelte`) renders authentication identity and sign-in/sign-out controls on `/user/profile` and standalone auth screens.
 - `src/landing/` (`LandingPage.svelte`) renders the public Alpha landing page at `/` using Helical UI `Page variant="landing"`, `PageSection`, and `PageFooter`.
+
+## Sandboxes API and Org Workstation UI (ADR 0004–0005)
+
+`apps/difflab-web` serves both the sandbox control-plane API (`/api/sandboxes/*`) and the organization Sandboxes page (`/<org>/sandboxes`).
+
+- **Control-plane service (`src/lib/server/sandboxes/service.ts`):** `SandboxService` verifies org membership and workspace access, merges the org `mise.toml` via `utils/misex`, delegates host provisioning to the configured `SandboxProvider`, signs a short-lived SSH User CA cert via `utils/sshx`, and persists `sandboxes` and `sandbox_sessions` rows.
+- **Routes and DTO boundaries (`src/lib/server/api/routes/sandboxes.ts`, `dtos/sandboxes.ts`):** Exposes `POST /acquire`, `GET /:id/status`, `POST /:id/release`, `GET /:id/sessions`, `POST /:id/sessions/:sessionId/end`, and `GET/PUT /workstations/:orgSlug`, mapping persisted rows through `workstationConfigDTO` and `sandboxSessionDTO`.
+- **Sandboxes UI (`src/routes/[owner]/sandboxes/`):** Displays the active sandbox status, instance name, SSH user/port, and organization `mise.toml` / `fnox.toml` editor.

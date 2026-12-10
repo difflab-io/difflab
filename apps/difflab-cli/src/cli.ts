@@ -17,6 +17,7 @@ import {
   type CliContext,
 } from './context.js'
 import { ProjectSetupError, RepoStoreError } from './errors.js'
+import { buildFlowCommand, readPromptFromStdin, type FlowAgentKind } from './sandbox/index.js'
 import type { TemplateService } from './templates/service.js'
 import {
   ensureRepoStore,
@@ -432,6 +433,147 @@ export function createProgram(
       )
       write(destination)
     })
+
+  const sandbox = program
+    .command('sandbox')
+    .description('Bootstrap and attach to Difflab sandboxes')
+
+  sandbox
+    .command('bootstrap')
+    .description('Bootstrap mandatory base tools, org mise.toml, fnox.toml, and starship prompt')
+    .option('--instance-name <name>', 'Workstation instance name rendered in starship prompt')
+    .option('--mise-toml <path>', 'Path to organization mise.toml file')
+    .option('--fnox-toml <path>', 'Path to optional fnox.toml secret references file')
+    .option('--ca-pub <path>', 'Path to OpenSSH User CA public key')
+    .option('--skip-install', 'Write config files without running mise install')
+    .action(
+      async (flags: {
+        instanceName?: string
+        miseToml?: string
+        fnoxToml?: string
+        caPub?: string
+        skipInstall?: boolean
+      }) => {
+        const ctx =
+          options.cliContext ?? createCliContext({ home: options.home, logger: options.logger })
+        const result = await ctx.sandbox.bootstrap({
+          instanceName: flags.instanceName,
+          miseTomlPath: flags.miseToml,
+          fnoxTomlPath: flags.fnoxToml,
+          caPubPath: flags.caPub,
+          skipInstall: flags.skipInstall,
+        })
+        write(
+          `Bootstrapped workstation ${result.instanceName} (${result.miseConfigPath}, ${result.starshipConfigPath})`,
+        )
+      },
+    )
+
+  sandbox
+    .command('attach [session]')
+    .description('Attach interactively to a remote sandbox mux session over SSH')
+    .option('--org <slug>', 'Organization slug')
+    .option('--workspace <key>', 'Workspace key')
+    .option('--mux <backend>', 'Mux backend: herdr|tmux', 'herdr')
+    .option('--url <url>', 'Difflab API URL (defaults to DIFFLAB_API_URL)')
+    .option('--direct-ssh', 'Force direct ssh -t attach instead of local Herdr remote machine')
+    .action(
+      async (
+        session: string | undefined,
+        flags: {
+          org?: string
+          workspace?: string
+          mux: string
+          url?: string
+          directSsh?: boolean
+        },
+      ) => {
+        const ctx =
+          options.cliContext ??
+          createCliContext({ home: options.home, org: flags.org, logger: options.logger })
+        const { handle } = await ctx.sandbox.attach({
+          apiUrl: flags.url,
+          orgSlug: flags.org,
+          workspaceKey: flags.workspace ?? '',
+          muxBackend: flags.mux === 'tmux' ? 'tmux' : 'herdr',
+          flowRunId: session,
+          directSsh: flags.directSsh,
+        })
+        write(`Attached to ${handle.instanceName} (${handle.mux.backend}:${handle.mux.session}).`)
+      },
+    )
+
+  const flow = program.command('flow').description('Run local or remote Difflab flows')
+
+  flow
+    .command('go <flow> [prompt...]')
+    .description('Launch a Difflab flow locally (host or Docker) or remotely (--remote)')
+    .option(
+      '-p, --prompt [text]',
+      'Prompt text (omit value or pass - to enter/pipe a multi-line prompt via stdin)',
+    )
+    .option('--remote', 'Launch the flow inside a remote sandbox over SSH', false)
+    .option('--local-mode <mode>', 'Local workstation mode: host|docker', 'host')
+    .option('--mux <backend>', 'Mux backend: herdr|tmux', 'herdr')
+    .option('--agent <agent>', 'Coding agent CLI: auto|agy|opencode|codex|claude|cursor', 'auto')
+    .option('--command <cmd>', 'Command to execute inside the flow session (overrides -p/--prompt)')
+    .option('--org <slug>', 'Organization slug (required with --remote)')
+    .option('--workspace <key>', 'Workspace key (required with --remote)')
+    .option('--url <url>', 'Difflab API URL (defaults to DIFFLAB_API_URL)')
+    .option('--docker-image <image>', 'Docker image for --local-mode docker')
+    .action(
+      async (
+        flowName: string,
+        positionalPrompt: string[],
+        flags: {
+          prompt?: string | boolean
+          remote: boolean
+          localMode: string
+          mux: string
+          agent: string
+          command?: string
+          org?: string
+          workspace?: string
+          url?: string
+          dockerImage?: string
+        },
+      ) => {
+        let resolvedPrompt: string | undefined
+        if (flags.prompt === true || flags.prompt === '-') {
+          resolvedPrompt = await readPromptFromStdin()
+        } else if (typeof flags.prompt === 'string' && flags.prompt.trim()) {
+          resolvedPrompt = flags.prompt
+        } else if (positionalPrompt.length > 0) {
+          resolvedPrompt = positionalPrompt.join(' ')
+        }
+
+        const agent: FlowAgentKind =
+          flags.agent === 'agy' ||
+          flags.agent === 'opencode' ||
+          flags.agent === 'codex' ||
+          flags.agent === 'claude' ||
+          flags.agent === 'cursor'
+            ? flags.agent
+            : 'auto'
+
+        const ctx =
+          options.cliContext ??
+          createCliContext({ home: options.home, org: flags.org, logger: options.logger })
+        const result = await ctx.sandbox.dispatchFlow({
+          flowName,
+          command: flags.command ?? buildFlowCommand(flowName, resolvedPrompt, agent),
+          cwd: options.cwd ?? process.cwd(),
+          remote: flags.remote,
+          localMode: flags.localMode === 'docker' ? 'docker' : 'host',
+          muxBackend: flags.mux === 'tmux' ? 'tmux' : 'herdr',
+          dockerImage: flags.dockerImage,
+          apiUrl: flags.url,
+          orgSlug: flags.org,
+          workspaceKey: flags.workspace,
+        })
+        write(`Launched flow ${flowName} (${result.session}) -> ${result.flowFile}`)
+      },
+    )
 
   return program
 }

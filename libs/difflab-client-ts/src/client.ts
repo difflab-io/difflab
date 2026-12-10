@@ -101,6 +101,11 @@ export function createDifflabClient(
         if (organizationId && !request.headers.has(API_HEADERS.organization)) {
           request.headers.set(API_HEADERS.organization, organizationId)
         }
+        const bypassHeader = typeof process !== 'undefined' ? process.env?.DIFFLAB_E2E_BYPASS_HEADER?.trim() : undefined
+        const bypassValue = typeof process !== 'undefined' ? process.env?.DIFFLAB_E2E_BYPASS_VALUE?.trim() : undefined
+        if (bypassHeader && bypassValue && !request.headers.has(bypassHeader)) {
+          request.headers.set(bypassHeader, bypassValue)
+        }
       }
       return request
     },
