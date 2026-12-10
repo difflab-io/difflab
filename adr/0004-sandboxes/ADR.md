@@ -14,15 +14,15 @@ A complete sandbox design must resolve five coupled axes:
 2. **Infra-agnostic architecture** (compute provider abstraction, multiplexer orthogonality, and local/remote parity).
 3. **Sandbox lifecycle management** (persistent vs. ephemeral hosts, SSH transport, session tracking, and shutdown ownership).
 4. **Connecting LLM providers** (BYO credentials vs. managed SaaS proxy vs. local models).
-5. **Credentials and secret management** (OAuth/Apps vs. encrypted Org/Team Vault and `fnox`).
+5. **Credentials and secret management** (OAuth/Apps + external `fnox` secret stores + temporary env-injected OpenRouter key in v1 vs. custom DB vault).
 
 ## Decision Drivers
 
 - **Zero-fork self-hosting and local-machine parity:** Treat every developer's local machine (running flows inside a dedicated Herdr session named `difflab`, or local Docker / `tmux`) and remote compute backends (`gce`, `ssh-pool`, `webhook`, `script`) as sandboxes under one unified model, swapping remote backends purely via declarative config.
 - **Reproducible environments:** Organizations declare tools in `mise.toml` (and secret references in `fnox.toml`) layered opaquely on top of mandatory Difflab base tools (`difflab`, `diffbook`, `diffwiki`, `fnox`, `tmux`, `zinit`, `herdrcore`, `starship`).
 - **Orthogonal mux and local parity:** Users choose `herdr` or `tmux` independently of compute, with identical `.difflab` store semantics locally (`host` or `docker`) and remotely.
-- **Least-privilege security:** Short-lived zero-TOFU SSH User CA certificates, per-user sandbox isolation, zero control-plane lifecycle tokens on sandboxes (owner/admin-only kill-switch + local idle shutdown), and zero shared platform LLM keys.
-- **Simple v1, extensible later:** Start with persistent user/org sandboxes and provider-managed base images while keeping the `acquire` contract and schema ready for ephemeral task VMs, curated image presets, and team-scoped vault overrides.
+- **Least-privilege security:** Short-lived zero-TOFU SSH User CA certificates, per-user sandbox isolation, zero control-plane lifecycle tokens on sandboxes (owner/admin-only kill-switch + local idle shutdown), and no custom plaintext/DB secret vault in Postgres.
+- **Simple v1, extensible later:** Start with persistent user/org sandboxes, provider-managed base images, and deployment-injected OpenRouter credentials (`OPENROUTER_API_KEY` via GCP Secret Manager / env) while keeping the `acquire` contract and schema ready for ephemeral task VMs, curated image presets, and OAuth + OpenRouter PKCE / Provisioning API + `fnox` (`DIFF-360`).
 
 ## Considered Options
 
@@ -184,9 +184,9 @@ stateDiagram-v2
 
 ```mermaid
 flowchart LR
-  subgraph A["Option 4A (Chosen): BYO Provider Keys"]
-    AgentA["Agent in Sandbox (opencode / agy / claude)"] --> FnoxA["fnox / Org-Team Vault or User OAuth"]
-    FnoxA -->|"Tenant's own key"| LLMA["OpenRouter / Anthropic / OpenAI / Google"]
+  subgraph A["Option 4A (Chosen): Env-Injected OpenRouter (v1) -> OpenRouter PKCE / Provisioning API (DIFF-360)"]
+    AgentA["Agent in Sandbox (opencode / agy / claude)"] --> KeyA["v1: Deployment OPENROUTER_API_KEY (GCP SM / env) | Next: User OAuth PKCE or Capped Child Key"]
+    KeyA -->|"OpenRouter API"| LLMA["OpenRouter (Anthropic / OpenAI / Google)"]
   end
   subgraph B["Option 4B (Future SaaS): Managed Proxy"]
     AgentB["Agent in Sandbox"] --> ProxyB["Difflab Metered LLM Proxy"]
@@ -194,16 +194,17 @@ flowchart LR
   end
 ```
 
-#### Option 4A: Bring-Your-Own (BYO) LLM provider credentials via `fnox` / Org-Team Vault or user-local CLI auth
+#### Option 4A: Deployment-injected OpenRouter key in v1, transitioning to OpenRouter OAuth PKCE / Provisioning API (`DIFF-360`)
 
 ##### Pros
 
-- Zero shared platform LLM keys across tenants and zero token-billing or abuse liability for Difflab in v1.
-- Works identically for self-hosted OSS users and hosted orgs across OpenRouter, Anthropic, OpenAI, and Google.
+- Unblocks end-to-end LLM execution in sandboxes immediately without building or operating a custom PostgreSQL secret vault or LLM billing proxy in v1.
+- Keeps the secret out of Git, Pulumi state, and PostgreSQL (injected via GCP Secret Manager / VM ADC in hosted `difflab-io`, or local env/CLI auth in local mode).
+- Clean migration path (`DIFF-360`) to OpenRouter OAuth PKCE (1-click user BYO key) and Provisioning API capped child keys.
 
 ##### Cons
 
-- Orgs or users must supply their own LLM API key or sign into their agent CLI.
+- In v1 alpha, hosted sandboxes share a deployment-level `OPENROUTER_API_KEY` until `DIFF-360` lands per-user PKCE / capped child keys.
 
 #### Option 4B: Platform-managed SaaS LLM proxy and usage metering
 
@@ -232,32 +233,33 @@ flowchart LR
 ```mermaid
 flowchart TD
   Sandbox["Remote Sandbox Agent"] --> Forge["GitHub / GitLab / Linear / Jira / MCP"]
-  Sandbox --> Cloud["Customer Cloud Envs (AWS / GCP / Azure / Vercel) + BYO LLM Keys"]
+  Sandbox --> Cloud["Cloud Envs & LLM Keys"]
   Forge -->|"Short-lived OAuth / GitHub App tokens"| OAuth["OAuth & App Integrations (no static secrets)"]
-  Cloud -->|"fnox.toml refs -> encrypted store"| Vault["Write-Only Org/Team Vault (org_vault_secrets, AES-256-GCM / KMS)"]
+  Cloud -->|"v1: GCP Secret Manager / env | Next: fnox external stores & OpenRouter PKCE (DIFF-360)"| Ext["External Secret Managers (no custom Postgres vault)"]
 ```
 
-#### Option 5A: Hybrid — OAuth/Apps for forge, issue trackers, and MCP + write-only encrypted Org/Team Vault & `fnox` for cloud envs and BYO LLM keys
+#### Option 5A: OAuth/Apps + external secret managers (`fnox` / GCP Secret Manager) — no custom Postgres vault
 
 ##### Pros
 
 - Uses short-lived OAuth / GitHub App installation tokens wherever supported (GitHub, Linear/Jira, MCP servers).
-- Gives organizations a secure write-only AES-256-GCM/KMS-encrypted store (`org_vault_secrets`, mandatory encryption key with zero hardcoded fallback, extensible with optional `team_id` overrides and a dedicated Vault UI) for customer cloud environments (AWS, GCP, Azure, Vercel) and BYO LLM provider keys.
-- `workstation_configs.fnox_toml` stores secret references only—never plaintext values.
+- Avoids building, encrypting, rotating, and auditing a custom multi-tenant secret vault in PostgreSQL (and eliminates org-wide secret blast radius between org members).
+- `workstation_configs.fnox_toml` stores secret references only—never plaintext values—and v1 hosted sandboxes fetch `OPENROUTER_API_KEY` and GitHub App credentials directly from GCP Secret Manager via VM ADC.
+- Follow-up (`DIFF-360`) adds OpenRouter OAuth PKCE / Provisioning API capped keys and user/external `fnox` stores (1Password, Vault, AWS/GCP SM).
 
 ##### Cons
 
-- Requires maintaining vault encryption, key rotation (`kms_key_ref`), and a follow-up Vault management UI.
+- Orgs needing custom cloud credentials beyond OAuth/Apps must wire an external `fnox` provider (or wait for `DIFF-360`).
 
-#### Option 5B: OAuth-only (no vault)
+#### Option 5B: Custom write-only encrypted Org Vault in PostgreSQL (`org_vault_secrets`)
 
 ##### Pros
 
-- Zero encrypted secret rows in PostgreSQL.
+- Self-contained UI for storing arbitrary org secrets without an external secret manager.
 
 ##### Cons
 
-- Blocks autonomous flows that deploy to customer clouds (AWS/GCP/Azure/Vercel) or call BYO LLM providers without manual SSH key exports.
+- Duplicates dedicated secret managers (GCP SM, AWS SM, 1Password, `fnox`), requires key rotation and audit logging, and risks org-level secret leakage across untrusted sandboxes.
 
 #### Option 5C: Plaintext environment variables in `workstation_configs`
 
@@ -273,7 +275,7 @@ flowchart TD
 
 ## Decision Outcome
 
-Chosen options: **1A**, **2A**, **3A**, **4A**, and **5A** (with curated base-image presets, ephemeral task sandboxes, team-scoped vault overrides + Vault UI, and a metered SaaS LLM proxy as non-breaking future extensions).
+Chosen options: **1A**, **2A**, **3A**, **4A**, and **5A** (with curated base-image presets, ephemeral task sandboxes, OpenRouter OAuth PKCE / Provisioning API + external `fnox` stores in `DIFF-360`, and a metered SaaS LLM proxy as non-breaking future extensions).
 
 ### 1. End-to-end system architecture
 
@@ -285,7 +287,7 @@ flowchart TD
 
   subgraph ControlPlane["difflab-web (Control Plane)"]
     API["/api/sandboxes/* + DTO Mappers + utils/sshx User CA"]
-    DB["PostgreSQL (workstation_configs, sandboxes, sandbox_sessions, org_vault_secrets)"]
+    DB["PostgreSQL (workstation_configs, sandboxes, sandbox_sessions)"]
     Obj["S3 / GCS (FLOW.md, PLAN.md, REVIEW.md, logs.txt)"]
     API --> DB
   end
@@ -371,7 +373,6 @@ erDiagram
   sandboxes ||--o{ sandbox_sessions : runs
   workspaces ||--o{ sandbox_sessions : scopes
   users ||--o{ sandbox_sessions : launches
-  organizations ||--o{ org_vault_secrets : stores_encrypted
 
   workstation_configs {
     uuid id PK
@@ -409,24 +410,15 @@ erDiagram
     text status "active or ended"
     timestamp ended_at "nullable"
   }
-  org_vault_secrets {
-    uuid id PK
-    uuid organization_id FK
-    uuid team_id FK "nullable; future team override"
-    text key "UPPER_SNAKE_CASE"
-    text ciphertext "AES-256-GCM; plaintext never returned"
-    text kms_key_ref "nullable"
-    uuid updated_by_user_id FK
-  }
 ```
 
-- **PostgreSQL (`libs/difflab-db`):** `workstation_configs`, `sandboxes`, `sandbox_sessions`, and `org_vault_secrets` (all `organization_id` RLS), plus `users.preferred_mux_backend`.
-- **Deployment env / secret store (outside DB):** `DIFFLAB_SANDBOX_PROVIDER`, cloud credentials, `ssh-pool` hosts, `webhook` secrets, `DIFFLAB_ENCRYPTION_KEY`, and `DIFFLAB_SANDBOX_SSH_CA_PRIVATE_KEY`.
+- **PostgreSQL (`libs/difflab-db`):** `workstation_configs`, `sandboxes`, and `sandbox_sessions` (all `organization_id` RLS), plus `users.preferred_mux_backend`.
+- **Deployment env / secret store (outside DB):** `DIFFLAB_SANDBOX_PROVIDER`, cloud credentials, `ssh-pool` hosts, `webhook` secrets, `OPENROUTER_API_KEY` (via GCP Secret Manager / env in v1), and `DIFFLAB_SANDBOX_SSH_CA_PRIVATE_KEY`.
 - **Local mode (`local.sqlite`):** Stores only local mux preference.
 
 ### 5. Control-plane API and authorization contract
 
-All control-plane routes live under `/api/sandboxes/*`, enforce authentication and org membership, and map DB rows through explicit DTO mappers (`workstationConfigDTO`, `vaultSecretMetaDTO`).
+All control-plane routes live under `/api/sandboxes/*`, enforce authentication and org membership, and map DB rows through explicit DTO mappers (`workstationConfigDTO`, `sandboxSessionDTO`).
 
 | Endpoint | Allowed callers | Purpose and lifecycle ownership |
 | --- | --- | --- |
@@ -437,7 +429,6 @@ All control-plane routes live under `/api/sandboxes/*`, enforce authentication a
 | `POST /api/sandboxes/:id/sessions/:sessionId/end` | Session owner or org admin (`owner`/`admin`) | Explicitly mark a `sandbox_sessions` row `ended` when terminating an ongoing task from the CLI or Web UI (the sandbox VM never holds control-plane lifecycle credentials). |
 | `GET /api/sandboxes/workstations/:orgSlug` | Authenticated org member | Fetch org `mise.toml`, `fnox.toml`, and `sha256` (no plaintext secrets). |
 | `PUT /api/sandboxes/workstations/:orgSlug` | Org `owner` or `admin` only | Update org `mise.toml` / `fnox.toml` and recompute `sha256` (triggering `needsBootstrap` on next `acquire`). |
-| `GET/PUT/DELETE /api/sandboxes/vault/:orgSlug` | Org `owner` or `admin` only | Write-only metadata list, encrypt-and-store, and delete for `org_vault_secrets` (plaintext values are never returned over HTTP). |
 
 ### 6. Interfaces and declarative config
 
@@ -506,25 +497,25 @@ command = "/usr/local/bin/my-sandbox-hook" # JSON stdin -> JSON stdout
 
 - Zero-fork self-hosting across any cloud (`ssh-pool`, `webhook`, `script`, `gce`).
 - Consistent `herdr` or `tmux` UX locally and remotely with automatic `mise_config_sha256` drift convergence.
-- Clear security boundary separating OAuth/App integrations from write-only encrypted cloud/LLM vault secrets and restricting shutdown to watchdog/runner/owner/admin.
+- Clear security boundary separating OAuth/App integrations and external secret managers from the sandbox control plane, with shutdown restricted to watchdog/runner/owner/admin.
 - `difflab flow --remote`, CLI attach, Web UI, and [ADR 0005](../0005-remote-flows/ADR.md) webhooks share one `SandboxHandle` contract.
 
 ### Negative Consequences
 
-- Requires maintaining `difflab sandbox bootstrap`, two `MuxAdapter`s, a GCE base image, an idle watchdog, and vault encryption/rotation.
-- Requires securing the SSH User CA private key, `DIFFLAB_ENCRYPTION_KEY`, and host network reachability.
+- Requires maintaining `difflab sandbox bootstrap`, two `MuxAdapter`s, a GCE base image, and an idle watchdog.
+- Requires securing the SSH User CA private key and host network reachability.
 
 ### Repository ownership boundary
 
 - **`difflab` (OSS):** `difflab sandbox bootstrap`, `dispatchFlowToSandbox`, PostgreSQL schema (`0010_sandboxes`), `utils/sshx`, `utils/misex`, `MuxAdapter` (`herdr` | `tmux`), `/api/sandboxes/*`, and declarative `SandboxProvider` (`ssh-pool`, `webhook`, `script`).
 - **`openbase` (`libs/components/gcp/vm.go`, `DIFF-352`):** Generic GCP VM base image recipe and GCE VM provisioning Pulumi primitives (`mise.toml`, `fnox`, SSH CA pubkey, idle auto-shutdown).
-- **`difflab-io` (hosted SaaS):** Instantiates the `openbase` GCE sandbox component in `infra/env`, runs the hosted Cloud Run `sandbox-runner`, and manages GCP Secret Manager JSON vaults (`difflab-{dev,prod}-{github,linear}-app`).
+- **`difflab-io` (hosted SaaS):** Instantiates the `openbase` GCE sandbox component in `infra/env`, runs the hosted Cloud Run `sandbox-runner`, and manages GCP Secret Manager secrets (`difflab-{dev,prod}-{github-app,linear-app,openrouter}`).
 
 ### Open Unknowns
 
 - Private-VPC reachability (public IP, GCP IAP tunnel, Tailscale, or bastion `ProxyCommand`).
 - Curated `baseImage`/`arch` preset catalog and starter `mise.toml` templates in the UI.
-- Dedicated Vault management UI and `team_id` override precedence.
+- Per-user OpenRouter OAuth PKCE / Provisioning API capped keys and external `fnox` secret store wiring (tracked in `DIFF-360`).
 - Self-service per-org BYO compute providers (`webhook` with SSRF guards or `ssh-pool` using the deployment's SSH User CA pubkey; never `script` in multi-tenant SaaS).
 - Deep security audit of RBAC enforcement, TOML injection, `ProxyCommand` handling, and runner replay protection (tracked in `DIFF-358`).
 

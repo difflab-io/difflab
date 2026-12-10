@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Badge, Button, Card } from '@cloudvoyant/helical-svelte'
   import { AppShell } from '$lib/components/index.js'
-  import { KeyRound, Save, Terminal, Trash2 } from 'lucide-svelte'
+  import { Save, Terminal } from 'lucide-svelte'
   import type { PageData } from './$types.js'
 
   let { data }: { data: PageData } = $props()
@@ -17,18 +17,10 @@
   let saveError = $state<string | null>(null)
   let saving = $state(false)
 
-  let vaultSecrets = $state<PageData['vaultSecrets']>([])
   $effect(() => {
     miseToml = data.workstation?.miseToml ?? DEFAULT_MISE
     fnoxToml = data.workstation?.fnoxToml ?? DEFAULT_FNOX
-    vaultSecrets = data.vaultSecrets
   })
-  let secretKey = $state('')
-  let secretValue = $state('')
-  let secretKmsRef = $state('')
-  let vaultMessage = $state<string | null>(null)
-  let vaultError = $state<string | null>(null)
-  let savingSecret = $state(false)
 
   async function saveWorkstation() {
     saving = true
@@ -57,63 +49,6 @@
       saving = false
     }
   }
-
-  async function addVaultSecret() {
-    savingSecret = true
-    vaultMessage = null
-    vaultError = null
-    try {
-      const res = await fetch(`/api/sandboxes/vault/${encodeURIComponent(data.owner)}`, {
-        method: 'PUT',
-        headers: {
-          'content-type': 'application/json',
-          'x-difflab-api-version': '1',
-        },
-        body: JSON.stringify({
-          key: secretKey.trim().toUpperCase(),
-          value: secretValue,
-          kmsKeyRef: secretKmsRef.trim() || null,
-        }),
-      })
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
-        throw new Error(err.error?.message || `Secret save failed (HTTP ${res.status})`)
-      }
-      const payload = (await res.json()) as {
-        secret: (typeof vaultSecrets)[number]
-      }
-      vaultSecrets = [
-        ...vaultSecrets.filter((s) => s.key !== payload.secret.key),
-        payload.secret,
-      ].sort((a, b) => a.key.localeCompare(b.key))
-      secretKey = ''
-      secretValue = ''
-      secretKmsRef = ''
-      vaultMessage = `Stored encrypted secret ${payload.secret.key}.`
-    } catch (error) {
-      vaultError = error instanceof Error ? error.message : String(error)
-    } finally {
-      savingSecret = false
-    }
-  }
-
-  async function removeVaultSecret(key: string) {
-    vaultError = null
-    vaultMessage = null
-    const res = await fetch(
-      `/api/sandboxes/vault/${encodeURIComponent(data.owner)}/${encodeURIComponent(key)}`,
-      {
-        method: 'DELETE',
-        headers: { 'x-difflab-api-version': '1' },
-      },
-    )
-    if (res.ok) {
-      vaultSecrets = vaultSecrets.filter((s) => s.key !== key)
-      vaultMessage = `Deleted secret ${key}.`
-    } else {
-      vaultError = `Failed to delete ${key} (HTTP ${res.status}).`
-    }
-  }
 </script>
 
 <svelte:head>
@@ -135,7 +70,7 @@
         <div>
           <h1 class="text-xl font-semibold">Sandboxes</h1>
           <p class="text-sm text-muted-foreground">
-            Configure the single persistent workstation and encrypted vault for
+            Configure the persistent workstation for
             <span class="font-mono">{data.owner}</span>.
           </p>
         </div>
@@ -220,84 +155,6 @@ difflab sandbox attach --org {data.owner} --workspace DIFFLAB</pre>
           <span class="text-xs text-destructive">{saveError}</span>
         {/if}
       </div>
-    </Card>
-
-    <Card class="flex flex-col gap-4 p-5">
-      <div class="flex items-center gap-2">
-        <KeyRound class="size-4 text-primary" aria-hidden="true" />
-        <h2 class="text-base font-medium">Organization Vault (Encrypted / KMS-backed Secrets)</h2>
-      </div>
-      <p class="text-xs text-muted-foreground">
-        Secrets are encrypted at rest and never returned after saving. Store keys such as
-        <span class="font-mono">OPENROUTER_API_KEY</span> here for remote agent runs.
-      </p>
-
-      <div class="grid gap-3 sm:grid-cols-3">
-        <input
-          type="text"
-          bind:value={secretKey}
-          placeholder="OPENROUTER_API_KEY"
-          class="rounded-md border bg-background px-3 py-2 font-mono text-xs"
-          data-testid="vault-secret-key"
-        />
-        <input
-          type="password"
-          bind:value={secretValue}
-          placeholder="Secret value (write-only)"
-          class="rounded-md border bg-background px-3 py-2 font-mono text-xs"
-          data-testid="vault-secret-value"
-        />
-        <input
-          type="text"
-          bind:value={secretKmsRef}
-          placeholder="Optional GCP KMS / SM ref"
-          class="rounded-md border bg-background px-3 py-2 font-mono text-xs"
-          data-testid="vault-secret-kms-ref"
-        />
-      </div>
-
-      <div class="flex items-center gap-3">
-        <Button
-          type="button"
-          onclick={addVaultSecret}
-          disabled={savingSecret || !secretKey.trim() || !secretValue || data.mode !== 'cloud'}
-          data-testid="vault-add-secret"
-        >
-          {savingSecret ? 'Encrypting...' : 'Save vault secret'}
-        </Button>
-        {#if vaultMessage}
-          <span class="text-xs text-emerald-600 dark:text-emerald-400">{vaultMessage}</span>
-        {/if}
-        {#if vaultError}
-          <span class="text-xs text-destructive">{vaultError}</span>
-        {/if}
-      </div>
-
-      {#if vaultSecrets.length > 0}
-        <ul class="divide-y rounded-md border text-xs" data-testid="vault-secret-list">
-          {#each vaultSecrets as item (item.key)}
-            <li class="flex items-center justify-between px-3 py-2">
-              <div class="flex items-center gap-2">
-                <span class="font-mono font-medium">{item.key}</span>
-                {#if item.kmsKeyRef}
-                  <Badge variant="subtle">{item.kmsKeyRef}</Badge>
-                {/if}
-              </div>
-              <Button
-                type="button"
-                variant="text"
-                size="sm"
-                onclick={() => removeVaultSecret(item.key)}
-                aria-label={`Delete ${item.key}`}
-              >
-                <Trash2 class="size-3.5" aria-hidden="true" />
-              </Button>
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p class="text-xs text-muted-foreground">No vault secrets configured yet.</p>
-      {/if}
     </Card>
   </div>
 </AppShell>

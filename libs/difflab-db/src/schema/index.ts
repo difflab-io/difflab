@@ -2,7 +2,7 @@ import type { ArtifactRow } from './artifact.js'
 import type { GitRemote } from './git-remote.js'
 import type { LocalProfile } from './local-profile.js'
 import type { Organization, OrganizationMember } from './organization.js'
-import type { OrgVaultSecret, Sandbox, SandboxSession, WorkstationConfig } from './sandbox.js'
+import type { Sandbox, SandboxSession, WorkstationConfig } from './sandbox.js'
 import type { Team, TeamMember } from './team.js'
 import type { User } from './user.js'
 import type { Workspace } from './workspace.js'
@@ -26,7 +26,6 @@ export type CloudDatabase = {
   workstation_configs: WorkstationConfig
   sandboxes: Sandbox
   sandbox_sessions: SandboxSession
-  org_vault_secrets: OrgVaultSecret
 }
 
 /** Complete Kysely table map across shared and cloud-only tables. */
@@ -94,8 +93,6 @@ export {
 export { UserModel, userSchema, type User } from './user.js'
 export {
   muxBackendSchema,
-  OrgVaultSecretModel,
-  orgVaultSecretSchema,
   SandboxModel,
   sandboxProviderKindSchema,
   sandboxSchema,
@@ -106,7 +103,6 @@ export {
   WorkstationConfigModel,
   workstationConfigSchema,
   type MuxBackend,
-  type OrgVaultSecret,
   type Sandbox,
   type SandboxProviderKind,
   type SandboxSession,

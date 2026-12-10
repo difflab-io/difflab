@@ -1,7 +1,6 @@
 import {
   muxBackendSchema,
   sandboxSessionStatusSchema,
-  type OrgVaultSecret,
   type SandboxSession,
   type WorkstationConfig,
 } from 'difflab-db'
@@ -102,49 +101,12 @@ export const workstationConfigResponseSchema = z.strictObject({
   config: workstationConfigDtoSchema.nullable(),
 })
 
-/** Metadata for one encrypted org vault secret (plaintext is never returned). */
-export const vaultSecretMetaSchema = z.strictObject({
-  id: z.string().min(1),
-  key: z.string().min(1),
-  kmsKeyRef: z.string().nullable(),
-  updatedByUserId: z.string().nullable(),
-  updatedAt: z.string(),
-})
-
-/** Request schema for `PUT /api/sandboxes/vault/:orgSlug`. */
-export const upsertVaultSecretRequestSchema = z.strictObject({
-  key: z.string().trim().min(2).max(64),
-  value: z.string().min(1),
-  kmsKeyRef: z.string().nullable().optional(),
-})
-
-/** Response schema for `GET /api/sandboxes/vault/:orgSlug`. */
-export const listVaultSecretsResponseSchema = z.strictObject({
-  secrets: z.array(vaultSecretMetaSchema),
-})
-
-/** Response schema for `PUT /api/sandboxes/vault/:orgSlug`. */
-export const upsertVaultSecretResponseSchema = z.strictObject({
-  secret: vaultSecretMetaSchema,
-})
-
-/** Response schema for `DELETE /api/sandboxes/vault/:orgSlug/:key`. */
-export const deleteVaultSecretResponseSchema = z.strictObject({
-  deleted: z.boolean(),
-})
-
 // Types -----------------------------------------------------------------------
 export type AcquireSandboxRequest = z.infer<typeof acquireSandboxRequestSchema>
 export type AcquireSandboxResponse = z.infer<typeof acquireSandboxResponseSchema>
 export type UpsertWorkstationConfigRequest = z.infer<typeof upsertWorkstationConfigRequestSchema>
 export type ApiWorkstationConfig = z.infer<typeof workstationConfigDtoSchema>
-export type ApiVaultSecretMeta = z.infer<typeof vaultSecretMetaSchema>
 export type ApiSandboxSession = z.infer<typeof sandboxSessionDtoSchema>
-
-type VaultSecretMetaRow = Pick<
-  OrgVaultSecret,
-  'id' | 'key' | 'kmsKeyRef' | 'updatedByUserId' | 'updatedAt'
->
 
 // API -------------------------------------------------------------------------
 /** Contract mapper between domain `WorkstationConfig` rows and API `ApiWorkstationConfig` payloads. */
@@ -166,20 +128,6 @@ export const workstationConfigDTO = defineDTO<WorkstationConfig, typeof workstat
     },
   },
 )
-
-/** Contract mapper between domain `OrgVaultSecret` metadata rows and API `ApiVaultSecretMeta` payloads. */
-export const vaultSecretMetaDTO = defineDTO<VaultSecretMetaRow, typeof vaultSecretMetaSchema>({
-  schema: vaultSecretMetaSchema,
-  toDTO(secret) {
-    return {
-      id: secret.id,
-      key: secret.key,
-      kmsKeyRef: secret.kmsKeyRef ?? null,
-      updatedByUserId: secret.updatedByUserId ?? null,
-      updatedAt: toIsoString(secret.updatedAt),
-    }
-  },
-})
 
 /** Contract mapper between domain `SandboxSession` rows and API `ApiSandboxSession` payloads. */
 export const sandboxSessionDTO = defineDTO<SandboxSession, typeof sandboxSessionDtoSchema>({

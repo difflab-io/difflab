@@ -7,7 +7,7 @@ let activeCtx: E2ETestContext | null = null
 
 // Tests -----------------------------------------------------------------------
 describe('given difflab-web with the Sandboxes UI app', () => {
-  it('when fetching /<owner>/sandboxes SSR page, then it renders the workstation mise.toml editor, Org Vault, and CLI attach commands', async () => {
+  it('when fetching /<owner>/sandboxes SSR page, then it renders the workstation mise.toml editor and CLI attach commands', async () => {
     // Arrange
     const ctx = await createE2EContext('web', 'ui-sandboxes', 'sandboxes-ssr')
     activeCtx = ctx
@@ -26,7 +26,6 @@ describe('given difflab-web with the Sandboxes UI app', () => {
     expect(html).toContain('Sandboxes')
     expect(html).toContain('Organization Sandbox')
     expect(html).toContain('Workstation Configuration')
-    expect(html).toContain('Organization Vault')
     expect(html).toContain('difflab flow go tic-tac-toe --remote')
   })
 })

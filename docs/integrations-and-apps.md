@@ -95,7 +95,7 @@ printf '%s' "$GITHUB_WEBHOOK_SECRET" | gcloud secrets versions add difflab-dev-g
 ## 4. Verify end-to-end against `difflab-io/difflab-e2e`
 
 1. Install `difflab-dev` on `difflab-io/difflab-e2e` and link `Difflab Dev` to your Linear workspace.
-2. Open `/<org>/sandboxes` in Difflab Web to confirm `mise.toml`, `fnox.toml`, and Org Vault secrets (such as `OPENROUTER_API_KEY`).
+2. Open `/<org>/sandboxes` in Difflab Web to confirm `mise.toml` and `fnox.toml`, and ensure `difflab-dev-openrouter` is populated in GCP Secret Manager so sandbox VMs receive `OPENROUTER_API_KEY`.
 3. Run a remote flow targeting `difflab-io/difflab-e2e` (`difflab flow go <flow> --remote --org <org> --workspace DIFFLAB`) and verify the pushed branch/commit appears under `difflab-dev[bot]` on GitHub.
 
 ## References

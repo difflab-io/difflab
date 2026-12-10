@@ -10,7 +10,6 @@ import {
 } from './providers.js'
 import { SandboxForbiddenError, SandboxService } from './service.js'
 import { generateEd25519Keypair } from './ssh-ca.js'
-import { decryptVaultSecret } from './vault.js'
 
 // Setup -----------------------------------------------------------------------
 let db: DifflabDb
@@ -250,37 +249,7 @@ describe('given SandboxService on PostgreSQL', () => {
     })
   })
 
-  it('when storing an org vault secret (OPENROUTER_API_KEY), then it encrypts at rest, never returns plaintext on list, and deletes cleanly', async () => {
-    // Arrange
-    const encryptionKey = 'test-kms-master-key-32bytes-min'
-    const service = new SandboxService({ db, encryptionKey })
-
-    // Act
-    const saved = await service.upsertVaultSecret(memberSession, 'acme-sandboxes', {
-      key: 'OPENROUTER_API_KEY',
-      value: 'sk-or-v1-super-secret-value',
-      kmsKeyRef: 'projects/test/locations/global/keyRings/difflab/cryptoKeys/vault',
-    })
-    const listed = await service.listVaultSecrets(memberSession, 'acme-sandboxes')
-    const rawRow = await db.sandboxes.getVaultSecretCiphertext(orgId, 'OPENROUTER_API_KEY')
-    const deleted = await service.deleteVaultSecret(
-      memberSession,
-      'acme-sandboxes',
-      'OPENROUTER_API_KEY',
-    )
-
-    // Assert
-    expect(saved.key).toBe('OPENROUTER_API_KEY')
-    expect(listed).toHaveLength(1)
-    expect(JSON.stringify(listed)).not.toContain('sk-or-v1-super-secret-value')
-    expect(rawRow?.ciphertext).toStartWith('v1:aes256gcm:')
-    expect(decryptVaultSecret(rawRow!.ciphertext, encryptionKey)).toBe(
-      'sk-or-v1-super-secret-value',
-    )
-    expect(deleted.deleted).toBe(true)
-  })
-
-  it('when a regular org member tries to mutate workstation config, vault, or release another user sandbox, then it throws SandboxForbiddenError while the owner can list and end sessions', async () => {
+  it('when a regular org member tries to mutate workstation config or release another user sandbox, then it throws SandboxForbiddenError while the owner can list and end sessions', async () => {
     // Arrange
     const provider = new SshPoolSandboxProvider({
       hosts: ['box-1.tailnet.ts.net'],
@@ -290,7 +259,6 @@ describe('given SandboxService on PostgreSQL', () => {
       db,
       provider,
       sshCaPrivateKeyPem: caPrivateKeyPem,
-      encryptionKey: 'test-kms-master-key-32bytes-min',
     })
     const aliceSandbox = await db.sandboxes.findUserSandbox(orgId, memberSession.userId!)
     expect(aliceSandbox).not.toBeNull()
@@ -299,12 +267,6 @@ describe('given SandboxService on PostgreSQL', () => {
     await expect(
       service.upsertWorkstationConfig(regularMemberSession, 'acme-sandboxes', {
         miseToml: '[tools]\nnode = "22"\n',
-      }),
-    ).rejects.toThrow(SandboxForbiddenError)
-    await expect(
-      service.upsertVaultSecret(regularMemberSession, 'acme-sandboxes', {
-        key: 'ANTHROPIC_API_KEY',
-        value: 'sk-ant-test',
       }),
     ).rejects.toThrow(SandboxForbiddenError)
     await expect(service.release(regularMemberSession, aliceSandbox!.id)).rejects.toThrow(

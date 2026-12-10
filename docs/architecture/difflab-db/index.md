@@ -167,9 +167,9 @@ export type DatabaseConfig =
 - `0008_artifacts_index` (`cloud`): creates the RLS-protected `artifacts` metadata index table keyed by `(organization_id, workspace_key, repo_slug, created_by_user_id, kind, slug)`.
 - `transferWorkspace` moves `workspaces`, `git_remotes`, and `artifacts` atomically for `personal -> org` and `org -> org` transfers and rejects `org -> personal` transfers with `WorkspaceTransferForbiddenError`.
 
-## Workstations, Sandboxes, and Org Vault (Migration 0010)
+## Workstations and Sandboxes (Migration 0010)
 
-Migration `0010_sandboxes` adds PostgreSQL cloud tenancy tables for remote workstations, sandbox hosts, mux sessions, and encrypted org vault secrets (all guarded by `assertCloudDialect()` and org-scoped RLS policies).
+Migration `0010_sandboxes` adds PostgreSQL cloud tenancy tables for remote workstations, sandbox hosts, and mux sessions (all guarded by `assertCloudDialect()` and org-scoped RLS policies).
 
 ```mermaid
 erDiagram
@@ -177,7 +177,6 @@ erDiagram
   organizations ||--o{ sandboxes : "owns"
   users ||--o{ sandboxes : "assigned"
   sandboxes ||--o{ sandbox_sessions : "hosts"
-  organizations ||--o{ org_vault_secrets : "stores"
 ```
 
 | Table | Purpose | Key columns |
@@ -185,7 +184,6 @@ erDiagram
 | `workstation_configs` | Declarative org (or future workspace) tool and secret-ref config | `organization_id`, `workspace_id`, `mise_toml`, `fnox_toml`, `sha256` |
 | `sandboxes` | Persistent user-scoped remote sandbox host metadata and SSH transport info | `organization_id`, `user_id`, `provider_kind`, `external_id`, `instance_name`, `status`, `ssh_host`, `ssh_port`, `ssh_user`, `host_public_key`, `mise_config_sha256` |
 | `sandbox_sessions` | Active and completed `herdr`/`tmux` sessions attached to a sandbox | `sandbox_id`, `organization_id`, `workspace_id`, `user_id`, `mux_backend`, `mux_session_name`, `flow_run_id`, `status` |
-| `org_vault_secrets` | Write-only AES-256-GCM encrypted organization secrets (plaintext never returned) | `organization_id`, `key`, `ciphertext`, `kms_key_ref` |
 
 - `users` also gains `preferred_mux_backend` (`herdr` or `tmux`, default `herdr`).
-- `libs/difflab-db/src/queries/sandboxes.ts` (`createSandboxQueries`) owns all CRUD operations and parses every row through `WorkstationConfigModel`, `SandboxModel`, `SandboxSessionModel`, and `OrgVaultSecretModel`.
+- `libs/difflab-db/src/queries/sandboxes.ts` (`createSandboxQueries`) owns all CRUD operations and parses every row through `WorkstationConfigModel`, `SandboxModel`, and `SandboxSessionModel`.

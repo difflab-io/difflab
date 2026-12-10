@@ -50,5 +50,5 @@ flowchart LR
 `apps/difflab-web` serves both the sandbox control-plane API (`/api/sandboxes/*`) and the organization Sandboxes page (`/<org>/sandboxes`).
 
 - **Control-plane service (`src/lib/server/sandboxes/service.ts`):** `SandboxService` verifies org membership and workspace access, merges the org `mise.toml` via `utils/misex`, delegates host provisioning to the configured `SandboxProvider`, signs a short-lived SSH User CA cert via `utils/sshx`, and persists `sandboxes` and `sandbox_sessions` rows.
-- **Routes and DTO boundaries (`src/lib/server/api/routes/sandboxes.ts`, `dtos/sandboxes.ts`):** Exposes `POST /acquire`, `GET /:id/status`, `POST /:id/release`, `GET/PUT /workstations/:orgSlug`, and `GET/PUT/DELETE /vault/:orgSlug`, mapping persisted rows through `workstationConfigDTO` and `vaultSecretMetaDTO`.
+- **Routes and DTO boundaries (`src/lib/server/api/routes/sandboxes.ts`, `dtos/sandboxes.ts`):** Exposes `POST /acquire`, `GET /:id/status`, `POST /:id/release`, `GET /:id/sessions`, `POST /:id/sessions/:sessionId/end`, and `GET/PUT /workstations/:orgSlug`, mapping persisted rows through `workstationConfigDTO` and `sandboxSessionDTO`.
 - **Sandboxes UI (`src/routes/[owner]/sandboxes/`):** Displays the active sandbox status, instance name, SSH user/port, and organization `mise.toml` / `fnox.toml` editor.

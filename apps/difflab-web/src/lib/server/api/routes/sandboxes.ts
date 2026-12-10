@@ -6,17 +6,12 @@ import { apiErrorResponseSchema } from '../dtos/error.js'
 import {
   acquireSandboxRequestSchema,
   acquireSandboxResponseSchema,
-  deleteVaultSecretResponseSchema,
   endSandboxSessionResponseSchema,
   listSandboxSessionsResponseSchema,
-  listVaultSecretsResponseSchema,
   releaseSandboxResponseSchema,
   sandboxSessionDTO,
   sandboxStatusResponseSchema,
-  upsertVaultSecretRequestSchema,
-  upsertVaultSecretResponseSchema,
   upsertWorkstationConfigRequestSchema,
-  vaultSecretMetaDTO,
   workstationConfigDTO,
   workstationConfigResponseSchema,
 } from '../dtos/sandboxes.js'
@@ -192,74 +187,6 @@ export function createSandboxRoutes(
         body,
       )
       return c.json({ config: workstationConfigDTO.toDTO(config) })
-    },
-  )
-
-  router.get(
-    '/vault/:orgSlug',
-    describeRoute({
-      operationId: 'listOrgVaultSecrets',
-      summary: 'List encrypted org vault secret keys (plaintext values are never returned)',
-      responses: {
-        200: jsonDoc('Vault secret metadata list', listVaultSecretsResponseSchema),
-        401: jsonDoc('Unauthorized', apiErrorResponseSchema),
-        403: jsonDoc('Forbidden', apiErrorResponseSchema),
-        404: jsonDoc('Organization not found', apiErrorResponseSchema),
-      },
-    }),
-    async (c) => {
-      const session = authService.requireSession(c)
-      const secrets = await sandboxService.listVaultSecrets(session, c.req.param('orgSlug') ?? '')
-      return c.json({ secrets: secrets.map(vaultSecretMetaDTO.toDTO) })
-    },
-  )
-
-  router.put(
-    '/vault/:orgSlug',
-    describeRoute({
-      operationId: 'upsertOrgVaultSecret',
-      summary: 'Encrypt and store an org vault secret (write-only)',
-      responses: {
-        200: jsonDoc('Stored vault secret metadata', upsertVaultSecretResponseSchema),
-        400: jsonDoc('Invalid key or value', apiErrorResponseSchema),
-        401: jsonDoc('Unauthorized', apiErrorResponseSchema),
-        403: jsonDoc('Forbidden', apiErrorResponseSchema),
-        404: jsonDoc('Organization not found', apiErrorResponseSchema),
-      },
-    }),
-    validator('json', upsertVaultSecretRequestSchema, handleValidationFailure),
-    async (c) => {
-      const session = authService.requireSession(c)
-      const body = c.req.valid('json')
-      const secret = await sandboxService.upsertVaultSecret(
-        session,
-        c.req.param('orgSlug') ?? '',
-        body,
-      )
-      return c.json({ secret: vaultSecretMetaDTO.toDTO(secret) })
-    },
-  )
-
-  router.delete(
-    '/vault/:orgSlug/:key',
-    describeRoute({
-      operationId: 'deleteOrgVaultSecret',
-      summary: 'Delete an org vault secret by key name',
-      responses: {
-        200: jsonDoc('Delete confirmation', deleteVaultSecretResponseSchema),
-        401: jsonDoc('Unauthorized', apiErrorResponseSchema),
-        403: jsonDoc('Forbidden', apiErrorResponseSchema),
-        404: jsonDoc('Organization not found', apiErrorResponseSchema),
-      },
-    }),
-    async (c) => {
-      const session = authService.requireSession(c)
-      const result = await sandboxService.deleteVaultSecret(
-        session,
-        c.req.param('orgSlug') ?? '',
-        c.req.param('key') ?? '',
-      )
-      return c.json(result)
     },
   )
 

@@ -10,7 +10,6 @@ export const load: PageServerLoad = async ({ params, locals }) => {
       ...resolved,
       workstation: null,
       sandbox: null,
-      vaultSecrets: [],
     }
   }
 
@@ -21,14 +20,12 @@ export const load: PageServerLoad = async ({ params, locals }) => {
       ...resolved,
       workstation: summary.workstation,
       sandbox: summary.sandbox,
-      vaultSecrets: summary.vaultSecrets,
     }
   } catch {
     return {
       ...resolved,
       workstation: null,
       sandbox: null,
-      vaultSecrets: [],
     }
   }
 }
