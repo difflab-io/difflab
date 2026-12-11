@@ -75,6 +75,13 @@ export {
   type StartLocalFlowRunInput,
 } from './stores/sqlite-metrics-store.js'
 export {
+  backfillLocalFlowRuns,
+  deterministicBackfillFlowRunId,
+  parseFlowArtifactToRunInput,
+  type FlowArtifactBackfillSource,
+  type LocalFlowBackfillResult,
+} from './stores/backfill.js'
+export {
   ArtifactModel,
   artifactFileEntrySchema,
   artifactKindSchema,

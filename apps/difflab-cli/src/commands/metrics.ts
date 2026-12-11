@@ -1,5 +1,5 @@
 import { loadDifflabConfig, resolveDifflabPaths } from 'difflab-config'
-import { DifflabDb } from 'difflab-db'
+import { backfillLocalFlowRuns, DifflabDb, type LocalFlowBackfillResult } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
 
 // Constants -------------------------------------------------------------------
@@ -92,6 +92,24 @@ export async function runMetricsHook(options: {
     if (db) {
       await db.close().catch(() => {})
     }
+  }
+}
+
+/**
+ * Idempotently backfill historical `FLOW.md` + `logs.txt` runs from the local workspaces store
+ * into `local.sqlite` (`flow_runs`). Ready for both local Metrics UI and `difflab sync`.
+ */
+export async function runMetricsBackfill(options: {
+  home?: string
+}): Promise<LocalFlowBackfillResult> {
+  const paths = options.home
+    ? loadDifflabConfig({ root: options.home }).paths
+    : resolveDifflabPaths()
+  const db = await DifflabDb.open({ mode: 'local', stateDir: paths.root })
+  try {
+    return await backfillLocalFlowRuns(db, paths.workspaces)
+  } finally {
+    await db.close()
   }
 }
 
