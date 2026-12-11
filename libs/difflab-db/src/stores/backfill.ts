@@ -10,7 +10,9 @@ import type { FlowRunInput } from './metrics-store.js'
 const LOG_TIMESTAMP_PATTERN = /^\[(\d{2})(\d{2})(\d{2})\s+(\d{2}):(\d{2}):(\d{2})\]:/
 const SLUG_DATE_PATTERN = /^(\d{2})(\d{2})(\d{2})-/
 const PR_URL_PATTERN =
-  /https:\/\/(?:github\.com\/[^\s"']+\/pull\/\d+|gitlab\.com\/[^\s"']+\/-\/merge_requests\/\d+)/i
+  /https:\/\/(?:github\.com\/[^\s"'`)>,]+\/pull\/\d+|gitlab\.com\/[^\s"'`)>,]+\/-\/merge_requests\/\d+)/i
+const PR_HANDOFF_PATTERN =
+  /pr_url\s*[:=]\s*["']?(https:\/\/(?:github\.com\/[^\s"'`)>,]+\/pull\/\d+|gitlab\.com\/[^\s"'`)>,]+\/-\/merge_requests\/\d+))["']?/i
 const ISSUE_REF_PATTERN = /\b([A-Z]{2,10}-\d+)\b/
 const BRANCH_PATTERN = /\bbranch\s*[:=]\s*["']?([a-zA-Z0-9._/-]+)["']?/
 
@@ -73,8 +75,7 @@ export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource):
   const rawBranch = branchMatch?.[1]?.trim() ?? null
   const branchName = rawBranch && rawBranch !== 'auto' ? rawBranch : null
 
-  const prMatch = PR_URL_PATTERN.exec(source.flowMd)
-  const externalPrRef = prMatch?.[0] ?? null
+  const externalPrRef = extractHandoffPrUrl(source.flowMd)
 
   const issueMatch = ISSUE_REF_PATTERN.exec(source.flowMd)
   const externalIssueRef = issueMatch?.[1] ?? null
@@ -82,6 +83,7 @@ export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource):
   const stepMatches = [...source.flowMd.matchAll(/^- \[([ xX])\] \d+\./gm)]
   const stepsTotal = stepMatches.length
   const stepsCompleted = stepMatches.filter((m) => m[1]?.toLowerCase() === 'x').length
+  const implementChecked = /^- \[[xX]\] \d+\.\s+implement\b/m.test(source.flowMd)
 
   const logTimestamps = parseLogTimestamps(source.logsTxt ?? '')
   const fallbackIso =
@@ -99,11 +101,18 @@ export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource):
 
   const metricsJson: Record<string, unknown> = {
     backfilled: true,
+    backfillVersion: 2,
     flowSlug: source.slug,
   }
   if (stepsTotal > 0) {
     metricsJson.stepsTotal = stepsTotal
     metricsJson.stepsCompleted = stepsCompleted
+  }
+  if (status === 'succeeded' || implementChecked) {
+    metricsJson.executed = 1
+  }
+  if (externalPrRef) {
+    metricsJson.prsLinked = 1
   }
 
   return {
@@ -194,6 +203,23 @@ export async function backfillLocalFlowRuns(
   }
 
   const result = await db.metrics.recordFlowRuns(LOCAL_ORGANIZATION_ID, runs)
+
+  // Refresh unsynced v1 backfilled rows in-place when parser metadata upgrades (e.g. pr_url / executed).
+  for (const run of runs) {
+    if (result.acceptedIds.includes(run.id)) continue
+    const existing = await db.metrics.getFlowRunById(LOCAL_ORGANIZATION_ID, run.id)
+    if (!existing || existing.syncedAt !== null) continue
+    const existingMetrics = existing.metricsJson
+      ? (JSON.parse(existing.metricsJson) as Record<string, unknown>)
+      : null
+    if (existingMetrics?.backfilled === true && existingMetrics?.backfillVersion !== 2) {
+      await db.sqliteMetrics?.refreshBackfilledRun(run.id, {
+        externalPrRef: run.externalPrRef ?? null,
+        metricsJson: run.metricsJson ? JSON.stringify(run.metricsJson) : null,
+      })
+    }
+  }
+
   return {
     scanned: runs.length,
     inserted: result.acceptedIds.length,
@@ -202,6 +228,18 @@ export async function backfillLocalFlowRuns(
 }
 
 // Helpers ---------------------------------------------------------------------
+function extractHandoffPrUrl(flowMd: string): string | null {
+  const handoffLines = flowMd.split(/\r?\n/).filter((line) => /Result\/handoff/i.test(line))
+  for (const line of handoffLines) {
+    const explicit = PR_HANDOFF_PATTERN.exec(line)
+    if (explicit?.[1]) return explicit[1]
+  }
+  for (const line of handoffLines) {
+    const fallback = PR_URL_PATTERN.exec(line)
+    if (fallback?.[0]) return fallback[0]
+  }
+  return null
+}
 function mapArtifactStatus(raw: string): FlowRunStatus {
   const normalized = raw.toLowerCase()
   if (normalized === 'completed' || normalized === 'succeeded' || normalized === 'done') {
