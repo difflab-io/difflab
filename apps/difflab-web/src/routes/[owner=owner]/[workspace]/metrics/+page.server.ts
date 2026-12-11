@@ -1,6 +1,6 @@
 import { createAppLogger } from 'utils/logx'
 import { MetricsService } from '$lib/server/metrics/service.js'
-import { resolveUiOwner } from '$lib/server/ui-loader.js'
+import { resolveUiOwner } from '$lib/server/workspace/loader.js'
 import type { PageServerLoad } from './$types.js'
 
 // Constants -------------------------------------------------------------------
