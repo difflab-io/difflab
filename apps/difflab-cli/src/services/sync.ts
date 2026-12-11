@@ -3,7 +3,13 @@ import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 
 import { dirname, join, resolve } from 'node:path'
 import type { DifflabClient } from 'difflab-client-ts'
 import { resolveDifflabPaths } from 'difflab-config'
-import { DifflabDb, parseAttributionPayload, parseFlowRunMetrics, type FlowRun } from 'difflab-db'
+import {
+  backfillLocalFlowRuns,
+  DifflabDb,
+  parseAttributionPayload,
+  parseFlowRunMetrics,
+  type FlowRun,
+} from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 import { DifflabError } from '../errors.js'
@@ -464,6 +470,7 @@ export class ArtifactSyncService {
     if (!dbFile) return []
     const db = await DifflabDb.open({ mode: 'local', stateDir: paths.root })
     try {
+      await backfillLocalFlowRuns(db, paths.workspaces)
       return (await db.sqliteMetrics?.listUnsyncedFlowRuns({ workspaceKey, repoSlug })) ?? []
     } finally {
       await db.close()

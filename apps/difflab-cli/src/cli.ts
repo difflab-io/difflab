@@ -602,18 +602,5 @@ export function createProgram(
       })
     })
 
-  metrics
-    .command('backfill')
-    .description(
-      'Backfill historical FLOW.md runs from the local store into local.sqlite (idempotent)',
-    )
-    .action(async () => {
-      const { runMetricsBackfill } = await import('./commands/metrics.js')
-      const result = await runMetricsBackfill({ home: options.home })
-      write(
-        `Backfilled flow runs: ${result.inserted} inserted, ${result.skipped} already recorded (${result.scanned} scanned).`,
-      )
-    })
-
   return program
 }
