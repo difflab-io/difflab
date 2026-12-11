@@ -1,4 +1,5 @@
 import {
+  backfillLocalFlowRuns,
   WorkspaceNotFoundError,
   type AttributionOverrideInput,
   type DefectBucketDelta,
@@ -161,6 +162,10 @@ export class MetricsService {
 
     const from = query.from ?? orgCreatedAt.slice(0, 10)
     const to = query.to ?? new Date().toISOString().slice(0, 10)
+
+    if (session.via === 'loopback' && !this.overrides?.store) {
+      await backfillLocalFlowRuns(db, getWebRuntime().config.paths.workspaces)
+    }
 
     let effectiveUserId: string | null = query.userId ?? null
     if (query.mine) {
