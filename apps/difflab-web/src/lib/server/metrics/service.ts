@@ -175,10 +175,14 @@ export class MetricsService {
 
     let effectiveUserId: string | null = query.userId ?? null
     if (query.mine) {
-      if (!session.userId) {
-        throw new MetricsForbiddenError('Authenticated user is required for mine=true metrics')
+      if (session.via === 'loopback') {
+        effectiveUserId = session.userId ?? 'local'
+      } else {
+        if (!session.userId) {
+          throw new MetricsForbiddenError('Authenticated user is required for mine=true metrics')
+        }
+        effectiveUserId = session.userId
       }
-      effectiveUserId = session.userId
     }
 
     const result = await store.queryMetrics({

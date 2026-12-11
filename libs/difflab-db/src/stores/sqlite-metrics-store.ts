@@ -275,6 +275,22 @@ export class SqliteMetricsStore implements MetricsStore {
     return Number(result.numUpdatedRows ?? 0)
   }
 
+  /** Refresh metadata on an unsynced backfilled local flow run when the artifact parser improves. */
+  async refreshBackfilledRun(
+    id: string,
+    patch: { externalPrRef: string | null; metricsJson: string | null },
+  ): Promise<void> {
+    await this.db
+      .updateTable('flow_runs')
+      .set({
+        externalPrRef: patch.externalPrRef,
+        metricsJson: patch.metricsJson,
+      })
+      .where('id', '=', id)
+      .where('syncedAt', 'is', null)
+      .execute()
+  }
+
   /** No-op in local-only SQLite mode (forge PR webhooks require cloud PostgreSQL). */
   async recordMergedPr(): Promise<void> {}
 
@@ -310,6 +326,8 @@ export class SqliteMetricsStore implements MetricsStore {
 
     if (query.workspaceId) q = q.where('workspaceId', '=', query.workspaceId)
     if (query.gitRemoteId) q = q.where('gitRemoteId', '=', query.gitRemoteId)
+    if (query.userId) q = q.where('attributedUserId', '=', query.userId)
+    if (query.executorType) q = q.where('executorType', '=', query.executorType)
     if (query.flowName) q = q.where('flowName', '=', query.flowName)
 
     const runs = await q.orderBy('startedAt', 'asc').execute()
