@@ -94,19 +94,13 @@ fi
 '''
 
 [tasks.dev]
-description = "Run the application in development mode (pass 'live' to use ~/.difflab)"
+description = "Run the application in development mode against the isolated .tmp/difflab-home store"
 depends = ["install"]
-usage = '''
-arg "[store]" help="Store mode: omit for isolated .tmp/difflab-home, or pass 'live' for ~/.difflab"
-'''
 run = '''
 set -eu
 if [ "${PREMISE_TEMPLATE_TEST:-}" = "1" ]; then
   bun run build
 else
-  if [ "${usage_store:-}" = "live" ]; then
-    export DIFFLAB_HOME="$HOME/.difflab"
-  fi
   bun run dev
 fi
 '''

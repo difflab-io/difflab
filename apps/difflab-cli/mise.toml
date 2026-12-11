@@ -130,11 +130,11 @@ fi
 '''
 
 [tasks.run]
-description = "Run the CLI (prefix with 'local', 'live', or 'compose' to select backend; default: isolated .tmp/difflab-home)"
+description = "Run the CLI (prefix with 'local' or 'compose' to select backend; default: isolated .tmp/difflab-home)"
 depends = ["install"]
 dir = "{{ cwd }}"
 usage = '''
-arg "[args]..." var=#true help="Optional target ('local' | 'live' | 'compose') followed by difflab CLI arguments"
+arg "[args]..." var=#true help="Optional target ('local' | 'compose') followed by difflab CLI arguments"
 '''
 run = '''
 set -eu
@@ -147,7 +147,7 @@ eval "set -- ${usage_args:-}"
 
 target="local"
 case "${1:-}" in
-  local|live|compose)
+  local|compose)
     target="$1"
     shift
     ;;
@@ -156,10 +156,6 @@ esac
 case "$target" in
   local)
     export DIFFLAB_MODE="local"
-    ;;
-  live)
-    export DIFFLAB_MODE="local"
-    export DIFFLAB_HOME="$HOME/.difflab"
     ;;
   compose)
     export DIFFLAB_MODE="cloud"
