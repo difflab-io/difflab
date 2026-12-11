@@ -13,6 +13,7 @@ import {
 } from 'difflab-db'
 import type { AuthenticatedSession } from '../auth/index.js'
 import { getWebRuntime } from '../runtime.js'
+import { backfillCloudFlowRunsFromArtifacts } from './backfill.js'
 
 // Constants -------------------------------------------------------------------
 /** Default per-flow baseline human minutes saved (never derived from CI runtime). */
@@ -163,8 +164,13 @@ export class MetricsService {
     const from = query.from ?? orgCreatedAt.slice(0, 10)
     const to = query.to ?? new Date().toISOString().slice(0, 10)
 
-    if (session.via === 'loopback' && !this.overrides?.store) {
-      await backfillLocalFlowRuns(db, getWebRuntime().config.paths.workspaces)
+    if (!this.overrides?.store) {
+      if (session.via === 'loopback') {
+        await backfillLocalFlowRuns(db, getWebRuntime().config.paths.workspaces)
+      } else if (!this.overrides?.db) {
+        const storage = await getWebRuntime().getStorage()
+        await backfillCloudFlowRunsFromArtifacts(db, storage, organizationId)
+      }
     }
 
     let effectiveUserId: string | null = query.userId ?? null
