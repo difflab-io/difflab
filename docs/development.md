@@ -8,17 +8,19 @@ Root `mise.toml` sets `DIFFLAB_HOME = "{{config_root}}/.tmp/difflab-home"`. Any 
 
 ## Common Tasks
 
-| Goal                                                   | Command                            |
-| ------------------------------------------------------ | ---------------------------------- |
-| Install tools and workspace packages                   | `mise install && mise run install` |
-| Build all apps and libraries                           | `mise run '//...:build'`           |
-| Lint and type-check workspace + verify OpenAPI codegen | `mise run '//...:lint'`            |
-| Check formatting across workspace                      | `mise run '//...:format:check'`    |
-| Run all unit, integration, and E2E tests               | `mise run '//...:test'`            |
-| Run only end-to-end suites (`e2e/web` + `e2e/cli`)     | `mise run e2e`                     |
-| Run local web dev server against `~/.difflab`          | `mise run //apps/difflab-web:dev live` |
-| Run CLI against isolated, `~/.difflab`, or Compose     | `mise run //apps/difflab-cli:run -- [local\|live\|compose] <args>` |
-| Start/stop local self-hosted Compose stack             | `mise run //apps/difflab-web:compose:up` / `compose:down` |
+| Goal | Command |
+| --- | --- |
+| Install tools and workspace packages | `mise install && mise run install` |
+| Build all apps and libraries | `mise run '//...:build'` |
+| Lint and type-check workspace + verify OpenAPI codegen | `mise run '//...:lint'` |
+| Check formatting across workspace | `mise run '//...:format:check'` |
+| Run all unit, integration, and E2E tests | `mise run '//...:test'` |
+| Run only end-to-end suites (`e2e/web` + `e2e/cli`) | `mise run e2e` |
+| Run local web dev server (isolated `.tmp/difflab-home`) | `mise run //apps/difflab-web:dev` |
+| Snapshot `~/.difflab` into isolated `.tmp/difflab-home` | `mise run dev:import-live` |
+| Reset isolated `.tmp/difflab-home` dev store | `mise run dev:reset` |
+| Run CLI against isolated store or Compose | `mise run //apps/difflab-cli:run -- [local\|compose] <args>` |
+| Start/stop local self-hosted Compose stack | `mise run //apps/difflab-web:compose:up` / `compose:down` |
 
 ## OpenAPI Code Generation
 
@@ -55,12 +57,11 @@ See [../e2e/README.md](../e2e/README.md) for the full E2E directory layout and s
 
 ## Local Development Modes
 
-Both `difflab-web` and `difflab-cli` support three local development modes through `mise`:
+Both `difflab-web` and `difflab-cli` support two local development modes through `mise` (never mutating `~/.difflab` directly so in-progress migrations cannot affect other projects):
 
 | Mode | Storage & Auth | Web command | CLI command |
 | --- | --- | --- | --- |
-| **Isolated (`local`, default)** | Worktree-scoped `.tmp/difflab-home/local.sqlite` + local filesystem (never touches `~/.difflab`) | `mise run //apps/difflab-web:dev` | `mise run //apps/difflab-cli:run -- <args>` |
-| **Live (`live`)** | Your real `~/.difflab` store (SQLite + local filesystem, loopback bypass) | `mise run //apps/difflab-web:dev live` | `mise run //apps/difflab-cli:run -- live <args>` |
+| **Isolated (`local`, default)** | Worktree-scoped `.tmp/difflab-home/local.sqlite` + local filesystem (use `mise run dev:import-live` to snapshot `~/.difflab` into it, or `mise run dev:reset` to wipe it) | `mise run //apps/difflab-web:dev` | `mise run //apps/difflab-cli:run -- <args>` |
 | **Self-hosted (`compose`)** | Docker Compose PostgreSQL 16 + RustFS S3 + Dex OIDC (`http://localhost:4878`) | `mise run //apps/difflab-web:compose:up` | `mise run //apps/difflab-cli:run -- compose <args>` |
 
 When using `//apps/difflab-cli:run -- compose ...`, the task runs from your current working directory, points `DIFFLAB_API_URL` at `http://localhost:${DIFFLAB_WEB_PORT:-4878}` with the dev Bearer token, and automatically resolves `DIFFLAB_USER_ID` and `DIFFLAB_ORG` from the Compose PostgreSQL container if unset. For example, from any repository with a `difflab.yaml` and `.difflab/` artifacts:
