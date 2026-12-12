@@ -23,6 +23,7 @@
     type MetricDelta,
     type WorkItem,
   } from './charts.js'
+  import MetricsFlowsTab from './MetricsFlowsTab.svelte'
   import ModelSpendPanel from './ModelSpendPanel.svelte'
   import { metricsStyles } from './styles.js'
   import WorkItemDetailDrawer from './WorkItemDetailDrawer.svelte'
@@ -35,6 +36,8 @@
     repoFilter?: string | null
     fromDate: string
     toDate: string
+    initialSlice?: 'off' | 'workspace' | 'repo' | 'flow'
+    initialRunId?: string | null
   }
 
   let {
@@ -44,11 +47,18 @@
     repoFilter = null,
     fromDate,
     toDate,
+    initialSlice = 'off',
+    initialRunId = null,
   }: Props = $props()
 
-  // View toggles
+  // View toggles (default to 'off' -> All)
   let showFormula = $state(false)
-  let sliceBy = $state<'off' | 'workspace' | 'repo'>('off')
+  let sliceBy = $state<'off' | 'workspace' | 'repo' | 'flow'>('off')
+  $effect(() => {
+    if (initialSlice && initialSlice !== 'off') {
+      sliceBy = initialSlice
+    }
+  })
   let costUnit = $state<'usd' | 'tokens'>('usd')
   let laborUnit = $state<'hours' | 'usd'>('hours')
   let scatterPreset = $state<'spend_prs' | 'loc_defect'>('spend_prs')
@@ -83,8 +93,18 @@
           metrics.laborSaved.formula,
         ),
   )
+  const flowChildren = $derived(
+    buildChildSeries(
+      metrics.recentRuns,
+      bucketKeys,
+      metrics.granularity,
+      'flow',
+      metrics.laborSaved.formula,
+    ),
+  )
   const canSliceWorkspace = $derived(!workspaceKey && !repoFilter && workspaceChildren.length >= 2)
   const canSliceRepo = $derived(!repoFilter && repoChildren.length >= 2)
+  const canSliceFlow = $derived(flowChildren.length >= 1)
 
   $effect(() => {
     if (workspaceKey && sliceBy === 'workspace') {
@@ -93,24 +113,40 @@
       sliceBy = 'off'
     } else if (!canSliceRepo && sliceBy === 'repo') {
       sliceBy = 'off'
+    } else if (!canSliceFlow && sliceBy === 'flow') {
+      sliceBy = 'off'
     }
   })
 
-  const effectiveSliceBy = $derived<'off' | 'workspace' | 'repo'>(
+  const effectiveSliceBy = $derived<'off' | 'workspace' | 'repo' | 'flow'>(
     sliceBy === 'workspace' && canSliceWorkspace
       ? 'workspace'
       : sliceBy === 'repo' && canSliceRepo
         ? 'repo'
-        : 'off',
+        : sliceBy === 'flow' && canSliceFlow
+          ? 'flow'
+          : 'off',
   )
-  const childGroupBy = $derived<'workspace' | 'repo'>(
-    effectiveSliceBy === 'repo' || Boolean(workspaceKey) ? 'repo' : 'workspace',
+  const childGroupBy = $derived<'workspace' | 'repo' | 'flow'>(
+    effectiveSliceBy === 'flow'
+      ? 'flow'
+      : effectiveSliceBy === 'repo' || Boolean(workspaceKey)
+        ? 'repo'
+        : 'workspace',
   )
-  const childGroupLabel = $derived(childGroupBy === 'repo' ? 'Repository' : 'Workspace')
-  const children = $derived(childGroupBy === 'repo' ? repoChildren : workspaceChildren)
+  const childGroupLabel = $derived(
+    childGroupBy === 'flow' ? 'Flow' : childGroupBy === 'repo' ? 'Repository' : 'Workspace',
+  )
+  const children = $derived(
+    childGroupBy === 'flow'
+      ? flowChildren
+      : childGroupBy === 'repo'
+        ? repoChildren
+        : workspaceChildren,
+  )
   const hasMultipleChildren = $derived(children.length >= 2)
   const effectiveSeriesMode = $derived<'aggregate' | 'children'>(
-    effectiveSliceBy !== 'off' && hasMultipleChildren ? 'children' : 'aggregate',
+    effectiveSliceBy !== 'off' && children.length >= 1 ? 'children' : 'aggregate',
   )
   const enrichedRuns = $derived(enrichFlowRuns(metrics.recentRuns))
   const workItemsSummary = $derived(buildWorkItems(enrichedRuns))
@@ -360,7 +396,7 @@
   }
 
   function childHref(child: ChildSeriesSummary): string | null {
-    if (child.isOther) return null
+    if (child.isOther || childGroupBy === 'flow') return null
     const params = new URLSearchParams()
     params.set('granularity', metrics.granularity)
     if (fromDate) params.set('from', fromDate)
@@ -394,7 +430,7 @@
 </script>
 
 <!-- 1. Minimal Inline Slice-By Strip (no boxed wall) ----------------------- -->
-{#if canSliceWorkspace || canSliceRepo}
+{#if canSliceWorkspace || canSliceRepo || canSliceFlow}
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-wrap items-center gap-2.5">
       <span class="font-mono text-[11px] text-muted-foreground">Slice by</span>
@@ -437,6 +473,20 @@
             }}
           >
             Repo
+          </button>
+        {/if}
+        {#if canSliceFlow}
+          <button
+            type="button"
+            class={effectiveSliceBy === 'flow'
+              ? metricsStyles.segmentedItemActive
+              : metricsStyles.segmentedItem}
+            onclick={() => {
+              sliceBy = 'flow'
+              hoveredSeries = null
+            }}
+          >
+            Flow
           </button>
         {/if}
       </div>
@@ -1600,7 +1650,12 @@
   </div>
 </div>
 
-<!-- 3. Work-Item Spend, Outliers, ROI & Churn Graphs (slice-aware) --------- -->
+<!-- 3. Flow Deep-Dive Charts (when sliced by Flow) ------------------------- -->
+{#if effectiveSliceBy === 'flow'}
+  <MetricsFlowsTab {metrics} {owner} {fromDate} {toDate} {initialRunId} embedded={true} />
+{/if}
+
+<!-- 4. Work-Item Spend, Outliers, ROI & Churn Graphs (slice-aware) --------- -->
 <WorkItemsCharts
   summary={workItemsSummary}
   sliceBy={effectiveSliceBy}

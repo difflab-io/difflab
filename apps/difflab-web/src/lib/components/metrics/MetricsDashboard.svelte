@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { MetricsApiPayload } from '$lib/server/metrics/service.js'
-  import MetricsFlowsTab from './MetricsFlowsTab.svelte'
   import MetricsOverviewCharts from './MetricsOverviewCharts.svelte'
   import MetricsWorkTab from './MetricsWorkTab.svelte'
   import { metricsStyles } from './styles.js'
@@ -10,9 +9,10 @@
     owner: string
     workspaceKey?: string | null
     repoFilter?: string | null
-    activeTab: 'overview' | 'flows' | 'work'
+    activeTab: 'analytics' | 'data'
     fromDate: string
     toDate: string
+    initialSlice?: 'off' | 'workspace' | 'repo' | 'flow'
     initialRunId?: string | null
     initialWorkKey?: string | null
   }
@@ -25,6 +25,7 @@
     activeTab,
     fromDate,
     toDate,
+    initialSlice = 'off',
     initialRunId = null,
     initialWorkKey = null,
   }: Props = $props()
@@ -36,7 +37,7 @@
       <p class="font-medium text-foreground">No metrics available for this scope.</p>
       <p>Run a flow with Difflab MCP and sync via <code>difflab sync</code> to populate metrics.</p>
     </div>
-  {:else if activeTab === 'overview'}
+  {:else if activeTab === 'analytics'}
     <MetricsOverviewCharts
       {metrics}
       {owner}
@@ -44,9 +45,9 @@
       {repoFilter}
       {fromDate}
       {toDate}
+      {initialSlice}
+      {initialRunId}
     />
-  {:else if activeTab === 'flows'}
-    <MetricsFlowsTab {metrics} {owner} {fromDate} {toDate} {initialRunId} />
   {:else}
     <MetricsWorkTab {metrics} {owner} {fromDate} {toDate} {initialWorkKey} />
   {/if}

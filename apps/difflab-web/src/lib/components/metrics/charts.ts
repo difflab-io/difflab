@@ -492,14 +492,14 @@ export function bucketLaborSaved(
 }
 
 /**
- * Group `recentRuns` into child workspace (at org scope) or child repo (at workspace scope)
- * summaries with per-bucket time-series, collapsing children beyond top 6 into `Other`.
+ * Group `recentRuns` into child workspace, repository, or flow summaries with per-bucket
+ * time-series, collapsing children beyond top 6 into `Other`.
  */
 export function buildChildSeries(
   runs: readonly FlowRun[],
   bucketKeys: readonly string[],
   granularity: MetricsGranularity,
-  groupBy: 'workspace' | 'repo',
+  groupBy: 'workspace' | 'repo' | 'flow',
   formula: FormulaInputs,
 ): ChildSeriesSummary[] {
   const map = new Map<string, ChildSeriesSummary>()
@@ -507,8 +507,12 @@ export function buildChildSeries(
   for (const run of runs) {
     if (run.status === 'running') continue
     const rawKey =
-      groupBy === 'workspace' ? (run.workspaceKey ?? 'UNSCOPED') : (run.repoSlug ?? 'unscoped')
-    const label = groupBy === 'workspace' ? rawKey : formatRepoShortLabel(rawKey)
+      groupBy === 'workspace'
+        ? (run.workspaceKey ?? 'UNSCOPED')
+        : groupBy === 'repo'
+          ? (run.repoSlug ?? 'unscoped')
+          : run.flowName
+    const label = groupBy === 'repo' ? formatRepoShortLabel(rawKey) : rawKey
 
     let entry = map.get(rawKey)
     if (!entry) {
@@ -670,13 +674,23 @@ export function buildChildSeries(
   return [...top, finalize(other)]
 }
 
-/** Shorten provider-prefixed model names for compact tables and badges. */
+/** Shorten and sanitize provider-prefixed model names for compact tables and badges. */
 export function shortModelName(model: string): string {
-  return model
+  const stripped = model
+    .split(/\.\s|\n/)[0]!
     .replace(/^anthropic\//i, '')
     .replace(/^google\//i, '')
     .replace(/^openai\//i, '')
-    .replace(/-medium$/i, '')
+    .replace(/\s*\((?:low|medium|high|thinking|fast|default)\)\s*$/i, '')
+    .replace(/-(?:low|medium|high)$/i, '')
+    .trim()
+  if (/\s/.test(stripped)) {
+    return stripped
+      .toLowerCase()
+      .replace(/[^a-z0-9.]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+  }
+  return stripped
 }
 
 /** Format milliseconds as a compact human duration (`12m`, `1h 04m`, `42s`). */

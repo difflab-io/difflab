@@ -19,13 +19,15 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
   const granularity: 'week' | 'month' | 'year' =
     granularityParam === 'week' || granularityParam === 'year' ? granularityParam : 'month'
   const tabParam = url.searchParams.get('tab')
-  if (tabParam === 'history') {
+  if (tabParam === 'history' || tabParam === 'work') {
     const nextUrl = new URL(url)
-    nextUrl.searchParams.set('tab', 'work')
+    nextUrl.searchParams.set('tab', 'data')
     redirect(302, `${nextUrl.pathname}${nextUrl.search}`)
   }
-  const tab: 'overview' | 'flows' | 'work' =
-    tabParam === 'flows' || tabParam === 'work' ? tabParam : 'overview'
+  const tab: 'analytics' | 'data' = tabParam === 'data' ? 'data' : 'analytics'
+  const sliceParam = url.searchParams.get('slice')
+  const initialSlice: 'off' | 'workspace' | 'repo' | 'flow' =
+    tabParam === 'flows' || sliceParam === 'flow' ? 'flow' : sliceParam === 'repo' ? 'repo' : 'off'
   const initialRunId = url.searchParams.get('run')
   const initialWorkKey = url.searchParams.get('work')
   const executorParam = url.searchParams.get('executorType')
@@ -45,6 +47,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       repoFilter: repoFilter ?? null,
       granularity,
       tab,
+      initialSlice,
       initialRunId,
       initialWorkKey,
       executorType: executorType ?? null,
@@ -72,6 +75,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       repoFilter: repoFilter ?? null,
       granularity,
       tab,
+      initialSlice,
       initialRunId,
       initialWorkKey,
       executorType: executorType ?? null,
@@ -91,6 +95,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       repoFilter: repoFilter ?? null,
       granularity,
       tab,
+      initialSlice,
       initialRunId,
       initialWorkKey,
       executorType: executorType ?? null,

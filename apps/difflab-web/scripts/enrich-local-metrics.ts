@@ -290,6 +290,21 @@ function extractHints(str: string): string[] {
   )
 }
 
+function sanitizeModelName(raw: string): string {
+  const cleaned = raw
+    .split(/\.\s|\n/)[0]!
+    .replace(/\s*\((?:low|medium|high|thinking|fast|default)\)\s*$/i, '')
+    .trim()
+  // Normalize space-separated display names (e.g. "Gemini 4 Carbon") to canonical kebab-case
+  if (/\s/.test(cleaned)) {
+    return cleaned
+      .toLowerCase()
+      .replace(/[^a-z0-9.]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+  }
+  return cleaned
+}
+
 async function scanAgySessions(): Promise<SessionUsage[]> {
   let dirs: string[]
   try {
@@ -332,9 +347,12 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
           endedAt = ts
         }
         if (typeof obj.content === 'string') {
-          const sel = /Model Selection` from [^\n]+? to ([A-Za-z0-9 .()-]+)/.exec(obj.content)
-          if (sel?.[1] && resolveModelPricing(sel[1])) {
-            activeModel = sel[1].trim()
+          const sel = /Model Selection` from [^\n]+? to ([A-Za-z0-9 ()/_-]+?)(?:\.|\n|$)/.exec(
+            obj.content,
+          )
+          const candidate = sel?.[1] ? sanitizeModelName(sel[1]) : null
+          if (candidate && resolveModelPricing(candidate)) {
+            activeModel = candidate
           }
           hints.push(...extractHints(obj.content))
         }
@@ -345,7 +363,9 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
         const out = typeof obj.output_tokens === 'number' ? obj.output_tokens : 0
         const cached = typeof obj.cache_read_tokens === 'number' ? obj.cache_read_tokens : 0
         const turnModel =
-          typeof obj.model === 'string' && obj.model.trim() ? obj.model.trim() : activeModel
+          typeof obj.model === 'string' && obj.model.trim()
+            ? sanitizeModelName(obj.model)
+            : activeModel
         if (inp > 0 || out > 0 || cached > 0) {
           activeModel = turnModel
           inputTokens += inp

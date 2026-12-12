@@ -13,7 +13,7 @@
 
   type Props = {
     summary: WorkItemsSummary
-    sliceBy?: 'off' | 'workspace' | 'repo'
+    sliceBy?: 'off' | 'workspace' | 'repo' | 'flow'
     hoveredSeries?: string | null
     onHoverSeries?: (key: string | null) => void
     onSelectItem: (item: WorkItem) => void
@@ -38,6 +38,7 @@
   function sliceKeyForItem(item: WorkItem): string | null {
     if (sliceBy === 'workspace') return item.workspaceKey
     if (sliceBy === 'repo') return item.runs[0]?.repoSlug ?? 'unscoped'
+    if (sliceBy === 'flow') return item.flowChain.at(-1)?.flowName ?? item.runs[0]?.flowName ?? null
     return null
   }
 
