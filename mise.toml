@@ -45,3 +45,44 @@ run = "bun test --timeout 30000 e2e/web/workspace-service.spec.ts e2e/cli/help.s
 [tasks."e2e:list"]
 description = "List all end-to-end spec files"
 run = "find e2e/web e2e/cli e2e/migrations -name '*.spec.ts' | sort"
+
+[tasks."dev:import-live"]
+description = "Snapshot ~/.difflab data into isolated .tmp/difflab-home without mutating ~/.difflab"
+run = '''
+set -eu
+src="$HOME/.difflab"
+dst="$DIFFLAB_HOME"
+if [ ! -d "$src" ]; then
+  echo "No live Difflab store found at $src" >&2
+  exit 1
+fi
+rm -rf "$dst"
+mkdir -p "$dst"
+if [ -f "$src/local.sqlite" ]; then
+  if command -v sqlite3 >/dev/null 2>&1; then
+    sqlite3 "$src/local.sqlite" ".backup '$dst/local.sqlite'"
+  else
+    cp "$src/local.sqlite" "$dst/local.sqlite"
+  fi
+fi
+for entry in workspaces projects templates flows; do
+  if [ -e "$src/$entry" ]; then
+    cp -R "$src/$entry" "$dst/$entry"
+  fi
+done
+echo "Imported live snapshot from $src into isolated $dst (credentials.json excluded; ~/.difflab untouched)."
+bun apps/difflab-web/scripts/enrich-local-metrics.ts
+'''
+
+[tasks."dev:enrich-metrics"]
+description = "Backfill FLOW.md runs and enrich isolated .tmp/difflab-home/local.sqlite with GitHub PR LOC, bugs, and local session token spend"
+depends = ["install"]
+run = "bun apps/difflab-web/scripts/enrich-local-metrics.ts"
+
+[tasks."dev:reset"]
+description = "Reset the isolated worktree dev store (.tmp/difflab-home)"
+run = '''
+set -eu
+rm -rf "$DIFFLAB_HOME"
+echo "Reset isolated dev store at $DIFFLAB_HOME"
+'''

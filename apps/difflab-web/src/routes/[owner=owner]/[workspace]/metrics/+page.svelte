@@ -1,0 +1,24 @@
+<script lang="ts">
+  import { MetricsDashboard } from '$lib/components/index.js'
+  import type { PageData } from './$types.js'
+
+  let { data }: { data: PageData } = $props()
+</script>
+
+<svelte:head>
+  <title>Metrics · {data.owner}/{data.workspaceKey} · Difflab</title>
+</svelte:head>
+
+<MetricsDashboard
+  metrics={data.metrics}
+  owner={data.owner}
+  workspaceKey={data.workspaceKey}
+  repoFilter={data.repoFilter}
+  activeTab={data.tab}
+  fromDate={data.from}
+  toDate={data.to}
+  executorType={data.executorType}
+  mine={data.mine}
+  initialSlice={data.initialSlice}
+  initialWorkKey={data.initialWorkKey}
+/>

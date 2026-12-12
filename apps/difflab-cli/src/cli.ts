@@ -575,5 +575,32 @@ export function createProgram(
       },
     )
 
+  const metrics = program.command('metrics').description('Flow metrics and harness usage hooks')
+
+  metrics
+    .command('hook')
+    .description(
+      'Attach host-level harness token and USD spend metadata to the active local flow run',
+    )
+    .requiredOption('--harness <name>', 'Harness name: agy|claude|codex|opencode|pi|cursor')
+    .option(
+      '--flow-run-id <uuid>',
+      'Explicit flow run UUID to enrich (defaults to most recent local run)',
+    )
+    .action(async (flags: { harness: string; flowRunId?: string }) => {
+      const { runMetricsHook, SUPPORTED_HARNESSES } = await import('./commands/metrics.js')
+      const harness = SUPPORTED_HARNESSES.find((h) => h === flags.harness)
+      if (!harness) {
+        throw new ProjectSetupError(
+          `Unsupported harness: ${flags.harness}. Expected one of: ${SUPPORTED_HARNESSES.join(', ')}`,
+        )
+      }
+      await runMetricsHook({
+        harness,
+        flowRunId: flags.flowRunId,
+        home: options.home,
+      })
+    })
+
   return program
 }

@@ -1,0 +1,99 @@
+import { redirect } from '@sveltejs/kit'
+import { createAppLogger } from 'utils/logx'
+import { MetricsService } from '$lib/server/metrics/service.js'
+import { resolveUiOwner } from '$lib/server/workspace/loader.js'
+import type { PageServerLoad } from './$types.js'
+
+// Constants -------------------------------------------------------------------
+const logger = createAppLogger(['web', 'metrics'])
+
+// API -------------------------------------------------------------------------
+export const load: PageServerLoad = async ({ params, locals, url }) => {
+  const resolved = await resolveUiOwner({ owner: params.owner, session: locals.session })
+  const granularityParam = url.searchParams.get('granularity')
+  const granularity: 'week' | 'month' | 'year' =
+    granularityParam === 'week' || granularityParam === 'year' ? granularityParam : 'month'
+  const tabParam = url.searchParams.get('tab')
+  if (tabParam === 'history' || tabParam === 'work') {
+    const nextUrl = new URL(url)
+    nextUrl.searchParams.set('tab', 'data')
+    redirect(302, `${nextUrl.pathname}${nextUrl.search}`)
+  }
+  const tab: 'analytics' | 'data' = tabParam === 'data' ? 'data' : 'analytics'
+  const sliceParam = url.searchParams.get('slice')
+  const initialSlice: 'off' | 'workspace' | 'repo' | 'flow' =
+    tabParam === 'flows' || sliceParam === 'flow'
+      ? 'flow'
+      : sliceParam === 'workspace' || sliceParam === 'repo'
+        ? sliceParam
+        : 'off'
+  const initialRunId = url.searchParams.get('run')
+  const initialWorkKey = url.searchParams.get('work')
+  const executorParam = url.searchParams.get('executorType')
+  const executorType: 'human' | 'bot' | undefined =
+    executorParam === 'human' || executorParam === 'bot' ? executorParam : undefined
+  const mineParam = url.searchParams.get('mine')
+  const mine = mineParam === 'true' || mineParam === '1'
+  const repoFilter = url.searchParams.get('repoFilter') ?? undefined
+  const from = url.searchParams.get('from') ?? undefined
+  const to = url.searchParams.get('to') ?? new Date().toISOString().slice(0, 10)
+
+  if (!locals.session) {
+    return {
+      ...resolved,
+      metrics: null,
+      repoFilter: repoFilter ?? null,
+      granularity,
+      tab,
+      initialSlice,
+      initialRunId,
+      initialWorkKey,
+      executorType: executorType ?? null,
+      mine,
+      from: from ?? '2026-01-01',
+      to,
+    }
+  }
+
+  try {
+    const service = new MetricsService()
+    const metrics = await service.queryMetrics(locals.session, {
+      repoFilter,
+      executorType,
+      mine: mine || undefined,
+      granularity,
+      from,
+      to,
+    })
+    return {
+      ...resolved,
+      metrics,
+      repoFilter: repoFilter ?? null,
+      granularity,
+      tab,
+      initialSlice,
+      initialRunId,
+      initialWorkKey,
+      executorType: executorType ?? null,
+      mine,
+      from: from ?? metrics.orgCreatedAt.slice(0, 10),
+      to,
+    }
+  } catch (err) {
+    logger.withError(err).withMetadata({ owner: params.owner }).error('Failed to load org metrics')
+    return {
+      ...resolved,
+      metrics: null,
+      repoFilter: repoFilter ?? null,
+      granularity,
+      tab,
+      initialSlice,
+      initialRunId,
+      initialWorkKey,
+      executorType: executorType ?? null,
+      mine,
+      from: from ?? '2026-01-01',
+      to,
+    }
+  }
+}

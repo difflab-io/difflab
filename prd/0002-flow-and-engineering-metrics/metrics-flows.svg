@@ -1,0 +1,256 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 700" width="1120" height="700" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif">
+  <defs>
+    <clipPath id="app-clip-flows">
+      <rect x="0" y="0" width="1120" height="700" rx="12" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#app-clip-flows)">
+    <!-- Outer App Background -->
+    <rect x="0" y="0" width="1120" height="700" fill="#f8fafc" />
+
+    <!-- Top Toolbar (52px) -->
+    <rect x="0" y="0" width="1120" height="52" fill="#ffffff" />
+    <line x1="0" y1="52" x2="1120" y2="52" stroke="#e2e8f0" stroke-width="1" />
+
+    <!-- Scope Selectors in Topnav -->
+    <rect x="14" y="11" width="106" height="30" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+    <circle cx="28" cy="26" r="7" fill="#0f172a" />
+    <text x="28" y="29.5" text-anchor="middle" font-size="9" font-weight="700" fill="#ffffff">A</text>
+    <text x="41" y="30" font-size="12" font-weight="600" fill="#0f172a">acme</text>
+    <path d="M104 24 l3.5 3.5 l3.5 -3.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+
+    <text x="128" y="30" font-size="13" fill="#94a3b8">/</text>
+
+    <rect x="138" y="11" width="132" height="30" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+    <rect x="147" y="19" width="14" height="14" rx="3" fill="#e0e7ff" />
+    <rect x="150" y="22" width="8" height="8" rx="1.5" fill="#4f46e5" />
+    <text x="167" y="30" font-size="12" font-weight="600" fill="#0f172a">Core Platform</text>
+    <path d="M254 24 l3.5 3.5 l3.5 -3.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+
+    <text x="278" y="30" font-size="13" fill="#94a3b8">/</text>
+
+    <rect x="288" y="11" width="136" height="30" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+    <text x="299" y="30" font-size="12" font-weight="500" fill="#334155">All repositories</text>
+    <path d="M408 24 l3.5 3.5 l3.5 -3.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+
+    <text x="432" y="30" font-size="13" fill="#94a3b8">/</text>
+
+    <rect x="442" y="11" width="114" height="30" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+    <text x="453" y="30" font-size="12" font-weight="500" fill="#334155">All members</text>
+    <path d="M540 24 l3.5 3.5 l3.5 -3.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+
+    <!-- Right Toolbar Controls -->
+    <rect x="780" y="11" width="224" height="30" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+    <text x="792" y="30" font-size="11.5" font-weight="500" fill="#334155">Jan 2026 – Dec 2026</text>
+    <text x="915" y="30" font-size="10.5" fill="#64748b">(Since org start)</text>
+
+    <rect x="1014" y="11" width="92" height="30" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+    <text x="1060" y="30" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0f172a">Export CSV</text>
+
+    <!-- Left Icon-Only App Bar -->
+    <rect x="0" y="52" width="56" height="648" fill="#ffffff" />
+    <line x1="56" y1="52" x2="56" y2="700" stroke="#e2e8f0" stroke-width="1" />
+
+    <rect x="11" y="68" width="34" height="34" rx="7" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+    <path d="M21 85 l7 -6 l7 6 v7 h-4 v-4 h-6 v4 h-4 z" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round" />
+    <rect x="11" y="112" width="34" height="34" rx="7" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+    <rect x="22" y="122" width="12" height="14" rx="2" fill="none" stroke="#64748b" stroke-width="1.5" />
+    <line x1="25" y1="126" x2="31" y2="126" stroke="#64748b" stroke-width="1.5" />
+    <line x1="25" y1="130" x2="31" y2="130" stroke="#64748b" stroke-width="1.5" />
+    <rect x="11" y="156" width="34" height="34" rx="7" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+    <circle cx="24" cy="168" r="2.2" fill="none" stroke="#64748b" stroke-width="1.5" />
+    <circle cx="32" cy="178" r="2.2" fill="none" stroke="#64748b" stroke-width="1.5" />
+    <line x1="24" y1="170.5" x2="24" y2="179" stroke="#64748b" stroke-width="1.5" />
+    <path d="M26 168 h4 a2 2 0 0 1 2 2 v5.5" fill="none" stroke="#64748b" stroke-width="1.5" />
+    <rect x="11" y="200" width="34" height="34" rx="7" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+    <rect x="20" y="214" width="6" height="6" rx="1" fill="none" stroke="#64748b" stroke-width="1.5" />
+    <rect x="30" y="214" width="6" height="6" rx="1" fill="none" stroke="#64748b" stroke-width="1.5" />
+    <line x1="26" y1="217" x2="30" y2="217" stroke="#64748b" stroke-width="1.5" />
+    <rect x="11" y="244" width="34" height="34" rx="7" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+    <path d="M21 257 l4 4 l-4 4 M27 265 h6" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <!-- Metrics Active -->
+    <rect x="11" y="288" width="34" height="34" rx="7" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.2" />
+    <line x1="21" y1="312" x2="21" y2="304" stroke="#0f172a" stroke-width="2" stroke-linecap="round" />
+    <line x1="28" y1="312" x2="28" y2="298" stroke="#0f172a" stroke-width="2" stroke-linecap="round" />
+    <line x1="35" y1="312" x2="35" y2="301" stroke="#0f172a" stroke-width="2" stroke-linecap="round" />
+
+    <!-- Page Header -->
+    <text x="78" y="88" font-size="20" font-weight="700" fill="#0f172a">Metrics</text>
+    <rect x="160" y="71" width="170" height="22" rx="11" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1" />
+    <text x="245" y="85.5" text-anchor="middle" font-size="11" font-weight="500" fill="#475569">acme · Core Platform · All repos</text>
+
+    <!-- Sub-tabs: Overview | Flows (active) | History -->
+    <rect x="78" y="102" width="234" height="30" rx="7" fill="#e2e8f0" />
+    <text x="120" y="121" text-anchor="middle" font-size="12" font-weight="500" fill="#475569">Overview</text>
+    <rect x="162" y="105" width="70" height="24" rx="5" fill="#ffffff" />
+    <text x="197" y="121" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">Flows</text>
+    <text x="272" y="121" text-anchor="middle" font-size="12" font-weight="500" fill="#475569">History</text>
+
+    <!-- Granularity Selector -->
+    <rect x="912" y="102" width="186" height="30" rx="7" fill="#e2e8f0" />
+    <text x="944" y="121" text-anchor="middle" font-size="12" font-weight="500" fill="#475569">Week</text>
+    <rect x="974" y="105" width="62" height="24" rx="5" fill="#ffffff" />
+    <text x="1005" y="121" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">Month</text>
+    <text x="1066" y="121" text-anchor="middle" font-size="12" font-weight="500" fill="#475569">Year</text>
+
+    <!-- Row 1: Three Flow Funnel Cards (width=330 each, gap=15 -> 3*330 + 30 = 1020) -->
+    <!-- Card 1: Autospec Funnel -->
+    <rect x="78" y="148" width="330" height="206" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+    <text x="96" y="174" font-size="14" font-weight="700" fill="#0f172a">Autospec</text>
+    <rect x="316" y="159" width="76" height="20" rx="10" fill="#eef2ff" />
+    <text x="354" y="172.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#4f46e5">Spec funnel</text>
+
+    <!-- Funnel Step 1 -->
+    <text x="96" y="202" font-size="11.5" fill="#475569">Specs generated</text>
+    <text x="390" y="202" text-anchor="end" font-size="12" font-weight="700" fill="#0f172a">184</text>
+    <rect x="96" y="209" width="294" height="8" rx="4" fill="#4f46e5" />
+
+    <!-- Funnel Step 2 -->
+    <text x="96" y="238" font-size="11.5" fill="#475569">Executed (PR opened / merged)</text>
+    <text x="390" y="238" text-anchor="end" font-size="12" font-weight="700" fill="#0f172a">138 (75%)</text>
+    <rect x="96" y="245" width="294" height="8" rx="4" fill="#f1f5f9" />
+    <rect x="96" y="245" width="220" height="8" rx="4" fill="#10b981" />
+
+    <!-- Funnel Step 3 -->
+    <text x="96" y="274" font-size="11.5" fill="#475569">Caused defects</text>
+    <text x="390" y="274" text-anchor="end" font-size="12" font-weight="700" fill="#e11d48">6 (4.3%)</text>
+    <rect x="96" y="281" width="294" height="8" rx="4" fill="#f1f5f9" />
+    <rect x="96" y="281" width="16" height="8" rx="4" fill="#e11d48" />
+
+    <line x1="96" y1="306" x2="390" y2="306" stroke="#f1f5f9" stroke-width="1" />
+    <text x="96" y="328" font-size="11" fill="#64748b">Spend: <tspan font-weight="600" fill="#0f172a">$512</tspan></text>
+    <text x="196" y="328" font-size="11" fill="#64748b">Avg time: <tspan font-weight="600" fill="#0f172a">4m 18s</tspan></text>
+    <text x="390" y="328" text-anchor="end" font-size="11" fill="#64748b">Saved: <tspan font-weight="600" fill="#4f46e5">168 hrs</tspan></text>
+
+    <!-- Card 2: Autoreview -->
+    <rect x="423" y="148" width="330" height="206" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+    <text x="441" y="174" font-size="14" font-weight="700" fill="#0f172a">Autoreview</text>
+    <rect x="655" y="159" width="82" height="20" rx="10" fill="#ecfdf5" />
+    <text x="696" y="172.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#059669">Code review</text>
+
+    <text x="441" y="216" font-size="30" font-weight="700" fill="#0f172a">412</text>
+    <text x="506" y="216" font-size="12" fill="#64748b">total runs</text>
+
+    <rect x="441" y="232" width="142" height="58" rx="6" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+    <text x="453" y="252" font-size="10.5" font-weight="600" fill="#64748b">PRs REVIEWED</text>
+    <text x="453" y="276" font-size="18" font-weight="700" fill="#0f172a">310</text>
+
+    <rect x="593" y="232" width="142" height="58" rx="6" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+    <text x="605" y="252" font-size="10.5" font-weight="600" fill="#64748b">TOKENS SPENT</text>
+    <text x="605" y="276" font-size="18" font-weight="700" fill="#0f172a">118M</text>
+
+    <line x1="441" y1="306" x2="735" y2="306" stroke="#f1f5f9" stroke-width="1" />
+    <text x="441" y="328" font-size="11" fill="#64748b">Spend: <tspan font-weight="600" fill="#0f172a">$584</tspan></text>
+    <text x="541" y="328" font-size="11" fill="#64748b">Avg time: <tspan font-weight="600" fill="#0f172a">2m 05s</tspan></text>
+    <text x="735" y="328" text-anchor="end" font-size="11" fill="#64748b">Saved: <tspan font-weight="600" fill="#4f46e5">162 hrs</tspan></text>
+
+    <!-- Card 3: Automerge -->
+    <rect x="768" y="148" width="330" height="206" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+    <text x="786" y="174" font-size="14" font-weight="700" fill="#0f172a">Automerge</text>
+    <rect x="992" y="159" width="90" height="20" rx="10" fill="#fef3c7" />
+    <text x="1037" y="172.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#b45309">Merge safety</text>
+
+    <!-- 2x2 Mini-KPI Grid inside Automerge Card -->
+    <rect x="786" y="190" width="142" height="48" rx="6" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+    <text x="796" y="207" font-size="10" font-weight="600" fill="#64748b">RUNS / MERGED</text>
+    <text x="796" y="228" font-size="16" font-weight="700" fill="#0f172a">162 <tspan font-size="11.5" font-weight="500" fill="#64748b">/ 149</tspan></text>
+
+    <rect x="938" y="190" width="142" height="48" rx="6" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+    <text x="948" y="207" font-size="10" font-weight="600" fill="#64748b">DEFECTS / FOLLOW-UP</text>
+    <text x="948" y="228" font-size="16" font-weight="700" fill="#e11d48">4 <tspan font-size="11.5" font-weight="500" fill="#64748b">(2.7%)</tspan></text>
+
+    <rect x="786" y="246" width="142" height="48" rx="6" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+    <text x="796" y="263" font-size="10" font-weight="600" fill="#64748b">PRs AUTORUN</text>
+    <text x="796" y="284" font-size="16" font-weight="700" fill="#059669">68%</text>
+
+    <rect x="938" y="246" width="142" height="48" rx="6" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+    <text x="948" y="263" font-size="10" font-weight="600" fill="#64748b">CYCLES TO MERGEABLE</text>
+    <text x="948" y="284" font-size="16" font-weight="700" fill="#0f172a">1.6 <tspan font-size="11" font-weight="500" fill="#64748b">avg</tspan></text>
+
+    <line x1="786" y1="306" x2="1080" y2="306" stroke="#f1f5f9" stroke-width="1" />
+    <text x="786" y="328" font-size="11" fill="#64748b">Spend: <tspan font-weight="600" fill="#0f172a">$324</tspan></text>
+    <text x="886" y="328" font-size="11" fill="#64748b">Avg time: <tspan font-weight="600" fill="#0f172a">1m 42s</tspan></text>
+    <text x="1080" y="328" text-anchor="end" font-size="11" fill="#64748b">Saved: <tspan font-weight="600" fill="#4f46e5">82 hrs</tspan></text>
+
+    <!-- Row 2: Per-Flow Cost, Tokens, Time, and Effort Table (y=370..680) -->
+    <rect x="78" y="370" width="1020" height="310" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+    <text x="96" y="396" font-size="13.5" font-weight="600" fill="#0f172a">All flows — cost, tokens, duration, and effort saved</text>
+    <text x="444" y="396" font-size="11.5" fill="#64748b">Scoped to acme / Core Platform · Jan–Dec 2026</text>
+
+    <!-- Table Header -->
+    <rect x="79" y="410" width="1018" height="30" fill="#f8fafc" />
+    <line x1="78" y1="410" x2="1098" y2="410" stroke="#e2e8f0" stroke-width="1" />
+    <line x1="78" y1="440" x2="1098" y2="440" stroke="#e2e8f0" stroke-width="1" />
+
+    <text x="96" y="429" font-size="11" font-weight="600" fill="#64748b">FLOW</text>
+    <text x="278" y="429" text-anchor="end" font-size="11" font-weight="600" fill="#64748b">RUNS</text>
+    <text x="396" y="429" text-anchor="end" font-size="11" font-weight="600" fill="#64748b">EXECUTED / MERGED</text>
+    <text x="514" y="429" text-anchor="end" font-size="11" font-weight="600" fill="#64748b">DEFECTS</text>
+    <text x="646" y="429" text-anchor="end" font-size="11" font-weight="600" fill="#64748b">TOKENS</text>
+    <text x="768" y="429" text-anchor="end" font-size="11" font-weight="600" fill="#64748b">SPEND (USD)</text>
+    <text x="910" y="429" text-anchor="end" font-size="11" font-weight="600" fill="#64748b">TOTAL / AVG TIME</text>
+    <text x="1080" y="429" text-anchor="end" font-size="11" font-weight="600" fill="#64748b">EST. EFFORT SAVED</text>
+
+    <!-- Row 1: autospec -->
+    <rect x="96" y="454" width="8" height="8" rx="2" fill="#4f46e5" />
+    <text x="112" y="462" font-size="12.5" font-weight="600" fill="#0f172a">autospec</text>
+    <text x="278" y="462" text-anchor="end" font-size="12" fill="#334155">184</text>
+    <text x="396" y="462" text-anchor="end" font-size="12" fill="#334155">138 (75%)</text>
+    <text x="514" y="462" text-anchor="end" font-size="12" fill="#e11d48">6 (4.3%)</text>
+    <text x="646" y="462" text-anchor="end" font-size="12" fill="#334155">102.4M</text>
+    <text x="768" y="462" text-anchor="end" font-size="12" fill="#334155">$512.00</text>
+    <text x="910" y="462" text-anchor="end" font-size="12" fill="#334155">13.2h · 4m 18s</text>
+    <text x="1080" y="462" text-anchor="end" font-size="12" font-weight="600" fill="#4f46e5">168 hrs ($16.8k)</text>
+    <line x1="96" y1="480" x2="1080" y2="480" stroke="#f1f5f9" stroke-width="1" />
+
+    <!-- Row 2: autoreview -->
+    <rect x="96" y="498" width="8" height="8" rx="2" fill="#10b981" />
+    <text x="112" y="506" font-size="12.5" font-weight="600" fill="#0f172a">autoreview</text>
+    <text x="278" y="506" text-anchor="end" font-size="12" fill="#334155">412</text>
+    <text x="396" y="506" text-anchor="end" font-size="12" fill="#334155">310 PRs</text>
+    <text x="514" y="506" text-anchor="end" font-size="12" fill="#64748b">—</text>
+    <text x="646" y="506" text-anchor="end" font-size="12" fill="#334155">118.0M</text>
+    <text x="768" y="506" text-anchor="end" font-size="12" fill="#334155">$584.00</text>
+    <text x="910" y="506" text-anchor="end" font-size="12" fill="#334155">14.3h · 2m 05s</text>
+    <text x="1080" y="506" text-anchor="end" font-size="12" font-weight="600" fill="#4f46e5">162 hrs ($16.2k)</text>
+    <line x1="96" y1="524" x2="1080" y2="524" stroke="#f1f5f9" stroke-width="1" />
+
+    <!-- Row 3: automerge -->
+    <rect x="96" y="542" width="8" height="8" rx="2" fill="#f59e0b" />
+    <text x="112" y="550" font-size="12.5" font-weight="600" fill="#0f172a">automerge</text>
+    <text x="278" y="550" text-anchor="end" font-size="12" fill="#334155">162</text>
+    <text x="396" y="550" text-anchor="end" font-size="12" fill="#334155">149 (92%)</text>
+    <text x="514" y="550" text-anchor="end" font-size="12" fill="#e11d48">4 (2.7%)</text>
+    <text x="646" y="550" text-anchor="end" font-size="12" fill="#334155">63.6M</text>
+    <text x="768" y="550" text-anchor="end" font-size="12" fill="#334155">$324.00</text>
+    <text x="910" y="550" text-anchor="end" font-size="12" fill="#334155">4.6h · 1m 42s</text>
+    <text x="1080" y="550" text-anchor="end" font-size="12" font-weight="600" fill="#4f46e5">82 hrs ($8.2k)</text>
+    <line x1="96" y1="568" x2="1080" y2="568" stroke="#f1f5f9" stroke-width="1" />
+
+    <!-- Row 4: autoblame -->
+    <rect x="96" y="586" width="8" height="8" rx="2" fill="#e11d48" />
+    <text x="112" y="594" font-size="12.5" font-weight="600" fill="#0f172a">autoblame</text>
+    <text x="278" y="594" text-anchor="end" font-size="12" fill="#334155">44</text>
+    <text x="396" y="594" text-anchor="end" font-size="12" fill="#334155">39 traced</text>
+    <text x="514" y="594" text-anchor="end" font-size="12" fill="#64748b">—</text>
+    <text x="646" y="594" text-anchor="end" font-size="12" fill="#334155">12.4M</text>
+    <text x="768" y="594" text-anchor="end" font-size="12" fill="#334155">$62.00</text>
+    <text x="910" y="594" text-anchor="end" font-size="12" fill="#334155">2.1h · 2m 51s</text>
+    <text x="1080" y="594" text-anchor="end" font-size="12" font-weight="600" fill="#4f46e5">18 hrs ($1.8k)</text>
+
+    <!-- Total Footer Row -->
+    <rect x="79" y="618" width="1018" height="44" rx="0" fill="#f8fafc" />
+    <line x1="78" y1="618" x2="1098" y2="618" stroke="#cbd5e1" stroke-width="1" />
+    <text x="96" y="644" font-size="12.5" font-weight="700" fill="#0f172a">Total (All flows)</text>
+    <text x="278" y="644" text-anchor="end" font-size="12.5" font-weight="700" fill="#0f172a">802</text>
+    <text x="396" y="644" text-anchor="end" font-size="12.5" font-weight="700" fill="#0f172a">—</text>
+    <text x="514" y="644" text-anchor="end" font-size="12.5" font-weight="700" fill="#e11d48">10</text>
+    <text x="646" y="644" text-anchor="end" font-size="12.5" font-weight="700" fill="#0f172a">296.4M</text>
+    <text x="768" y="644" text-anchor="end" font-size="12.5" font-weight="700" fill="#0f172a">$1,482.00</text>
+    <text x="910" y="644" text-anchor="end" font-size="12.5" font-weight="700" fill="#0f172a">34.2h · 2m 33s</text>
+    <text x="1080" y="644" text-anchor="end" font-size="12.5" font-weight="700" fill="#4f46e5">430 hrs ($43.0k)</text>
+  </g>
+  <!-- Outer frame border -->
+  <rect x="0.5" y="0.5" width="1119" height="699" rx="12" fill="none" stroke="#cbd5e1" stroke-width="1" />
+</svg>

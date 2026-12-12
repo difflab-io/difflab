@@ -13,6 +13,7 @@ import { annotateWideEvent } from 'utils/logx'
 import { ZodError } from 'zod'
 import { DifflabWebAuthError } from '../../../../errors.js'
 import { SandboxProviderUnavailableError } from '../../sandboxes/providers.js'
+import { MetricsForbiddenError, MetricsNotFoundError } from '../../metrics/service.js'
 import { SandboxForbiddenError } from '../../sandboxes/service.js'
 import type { ApiErrorCode, ApiErrorResponse } from '../dtos/error.js'
 import { SyncMissingObjectError, SyncNotImplementedError } from '../services/sync.js'
@@ -61,7 +62,11 @@ function mapErrorToResponse(error: unknown): Response {
     annotateWideEvent({ error_code: 'already_exists', status: 409 })
     return errorJson(409, 'already_exists', error.message)
   }
-  if (error instanceof WorkspaceTransferForbiddenError || error instanceof SandboxForbiddenError) {
+  if (
+    error instanceof WorkspaceTransferForbiddenError ||
+    error instanceof SandboxForbiddenError ||
+    error instanceof MetricsForbiddenError
+  ) {
     annotateWideEvent({ error_code: 'forbidden', status: 403 })
     return errorJson(403, 'forbidden', error.message)
   }
@@ -81,7 +86,8 @@ function mapErrorToResponse(error: unknown): Response {
   if (
     error instanceof WorkspaceNotFoundError ||
     error instanceof OrganizationNotFoundError ||
-    error instanceof TeamNotFoundError
+    error instanceof TeamNotFoundError ||
+    error instanceof MetricsNotFoundError
   ) {
     annotateWideEvent({ error_code: 'not_found', status: 404 })
     return errorJson(404, 'not_found', error.message)

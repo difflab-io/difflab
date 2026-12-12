@@ -165,6 +165,7 @@ This repository stays vendor-neutral and ships no cloud infrastructure code. The
 - Core product concepts PRD: [../../prd/0001-core-concepts/README.md](../../prd/0001-core-concepts/README.md)
 - CLI architecture: [./difflab-cli/index.md](./difflab-cli/index.md)
 - Client SDK architecture: [./difflab-client-ts/index.md](./difflab-client-ts/index.md)
+- Flow metrics and bot attribution architecture: [./metrics/index.md](./metrics/index.md)
 - OpenBase Vercel provider architecture: `github.com/cloudvoyant/openbase/docs/architecture/providers/vercel/index.md`
 
 ## Namespaces, Remote Sync, and Read-Only UI (ADR 0003)

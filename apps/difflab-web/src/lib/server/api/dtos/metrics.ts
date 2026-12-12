@@ -1,0 +1,124 @@
+import {
+  executionEnvironmentSchema,
+  executorTypeSchema,
+  flowRunSchema,
+  flowRunStatusSchema,
+  humanContributionSchema,
+  metricsCountersSchema,
+  metricsGranularitySchema,
+  triggerSourceSchema,
+} from 'difflab-db'
+import { z } from 'zod'
+
+// Constants -------------------------------------------------------------------
+/** One local `flow_runs` payload drained on `POST /api/workspaces/:key/sync/commit`. */
+export const flowRunSyncInputSchema = z.object({
+  id: z.string().min(1),
+  executorType: executorTypeSchema.optional(),
+  executorId: z.string().min(1).optional(),
+  attributedUserId: z.string().min(1).nullable().optional(),
+  externalAuthorRef: z.string().min(1).nullable().optional(),
+  humanContribution: humanContributionSchema.nullable().optional(),
+  attributionJson: z.record(z.string(), z.unknown()).nullable().optional(),
+  parentFlowRunId: z.string().min(1).nullable().optional(),
+  flowName: z.string().min(1),
+  flowRev: z.string().min(1).nullable().optional(),
+  status: flowRunStatusSchema,
+  executionEnvironment: executionEnvironmentSchema.optional(),
+  triggerSource: triggerSourceSchema.optional(),
+  branchName: z.string().min(1).nullable().optional(),
+  externalPrRef: z.string().min(1).nullable().optional(),
+  externalIssueRef: z.string().min(1).nullable().optional(),
+  durationMs: z.number().int().nonnegative().nullable().optional(),
+  tokensInput: z.number().int().nonnegative().nullable().optional(),
+  tokensOutput: z.number().int().nonnegative().nullable().optional(),
+  tokensCached: z.number().int().nonnegative().nullable().optional(),
+  costUsdMicros: z.number().int().nonnegative().nullable().optional(),
+  metricsJson: z.record(z.string(), z.unknown()).nullable().optional(),
+  startedAt: z.string().min(1),
+  endedAt: z.string().min(1).nullable().optional(),
+})
+
+/** Query string schema for unified `GET /api/metrics`. */
+export const metricsQueryParamsSchema = z.object({
+  workspaceKey: z.string().min(1).optional(),
+  repoFilter: z.string().min(1).optional(),
+  userId: z.string().min(1).optional(),
+  mine: z
+    .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
+    .transform((v) => v === true || v === 'true' || v === '1')
+    .optional(),
+  executorType: executorTypeSchema.optional(),
+  flowName: z.string().min(1).optional(),
+  granularity: metricsGranularitySchema.default('month'),
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}/, 'from must be YYYY-MM-DD')
+    .optional(),
+  to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}/, 'to must be YYYY-MM-DD')
+    .optional(),
+  format: z.enum(['json', 'csv']).default('json'),
+  hourlyRateUsd: z.coerce.number().positive().optional(),
+})
+
+/** Response DTO for unified `GET /api/metrics` (`format=json`). */
+export const metricsResponseSchema = z.object({
+  granularity: metricsGranularitySchema,
+  orgCreatedAt: z.string(),
+  scope: z.object({
+    organizationId: z.string(),
+    workspaceKey: z.string().nullable(),
+    repoFilter: z.string().nullable(),
+    userId: z.string().nullable(),
+    executorType: executorTypeSchema.nullable(),
+    flowName: z.string().nullable(),
+  }),
+  totals: metricsCountersSchema,
+  buckets: z.array(
+    z.object({
+      bucketStart: z.string(),
+      counters: metricsCountersSchema,
+    }),
+  ),
+  byFlow: z.array(
+    z.object({
+      flowName: z.string(),
+      counters: metricsCountersSchema,
+    }),
+  ),
+  recentRuns: z.array(flowRunSchema),
+  laborSaved: z.object({
+    hours: z.number(),
+    usd: z.number(),
+    formula: z.object({
+      hourlyRateUsd: z.number(),
+      flowMinutes: z.record(z.string(), z.number()),
+      minutesPer100Loc: z.number(),
+    }),
+  }),
+  defectRate: z.number(),
+  autorunRate: z.number(),
+  avgReviewCycles: z.number(),
+})
+
+/** Request DTO for `PATCH /api/metrics/:flowRunId` (admin attribution override or defect dismissal). */
+export const patchMetricsAttributionRequestSchema = z.object({
+  attributedUserId: z.string().min(1).nullable().optional(),
+  humanContribution: humanContributionSchema.nullable().optional(),
+  dismissedDefect: z.boolean().optional(),
+  reason: z.string().trim().min(1, 'Override reason is required'),
+})
+
+/** Response DTO for `PATCH /api/metrics/:flowRunId`. */
+export const patchMetricsAttributionResponseSchema = z.object({
+  flowRun: flowRunSchema,
+})
+
+// Types -----------------------------------------------------------------------
+export type FlowRunSyncInput = z.infer<typeof flowRunSyncInputSchema>
+export type MetricsQueryParams = z.infer<typeof metricsQueryParamsSchema>
+export type MetricsResponseDto = z.infer<typeof metricsResponseSchema>
+export type PatchMetricsAttributionRequest = z.infer<typeof patchMetricsAttributionRequestSchema>
+export type PatchMetricsAttributionResponse = z.infer<typeof patchMetricsAttributionResponseSchema>

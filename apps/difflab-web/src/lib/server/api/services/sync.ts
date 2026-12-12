@@ -284,15 +284,58 @@ export class SyncService {
       })
     }
 
+    let acceptedFlowRunIds: string[] = []
+    if (input.flowRuns && input.flowRuns.length > 0) {
+      const remote = workspace.gitRemotes.find((r) => r.slug === input.repoSlug)
+      const needsDefaultBot = input.flowRuns.some(
+        (run) =>
+          (run.executorType === 'bot' ||
+            (run.executorType === undefined && run.executionEnvironment === 'remote_sandbox')) &&
+          !run.executorId,
+      )
+      const defaultBot = needsDefaultBot ? await db.attribution.ensureDefaultBot(org.id) : null
+      const drained = await db.metrics.recordFlowRuns(
+        org.id,
+        input.flowRuns.map((run) => {
+          const executorType =
+            run.executorType ?? (run.executionEnvironment === 'remote_sandbox' ? 'bot' : 'human')
+          const executorId =
+            run.executorId ?? (executorType === 'bot' ? (defaultBot?.id ?? 'difflab-io') : userId)
+          const hasSubstantialHumanPlan =
+            run.humanContribution === 'co_authored' || run.humanContribution === 'human_led'
+          const attributedUserId =
+            run.attributedUserId !== undefined
+              ? run.attributedUserId
+              : executorType === 'bot'
+                ? hasSubstantialHumanPlan
+                  ? userId
+                  : null
+                : userId
+          return {
+            ...run,
+            workspaceId: workspace.id,
+            workspaceKey: workspace.key,
+            gitRemoteId: remote?.id ?? null,
+            repoSlug: input.repoSlug,
+            executorType,
+            executorId,
+            attributedUserId,
+          }
+        }),
+      )
+      acceptedFlowRunIds = drained.acceptedIds
+    }
+
     this.logger
       .withMetadata({
         organization: org.id,
         workspace_key: workspace.key,
         committed: committed.length,
+        flow_runs_accepted: acceptedFlowRunIds.length,
       })
       .debug('api.sync.committed')
 
-    return { committed }
+    return { committed, acceptedFlowRunIds }
   }
 
   async prepareWorkspaceObjectTransfer(input: {

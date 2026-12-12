@@ -2,6 +2,14 @@ import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import type { DifflabClient } from 'difflab-client-ts'
+import { resolveDifflabPaths } from 'difflab-config'
+import {
+  backfillLocalFlowRuns,
+  DifflabDb,
+  parseAttributionPayload,
+  parseFlowRunMetrics,
+  type FlowRun,
+} from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 import { DifflabError } from '../errors.js'
@@ -259,8 +267,18 @@ export class ArtifactSyncService {
       baseManifest,
     )
 
-    if (uploadedArtifactKeys.size > 0) {
-      await this.commitUploadedArtifacts(workspaceKey, repoSlug, uploadedArtifactKeys, scanned)
+    const unsyncedFlowRuns = await this.readUnsyncedFlowRuns(workspaceKey, repoSlug)
+    if (uploadedArtifactKeys.size > 0 || unsyncedFlowRuns.length > 0) {
+      const acceptedFlowRunIds = await this.commitUploadedArtifacts(
+        workspaceKey,
+        repoSlug,
+        uploadedArtifactKeys,
+        scanned,
+        unsyncedFlowRuns,
+      )
+      if (acceptedFlowRunIds.length > 0) {
+        await this.markLocalFlowRunsSynced(acceptedFlowRunIds)
+      }
     }
 
     if (target.hasLocalDir || plan.downloads.length > 0 || Object.keys(nextManifest).length > 0) {
@@ -379,7 +397,8 @@ export class ArtifactSyncService {
     repoSlug: string,
     uploadedArtifactKeys: ReadonlySet<string>,
     scanned: ReadonlyArray<ScannedFile>,
-  ): Promise<void> {
+    unsyncedFlowRuns: ReadonlyArray<FlowRun>,
+  ): Promise<string[]> {
     const artifactsToCommit = []
     for (const pair of uploadedArtifactKeys) {
       const [kind, slug] = pair.split(':') as [ScannedFile['kind'], string]
@@ -403,12 +422,71 @@ export class ArtifactSyncService {
       })
     }
 
-    this.client.unwrap(
+    const flowRuns =
+      unsyncedFlowRuns.length > 0
+        ? unsyncedFlowRuns.map((run) => ({
+            id: run.id,
+            executorType: run.executorType,
+            executorId: run.executorId,
+            attributedUserId: run.attributedUserId,
+            externalAuthorRef: run.externalAuthorRef,
+            humanContribution: run.humanContribution,
+            attributionJson: parseAttributionPayload(run.attributionJson) as Record<
+              string,
+              unknown
+            > | null,
+            parentFlowRunId: run.parentFlowRunId,
+            flowName: run.flowName,
+            flowRev: run.flowRev,
+            status: run.status,
+            executionEnvironment: run.executionEnvironment,
+            triggerSource: run.triggerSource,
+            branchName: run.branchName,
+            externalPrRef: run.externalPrRef,
+            externalIssueRef: run.externalIssueRef,
+            durationMs: run.durationMs,
+            tokensInput: run.tokensInput,
+            tokensOutput: run.tokensOutput,
+            tokensCached: run.tokensCached,
+            costUsdMicros: run.costUsdMicros,
+            metricsJson: parseFlowRunMetrics(run.metricsJson),
+            startedAt: run.startedAt,
+            endedAt: run.endedAt,
+          }))
+        : undefined
+
+    const committed = this.client.unwrap(
       await this.client.raw.POST('/api/workspaces/{key}/sync/commit', {
         params: { path: { key: workspaceKey } },
-        body: { repoSlug, artifacts: artifactsToCommit },
+        body: { repoSlug, artifacts: artifactsToCommit, ...(flowRuns ? { flowRuns } : {}) },
       }),
     )
+    return committed.acceptedFlowRunIds ?? []
+  }
+
+  private async readUnsyncedFlowRuns(workspaceKey: string, repoSlug: string): Promise<FlowRun[]> {
+    const paths = resolveDifflabPaths()
+    const dbFile = await lstatOrNull(paths.database)
+    if (!dbFile) return []
+    const db = await DifflabDb.open({ mode: 'local', stateDir: paths.root })
+    try {
+      await backfillLocalFlowRuns(db, paths.workspaces)
+      return (await db.sqliteMetrics?.listUnsyncedFlowRuns({ workspaceKey, repoSlug })) ?? []
+    } finally {
+      await db.close()
+    }
+  }
+
+  private async markLocalFlowRunsSynced(ids: readonly string[]): Promise<void> {
+    const paths = resolveDifflabPaths()
+    const dbFile = await lstatOrNull(paths.database)
+    if (!dbFile) return
+    const db = await DifflabDb.open({ mode: 'local', stateDir: paths.root })
+    try {
+      await db.sqliteMetrics?.markFlowRunsSynced(ids)
+    } finally {
+      await db.close()
+    }
   }
 }
 
