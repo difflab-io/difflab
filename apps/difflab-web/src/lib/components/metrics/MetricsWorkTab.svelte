@@ -271,10 +271,6 @@
 <!-- Data Secondary Toolbar (clean compact dropdowns + search + shared filters) -->
 <div class={metricsStyles.secondaryToolbar}>
   <div class="flex flex-wrap items-center gap-1.5">
-    <span class="mr-1 font-mono text-[11px] font-medium text-muted-foreground">
-      {filteredItems.length}{filteredItems.length !== workItems.length ? ` / ${workItems.length}` : ''} items
-    </span>
-
     <div class="relative">
       <Search class="pointer-events-none absolute left-2 top-1.5 size-3 text-muted-foreground" />
       <input
@@ -717,6 +713,18 @@
         {/each}
       </tbody>
     </table>
+</div>
+
+<!-- Docked Bottom Status Bar -->
+<div class={`${metricsStyles.bottomToolbar} justify-between font-mono text-[10px] text-muted-foreground`}>
+  <span>
+    {filteredItems.length}{filteredItems.length !== workItems.length ? ` / ${workItems.length}` : ''}
+    {filteredItems.length === 1 ? ' item' : ' items'}
+    · {filteredItems.reduce((sum, i) => sum + i.runCount, 0)} runs
+  </span>
+  <span>
+    Total spend: {fmtCurrency(filteredItems.reduce((sum, i) => sum + i.totalCostUsd, 0))}
+  </span>
 </div>
 
 <WorkItemDetailDrawer
