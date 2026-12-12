@@ -976,6 +976,7 @@ export function buildModelSpendBreakdown(
     raw.reduce((sum, r) => sum + r.costUsd, 0),
   )
 
+  const usedModelColors = new Set<string>()
   return raw.map((row) => {
     const rowSpend = Math.max(0.0001, row.costUsd)
     const bySlice = [...row.sliceSpend.entries()]
@@ -989,9 +990,20 @@ export function buildModelSpendBreakdown(
         sharePct: Math.min(100, (s.costUsd / rowSpend) * 100),
       }))
 
+    let modelColor: string
+    if (row.model === 'unrecorded') {
+      modelColor = OTHER_SERIES_COLOR
+    } else {
+      const preferred = colorForSeriesKey(row.model)
+      modelColor = usedModelColors.has(preferred)
+        ? (CATEGORICAL_COLORS.find((c) => !usedModelColors.has(c)) ?? preferred)
+        : preferred
+      usedModelColors.add(modelColor)
+    }
+
     return {
       model: row.model,
-      color: row.model === 'unrecorded' ? OTHER_SERIES_COLOR : colorForSeriesKey(row.model),
+      color: modelColor,
       runs: row.runs,
       tokens: row.tokens,
       costUsd: row.costUsd,
