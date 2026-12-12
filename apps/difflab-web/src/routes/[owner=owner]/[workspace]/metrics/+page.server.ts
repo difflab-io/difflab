@@ -1,6 +1,6 @@
 import { createAppLogger } from 'utils/logx'
 import { MetricsService } from '$lib/server/metrics/service.js'
-import { resolveUiOwner } from '$lib/server/workspace/loader.js'
+import { resolveUiWorkspace } from '$lib/server/workspace/loader.js'
 import type { PageServerLoad } from './$types.js'
 
 // Constants -------------------------------------------------------------------
@@ -8,8 +8,12 @@ const logger = createAppLogger(['web', 'metrics'])
 
 // API -------------------------------------------------------------------------
 export const load: PageServerLoad = async ({ params, locals, url }) => {
-  const resolved = await resolveUiOwner({ owner: params.owner, session: locals.session })
-  const workspaceKey = params.workspace
+  const resolved = await resolveUiWorkspace({
+    owner: params.owner,
+    workspaceKey: params.workspace,
+    session: locals.session,
+  })
+  const workspaceKey = resolved.workspace.key
   const granularityParam = url.searchParams.get('granularity')
   const granularity: 'week' | 'month' | 'year' =
     granularityParam === 'week' || granularityParam === 'year' ? granularityParam : 'month'

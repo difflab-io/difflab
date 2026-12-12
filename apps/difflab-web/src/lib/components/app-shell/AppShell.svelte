@@ -53,6 +53,7 @@
     workspaces = [],
     userLabel = null,
     flush = false,
+    topbarActions,
     children,
   }: AppShellProps = $props()
 
@@ -88,15 +89,30 @@
   const resolvedWorkspaceIcon = $derived(workspaceIcon ?? activeWorkspaceOption?.icon ?? null)
   const resolvedWorkspaceColor = $derived(workspaceColor ?? activeWorkspaceOption?.color ?? null)
 
-  const workspaceSelectItems = $derived(
-    workspaces.map((ws) => ({
+  const ALL_WORKSPACES_VALUE = '__all_workspaces__'
+
+  const workspaceSelectItems = $derived.by(() => {
+    const base = workspaces.map((ws) => ({
       value: ws.key,
       label: ws.name || ws.key,
       key: ws.key,
       icon: ws.icon ?? null,
       color: ws.color ?? null,
-    })),
-  )
+    }))
+    if (activeSection === 'metrics') {
+      return [
+        {
+          value: ALL_WORKSPACES_VALUE,
+          label: 'All workspaces',
+          key: '',
+          icon: null,
+          color: null,
+        },
+        ...base,
+      ]
+    }
+    return base
+  })
 
   const ALL_REPOS_VALUE = '__all__'
 
@@ -120,10 +136,33 @@
     return items
   })
 
+  function preservedQueryParams(includeRepo: boolean): string {
+    const current = new URLSearchParams(window.location.search)
+    const next = new URLSearchParams()
+    for (const key of ['author', 'granularity', 'from', 'to', 'mine', 'executorType', 'tab']) {
+      const v = current.get(key)
+      if (v) next.set(key, v)
+    }
+    if (includeRepo) {
+      const repo = current.get('repoFilter')
+      if (repo) next.set('repoFilter', repo)
+    }
+    const qs = next.toString()
+    return qs ? `?${qs}` : ''
+  }
+
   function handleWorkspaceSelect(details: { value: string[] }) {
     const nextKey = details.value[0]
-    if (!nextKey || nextKey === workspaceKey) return
-    window.location.href = `${ownerPath}/${encodeURIComponent(nextKey)}${activeSuffix}`
+    if (!nextKey) return
+    if (nextKey === ALL_WORKSPACES_VALUE) {
+      if (!workspaceKey) return
+      const qs = activeSection === 'metrics' ? preservedQueryParams(false) : ''
+      window.location.href = `${ownerPath}${activeSuffix}${qs}`
+      return
+    }
+    if (nextKey === workspaceKey) return
+    const qs = activeSection === 'metrics' ? preservedQueryParams(false) : ''
+    window.location.href = `${ownerPath}/${encodeURIComponent(nextKey)}${activeSuffix}${qs}`
   }
 
   function handleRepoSelect(details: { value: string[] }) {
@@ -133,8 +172,10 @@
     if (nextSlug === (repoSlug ?? null)) return
     const currentParams = new URLSearchParams(window.location.search)
     const nextParams = new URLSearchParams()
-    const author = currentParams.get('author')
-    if (author) nextParams.set('author', author)
+    for (const key of ['author', 'granularity', 'from', 'to', 'mine', 'executorType', 'tab']) {
+      const v = currentParams.get(key)
+      if (v) nextParams.set(key, v)
+    }
     if (nextSlug) nextParams.set('repoFilter', nextSlug)
     const qs = nextParams.toString()
     void goto(`${basePath}${activeSuffix}${qs ? `?${qs}` : ''}`)
@@ -256,12 +297,12 @@
           </nav>
         {/if}
 
-        {#if workspaceKey}
+        {#if workspaceKey || (activeSection === 'metrics' && workspaces.length > 0)}
           <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
           {#if workspaceSelectItems.length > 1}
             <Select
               items={workspaceSelectItems}
-              value={[workspaceKey]}
+              value={[workspaceKey ?? ALL_WORKSPACES_VALUE]}
               size="sm"
               onValueChange={handleWorkspaceSelect}
               class="w-auto min-w-0"
@@ -270,12 +311,16 @@
                 aria-label="Select workspace"
                 class="h-6 w-auto min-w-0 gap-1.5 rounded-sm border-0 bg-transparent px-1.5 text-xs font-medium text-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
               >
-                <WorkspaceIcon
-                  icon={resolvedWorkspaceIcon}
-                  color={resolvedWorkspaceColor}
-                  size={13}
+                {#if workspaceKey}
+                  <WorkspaceIcon
+                    icon={resolvedWorkspaceIcon}
+                    color={resolvedWorkspaceColor}
+                    size={13}
+                  />
+                {/if}
+                <SelectValue
+                  placeholder={workspaceKey ? (workspaceName ?? workspaceKey) : 'All workspaces'}
                 />
-                <SelectValue placeholder={workspaceName ?? workspaceKey} />
                 <SelectIndicator>
                   <ChevronDown class="size-3.5 text-muted-foreground" aria-hidden="true" />
                 </SelectIndicator>
@@ -284,12 +329,16 @@
                 {#each workspaceSelectItems as item (item.value)}
                   <SelectItem {item} class="justify-between gap-3">
                     <span class="inline-flex min-w-0 items-center gap-1.5">
-                      <WorkspaceIcon icon={item.icon} color={item.color} size={13} />
+                      {#if item.key}
+                        <WorkspaceIcon icon={item.icon} color={item.color} size={13} />
+                      {/if}
                       <SelectItemText class="truncate">{item.label}</SelectItemText>
                     </span>
-                    <span class="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">
-                      {item.key}
-                    </span>
+                    {#if item.key}
+                      <span class="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">
+                        {item.key}
+                      </span>
+                    {/if}
                     <SelectItemIndicator>
                       <Check class="size-3.5" aria-hidden="true" />
                     </SelectItemIndicator>
@@ -297,7 +346,7 @@
                 {/each}
               </SelectContent>
             </Select>
-          {:else}
+          {:else if workspaceKey}
             <a
               href={basePath}
               class="inline-flex items-center gap-1.5 text-xs font-medium text-foreground hover:underline"
@@ -353,10 +402,15 @@
       </HStack>
 
       <HStack class="items-center gap-2">
+        {#if topbarActions}
+          {@render topbarActions()}
+        {/if}
         {#if mode === 'cloud' && visibility}
           <Badge variant="outline">{visibility}</Badge>
         {/if}
-        <Badge variant="outline">Read-only</Badge>
+        {#if !topbarActions}
+          <Badge variant="outline">Read-only</Badge>
+        {/if}
         <LightSwitch
           mode={themeService.themeMode}
           onModeChange={(next) => themeService.setThemeMode(next)}

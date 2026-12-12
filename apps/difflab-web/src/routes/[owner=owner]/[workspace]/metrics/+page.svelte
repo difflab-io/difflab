@@ -1,8 +1,12 @@
 <script lang="ts">
-  import { AppShell, MetricsDashboard } from '$lib/components/index.js'
+  import { AppShell, MetricsDashboard, MetricsTopbarControls } from '$lib/components/index.js'
   import type { PageData } from './$types.js'
 
   let { data }: { data: PageData } = $props()
+
+  const basePath = $derived(
+    `/${encodeURIComponent(data.owner)}/${encodeURIComponent(data.workspaceKey)}/metrics`,
+  )
 </script>
 
 <svelte:head>
@@ -13,23 +17,39 @@
   mode={data.mode}
   owner={data.owner}
   workspaceKey={data.workspaceKey}
+  workspaceName={data.workspace.name}
+  workspaceIcon={data.workspace.icon}
+  workspaceColor={data.workspace.color}
   repoSlug={data.repoFilter}
+  repositories={data.workspace.gitRemotes.map((r) => ({ slug: r.slug, remoteUrl: r.remoteUrl }))}
+  visibility={data.workspace.visibility}
   activeSection="metrics"
   accounts={data.accounts}
   workspaces={data.workspaces}
   userLabel={data.userLabel}
 >
+  {#snippet topbarActions()}
+    <MetricsTopbarControls
+      {basePath}
+      workspaceKey={data.workspaceKey}
+      repoFilter={data.repoFilter}
+      tab={data.tab}
+      granularity={data.granularity}
+      from={data.from}
+      to={data.to}
+      orgCreatedAt={data.metrics?.orgCreatedAt ?? null}
+      executorType={data.executorType}
+      mine={data.mine}
+    />
+  {/snippet}
+
   <MetricsDashboard
     metrics={data.metrics}
     owner={data.owner}
     workspaceKey={data.workspaceKey}
     repoFilter={data.repoFilter}
-    basePath={`/${encodeURIComponent(data.owner)}/${encodeURIComponent(data.workspaceKey)}/metrics`}
-    initialTab={data.tab}
-    initialFrom={data.from}
-    initialTo={data.to}
-    initialGranularity={data.granularity}
-    initialExecutorType={data.executorType}
-    initialMine={data.mine}
+    activeTab={data.tab}
+    fromDate={data.from}
+    toDate={data.to}
   />
 </AppShell>
