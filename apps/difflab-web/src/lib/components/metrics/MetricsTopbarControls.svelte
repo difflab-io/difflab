@@ -125,19 +125,21 @@
     {/each}
   </div>
 
-  <div class={metricsStyles.segmented} aria-label="Granularity">
-    {#each [{ id: 'week', label: 'W' }, { id: 'month', label: 'M' }, { id: 'year', label: 'Y' }] as const as g (g.id)}
-      <button
-        type="button"
-        class={granularity === g.id
-          ? metricsStyles.segmentedItemActive
-          : metricsStyles.segmentedItem}
-        onclick={() => void goto(buildUrl({ granularity: g.id }))}
-      >
-        {g.label}
-      </button>
-    {/each}
-  </div>
+  {#if tab === 'analytics'}
+    <div class={metricsStyles.segmented} aria-label="Granularity">
+      {#each [{ id: 'week', label: 'W' }, { id: 'month', label: 'M' }, { id: 'year', label: 'Y' }] as const as g (g.id)}
+        <button
+          type="button"
+          class={granularity === g.id
+            ? metricsStyles.segmentedItemActive
+            : metricsStyles.segmentedItem}
+          onclick={() => void goto(buildUrl({ granularity: g.id }))}
+        >
+          {g.label}
+        </button>
+      {/each}
+    </div>
+  {/if}
 
   <input
     type="date"
@@ -156,8 +158,10 @@
     onchange={() => void goto(buildUrl({ to: toDate }))}
   />
 
-  <a href={buildCsvHref()} download class={metricsStyles.exportLink}>
-    <Download class="size-3" aria-hidden="true" />
-    CSV
-  </a>
+  {#if tab === 'analytics'}
+    <a href={buildCsvHref()} download class={metricsStyles.exportLink}>
+      <Download class="size-3" aria-hidden="true" />
+      CSV
+    </a>
+  {/if}
 </div>
