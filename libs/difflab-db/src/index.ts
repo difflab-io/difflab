@@ -82,6 +82,12 @@ export {
   type LocalFlowBackfillResult,
 } from './stores/backfill.js'
 export {
+  estimateModelCostUsdMicros,
+  MODEL_PRICING_RULES,
+  resolveModelPricing,
+  type ModelPricingRate,
+} from './stores/pricing.js'
+export {
   ArtifactModel,
   artifactFileEntrySchema,
   artifactKindSchema,

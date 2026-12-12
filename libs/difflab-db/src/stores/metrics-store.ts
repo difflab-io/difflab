@@ -257,7 +257,17 @@ export function flowRunToDelta(
     typeof run.metricsJson === 'string' ? parseFlowRunMetrics(run.metricsJson) : run.metricsJson
   const custom = extractCustomDeltas(parsedMetrics)
   for (const [key, value] of Object.entries(custom)) {
-    delta.custom[key] = sign * value
+    if (key === 'prsMerged') delta.prsMerged = sign * value
+    else if (key === 'prsAutorun') delta.prsAutorun = sign * value
+    else if (key === 'prsAutomerged') delta.prsAutomerged = sign * value
+    else if (key === 'linesAdded') delta.linesAdded = sign * value
+    else if (key === 'linesDeleted') delta.linesDeleted = sign * value
+    else if (key === 'reviewCycles') {
+      delta.reviewCyclesSum = sign * value
+      delta.reviewCyclesCount = sign
+    } else if (key === 'bugsTracked') delta.bugsTracked = sign * value
+    else if (key === 'defectsCaused') delta.defectsCaused = sign * value
+    else delta.custom[key] = sign * value
   }
   return delta
 }

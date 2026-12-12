@@ -13,7 +13,26 @@ const PR_URL_PATTERN =
   /https:\/\/(?:github\.com\/[^\s"'`)>,]+\/pull\/\d+|gitlab\.com\/[^\s"'`)>,]+\/-\/merge_requests\/\d+)/i
 const PR_HANDOFF_PATTERN =
   /pr_url\s*[:=]\s*["']?(https:\/\/(?:github\.com\/[^\s"'`)>,]+\/pull\/\d+|gitlab\.com\/[^\s"'`)>,]+\/-\/merge_requests\/\d+))["']?/i
-const ISSUE_REF_PATTERN = /\b([A-Z]{2,10}-\d+)\b/
+const ISSUE_REF_PATTERN = /\b([A-Z]{2,10}-\d+)\b/g
+const IGNORED_ISSUE_PREFIXES = new Set([
+  'SHA',
+  'UTF',
+  'ISO',
+  'RFC',
+  'HTTP',
+  'TLS',
+  'SSL',
+  'AES',
+  'RSA',
+  'OIDC',
+  'HTML',
+  'CSS',
+  'JSON',
+  'YAML',
+  'UUID',
+  'POSIX',
+  'ASCII',
+])
 const BRANCH_PATTERN = /\bbranch\s*[:=]\s*["']?([a-zA-Z0-9._/-]+)["']?/
 
 // Types -----------------------------------------------------------------------
@@ -77,8 +96,7 @@ export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource):
 
   const externalPrRef = extractHandoffPrUrl(source.flowMd)
 
-  const issueMatch = ISSUE_REF_PATTERN.exec(source.flowMd)
-  const externalIssueRef = issueMatch?.[1] ?? null
+  const externalIssueRef = extractIssueRef(source.flowMd)
 
   const stepMatches = [...source.flowMd.matchAll(/^- \[([ xX])\] \d+\./gm)]
   const stepsTotal = stepMatches.length
@@ -237,6 +255,17 @@ function extractHandoffPrUrl(flowMd: string): string | null {
   for (const line of handoffLines) {
     const fallback = PR_URL_PATTERN.exec(line)
     if (fallback?.[0]) return fallback[0]
+  }
+  return null
+}
+
+function extractIssueRef(flowMd: string): string | null {
+  for (const match of flowMd.matchAll(ISSUE_REF_PATTERN)) {
+    const token = match[1]
+    if (!token) continue
+    const prefix = token.split('-')[0] ?? ''
+    if (IGNORED_ISSUE_PREFIXES.has(prefix)) continue
+    return token
   }
   return null
 }
