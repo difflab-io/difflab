@@ -40,6 +40,7 @@
   // Filter, sort & selection state
   let statusFilter = $state<'all' | 'outliers' | 'bugs' | 'failed'>('all')
   let typeFilter = $state<'all' | 'issue' | 'pr' | 'branch'>('all')
+  let flowFilter = $state<string | null>(null)
   let bandFilter = $state<WorkItemChurnBand | null>(null)
   let searchQuery = $state('')
   let sortCol = $state<'cost' | 'runs' | 'loc' | 'duration' | 'defects' | 'recent'>('cost')
@@ -67,6 +68,9 @@
 
   const bugCount = $derived(workItems.filter((w) => w.isBug).length)
   const failedCount = $derived(workItems.filter((w) => w.finalStatus !== 'success').length)
+  const availableFlows = $derived(
+    [...new Set(enrichedRuns.map((r) => r.flowName))].sort(),
+  )
 
   const filteredItems = $derived.by(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -75,6 +79,7 @@
       if (statusFilter === 'bugs' && !item.isBug) return false
       if (statusFilter === 'failed' && item.finalStatus === 'success') return false
       if (typeFilter !== 'all' && item.type !== typeFilter) return false
+      if (flowFilter && !item.flowChain.some((s) => s.flowName === flowFilter)) return false
       if (bandFilter && item.churnBand !== bandFilter) return false
       if (q) {
         const hay = [
@@ -151,6 +156,7 @@
   function clearAllFilters() {
     statusFilter = 'all'
     typeFilter = 'all'
+    flowFilter = null
     bandFilter = null
     searchQuery = ''
   }
@@ -214,7 +220,11 @@
   }
 
   const hasActiveFilter = $derived(
-    statusFilter !== 'all' || typeFilter !== 'all' || bandFilter !== null || searchQuery.trim() !== '',
+    statusFilter !== 'all' ||
+      typeFilter !== 'all' ||
+      flowFilter !== null ||
+      bandFilter !== null ||
+      searchQuery.trim() !== '',
   )
 </script>
 
@@ -279,6 +289,31 @@
         {/each}
       </div>
 
+      {#if availableFlows.length >= 2}
+        <div class={metricsStyles.segmented} aria-label="Flow filter">
+          <button
+            type="button"
+            class={flowFilter === null
+              ? metricsStyles.segmentedItemActive
+              : metricsStyles.segmentedItem}
+            onclick={() => (flowFilter = null)}
+          >
+            All flows
+          </button>
+          {#each availableFlows as fn (fn)}
+            <button
+              type="button"
+              class={flowFilter === fn
+                ? metricsStyles.segmentedItemActive
+                : metricsStyles.segmentedItem}
+              onclick={() => (flowFilter = flowFilter === fn ? null : fn)}
+            >
+              {fn}
+            </button>
+          {/each}
+        </div>
+      {/if}
+
       <div class={metricsStyles.segmented} aria-label="Run count band filter">
         {#each [{ id: null, label: 'Any runs' }, { id: '2-3', label: '2–3' }, { id: '4-5', label: '4–5' }, { id: '6+', label: '6+' }] as const as b (b.label)}
           <button
@@ -327,6 +362,14 @@
           <span class={metricsStyles.filterChip}>
             type: {typeFilter}
             <button type="button" class="cursor-pointer" onclick={() => (typeFilter = 'all')}>
+              <X class="size-2.5" />
+            </button>
+          </span>
+        {/if}
+        {#if flowFilter}
+          <span class={metricsStyles.filterChip}>
+            flow: {flowFilter}
+            <button type="button" class="cursor-pointer" onclick={() => (flowFilter = null)}>
               <X class="size-2.5" />
             </button>
           </span>
