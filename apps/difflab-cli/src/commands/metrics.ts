@@ -1,5 +1,5 @@
 import { loadDifflabConfig, resolveDifflabPaths } from 'difflab-config'
-import { DifflabDb } from 'difflab-db'
+import { DifflabDb, estimateModelCostUsdMicros } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
 
 // Constants -------------------------------------------------------------------
@@ -36,9 +36,25 @@ export function parseHarnessUsagePayload(raw: string): ParsedHarnessUsage | null
     const tokensCached = readNonNegativeInt(
       usage.tokensCached ?? usage.cache_read_input_tokens ?? usage.cached_tokens,
     )
-    const costUsdMicros =
+    const model =
+      typeof usage.model === 'string'
+        ? usage.model
+        : typeof parsed.model === 'string'
+          ? parsed.model
+          : null
+    const explicitCostUsdMicros =
       readNonNegativeInt(usage.costUsdMicros ?? usage.cost_usd_micros) ??
       readUsdToMicros(usage.costUsd ?? usage.cost_usd ?? parsed.total_cost_usd)
+    const costUsdMicros =
+      explicitCostUsdMicros ??
+      (model && (tokensInput !== null || tokensOutput !== null)
+        ? estimateModelCostUsdMicros({
+            model,
+            tokensInput: tokensInput ?? 0,
+            tokensOutput: tokensOutput ?? 0,
+            tokensCached: tokensCached ?? 0,
+          })
+        : null)
 
     if (
       tokensInput === null &&
