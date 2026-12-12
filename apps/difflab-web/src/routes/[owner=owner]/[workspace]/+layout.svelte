@@ -54,7 +54,6 @@
 {#snippet metricsTopbar()}
   <MetricsTopbarControls
     basePath={metricsBasePath}
-    workspaceKey={data.workspace?.key ?? null}
     {repoFilter}
     tab={metricsTab}
     granularity={metricsGranularity}

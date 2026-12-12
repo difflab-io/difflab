@@ -12,6 +12,8 @@
     activeTab: 'analytics' | 'data'
     fromDate: string
     toDate: string
+    executorType?: 'human' | 'bot' | null
+    mine?: boolean
     initialSlice?: 'off' | 'workspace' | 'repo' | 'flow'
     initialRunId?: string | null
     initialWorkKey?: string | null
@@ -25,6 +27,8 @@
     activeTab,
     fromDate,
     toDate,
+    executorType = null,
+    mine = false,
     initialSlice = 'off',
     initialRunId = null,
     initialWorkKey = null,
@@ -45,6 +49,8 @@
       {repoFilter}
       {fromDate}
       {toDate}
+      {executorType}
+      {mine}
       {initialSlice}
       {initialRunId}
     />
