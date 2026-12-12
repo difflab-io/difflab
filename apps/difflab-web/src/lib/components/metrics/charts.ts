@@ -1,16 +1,25 @@
 import type { FlowRun, MetricsBucketPoint, MetricsGranularity } from 'difflab-db'
 
 // Constants -------------------------------------------------------------------
-/** Stable 7-slot categorical palette + slate "Other" slot (deliberately avoids semantic green/red). */
+/** Stable categorical palette + slate "Other" slot (avoids semantic emerald/rose). */
 export const CATEGORICAL_COLORS = [
   '#38bdf8', // sky
   '#a78bfa', // violet
-  '#22d3ee', // cyan
   '#f59e0b', // amber
-  '#f472b6', // pink
   '#2dd4bf', // teal
+  '#f472b6', // pink
+  '#818cf8', // indigo
   '#fb923c', // orange
+  '#22d3ee', // cyan
 ] as const
+
+const PINNED_SERIES_COLORS: Readonly<Record<string, string>> = {
+  autospec: '#38bdf8', // sky
+  autoplan: '#f59e0b', // amber
+  autoreview: '#a78bfa', // violet
+  automerge: '#2dd4bf', // teal
+  autoblame: '#f472b6', // pink
+}
 
 export const OTHER_SERIES_COLOR = '#94a3b8'
 
@@ -243,9 +252,11 @@ export type WorkItemsSummary = {
 }
 
 // API -------------------------------------------------------------------------
-/** Assign a deterministic categorical color to a workspace or repo key. */
+/** Assign a deterministic categorical color to a workspace, repo, model, or flow key. */
 export function colorForSeriesKey(key: string): string {
   if (key === '__other__') return OTHER_SERIES_COLOR
+  const pinned = PINNED_SERIES_COLORS[key.toLowerCase()]
+  if (pinned) return pinned
   let hash = 2166136261
   for (let i = 0; i < key.length; i += 1) {
     hash ^= key.charCodeAt(i)
