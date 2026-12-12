@@ -23,6 +23,7 @@
     type MetricDelta,
     type WorkItem,
   } from './charts.js'
+  import MetricsFilterControls from './MetricsFilterControls.svelte'
   import MetricsFlowsTab from './MetricsFlowsTab.svelte'
   import ModelSpendPanel from './ModelSpendPanel.svelte'
   import { metricsStyles } from './styles.js'
@@ -548,7 +549,20 @@
     {/if}
   </div>
 
-  <div class="flex items-center gap-2">
+  <div class="flex flex-wrap items-center gap-2">
+    <MetricsFilterControls
+      {owner}
+      {workspaceKey}
+      {repoFilter}
+      tab="analytics"
+      granularity={metrics.granularity}
+      from={fromDate}
+      to={toDate}
+      orgCreatedAt={metrics.orgCreatedAt}
+      {executorType}
+      {mine}
+      slice={effectiveSliceBy}
+    />
     <div class={metricsStyles.segmented} aria-label="Chart interval">
       {#each [{ id: 'week', label: 'W' }, { id: 'month', label: 'M' }, { id: 'year', label: 'Y' }] as const as g (g.id)}
         <button

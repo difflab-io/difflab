@@ -57,6 +57,16 @@
       {initialRunId}
     />
   {:else}
-    <MetricsWorkTab {metrics} {owner} {fromDate} {toDate} {initialWorkKey} />
+    <MetricsWorkTab
+      {metrics}
+      {owner}
+      {workspaceKey}
+      {repoFilter}
+      {fromDate}
+      {toDate}
+      {executorType}
+      {mine}
+      {initialWorkKey}
+    />
   {/if}
 </div>

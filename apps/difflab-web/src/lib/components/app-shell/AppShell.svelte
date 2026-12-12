@@ -53,6 +53,7 @@
     workspaces = [],
     userLabel = null,
     flush = false,
+    topbarCenter,
     topbarActions,
     children,
   }: AppShellProps = $props()
@@ -398,6 +399,12 @@
           </Select>
         {/if}
       </HStack>
+
+      {#if topbarCenter}
+        <div class="absolute left-1/2 -translate-x-1/2">
+          {@render topbarCenter()}
+        </div>
+      {/if}
 
       <HStack class="items-center gap-2">
         {#if topbarActions}

@@ -45,6 +45,7 @@ export type AppShellProps = {
   readonly workspaces?: ShellWorkspaceOption[]
   readonly userLabel?: string | null
   readonly flush?: boolean
+  readonly topbarCenter?: Snippet
   readonly topbarActions?: Snippet
   readonly children: Snippet
 }
