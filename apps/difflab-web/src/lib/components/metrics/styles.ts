@@ -18,6 +18,8 @@ export const metricsStyles = {
     'h-6 rounded-md border border-border bg-background px-1.5 font-mono text-[11px] text-foreground dark:[color-scheme:dark]',
   searchInput:
     'h-6 w-44 rounded-md border border-border bg-background px-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring',
+  selectTrigger:
+    'h-6 w-auto min-w-0 gap-1.5 rounded-md border border-border bg-background px-2 font-mono text-[11px] text-foreground shadow-none hover:bg-accent hover:text-accent-foreground',
   filterChip:
     'inline-flex items-center gap-1 rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] text-foreground',
   exportLink:
