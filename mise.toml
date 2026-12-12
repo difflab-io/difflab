@@ -71,7 +71,13 @@ for entry in workspaces projects templates flows; do
   fi
 done
 echo "Imported live snapshot from $src into isolated $dst (credentials.json excluded; ~/.difflab untouched)."
+bun apps/difflab-web/scripts/enrich-local-metrics.ts
 '''
+
+[tasks."dev:enrich-metrics"]
+description = "Backfill FLOW.md runs and enrich isolated .tmp/difflab-home/local.sqlite with GitHub PR LOC, bugs, and local session token spend"
+depends = ["install"]
+run = "bun apps/difflab-web/scripts/enrich-local-metrics.ts"
 
 [tasks."dev:reset"]
 description = "Reset the isolated worktree dev store (.tmp/difflab-home)"
