@@ -41,6 +41,7 @@
     activeTab={data.tab}
     fromDate={data.from}
     toDate={data.to}
+    initialSlice={data.initialSlice}
     initialRunId={data.initialRunId}
     initialWorkKey={data.initialWorkKey}
   />

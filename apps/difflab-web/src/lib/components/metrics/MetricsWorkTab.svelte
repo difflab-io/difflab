@@ -124,7 +124,7 @@
     selectedWorkKey = key
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href)
-      url.searchParams.set('tab', 'work')
+      url.searchParams.set('tab', 'data')
       url.searchParams.set('work', key)
       replaceState(url, {})
     }

@@ -29,9 +29,17 @@
     fromDate: string
     toDate: string
     initialRunId?: string | null
+    embedded?: boolean
   }
 
-  let { metrics, owner, fromDate, toDate, initialRunId = null }: Props = $props()
+  let {
+    metrics,
+    owner,
+    fromDate,
+    toDate,
+    initialRunId = null,
+    embedded = false,
+  }: Props = $props()
 
   // Interactive filter & view state
   let flowFilter = $state<string | null>(null)
@@ -242,7 +250,8 @@
     selectedRunId = id
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href)
-      url.searchParams.set('tab', 'flows')
+      url.searchParams.set('tab', 'analytics')
+      url.searchParams.set('slice', 'flow')
       url.searchParams.set('run', id)
       replaceState(url, {})
     }
@@ -747,8 +756,8 @@
   </div>
 {/if}
 
-<!-- 4. Chart C (Step Drop-off Curve) + Model Usage & Spend side-by-side ---- -->
-<div class="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+<!-- 4. Chart C (Step Drop-off Curve) + optional Model Usage & Spend -------- -->
+<div class={embedded ? 'grid grid-cols-1 gap-5' : 'grid grid-cols-1 gap-5 lg:grid-cols-2'}>
   <div class={metricsStyles.chartCard}>
     <div class={metricsStyles.chartHeader}>
       <span class={metricsStyles.chartTitle}>
@@ -871,11 +880,13 @@
     </div>
   </div>
 
-  <ModelSpendPanel
-    runs={modelScopeRuns}
-    sliceBy="flow"
-    onSelectSlice={(fn) => (flowFilter = flowFilter === fn ? null : fn)}
-  />
+  {#if !embedded}
+    <ModelSpendPanel
+      runs={modelScopeRuns}
+      sliceBy="flow"
+      onSelectSlice={(fn) => (flowFilter = flowFilter === fn ? null : fn)}
+    />
+  {/if}
 </div>
 
 <!-- 5. Active Filter Drilldown Inspector (shown when segment/step/brush clicked) -->

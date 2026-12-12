@@ -26,8 +26,8 @@
   const metricsBasePath = $derived(
     `/${encodeURIComponent(data.owner)}/${encodeURIComponent(data.workspace?.key ?? '')}/metrics`,
   )
-  const metricsTab = $derived<'overview' | 'flows' | 'work'>(
-    page.data.tab === 'flows' || page.data.tab === 'work' ? page.data.tab : 'overview',
+  const metricsTab = $derived<'analytics' | 'data'>(
+    page.data.tab === 'data' ? 'data' : 'analytics',
   )
   const metricsGranularity = $derived<'week' | 'month' | 'year'>(
     page.data.granularity === 'week' || page.data.granularity === 'year'

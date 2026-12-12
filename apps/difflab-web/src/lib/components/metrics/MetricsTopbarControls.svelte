@@ -1,13 +1,13 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
-  import { Download } from 'lucide-svelte'
+  import { Download, LineChart, Table2 } from 'lucide-svelte'
   import { metricsStyles } from './styles.js'
 
   type Props = {
     basePath: string
     workspaceKey?: string | null
     repoFilter?: string | null
-    tab: 'overview' | 'flows' | 'work'
+    tab: 'analytics' | 'data'
     granularity: 'week' | 'month' | 'year'
     from: string
     to: string
@@ -72,17 +72,26 @@
 
 <div class={metricsStyles.topbarControls}>
   <div class={metricsStyles.segmented} role="tablist" aria-label="Metrics views">
-    {#each ['overview', 'flows', 'work'] as const as t (t)}
-      <button
-        type="button"
-        role="tab"
-        aria-selected={tab === t}
-        class={tab === t ? metricsStyles.segmentedItemActive : metricsStyles.segmentedItem}
-        onclick={() => void goto(buildUrl({ tab: t }), { replaceState: true, noScroll: true })}
-      >
-        {t[0]?.toUpperCase()}{t.slice(1)}
-      </button>
-    {/each}
+    <button
+      type="button"
+      role="tab"
+      aria-selected={tab === 'analytics'}
+      class={`inline-flex items-center gap-1 ${tab === 'analytics' ? metricsStyles.segmentedItemActive : metricsStyles.segmentedItem}`}
+      onclick={() => void goto(buildUrl({ tab: 'analytics' }), { replaceState: true, noScroll: true })}
+    >
+      <LineChart class="size-3" aria-hidden="true" />
+      Analytics
+    </button>
+    <button
+      type="button"
+      role="tab"
+      aria-selected={tab === 'data'}
+      class={`inline-flex items-center gap-1 ${tab === 'data' ? metricsStyles.segmentedItemActive : metricsStyles.segmentedItem}`}
+      onclick={() => void goto(buildUrl({ tab: 'data' }), { replaceState: true, noScroll: true })}
+    >
+      <Table2 class="size-3" aria-hidden="true" />
+      Data
+    </button>
   </div>
 
   <div class={metricsStyles.segmented} aria-label="Attribution filter">

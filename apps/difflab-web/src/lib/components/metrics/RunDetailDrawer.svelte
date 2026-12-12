@@ -28,7 +28,8 @@
   function copyPermalink() {
     if (!run || typeof window === 'undefined') return
     const url = new URL(window.location.href)
-    url.searchParams.set('tab', 'flows')
+    url.searchParams.set('tab', 'analytics')
+    url.searchParams.set('slice', 'flow')
     url.searchParams.set('run', run.id)
     void navigator.clipboard?.writeText(url.toString())
     copied = true
