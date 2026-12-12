@@ -521,28 +521,6 @@
           </button>
         {/if}
       </div>
-
-      {#if effectiveSeriesMode === 'children'}
-        <div class="flex flex-wrap items-center gap-1 font-mono text-[10px]">
-          {#each children as child (child.key)}
-            <button
-              type="button"
-              class={metricsStyles.legendChip}
-              style={`opacity: ${hoveredSeries && hoveredSeries !== child.key ? 0.3 : 1}`}
-              onmouseenter={() => (hoveredSeries = child.key)}
-              onmouseleave={() => (hoveredSeries = null)}
-              onclick={() => {
-                const href = childHref(child)
-                if (href) void goto(href)
-              }}
-            >
-              <span class="inline-block size-1.5 rounded-full" style={`background: ${child.color}`}></span>
-              <span class="text-foreground">{child.label}</span>
-              <span class="text-muted-foreground">({child.runs})</span>
-            </button>
-          {/each}
-        </div>
-      {/if}
     {/if}
   </div>
 
@@ -2043,6 +2021,34 @@
 {/if}
 </div>
 </div>
+
+<!-- Docked Bottom Legend Toolbar (stays pinned while scrolling charts) -->
+{#if effectiveSeriesMode === 'children' && children.length > 0}
+  <div class={metricsStyles.bottomToolbar} aria-label="Series legend">
+    <span class="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+      {childGroupLabel}s:
+    </span>
+    <div class="flex flex-wrap items-center gap-1 font-mono text-[10px]">
+      {#each children as child (child.key)}
+        <button
+          type="button"
+          class={metricsStyles.legendChip}
+          style={`opacity: ${hoveredSeries && hoveredSeries !== child.key ? 0.3 : 1}`}
+          onmouseenter={() => (hoveredSeries = child.key)}
+          onmouseleave={() => (hoveredSeries = null)}
+          onclick={() => {
+            const href = childHref(child)
+            if (href) void goto(href)
+          }}
+        >
+          <span class="inline-block size-2 rounded-full" style={`background: ${child.color}`}></span>
+          <span class="text-foreground">{child.label}</span>
+          <span class="text-muted-foreground">({child.runs})</span>
+        </button>
+      {/each}
+    </div>
+  </div>
+{/if}
 
 <WorkItemDetailDrawer
   item={selectedWorkItem}
