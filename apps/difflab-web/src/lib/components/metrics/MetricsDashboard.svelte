@@ -35,11 +35,13 @@
   }: Props = $props()
 </script>
 
-<div class={metricsStyles.page}>
+<div class={metricsStyles.shell}>
   {#if !metrics}
-    <div class={metricsStyles.emptyState}>
-      <p class="font-medium text-foreground">No metrics available for this scope.</p>
-      <p>Run a flow with Difflab MCP and sync via <code>difflab sync</code> to populate metrics.</p>
+    <div class="p-6">
+      <div class={metricsStyles.emptyState}>
+        <p class="font-medium text-foreground">No metrics available for this scope.</p>
+        <p>Run a flow with Difflab MCP and sync via <code>difflab sync</code> to populate metrics.</p>
+      </div>
     </div>
   {:else if activeTab === 'analytics'}
     <MetricsOverviewCharts

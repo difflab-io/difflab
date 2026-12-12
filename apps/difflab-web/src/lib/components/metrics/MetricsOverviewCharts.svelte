@@ -462,8 +462,8 @@
   }
 </script>
 
-<!-- 1. Analytics Secondary Toolbar (Slice-by + Interval W/M/Y + CSV) ------- -->
-<div class="flex flex-wrap items-center justify-between gap-3">
+<!-- 1. Analytics Secondary Toolbar (docked flush under topnav, matching Reviews/Flows) -->
+<div class={metricsStyles.secondaryToolbar}>
   <div class="flex flex-wrap items-center gap-2.5">
     {#if canSliceWorkspace || canSliceRepo || canSliceFlow}
       <span class="font-mono text-[11px] text-muted-foreground">Slice by</span>
@@ -568,6 +568,10 @@
     </a>
   </div>
 </div>
+
+<!-- Scrollable Analytics Canvas -->
+<div class={metricsStyles.scrollCanvas}>
+<div class={metricsStyles.page}>
 
 <!-- 2. Primary 2×3 Linear-Style Hero Chart Grid (KPIs embedded in headers) - -->
 <div class={metricsStyles.chartsGrid}>
@@ -2031,6 +2035,8 @@
     </div>
   </div>
 {/if}
+</div>
+</div>
 
 <WorkItemDetailDrawer
   item={selectedWorkItem}
