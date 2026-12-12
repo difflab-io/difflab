@@ -20,6 +20,5 @@
   executorType={data.executorType}
   mine={data.mine}
   initialSlice={data.initialSlice}
-  initialRunId={data.initialRunId}
   initialWorkKey={data.initialWorkKey}
 />
