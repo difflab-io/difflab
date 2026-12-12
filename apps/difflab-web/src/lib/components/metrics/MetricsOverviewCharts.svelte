@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
-  import { Info } from 'lucide-svelte'
+  import { Download, Info } from 'lucide-svelte'
   import type { MetricsApiPayload } from '$lib/server/metrics/service.js'
   import {
     bucketLaborSaved,
@@ -36,6 +36,8 @@
     repoFilter?: string | null
     fromDate: string
     toDate: string
+    executorType?: 'human' | 'bot' | null
+    mine?: boolean
     initialSlice?: 'off' | 'workspace' | 'repo' | 'flow'
     initialRunId?: string | null
   }
@@ -47,6 +49,8 @@
     repoFilter = null,
     fromDate,
     toDate,
+    executorType = null,
+    mine = false,
     initialSlice = 'off',
     initialRunId = null,
   }: Props = $props()
@@ -395,6 +399,35 @@
     }
   }
 
+  function buildGranularityUrl(nextGranularity: 'week' | 'month' | 'year'): string {
+    const basePath = workspaceKey
+      ? `/${encodeURIComponent(owner)}/${encodeURIComponent(workspaceKey)}/metrics`
+      : `/${encodeURIComponent(owner)}/metrics`
+    const params = new URLSearchParams()
+    if (repoFilter) params.set('repoFilter', repoFilter)
+    params.set('granularity', nextGranularity)
+    if (fromDate) params.set('from', fromDate)
+    if (toDate) params.set('to', toDate)
+    if (executorType) params.set('executorType', executorType)
+    if (mine) params.set('mine', 'true')
+    params.set('tab', 'analytics')
+    if (effectiveSliceBy !== 'off') params.set('slice', effectiveSliceBy)
+    return `${basePath}?${params.toString()}`
+  }
+
+  function buildAggregateCsvHref(): string {
+    const params = new URLSearchParams()
+    if (workspaceKey) params.set('workspaceKey', workspaceKey)
+    if (repoFilter) params.set('repoFilter', repoFilter)
+    if (executorType) params.set('executorType', executorType)
+    if (mine) params.set('mine', 'true')
+    params.set('granularity', metrics.granularity)
+    if (fromDate) params.set('from', fromDate)
+    if (toDate) params.set('to', toDate)
+    params.set('format', 'csv')
+    return `/api/metrics?${params.toString()}`
+  }
+
   function childHref(child: ChildSeriesSummary): string | null {
     if (child.isOther || childGroupBy === 'flow') return null
     const params = new URLSearchParams()
@@ -429,10 +462,10 @@
   }
 </script>
 
-<!-- 1. Minimal Inline Slice-By Strip (no boxed wall) ----------------------- -->
-{#if canSliceWorkspace || canSliceRepo || canSliceFlow}
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <div class="flex flex-wrap items-center gap-2.5">
+<!-- 1. Analytics Secondary Toolbar (Slice-by + Interval W/M/Y + CSV) ------- -->
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div class="flex flex-wrap items-center gap-2.5">
+    {#if canSliceWorkspace || canSliceRepo || canSliceFlow}
       <span class="font-mono text-[11px] text-muted-foreground">Slice by</span>
       <div class={metricsStyles.segmented}>
         <button
@@ -512,9 +545,29 @@
           {/each}
         </div>
       {/if}
-    </div>
+    {/if}
   </div>
-{/if}
+
+  <div class="flex items-center gap-2">
+    <div class={metricsStyles.segmented} aria-label="Chart interval">
+      {#each [{ id: 'week', label: 'W' }, { id: 'month', label: 'M' }, { id: 'year', label: 'Y' }] as const as g (g.id)}
+        <button
+          type="button"
+          class={metrics.granularity === g.id
+            ? metricsStyles.segmentedItemActive
+            : metricsStyles.segmentedItem}
+          onclick={() => void goto(buildGranularityUrl(g.id))}
+        >
+          {g.label}
+        </button>
+      {/each}
+    </div>
+    <a href={buildAggregateCsvHref()} download class={metricsStyles.exportLink}>
+      <Download class="size-3" aria-hidden="true" />
+      CSV
+    </a>
+  </div>
+</div>
 
 <!-- 2. Primary 2×3 Linear-Style Hero Chart Grid (KPIs embedded in headers) - -->
 <div class={metricsStyles.chartsGrid}>
