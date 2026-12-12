@@ -24,7 +24,6 @@
     type WorkItem,
   } from './charts.js'
   import MetricsFilterControls from './MetricsFilterControls.svelte'
-  import MetricsFlowsTab from './MetricsFlowsTab.svelte'
   import ModelSpendPanel from './ModelSpendPanel.svelte'
   import { metricsStyles } from './styles.js'
   import WorkItemDetailDrawer from './WorkItemDetailDrawer.svelte'
@@ -40,7 +39,6 @@
     executorType?: 'human' | 'bot' | null
     mine?: boolean
     initialSlice?: 'off' | 'workspace' | 'repo' | 'flow'
-    initialRunId?: string | null
   }
 
   let {
@@ -53,7 +51,6 @@
     executorType = null,
     mine = false,
     initialSlice = 'off',
-    initialRunId = null,
   }: Props = $props()
 
   // View toggles (default to 'off' -> All)
@@ -1721,12 +1718,7 @@
   </div>
 </div>
 
-<!-- 3. Flow Deep-Dive Charts (when sliced by Flow) ------------------------- -->
-{#if effectiveSliceBy === 'flow'}
-  <MetricsFlowsTab {metrics} {owner} {fromDate} {toDate} {initialRunId} embedded={true} />
-{/if}
-
-<!-- 4. Work-Item Spend, Outliers, ROI & Churn Graphs (slice-aware) --------- -->
+<!-- 3. Work-Item Spend, Outliers, ROI & Churn Graphs (slice-aware) --------- -->
 <WorkItemsCharts
   summary={workItemsSummary}
   sliceBy={effectiveSliceBy}

@@ -15,7 +15,6 @@
     executorType?: 'human' | 'bot' | null
     mine?: boolean
     initialSlice?: 'off' | 'workspace' | 'repo' | 'flow'
-    initialRunId?: string | null
     initialWorkKey?: string | null
   }
 
@@ -30,7 +29,6 @@
     executorType = null,
     mine = false,
     initialSlice = 'off',
-    initialRunId = null,
     initialWorkKey = null,
   }: Props = $props()
 </script>
@@ -54,7 +52,6 @@
       {executorType}
       {mine}
       {initialSlice}
-      {initialRunId}
     />
   {:else}
     <MetricsWorkTab
