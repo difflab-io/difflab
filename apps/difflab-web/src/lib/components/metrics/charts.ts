@@ -203,6 +203,9 @@ export type WorkItemChainStep = {
   hasRetryFailure: boolean
 }
 
+/** Grouping anchor for rolling up flow runs into work-item rows. */
+export type WorkItemGroupBy = 'issue' | 'pr' | 'branch' | 'run'
+
 /** Discrete run-count churn band for the Work tab Churn vs. Cost chart. */
 export type WorkItemChurnBand = '1' | '2-3' | '4-5' | '6+'
 
@@ -1029,27 +1032,64 @@ export function formatRelativeAge(iso: string): string {
 }
 
 /**
- * Roll up flow runs into Work Items anchored by `externalIssueRef ?? externalPrRef ?? branchName ?? run.id`,
+ * Roll up flow runs into Work Items grouped by `issue` (default), `pr`, `branch`, or ungrouped `run`,
  * collapsing consecutive runs into flow chains and flagging big-spender cost outliers.
  */
-export function buildWorkItems(runs: readonly EnrichedFlowRun[]): WorkItemsSummary {
+export function buildWorkItems(
+  runs: readonly EnrichedFlowRun[],
+  groupBy: WorkItemGroupBy = 'issue',
+): WorkItemsSummary {
   const grouped = new Map<string, { type: WorkItem['type']; runs: EnrichedFlowRun[] }>()
 
   for (const run of runs) {
     let key: string
     let type: WorkItem['type']
-    if (run.issueRef) {
-      key = run.issueRef
-      type = 'issue'
-    } else if (run.prUrl) {
-      key = `pr:${run.prUrl}`
-      type = 'pr'
-    } else if (run.branchName) {
-      key = `branch:${run.workspaceKey}:${run.branchName}`
-      type = 'branch'
+    if (groupBy === 'run') {
+      key = `run:${run.id}`
+      type = run.issueRef ? 'issue' : run.prUrl ? 'pr' : run.branchName ? 'branch' : 'orphan'
+    } else if (groupBy === 'pr') {
+      if (run.prUrl) {
+        key = `pr:${run.prUrl}`
+        type = 'pr'
+      } else if (run.branchName) {
+        key = `branch:${run.workspaceKey}:${run.branchName}`
+        type = 'branch'
+      } else if (run.issueRef) {
+        key = run.issueRef
+        type = 'issue'
+      } else {
+        key = `orphan:${run.id}`
+        type = 'orphan'
+      }
+    } else if (groupBy === 'branch') {
+      if (run.branchName) {
+        key = `branch:${run.workspaceKey}:${run.branchName}`
+        type = 'branch'
+      } else if (run.prUrl) {
+        key = `pr:${run.prUrl}`
+        type = 'pr'
+      } else if (run.issueRef) {
+        key = run.issueRef
+        type = 'issue'
+      } else {
+        key = `orphan:${run.id}`
+        type = 'orphan'
+      }
     } else {
-      key = `orphan:${run.id}`
-      type = 'orphan'
+      // Default: group by Issue, falling back cleanly for unplanned PR / branch / unlinked runs.
+      if (run.issueRef) {
+        key = run.issueRef
+        type = 'issue'
+      } else if (run.prUrl) {
+        key = `pr:${run.prUrl}`
+        type = 'pr'
+      } else if (run.branchName) {
+        key = `branch:${run.workspaceKey}:${run.branchName}`
+        type = 'branch'
+      } else {
+        key = `orphan:${run.id}`
+        type = 'orphan'
+      }
     }
     const existing = grouped.get(key)
     if (existing) {

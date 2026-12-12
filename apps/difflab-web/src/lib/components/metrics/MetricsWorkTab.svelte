@@ -33,6 +33,7 @@
     formatDurationMs,
     formatRelativeAge,
     shortModelName,
+    type WorkItemGroupBy,
   } from './charts.js'
   import MetricsFilterControls from './MetricsFilterControls.svelte'
   import { metricsStyles } from './styles.js'
@@ -62,9 +63,9 @@
     initialWorkKey = null,
   }: Props = $props()
 
-  // Filter, sort & selection state
+  // Filter, group, sort & selection state
+  let groupBy = $state<WorkItemGroupBy>('issue')
   let statusFilter = $state<'all' | 'outliers' | 'bugs' | 'failed'>('all')
-  let typeFilter = $state<'all' | 'issue' | 'pr' | 'branch'>('all')
   let flowFilter = $state<string>('all')
   let searchQuery = $state('')
   let sortCol = $state<'cost' | 'runs' | 'loc' | 'duration' | 'defects' | 'recent'>('cost')
@@ -83,7 +84,7 @@
   })
 
   const enrichedRuns = $derived(enrichFlowRuns(metrics.recentRuns))
-  const summary = $derived(buildWorkItems(enrichedRuns))
+  const summary = $derived(buildWorkItems(enrichedRuns, groupBy))
   const workItems = $derived(summary.items)
 
   const selectedItem = $derived(
@@ -103,11 +104,11 @@
     { value: 'failed', label: `Failed (${failedCount})` },
   ])
 
-  const typeSelectItems = [
-    { value: 'all', label: 'All types' },
-    { value: 'issue', label: 'Issues' },
-    { value: 'pr', label: 'PRs' },
-    { value: 'branch', label: 'Branches' },
+  const groupByItems: Array<{ value: WorkItemGroupBy; label: string }> = [
+    { value: 'issue', label: 'Group: Issue' },
+    { value: 'pr', label: 'Group: PR' },
+    { value: 'branch', label: 'Group: Branch' },
+    { value: 'run', label: 'Group: Run' },
   ]
 
   const flowSelectItems = $derived([
@@ -121,7 +122,6 @@
       if (statusFilter === 'outliers' && !item.isOutlier) return false
       if (statusFilter === 'bugs' && !item.isBug) return false
       if (statusFilter === 'failed' && item.finalStatus === 'success') return false
-      if (typeFilter !== 'all' && item.type !== typeFilter) return false
       if (flowFilter !== 'all' && !item.flowChain.some((s) => s.flowName === flowFilter)) return false
       if (q) {
         const hay = [
@@ -197,7 +197,6 @@
 
   function clearAllFilters() {
     statusFilter = 'all'
-    typeFilter = 'all'
     flowFilter = 'all'
     searchQuery = ''
   }
@@ -261,10 +260,7 @@
   }
 
   const hasActiveFilter = $derived(
-    statusFilter !== 'all' ||
-      typeFilter !== 'all' ||
-      flowFilter !== 'all' ||
-      searchQuery.trim() !== '',
+    statusFilter !== 'all' || flowFilter !== 'all' || searchQuery.trim() !== '',
   )
 </script>
 
@@ -311,23 +307,26 @@
     </Select>
 
     <Select
-      items={typeSelectItems}
-      value={[typeFilter]}
+      items={groupByItems}
+      value={[groupBy]}
       size="sm"
       onValueChange={(d) => {
         const v = d.value[0]
-        if (v === 'all' || v === 'issue' || v === 'pr' || v === 'branch') typeFilter = v
+        if (v === 'issue' || v === 'pr' || v === 'branch' || v === 'run') {
+          groupBy = v
+          expandedGroups = {}
+        }
       }}
       class="w-auto min-w-0"
     >
-      <SelectTrigger aria-label="Type filter" class={metricsStyles.selectTrigger}>
-        <SelectValue placeholder="All types" />
+      <SelectTrigger aria-label="Group by" class={metricsStyles.selectTrigger}>
+        <SelectValue placeholder="Group: Issue" />
         <SelectIndicator>
           <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
         </SelectIndicator>
       </SelectTrigger>
-      <SelectContent class="min-w-28">
-        {#each typeSelectItems as item (item.value)}
+      <SelectContent class="min-w-32">
+        {#each groupByItems as item (item.value)}
           <SelectItem {item}>
             <SelectItemText>{item.label}</SelectItemText>
             <SelectItemIndicator>
@@ -401,14 +400,6 @@
           </button>
         </span>
       {/if}
-      {#if typeFilter !== 'all'}
-        <span class={metricsStyles.filterChip}>
-          type: {typeFilter}
-          <button type="button" class="cursor-pointer" onclick={() => (typeFilter = 'all')}>
-            <X class="size-2.5" />
-          </button>
-        </span>
-      {/if}
       {#if flowFilter !== 'all'}
         <span class={metricsStyles.filterChip}>
           flow: {flowFilter}
@@ -476,21 +467,23 @@
           >
             <td class={`${metricsStyles.td} max-w-[320px]`}>
               <div class="flex items-start gap-1.5">
-                <button
-                  type="button"
-                  aria-label={isExpanded ? `Collapse ${item.displayRef} runs` : `Expand ${item.displayRef} runs`}
-                  class="mt-0.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-                  onclick={(e) => {
-                    e.stopPropagation()
-                    toggleGroup(item.key)
-                  }}
-                >
-                  {#if isExpanded}
-                    <ChevronDown class="size-3" />
-                  {:else}
-                    <ChevronRight class="size-3" />
-                  {/if}
-                </button>
+                {#if groupBy !== 'run'}
+                  <button
+                    type="button"
+                    aria-label={isExpanded ? `Collapse ${item.displayRef} runs` : `Expand ${item.displayRef} runs`}
+                    class="mt-0.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                    onclick={(e) => {
+                      e.stopPropagation()
+                      toggleGroup(item.key)
+                    }}
+                  >
+                    {#if isExpanded}
+                      <ChevronDown class="size-3" />
+                    {:else}
+                      <ChevronRight class="size-3" />
+                    {/if}
+                  </button>
+                {/if}
                 <div class="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div class="flex items-center gap-1.5">
                     {#if item.issueRef}
