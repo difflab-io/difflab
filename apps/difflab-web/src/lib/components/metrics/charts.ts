@@ -375,7 +375,7 @@ export function buildChildSeries(
 
   const finalize = (item: ChildSeriesSummary): ChildSeriesSummary => {
     item.successRate = item.runs > 0 ? item.succeeded / item.runs : 0
-    item.defectRate = item.prsMerged > 0 ? item.defectsCaused / item.prsMerged : 0
+    item.defectRate = item.prsMerged > 0 ? Math.min(1, item.defectsCaused / item.prsMerged) : 0
     item.costPerPr = item.prsMerged > 0 && item.costUsd > 0 ? item.costUsd / item.prsMerged : null
     item.laborSavedHours = Math.round(item.laborSavedHours * 10) / 10
     item.laborSavedUsd = Math.round(item.laborSavedUsd)

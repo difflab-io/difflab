@@ -99,19 +99,16 @@
       icon: ws.icon ?? null,
       color: ws.color ?? null,
     }))
-    if (activeSection === 'metrics') {
-      return [
-        {
-          value: ALL_WORKSPACES_VALUE,
-          label: 'All workspaces',
-          key: '',
-          icon: null,
-          color: null,
-        },
-        ...base,
-      ]
-    }
-    return base
+    return [
+      {
+        value: ALL_WORKSPACES_VALUE,
+        label: 'All workspaces',
+        key: '',
+        icon: null,
+        color: null,
+      },
+      ...base,
+    ]
   })
 
   const ALL_REPOS_VALUE = '__all__'
@@ -154,15 +151,16 @@
   function handleWorkspaceSelect(details: { value: string[] }) {
     const nextKey = details.value[0]
     if (!nextKey) return
+    const targetSuffix =
+      activeSection === 'sandboxes' || activeSection === 'profile' ? '' : activeSuffix
+    const qs = preservedQueryParams(false)
     if (nextKey === ALL_WORKSPACES_VALUE) {
       if (!workspaceKey) return
-      const qs = activeSection === 'metrics' ? preservedQueryParams(false) : ''
-      window.location.href = `${ownerPath}${activeSuffix}${qs}`
+      window.location.href = `${ownerPath}${targetSuffix}${qs}`
       return
     }
     if (nextKey === workspaceKey) return
-    const qs = activeSection === 'metrics' ? preservedQueryParams(false) : ''
-    window.location.href = `${ownerPath}/${encodeURIComponent(nextKey)}${activeSuffix}${qs}`
+    window.location.href = `${ownerPath}/${encodeURIComponent(nextKey)}${targetSuffix}${qs}`
   }
 
   function handleRepoSelect(details: { value: string[] }) {
@@ -297,7 +295,7 @@
           </nav>
         {/if}
 
-        {#if workspaceKey || (activeSection === 'metrics' && workspaces.length > 0)}
+        {#if workspaceKey || (hasRealOwner && workspaces.length > 0)}
           <span class="text-xs text-muted-foreground" aria-hidden="true">&gt;</span>
           {#if workspaceSelectItems.length > 1}
             <Select

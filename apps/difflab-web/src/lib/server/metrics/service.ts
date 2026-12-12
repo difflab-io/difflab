@@ -200,7 +200,9 @@ export class MetricsService {
     const formula = this.resolveFormula(query.hourlyRateUsd)
     const laborSaved = computeLaborSaved(result.totals, result.byFlow, formula)
     const defectRate =
-      result.totals.prsMerged > 0 ? result.totals.defectsCaused / result.totals.prsMerged : 0
+      result.totals.prsMerged > 0
+        ? Math.min(1, result.totals.defectsCaused / result.totals.prsMerged)
+        : 0
     const autorunRate =
       result.totals.prsMerged > 0 ? result.totals.prsAutorun / result.totals.prsMerged : 0
     const avgReviewCycles =

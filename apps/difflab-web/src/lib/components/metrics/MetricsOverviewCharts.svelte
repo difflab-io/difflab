@@ -142,7 +142,9 @@
   })
   const bucketDefectRates = $derived(
     metrics.buckets.map((b) =>
-      b.counters.prsMerged > 0 ? (b.counters.defectsCaused / b.counters.prsMerged) * 100 : 0,
+      b.counters.prsMerged > 0
+        ? Math.min(100, (b.counters.defectsCaused / b.counters.prsMerged) * 100)
+        : 0,
     ),
   )
 
@@ -189,7 +191,9 @@
   const maxLaborCum = $derived(
     Math.max(1, ...bucketCumulativeLabor.map((l) => (laborUnit === 'hours' ? l.hours : l.usd))),
   )
-  const maxDefectPct = $derived(Math.max(20, ...bucketDefectRates, ...children.map((c) => c.defectRate * 100)))
+  const maxDefectPct = $derived(
+    Math.min(100, Math.max(20, ...bucketDefectRates, ...children.map((c) => c.defectRate * 100))),
+  )
   const maxPrs = $derived(
     Math.max(
       1,
@@ -1029,7 +1033,8 @@
             {@const childD = metrics.buckets
               .map((b, i) => {
                 const cb = child.byBucket[b.bucketStart]
-                const rate = cb && cb.prsMerged > 0 ? (cb.defectsCaused / cb.prsMerged) * 100 : 0
+                const rate =
+                  cb && cb.prsMerged > 0 ? Math.min(100, (cb.defectsCaused / cb.prsMerged) * 100) : 0
                 return `${i === 0 ? 'M' : 'L'}${pointX(i, metrics.buckets.length)},${scaleY(rate, maxDefectPct)}`
               })
               .join(' ')}

@@ -130,7 +130,11 @@ async function main(): Promise<void> {
         linesDeleted += pr.deletions
         if (pr.isFix) {
           metrics.bugsTracked = 1
-          metrics.defectsCaused = 1
+          if (pr.merged) {
+            metrics.defectsCaused = 1
+          } else {
+            delete metrics.defectsCaused
+          }
           bugsTracked += 1
         }
       }
