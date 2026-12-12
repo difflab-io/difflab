@@ -1,7 +1,11 @@
 // API -------------------------------------------------------------------------
 /** Component-scoped dense IDE-like styles for the Difflab Metrics dashboard. */
 export const metricsStyles = {
-  page: 'flex flex-col gap-7 text-xs pb-8',
+  shell: 'flex h-full min-h-0 flex-col overflow-hidden bg-background text-xs',
+  secondaryToolbar:
+    'flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-sidebar px-4 py-1 text-sidebar-foreground',
+  scrollCanvas: 'min-h-0 flex-1 overflow-y-auto p-6',
+  page: 'flex flex-col gap-7 pb-8',
   topbarControls: 'flex flex-wrap items-center gap-1.5',
   segmented: 'inline-flex items-center rounded-md border border-border/70 bg-muted/40 p-0.5',
   segmentedItem:

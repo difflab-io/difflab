@@ -228,182 +228,182 @@
   )
 </script>
 
-<!-- Work Items Ledger (all flows rolled up by Issue / PR / Branch) --------- -->
-<div class={metricsStyles.panel}>
-  <div class={metricsStyles.panelHeader}>
-    <div class="flex flex-wrap items-center gap-2">
-      <span class={metricsStyles.panelTitle}>
-        Work Items ({filteredItems.length}{filteredItems.length !== workItems.length ? ` / ${workItems.length}` : ''})
-      </span>
+<!-- Data Secondary Toolbar (docked flush under topnav, matching Reviews/Flows) -->
+<div class={metricsStyles.secondaryToolbar}>
+  <div class="flex flex-wrap items-center gap-2">
+    <span class={metricsStyles.panelTitle}>
+      Work Items ({filteredItems.length}{filteredItems.length !== workItems.length ? ` / ${workItems.length}` : ''})
+    </span>
 
-      <div class={metricsStyles.segmented}>
-        <button
-          type="button"
-          class={statusFilter === 'all'
-            ? metricsStyles.segmentedItemActive
-            : metricsStyles.segmentedItem}
-          onclick={() => (statusFilter = 'all')}
-        >
-          All
-        </button>
-        <button
-          type="button"
-          class={statusFilter === 'outliers'
-            ? metricsStyles.segmentedItemActive
-            : metricsStyles.segmentedItem}
-          onclick={() => (statusFilter = 'outliers')}
-        >
-          Outliers ({summary.outlierCount})
-        </button>
-        <button
-          type="button"
-          class={statusFilter === 'bugs'
-            ? metricsStyles.segmentedItemActive
-            : metricsStyles.segmentedItem}
-          onclick={() => (statusFilter = 'bugs')}
-        >
-          Bugs ({bugCount})
-        </button>
-        <button
-          type="button"
-          class={statusFilter === 'failed'
-            ? metricsStyles.segmentedItemActive
-            : metricsStyles.segmentedItem}
-          onclick={() => (statusFilter = 'failed')}
-        >
-          Failed ({failedCount})
-        </button>
-      </div>
-
-      <div class={metricsStyles.segmented}>
-        {#each [{ id: 'all', label: 'All types' }, { id: 'issue', label: 'Issues' }, { id: 'pr', label: 'PRs' }, { id: 'branch', label: 'Branches' }] as const as t (t.id)}
-          <button
-            type="button"
-            class={typeFilter === t.id
-              ? metricsStyles.segmentedItemActive
-              : metricsStyles.segmentedItem}
-            onclick={() => (typeFilter = t.id)}
-          >
-            {t.label}
-          </button>
-        {/each}
-      </div>
-
-      {#if availableFlows.length >= 2}
-        <div class={metricsStyles.segmented} aria-label="Flow filter">
-          <button
-            type="button"
-            class={flowFilter === null
-              ? metricsStyles.segmentedItemActive
-              : metricsStyles.segmentedItem}
-            onclick={() => (flowFilter = null)}
-          >
-            All flows
-          </button>
-          {#each availableFlows as fn (fn)}
-            <button
-              type="button"
-              class={flowFilter === fn
-                ? metricsStyles.segmentedItemActive
-                : metricsStyles.segmentedItem}
-              onclick={() => (flowFilter = flowFilter === fn ? null : fn)}
-            >
-              {fn}
-            </button>
-          {/each}
-        </div>
-      {/if}
-
-      <div class={metricsStyles.segmented} aria-label="Run count band filter">
-        {#each [{ id: null, label: 'Any runs' }, { id: '2-3', label: '2–3' }, { id: '4-5', label: '4–5' }, { id: '6+', label: '6+' }] as const as b (b.label)}
-          <button
-            type="button"
-            class={bandFilter === b.id
-              ? metricsStyles.segmentedItemActive
-              : metricsStyles.segmentedItem}
-            onclick={() => (bandFilter = b.id)}
-          >
-            {b.label}
-          </button>
-        {/each}
-      </div>
+    <div class={metricsStyles.segmented}>
+      <button
+        type="button"
+        class={statusFilter === 'all'
+          ? metricsStyles.segmentedItemActive
+          : metricsStyles.segmentedItem}
+        onclick={() => (statusFilter = 'all')}
+      >
+        All
+      </button>
+      <button
+        type="button"
+        class={statusFilter === 'outliers'
+          ? metricsStyles.segmentedItemActive
+          : metricsStyles.segmentedItem}
+        onclick={() => (statusFilter = 'outliers')}
+      >
+        Outliers ({summary.outlierCount})
+      </button>
+      <button
+        type="button"
+        class={statusFilter === 'bugs'
+          ? metricsStyles.segmentedItemActive
+          : metricsStyles.segmentedItem}
+        onclick={() => (statusFilter = 'bugs')}
+      >
+        Bugs ({bugCount})
+      </button>
+      <button
+        type="button"
+        class={statusFilter === 'failed'
+          ? metricsStyles.segmentedItemActive
+          : metricsStyles.segmentedItem}
+        onclick={() => (statusFilter = 'failed')}
+      >
+        Failed ({failedCount})
+      </button>
     </div>
 
-    <div class="flex items-center gap-1.5">
-      <div class="relative">
-        <Search class="pointer-events-none absolute left-2 top-1.5 size-3 text-muted-foreground" />
-        <input
-          type="search"
-          aria-label="Filter work items"
-          placeholder="Search ref, PR, flow…"
-          class={`${metricsStyles.searchInput} pl-6`}
-          bind:value={searchQuery}
-        />
+    <div class={metricsStyles.segmented}>
+      {#each [{ id: 'all', label: 'All types' }, { id: 'issue', label: 'Issues' }, { id: 'pr', label: 'PRs' }, { id: 'branch', label: 'Branches' }] as const as t (t.id)}
+        <button
+          type="button"
+          class={typeFilter === t.id
+            ? metricsStyles.segmentedItemActive
+            : metricsStyles.segmentedItem}
+          onclick={() => (typeFilter = t.id)}
+        >
+          {t.label}
+        </button>
+      {/each}
+    </div>
+
+    {#if availableFlows.length >= 2}
+      <div class={metricsStyles.segmented} aria-label="Flow filter">
+        <button
+          type="button"
+          class={flowFilter === null
+            ? metricsStyles.segmentedItemActive
+            : metricsStyles.segmentedItem}
+          onclick={() => (flowFilter = null)}
+        >
+          All flows
+        </button>
+        {#each availableFlows as fn (fn)}
+          <button
+            type="button"
+            class={flowFilter === fn
+              ? metricsStyles.segmentedItemActive
+              : metricsStyles.segmentedItem}
+            onclick={() => (flowFilter = flowFilter === fn ? null : fn)}
+          >
+            {fn}
+          </button>
+        {/each}
       </div>
-      <button type="button" class={metricsStyles.exportLink} onclick={exportFilteredCsv}>
-        <Download class="size-3" aria-hidden="true" />
-        CSV
-      </button>
+    {/if}
+
+    <div class={metricsStyles.segmented} aria-label="Run count band filter">
+      {#each [{ id: null, label: 'Any runs' }, { id: '2-3', label: '2–3' }, { id: '4-5', label: '4–5' }, { id: '6+', label: '6+' }] as const as b (b.label)}
+        <button
+          type="button"
+          class={bandFilter === b.id
+            ? metricsStyles.segmentedItemActive
+            : metricsStyles.segmentedItem}
+          onclick={() => (bandFilter = b.id)}
+        >
+          {b.label}
+        </button>
+      {/each}
     </div>
   </div>
 
-  {#if hasActiveFilter}
-    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/15 px-3 py-1">
-      <div class="flex flex-wrap items-center gap-1.5">
-        {#if statusFilter !== 'all'}
-          <span class={metricsStyles.filterChip}>
-            status: {statusFilter}
-            <button type="button" class="cursor-pointer" onclick={() => (statusFilter = 'all')}>
-              <X class="size-2.5" />
-            </button>
-          </span>
-        {/if}
-        {#if typeFilter !== 'all'}
-          <span class={metricsStyles.filterChip}>
-            type: {typeFilter}
-            <button type="button" class="cursor-pointer" onclick={() => (typeFilter = 'all')}>
-              <X class="size-2.5" />
-            </button>
-          </span>
-        {/if}
-        {#if flowFilter}
-          <span class={metricsStyles.filterChip}>
-            flow: {flowFilter}
-            <button type="button" class="cursor-pointer" onclick={() => (flowFilter = null)}>
-              <X class="size-2.5" />
-            </button>
-          </span>
-        {/if}
-        {#if bandFilter}
-          <span class={metricsStyles.filterChip}>
-            runs: {bandFilter}
-            <button type="button" class="cursor-pointer" onclick={() => (bandFilter = null)}>
-              <X class="size-2.5" />
-            </button>
-          </span>
-        {/if}
-        {#if searchQuery.trim()}
-          <span class={metricsStyles.filterChip}>
-            search: "{searchQuery.trim()}"
-            <button type="button" class="cursor-pointer" onclick={() => (searchQuery = '')}>
-              <X class="size-2.5" />
-            </button>
-          </span>
-        {/if}
-      </div>
-      <button
-        type="button"
-        class="cursor-pointer font-mono text-[10px] text-muted-foreground hover:text-foreground hover:underline"
-        onclick={clearAllFilters}
-      >
-        Clear
-      </button>
+  <div class="flex items-center gap-1.5">
+    <div class="relative">
+      <Search class="pointer-events-none absolute left-2 top-1.5 size-3 text-muted-foreground" />
+      <input
+        type="search"
+        aria-label="Filter work items"
+        placeholder="Search ref, PR, flow…"
+        class={`${metricsStyles.searchInput} pl-6`}
+        bind:value={searchQuery}
+      />
     </div>
-  {/if}
+    <button type="button" class={metricsStyles.exportLink} onclick={exportFilteredCsv}>
+      <Download class="size-3" aria-hidden="true" />
+      CSV
+    </button>
+  </div>
+</div>
 
-  <div class={metricsStyles.tableWrap}>
-    <table class={metricsStyles.table}>
-      <thead>
+{#if hasActiveFilter}
+  <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/15 px-4 py-1">
+    <div class="flex flex-wrap items-center gap-1.5">
+      {#if statusFilter !== 'all'}
+        <span class={metricsStyles.filterChip}>
+          status: {statusFilter}
+          <button type="button" class="cursor-pointer" onclick={() => (statusFilter = 'all')}>
+            <X class="size-2.5" />
+          </button>
+        </span>
+      {/if}
+      {#if typeFilter !== 'all'}
+        <span class={metricsStyles.filterChip}>
+          type: {typeFilter}
+          <button type="button" class="cursor-pointer" onclick={() => (typeFilter = 'all')}>
+            <X class="size-2.5" />
+          </button>
+        </span>
+      {/if}
+      {#if flowFilter}
+        <span class={metricsStyles.filterChip}>
+          flow: {flowFilter}
+          <button type="button" class="cursor-pointer" onclick={() => (flowFilter = null)}>
+            <X class="size-2.5" />
+          </button>
+        </span>
+      {/if}
+      {#if bandFilter}
+        <span class={metricsStyles.filterChip}>
+          runs: {bandFilter}
+          <button type="button" class="cursor-pointer" onclick={() => (bandFilter = null)}>
+            <X class="size-2.5" />
+          </button>
+        </span>
+      {/if}
+      {#if searchQuery.trim()}
+        <span class={metricsStyles.filterChip}>
+          search: "{searchQuery.trim()}"
+          <button type="button" class="cursor-pointer" onclick={() => (searchQuery = '')}>
+            <X class="size-2.5" />
+          </button>
+        </span>
+      {/if}
+    </div>
+    <button
+      type="button"
+      class="cursor-pointer font-mono text-[10px] text-muted-foreground hover:text-foreground hover:underline"
+      onclick={clearAllFilters}
+    >
+      Clear
+    </button>
+  </div>
+{/if}
+
+<!-- Full-bleed scrollable Data table with sticky header -->
+<div class="min-h-0 flex-1 overflow-auto bg-background">
+  <table class={metricsStyles.table}>
+    <thead class="sticky top-0 z-10 bg-card/95 backdrop-blur-xs">
         <tr>
           <th class={metricsStyles.th}>Work Item / PR</th>
           <th class={metricsStyles.th}>Workspace</th>
@@ -677,7 +677,6 @@
         {/each}
       </tbody>
     </table>
-  </div>
 </div>
 
 <WorkItemDetailDrawer

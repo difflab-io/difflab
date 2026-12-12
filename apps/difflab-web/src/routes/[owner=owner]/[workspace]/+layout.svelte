@@ -77,7 +77,7 @@
   repositories={data.workspace?.gitRemotes ?? []}
   visibility={data.workspace?.visibility ?? null}
   {activeSection}
-  flush={activeSection !== 'home' && activeSection !== 'metrics'}
+  flush={activeSection !== 'home'}
   accounts={data.accounts}
   workspaces={data.workspaces}
   userLabel={data.userLabel}

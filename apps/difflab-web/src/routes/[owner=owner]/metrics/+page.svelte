@@ -12,6 +12,7 @@
 </svelte:head>
 
 <AppShell
+  flush
   mode={data.mode}
   owner={data.owner}
   repoSlug={data.repoFilter}
