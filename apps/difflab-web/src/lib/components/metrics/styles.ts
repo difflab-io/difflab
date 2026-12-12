@@ -44,11 +44,10 @@ export const metricsStyles = {
   diffBlockMuted: 'inline-block size-1.5 rounded-[1px] bg-muted-foreground/25',
   chartsGrid: 'grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3',
   chartCard: 'flex flex-col rounded-md border border-border bg-card overflow-hidden',
-  chartHeader:
-    'flex items-center justify-between gap-2 border-b border-border bg-muted/25 px-3 py-1.5 min-h-[30px]',
+  chartHeader: 'flex h-9 shrink-0 items-center justify-between gap-2 px-3 pt-1.5',
   chartTitle: 'text-[11px] font-semibold tracking-tight text-foreground',
   chartSub: 'font-mono text-[10px] text-muted-foreground',
-  chartBody: 'relative px-2 py-2',
+  chartBody: 'relative px-2 pb-2 pt-0.5',
   legendRow:
     'flex flex-wrap items-center gap-2 px-3 pb-2 font-mono text-[10px] text-muted-foreground',
   legendChip:

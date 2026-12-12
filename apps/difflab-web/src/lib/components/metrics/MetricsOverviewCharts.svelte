@@ -1349,10 +1349,10 @@
 
 <!-- 3. Parent View: Efficiency Quadrant Scatter + Child Breakdown Table ---- -->
 {#if hasMultipleChildren}
-  <div class={metricsStyles.panel}>
-    <div class={metricsStyles.panelHeader}>
+  <div class={metricsStyles.chartCard}>
+    <div class={metricsStyles.chartHeader}>
       <div class="flex items-center gap-2">
-        <span class={metricsStyles.panelTitle}>
+        <span class={metricsStyles.chartTitle}>
           {childGroupLabel} Efficiency Quadrant
         </span>
         <span class="font-mono text-[10px] text-muted-foreground">
