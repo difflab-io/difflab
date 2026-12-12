@@ -1,3 +1,4 @@
+import { redirect } from '@sveltejs/kit'
 import { createAppLogger } from 'utils/logx'
 import { MetricsService } from '$lib/server/metrics/service.js'
 import { resolveUiWorkspace } from '$lib/server/workspace/loader.js'
@@ -18,8 +19,15 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
   const granularity: 'week' | 'month' | 'year' =
     granularityParam === 'week' || granularityParam === 'year' ? granularityParam : 'month'
   const tabParam = url.searchParams.get('tab')
-  const tab: 'overview' | 'flows' | 'history' =
-    tabParam === 'flows' || tabParam === 'history' ? tabParam : 'overview'
+  if (tabParam === 'history') {
+    const nextUrl = new URL(url)
+    nextUrl.searchParams.set('tab', 'work')
+    redirect(302, `${nextUrl.pathname}${nextUrl.search}`)
+  }
+  const tab: 'overview' | 'flows' | 'work' =
+    tabParam === 'flows' || tabParam === 'work' ? tabParam : 'overview'
+  const initialRunId = url.searchParams.get('run')
+  const initialWorkKey = url.searchParams.get('work')
   const executorParam = url.searchParams.get('executorType')
   const executorType: 'human' | 'bot' | undefined =
     executorParam === 'human' || executorParam === 'bot' ? executorParam : undefined
@@ -37,6 +45,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       repoFilter: repoFilter ?? null,
       granularity,
       tab,
+      initialRunId,
+      initialWorkKey,
       executorType: executorType ?? null,
       mine,
       from: from ?? '2026-01-01',
@@ -62,6 +72,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       repoFilter: repoFilter ?? null,
       granularity,
       tab,
+      initialRunId,
+      initialWorkKey,
       executorType: executorType ?? null,
       mine,
       from: from ?? metrics.orgCreatedAt.slice(0, 10),
@@ -79,6 +91,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       repoFilter: repoFilter ?? null,
       granularity,
       tab,
+      initialRunId,
+      initialWorkKey,
       executorType: executorType ?? null,
       mine,
       from: from ?? '2026-01-01',

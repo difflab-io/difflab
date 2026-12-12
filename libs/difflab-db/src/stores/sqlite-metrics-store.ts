@@ -278,11 +278,12 @@ export class SqliteMetricsStore implements MetricsStore {
   /** Refresh metadata on an unsynced backfilled local flow run when the artifact parser improves. */
   async refreshBackfilledRun(
     id: string,
-    patch: { externalPrRef: string | null; metricsJson: string | null },
+    patch: { flowName?: string; externalPrRef: string | null; metricsJson: string | null },
   ): Promise<void> {
     await this.db
       .updateTable('flow_runs')
       .set({
+        ...(patch.flowName ? { flowName: patch.flowName } : {}),
         externalPrRef: patch.externalPrRef,
         metricsJson: patch.metricsJson,
       })

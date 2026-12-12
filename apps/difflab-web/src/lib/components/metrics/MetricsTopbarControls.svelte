@@ -7,7 +7,7 @@
     basePath: string
     workspaceKey?: string | null
     repoFilter?: string | null
-    tab: 'overview' | 'flows' | 'history'
+    tab: 'overview' | 'flows' | 'work'
     granularity: 'week' | 'month' | 'year'
     from: string
     to: string
@@ -72,7 +72,7 @@
 
 <div class={metricsStyles.topbarControls}>
   <div class={metricsStyles.segmented} role="tablist" aria-label="Metrics views">
-    {#each ['overview', 'flows', 'history'] as const as t (t)}
+    {#each ['overview', 'flows', 'work'] as const as t (t)}
       <button
         type="button"
         role="tab"

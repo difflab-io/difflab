@@ -41,5 +41,7 @@
     activeTab={data.tab}
     fromDate={data.from}
     toDate={data.to}
+    initialRunId={data.initialRunId}
+    initialWorkKey={data.initialWorkKey}
   />
 </AppShell>

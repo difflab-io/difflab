@@ -7,6 +7,7 @@ import {
   backfillLocalFlowRuns,
   DifflabDb,
   estimateModelCostUsdMicros,
+  normalizeFlowName,
   resolveModelPricing,
 } from 'difflab-db'
 
@@ -95,7 +96,7 @@ async function main(): Promise<void> {
     const usedSessions = new Set<string>()
 
     const updateStmt = sqlite.prepare(
-      'UPDATE flow_runs SET external_issue_ref = ?, tokens_input = ?, tokens_output = ?, tokens_cached = ?, cost_usd_micros = ?, metrics_json = ? WHERE id = ?',
+      'UPDATE flow_runs SET flow_name = ?, external_issue_ref = ?, tokens_input = ?, tokens_output = ?, tokens_cached = ?, cost_usd_micros = ?, metrics_json = ? WHERE id = ?',
     )
 
     let prsMerged = 0
@@ -158,6 +159,7 @@ async function main(): Promise<void> {
       }
 
       updateStmt.run(
+        normalizeFlowName(row.flow_name),
         issueRef,
         tokIn,
         tokOut,
