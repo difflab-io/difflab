@@ -34,6 +34,13 @@ const IGNORED_ISSUE_PREFIXES = new Set([
   'ASCII',
 ])
 const BRANCH_PATTERN = /\bbranch\s*[:=]\s*["']?([a-zA-Z0-9._/-]+)["']?/
+const CANONICAL_FLOW_ALIASES: Readonly<Record<string, string>> = {
+  'auto-plan': 'autoplan',
+  'auto-spec': 'autospec',
+  'auto-review': 'autoreview',
+  'auto-merge': 'automerge',
+  'auto-blame': 'autoblame',
+}
 
 // Types -----------------------------------------------------------------------
 /** Input to `parseFlowArtifactToRunInput` for converting one historical `FLOW.md` + `logs.txt` pair. */
@@ -58,6 +65,12 @@ export type LocalFlowBackfillResult = {
 }
 
 // API -------------------------------------------------------------------------
+/** Normalize known hyphenated flow aliases (for example `auto-plan` -> `autoplan`). */
+export function normalizeFlowName(raw: string): string {
+  const normalized = raw.trim().toLowerCase()
+  return CANONICAL_FLOW_ALIASES[normalized] ?? normalized
+}
+
 /** Deterministically derive a UUIDv5-shaped ID for a backfilled flow artifact so repeated imports dedupe. */
 export function deterministicBackfillFlowRunId(
   workspaceKey: string,
@@ -82,7 +95,8 @@ export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource):
 
   const titleMatch = /^#\s+Flow run:\s*(.+)$/m.exec(source.flowMd)
   const slugFlowName = source.slug.replace(SLUG_DATE_PATTERN, '').split('-')[0] || 'flow'
-  const flowName = (titleMatch?.[1]?.trim() || slugFlowName).toLowerCase()
+  const rawFlowName = titleMatch?.[1]?.trim() || slugFlowName
+  const flowName = normalizeFlowName(rawFlowName)
 
   const statusMatch = /^-\s+\*\*Status:\*\*\s*(.+)$/m.exec(source.flowMd)
   const status = mapArtifactStatus(statusMatch?.[1]?.trim() ?? '')
@@ -222,7 +236,7 @@ export async function backfillLocalFlowRuns(
 
   const result = await db.metrics.recordFlowRuns(LOCAL_ORGANIZATION_ID, runs)
 
-  // Refresh unsynced v1 backfilled rows in-place when parser metadata upgrades (e.g. pr_url / executed).
+  // Refresh unsynced backfilled rows in-place when parser metadata or canonical flow aliases upgrade.
   for (const run of runs) {
     if (result.acceptedIds.includes(run.id)) continue
     const existing = await db.metrics.getFlowRunById(LOCAL_ORGANIZATION_ID, run.id)
@@ -230,10 +244,17 @@ export async function backfillLocalFlowRuns(
     const existingMetrics = existing.metricsJson
       ? (JSON.parse(existing.metricsJson) as Record<string, unknown>)
       : null
-    if (existingMetrics?.backfilled === true && existingMetrics?.backfillVersion !== 2) {
+    const needsVersionUpgrade =
+      existingMetrics?.backfilled === true && existingMetrics?.backfillVersion !== 2
+    const needsFlowRename = existing.flowName !== run.flowName
+    if (needsVersionUpgrade || needsFlowRename) {
+      const mergedMetrics = needsVersionUpgrade
+        ? { ...(existingMetrics ?? {}), ...(run.metricsJson ?? {}) }
+        : existingMetrics
       await db.sqliteMetrics?.refreshBackfilledRun(run.id, {
-        externalPrRef: run.externalPrRef ?? null,
-        metricsJson: run.metricsJson ? JSON.stringify(run.metricsJson) : null,
+        flowName: run.flowName,
+        externalPrRef: existing.externalPrRef ?? run.externalPrRef ?? null,
+        metricsJson: mergedMetrics ? JSON.stringify(mergedMetrics) : null,
       })
     }
   }

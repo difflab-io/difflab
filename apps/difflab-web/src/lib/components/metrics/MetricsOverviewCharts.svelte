@@ -5,10 +5,13 @@
   import {
     bucketLaborSaved,
     buildChildSeries,
+    buildMonotoneAreaPath,
+    buildMonotoneLinePath,
     buildSparklinePath,
     buildTicks,
     computeDiffBlocks,
     computePeriodDelta,
+    enrichFlowRuns,
     fmtBucketLabel,
     fmtCompact,
     fmtCurrency,
@@ -19,6 +22,7 @@
     type ChildSeriesSummary,
     type MetricDelta,
   } from './charts.js'
+  import ModelSpendPanel from './ModelSpendPanel.svelte'
   import { metricsStyles } from './styles.js'
 
   type Props = {
@@ -41,7 +45,7 @@
 
   // View toggles
   let showFormula = $state(false)
-  let seriesMode = $state<'aggregate' | 'children'>('children')
+  let sliceBy = $state<'off' | 'workspace' | 'repo'>('workspace')
   let costUnit = $state<'usd' | 'tokens'>('usd')
   let laborUnit = $state<'hours' | 'usd'>('hours')
   let scatterPreset = $state<'spend_prs' | 'loc_defect'>('spend_prs')
@@ -50,25 +54,75 @@
   let sortCol = $state<'runs' | 'spend' | 'prs' | 'saved' | 'defect' | 'loc'>('runs')
   let sortDir = $state<'desc' | 'asc'>('desc')
 
-  const childGroupBy = $derived<'workspace' | 'repo'>(workspaceKey ? 'repo' : 'workspace')
-  const childGroupLabel = $derived(workspaceKey ? 'Repository' : 'Workspace')
   const bucketKeys = $derived(metrics.buckets.map((b) => b.bucketStart))
 
-  const children = $derived(
+  // Compute available slice dimensions so we only offer Workspace / Repo when >= 2 values exist
+  const workspaceChildren = $derived(
+    workspaceKey || repoFilter
+      ? []
+      : buildChildSeries(
+          metrics.recentRuns,
+          bucketKeys,
+          metrics.granularity,
+          'workspace',
+          metrics.laborSaved.formula,
+        ),
+  )
+  const repoChildren = $derived(
     repoFilter
       ? []
       : buildChildSeries(
           metrics.recentRuns,
           bucketKeys,
           metrics.granularity,
-          childGroupBy,
+          'repo',
           metrics.laborSaved.formula,
         ),
   )
+  const canSliceWorkspace = $derived(!workspaceKey && !repoFilter && workspaceChildren.length >= 2)
+  const canSliceRepo = $derived(!repoFilter && repoChildren.length >= 2)
+
+  // Default cleanly when switching scope (org -> workspace -> repo)
+  $effect(() => {
+    if (workspaceKey && sliceBy === 'workspace') {
+      sliceBy = canSliceRepo ? 'repo' : 'off'
+    } else if (!canSliceWorkspace && !canSliceRepo) {
+      sliceBy = 'off'
+    } else if (!canSliceWorkspace && sliceBy === 'workspace') {
+      sliceBy = canSliceRepo ? 'repo' : 'off'
+    } else if (!canSliceRepo && sliceBy === 'repo') {
+      sliceBy = canSliceWorkspace ? 'workspace' : 'off'
+    }
+  })
+
+  const effectiveSliceBy = $derived<'off' | 'workspace' | 'repo'>(
+    sliceBy === 'workspace' && canSliceWorkspace
+      ? 'workspace'
+      : sliceBy === 'repo' && canSliceRepo
+        ? 'repo'
+        : 'off',
+  )
+  const childGroupBy = $derived<'workspace' | 'repo'>(
+    effectiveSliceBy === 'repo' || Boolean(workspaceKey) ? 'repo' : 'workspace',
+  )
+  const childGroupLabel = $derived(childGroupBy === 'repo' ? 'Repository' : 'Workspace')
+  const children = $derived(
+    childGroupBy === 'repo' ? repoChildren : workspaceChildren,
+  )
   const hasMultipleChildren = $derived(children.length >= 2)
   const effectiveSeriesMode = $derived<'aggregate' | 'children'>(
-    hasMultipleChildren ? seriesMode : 'aggregate',
+    effectiveSliceBy !== 'off' && hasMultipleChildren ? 'children' : 'aggregate',
   )
+  const enrichedRuns = $derived(enrichFlowRuns(metrics.recentRuns))
+
+  const STATUS_LEGEND = [
+    { label: 'Succeeded / +Add', color: SEMANTIC_COLORS.pos },
+    { label: 'Failed / -Del', color: SEMANTIC_COLORS.neg },
+    { label: 'Autorun PR', color: SEMANTIC_COLORS.violet },
+    { label: 'Manual PR', color: SEMANTIC_COLORS.muted },
+    { label: 'Spend', color: SEMANTIC_COLORS.sky },
+    { label: '10% Defect thresh', color: SEMANTIC_COLORS.warn },
+  ] as const
 
   const totalTokens = $derived(
     metrics.totals.tokensInput + metrics.totals.tokensOutput + metrics.totals.tokensCached,
@@ -309,11 +363,14 @@
     params.set('granularity', metrics.granularity)
     if (fromDate) params.set('from', fromDate)
     if (toDate) params.set('to', toDate)
-    if (!workspaceKey) {
+    if (childGroupBy === 'workspace' && !workspaceKey) {
       return `/${encodeURIComponent(owner)}/${encodeURIComponent(child.key)}/metrics?${params.toString()}`
     }
     params.set('repoFilter', child.key)
-    return `/${encodeURIComponent(owner)}/${encodeURIComponent(workspaceKey)}/metrics?${params.toString()}`
+    if (workspaceKey) {
+      return `/${encodeURIComponent(owner)}/${encodeURIComponent(workspaceKey)}/metrics?${params.toString()}`
+    }
+    return `/${encodeURIComponent(owner)}/metrics?${params.toString()}`
   }
 
   function seriesOpacity(key: string): number {
@@ -547,34 +604,62 @@
   </div>
 {/if}
 
-<!-- Shared Series Mode + Color Legend (only when parent has >= 2 children) --- -->
-{#if hasMultipleChildren}
-  <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-1">
+<!-- Shared Slice-By Toggle + Dynamic Legend -->
+<div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-1">
+  {#if canSliceWorkspace || canSliceRepo}
     <div class="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
-      <span class="uppercase tracking-wider text-muted-foreground">Series:</span>
+      <span class="uppercase tracking-wider text-muted-foreground">Slice by:</span>
       <div class={metricsStyles.segmented}>
         <button
           type="button"
-          class={effectiveSeriesMode === 'children'
+          class={effectiveSliceBy === 'off'
             ? metricsStyles.segmentedItemActive
             : metricsStyles.segmentedItem}
-          onclick={() => (seriesMode = 'children')}
+          onclick={() => {
+            sliceBy = 'off'
+            hoveredSeries = null
+          }}
         >
-          By {childGroupLabel}
+          All
         </button>
-        <button
-          type="button"
-          class={effectiveSeriesMode === 'aggregate'
-            ? metricsStyles.segmentedItemActive
-            : metricsStyles.segmentedItem}
-          onclick={() => (seriesMode = 'aggregate')}
-        >
-          Status
-        </button>
+        {#if canSliceWorkspace}
+          <button
+            type="button"
+            class={effectiveSliceBy === 'workspace'
+              ? metricsStyles.segmentedItemActive
+              : metricsStyles.segmentedItem}
+            onclick={() => {
+              sliceBy = 'workspace'
+              hoveredSeries = null
+            }}
+          >
+            Workspace
+          </button>
+        {/if}
+        {#if canSliceRepo}
+          <button
+            type="button"
+            class={effectiveSliceBy === 'repo'
+              ? metricsStyles.segmentedItemActive
+              : metricsStyles.segmentedItem}
+            onclick={() => {
+              sliceBy = 'repo'
+              hoveredSeries = null
+            }}
+          >
+            Repo
+          </button>
+        {/if}
       </div>
     </div>
+  {:else}
+    <span class="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+      Legend
+    </span>
+  {/if}
 
-    <div class="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+  <div class="flex flex-wrap items-center gap-2 font-mono text-[10px]">
+    {#if effectiveSeriesMode === 'children'}
       {#each children as child (child.key)}
         <button
           type="button"
@@ -592,9 +677,16 @@
           <span class="text-muted-foreground">({child.runs})</span>
         </button>
       {/each}
-    </div>
+    {:else}
+      {#each STATUS_LEGEND as item (item.label)}
+        <span class="inline-flex items-center gap-1 text-muted-foreground">
+          <span class="inline-block size-2 rounded-full" style={`background: ${item.color}`}></span>
+          <span>{item.label}</span>
+        </span>
+      {/each}
+    {/if}
   </div>
-{/if}
+</div>
 
 <!-- 2. Six Interactive SVG Time-Series Charts ------------------------------ -->
 <div class={metricsStyles.chartsGrid}>
@@ -607,12 +699,23 @@
           {@const hb = metrics.buckets[hoveredBucketIdx]!}
           {fmtBucketLabel(hb.bucketStart, metrics.granularity)}: {hb.counters.succeeded} ok · {hb.counters.failed} fail
         {:else}
-          {effectiveSeriesMode === 'children' ? `Stacked by ${childGroupLabel.toLowerCase()}` : 'Succeeded vs failed'}
+          {effectiveSeriesMode === 'children' ? `Stacked by ${childGroupLabel.toLowerCase()}` : 'Succeeded & failed'}
         {/if}
       </span>
     </div>
     <div class={metricsStyles.chartBody}>
       <svg viewBox={`0 0 ${CW} ${CH}`} class="h-40 w-full">
+        <defs>
+          <linearGradient id="dl-area-flows-ok" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color={SEMANTIC_COLORS.pos} stop-opacity="0.22" />
+            <stop offset="100%" stop-color={SEMANTIC_COLORS.pos} stop-opacity="0" />
+          </linearGradient>
+          <linearGradient id="dl-area-flows-fail" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color={SEMANTIC_COLORS.neg} stop-opacity="0.24" />
+            <stop offset="100%" stop-color={SEMANTIC_COLORS.neg} stop-opacity="0" />
+          </linearGradient>
+        </defs>
+
         {#each buildTicks(maxFlows, 4) as tick (tick)}
           {@const y = scaleY(tick, maxFlows)}
           <line
@@ -622,7 +725,8 @@
             y2={y}
             stroke="currentColor"
             class="text-border"
-            stroke-opacity="0.55"
+            stroke-opacity="0.45"
+            stroke-dasharray={effectiveSeriesMode === 'aggregate' ? '2 4' : undefined}
             shape-rendering="crispEdges"
           />
           <text
@@ -635,9 +739,9 @@
           </text>
         {/each}
 
-        {#each metrics.buckets as bucket, idx (bucket.bucketStart)}
-          {@const bx = bandX(idx, metrics.buckets.length)}
-          {#if effectiveSeriesMode === 'children'}
+        {#if effectiveSeriesMode === 'children'}
+          {#each metrics.buckets as bucket, idx (bucket.bucketStart)}
+            {@const bx = bandX(idx, metrics.buckets.length)}
             {@const stacked = children.reduce(
               (acc, child) => {
                 const v = child.byBucket[bucket.bucketStart]?.runs ?? 0
@@ -672,46 +776,105 @@
                 />
               {/if}
             {/each}
-          {:else}
-            {@const okTop = scaleY(bucket.counters.succeeded, maxFlows)}
-            {@const baseY = scaleY(0, maxFlows)}
-            {@const failTop = scaleY(bucket.counters.succeeded + bucket.counters.failed, maxFlows)}
-            <rect
-              x={bx.x}
-              y={okTop}
-              width={bx.w}
-              height={Math.max(0, baseY - okTop)}
+            <text
+              x={bx.cx}
+              y={CH - 5}
+              text-anchor="middle"
+              class="fill-muted-foreground font-mono text-[9px]"
+            >
+              {fmtBucketLabel(bucket.bucketStart, metrics.granularity)}
+            </text>
+          {/each}
+        {:else if metrics.buckets.length > 0}
+          {@const baseY = scaleY(0, maxFlows)}
+          {@const totalPts = metrics.buckets.map((b, i) => ({
+            x: pointX(i, metrics.buckets.length),
+            y: scaleY(b.counters.succeeded + b.counters.failed, maxFlows),
+          }))}
+          {@const failPts = metrics.buckets.map((b, i) => ({
+            x: pointX(i, metrics.buckets.length),
+            y: scaleY(b.counters.failed, maxFlows),
+          }))}
+          {@const hasAnyFail = metrics.buckets.some((b) => b.counters.failed > 0)}
+          <path d={buildMonotoneAreaPath(totalPts, baseY)} fill="url(#dl-area-flows-ok)" />
+          <path
+            d={buildMonotoneLinePath(totalPts)}
+            fill="none"
+            stroke={SEMANTIC_COLORS.pos}
+            stroke-width="1.65"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          {#if hasAnyFail}
+            <path d={buildMonotoneAreaPath(failPts, baseY)} fill="url(#dl-area-flows-fail)" />
+            <path
+              d={buildMonotoneLinePath(failPts)}
+              fill="none"
+              stroke={SEMANTIC_COLORS.neg}
+              stroke-width="1.25"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              opacity="0.85"
+            />
+          {/if}
+          {#if hoveredBucketIdx !== null && totalPts[hoveredBucketIdx]}
+            {@const hp = totalPts[hoveredBucketIdx]!}
+            <line
+              x1={hp.x}
+              x2={hp.x}
+              y1={M.t}
+              y2={baseY}
+              stroke="currentColor"
+              class="text-muted-foreground"
+              stroke-width="1"
+              stroke-dasharray="3 3"
+              stroke-opacity="0.55"
+            />
+            <circle cx={hp.x} cy={hp.y} r="6" fill={SEMANTIC_COLORS.pos} opacity="0.22" />
+            <circle
+              cx={hp.x}
+              cy={hp.y}
+              r="3"
               fill={SEMANTIC_COLORS.pos}
-              opacity="0.82"
-              rx="1"
+              stroke="currentColor"
+              class="text-card"
+              stroke-width="1.5"
+            />
+          {/if}
+          {#each metrics.buckets as bucket, idx (bucket.bucketStart)}
+            {@const pt = totalPts[idx]!}
+            {@const stepW = PW / Math.max(1, metrics.buckets.length)}
+            {#if metrics.buckets.length <= 6 && hoveredBucketIdx !== idx}
+              <circle
+                cx={pt.x}
+                cy={pt.y}
+                r="2.2"
+                fill="currentColor"
+                class="text-card"
+                stroke={SEMANTIC_COLORS.pos}
+                stroke-width="1.4"
+              />
+            {/if}
+            <rect
+              x={Math.max(M.l, pt.x - stepW / 2)}
+              y={M.t}
+              width={stepW}
+              height={PH}
+              fill="transparent"
               role="img"
               onmouseenter={() => (hoveredBucketIdx = idx)}
               onmouseleave={() => (hoveredBucketIdx = null)}
             />
-            {#if bucket.counters.failed > 0}
-              <rect
-                x={bx.x}
-                y={failTop}
-                width={bx.w}
-                height={Math.max(1, okTop - failTop)}
-                fill={SEMANTIC_COLORS.neg}
-                opacity="0.9"
-                rx="1"
-                role="img"
-                onmouseenter={() => (hoveredBucketIdx = idx)}
-                onmouseleave={() => (hoveredBucketIdx = null)}
-              />
-            {/if}
-          {/if}
-          <text
-            x={bx.cx}
-            y={CH - 5}
-            text-anchor="middle"
-            class="fill-muted-foreground font-mono text-[9px]"
-          >
-            {fmtBucketLabel(bucket.bucketStart, metrics.granularity)}
-          </text>
-        {/each}
+            <text
+              x={pt.x}
+              y={CH - 5}
+              text-anchor="middle"
+              class="fill-muted-foreground font-mono text-[9px]"
+            >
+              {fmtBucketLabel(bucket.bucketStart, metrics.granularity)}
+            </text>
+          {/each}
+        {/if}
       </svg>
     </div>
   </div>
@@ -755,6 +918,13 @@
     </div>
     <div class={metricsStyles.chartBody}>
       <svg viewBox={`0 0 ${CW} ${CH}`} class="h-40 w-full">
+        <defs>
+          <linearGradient id="dl-area-spend" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color={SEMANTIC_COLORS.sky} stop-opacity="0.22" />
+            <stop offset="100%" stop-color={SEMANTIC_COLORS.sky} stop-opacity="0" />
+          </linearGradient>
+        </defs>
+
         {#each buildTicks(maxCost, 4) as tick (tick)}
           {@const y = scaleY(tick, maxCost)}
           <line
@@ -764,7 +934,8 @@
             y2={y}
             stroke="currentColor"
             class="text-border"
-            stroke-opacity="0.55"
+            stroke-opacity="0.45"
+            stroke-dasharray={effectiveSeriesMode === 'aggregate' ? '2 4' : undefined}
             shape-rendering="crispEdges"
           />
           <text
@@ -836,17 +1007,59 @@
             b,
             i,
           }))}
-          {@const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ')}
           {@const baseY = scaleY(0, maxCost)}
-          {@const areaD = `${lineD} L${pts.at(-1)!.x},${baseY} L${pts[0]!.x},${baseY} Z`}
-          <path d={areaD} fill={SEMANTIC_COLORS.sky} fill-opacity="0.16" />
-          <path d={lineD} fill="none" stroke={SEMANTIC_COLORS.sky} stroke-width="1.75" />
-          {#each pts as p (p.b.bucketStart)}
+          <path d={buildMonotoneAreaPath(pts, baseY)} fill="url(#dl-area-spend)" />
+          <path
+            d={buildMonotoneLinePath(pts)}
+            fill="none"
+            stroke={SEMANTIC_COLORS.sky}
+            stroke-width="1.65"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          {#if hoveredBucketIdx !== null && pts[hoveredBucketIdx]}
+            {@const hp = pts[hoveredBucketIdx]!}
+            <line
+              x1={hp.x}
+              x2={hp.x}
+              y1={M.t}
+              y2={baseY}
+              stroke="currentColor"
+              class="text-muted-foreground"
+              stroke-width="1"
+              stroke-dasharray="3 3"
+              stroke-opacity="0.55"
+            />
+            <circle cx={hp.x} cy={hp.y} r="6" fill={SEMANTIC_COLORS.sky} opacity="0.22" />
             <circle
-              cx={p.x}
-              cy={p.y}
-              r={hoveredBucketIdx === p.i ? 4 : 2.5}
+              cx={hp.x}
+              cy={hp.y}
+              r="3"
               fill={SEMANTIC_COLORS.sky}
+              stroke="currentColor"
+              class="text-card"
+              stroke-width="1.5"
+            />
+          {/if}
+          {#each pts as p (p.b.bucketStart)}
+            {@const stepW = PW / Math.max(1, metrics.buckets.length)}
+            {#if metrics.buckets.length <= 6 && hoveredBucketIdx !== p.i}
+              <circle
+                cx={p.x}
+                cy={p.y}
+                r="2.2"
+                fill="currentColor"
+                class="text-card"
+                stroke={SEMANTIC_COLORS.sky}
+                stroke-width="1.4"
+              />
+            {/if}
+            <rect
+              x={Math.max(M.l, p.x - stepW / 2)}
+              y={M.t}
+              width={stepW}
+              height={PH}
+              fill="transparent"
               role="img"
               onmouseenter={() => (hoveredBucketIdx = p.i)}
               onmouseleave={() => (hoveredBucketIdx = null)}
@@ -900,6 +1113,13 @@
     </div>
     <div class={metricsStyles.chartBody}>
       <svg viewBox={`0 0 ${CW} ${CH}`} class="h-40 w-full">
+        <defs>
+          <linearGradient id="dl-area-labor" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color={SEMANTIC_COLORS.pos} stop-opacity="0.16" />
+            <stop offset="100%" stop-color={SEMANTIC_COLORS.pos} stop-opacity="0" />
+          </linearGradient>
+        </defs>
+
         {#each buildTicks(maxLaborCum, 4) as tick (tick)}
           {@const y = scaleY(tick, maxLaborCum)}
           <line
@@ -909,7 +1129,8 @@
             y2={y}
             stroke="currentColor"
             class="text-border"
-            stroke-opacity="0.55"
+            stroke-opacity="0.45"
+            stroke-dasharray={effectiveSeriesMode === 'aggregate' ? '2 4' : undefined}
             shape-rendering="crispEdges"
           />
           <text
@@ -922,56 +1143,115 @@
           </text>
         {/each}
 
-        {#each metrics.buckets as bucket, idx (bucket.bucketStart)}
-          {@const bx = bandX(idx, metrics.buckets.length)}
-          {@const val =
-            laborUnit === 'hours'
-              ? (bucketLaborSeries[idx]?.hours ?? 0)
-              : (bucketLaborSeries[idx]?.usd ?? 0)}
-          {@const top = scaleY(val, maxLaborCum)}
-          {@const baseY = scaleY(0, maxLaborCum)}
-          <rect
-            x={bx.x}
-            y={top}
-            width={bx.w}
-            height={Math.max(1, baseY - top)}
-            fill={SEMANTIC_COLORS.pos}
-            opacity="0.45"
-            rx="1"
-            role="img"
-            onmouseenter={() => (hoveredBucketIdx = idx)}
-            onmouseleave={() => (hoveredBucketIdx = null)}
-          />
-          <text
-            x={bx.cx}
-            y={CH - 5}
-            text-anchor="middle"
-            class="fill-muted-foreground font-mono text-[9px]"
-          >
-            {fmtBucketLabel(bucket.bucketStart, metrics.granularity)}
-          </text>
-        {/each}
-
         {#if bucketCumulativeLabor.length > 0}
-          {@const cumD = bucketCumulativeLabor
-            .map((c, idx) => {
-              const bx = bandX(idx, metrics.buckets.length)
-              const v = laborUnit === 'hours' ? c.hours : c.usd
-              return `${idx === 0 ? 'M' : 'L'}${bx.cx},${scaleY(v, maxLaborCum)}`
-            })
-            .join(' ')}
-          <path d={cumD} fill="none" stroke={SEMANTIC_COLORS.pos} stroke-width="1.75" />
-          {#each bucketCumulativeLabor as c, idx (metrics.buckets[idx]?.bucketStart ?? idx)}
-            {@const bx = bandX(idx, metrics.buckets.length)}
-            {@const v = laborUnit === 'hours' ? c.hours : c.usd}
-            <circle cx={bx.cx} cy={scaleY(v, maxLaborCum)} r="2.5" fill={SEMANTIC_COLORS.pos} />
+          {@const baseY = scaleY(0, maxLaborCum)}
+          {@const cumPts = bucketCumulativeLabor.map((c, idx) => ({
+            x:
+              effectiveSeriesMode === 'aggregate'
+                ? pointX(idx, metrics.buckets.length)
+                : bandX(idx, metrics.buckets.length).cx,
+            y: scaleY(laborUnit === 'hours' ? c.hours : c.usd, maxLaborCum),
+          }))}
+
+          {#if effectiveSeriesMode === 'aggregate'}
+            <path d={buildMonotoneAreaPath(cumPts, baseY)} fill="url(#dl-area-labor)" />
+          {/if}
+
+          {#each metrics.buckets as bucket, idx (bucket.bucketStart)}
+            {@const cx = cumPts[idx]!.x}
+            {@const barW = effectiveSeriesMode === 'aggregate' ? 8 : bandX(idx, metrics.buckets.length).w}
+            {@const val =
+              laborUnit === 'hours'
+                ? (bucketLaborSeries[idx]?.hours ?? 0)
+                : (bucketLaborSeries[idx]?.usd ?? 0)}
+            {@const top = scaleY(val, maxLaborCum)}
+            <rect
+              x={cx - barW / 2}
+              y={top}
+              width={barW}
+              height={Math.max(1, baseY - top)}
+              fill={SEMANTIC_COLORS.pos}
+              opacity={effectiveSeriesMode === 'aggregate' ? 0.3 : 0.45}
+              rx="1"
+              role="img"
+              onmouseenter={() => (hoveredBucketIdx = idx)}
+              onmouseleave={() => (hoveredBucketIdx = null)}
+            />
+          {/each}
+
+          <path
+            d={buildMonotoneLinePath(cumPts)}
+            fill="none"
+            stroke={SEMANTIC_COLORS.pos}
+            stroke-width="1.65"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+
+          {#if hoveredBucketIdx !== null && cumPts[hoveredBucketIdx]}
+            {@const hp = cumPts[hoveredBucketIdx]!}
+            <line
+              x1={hp.x}
+              x2={hp.x}
+              y1={M.t}
+              y2={baseY}
+              stroke="currentColor"
+              class="text-muted-foreground"
+              stroke-width="1"
+              stroke-dasharray="3 3"
+              stroke-opacity="0.55"
+            />
+            <circle cx={hp.x} cy={hp.y} r="6" fill={SEMANTIC_COLORS.pos} opacity="0.22" />
+            <circle
+              cx={hp.x}
+              cy={hp.y}
+              r="3"
+              fill={SEMANTIC_COLORS.pos}
+              stroke="currentColor"
+              class="text-card"
+              stroke-width="1.5"
+            />
+          {/if}
+
+          {#each metrics.buckets as bucket, idx (bucket.bucketStart)}
+            {@const pt = cumPts[idx]!}
+            {@const stepW = PW / Math.max(1, metrics.buckets.length)}
+            {#if metrics.buckets.length <= 6 && hoveredBucketIdx !== idx}
+              <circle
+                cx={pt.x}
+                cy={pt.y}
+                r="2.2"
+                fill="currentColor"
+                class="text-card"
+                stroke={SEMANTIC_COLORS.pos}
+                stroke-width="1.4"
+              />
+            {/if}
+            <rect
+              x={Math.max(M.l, pt.x - stepW / 2)}
+              y={M.t}
+              width={stepW}
+              height={PH}
+              fill="transparent"
+              role="img"
+              onmouseenter={() => (hoveredBucketIdx = idx)}
+              onmouseleave={() => (hoveredBucketIdx = null)}
+            />
+            <text
+              x={pt.x}
+              y={CH - 5}
+              text-anchor="middle"
+              class="fill-muted-foreground font-mono text-[9px]"
+            >
+              {fmtBucketLabel(bucket.bucketStart, metrics.granularity)}
+            </text>
           {/each}
         {/if}
       </svg>
     </div>
   </div>
 
-  <!-- Chart 4: Defect Rate / time (never stacked — multi-line + threshold band) -->
+  <!-- Chart 4: Defect Rate / time (crisp polyline — ratios shouldn't oversmooth) -->
   <div class={metricsStyles.chartCard}>
     <div class={metricsStyles.chartHeader}>
       <span class={metricsStyles.chartTitle}>Defect Rate / {metrics.granularity}</span>
@@ -993,7 +1273,7 @@
           width={PW}
           height={Math.max(0, defectThreshY - M.t)}
           fill={SEMANTIC_COLORS.warn}
-          fill-opacity="0.08"
+          fill-opacity="0.06"
         />
         <line
           x1={M.l}
@@ -1002,7 +1282,7 @@
           y2={defectThreshY}
           stroke={SEMANTIC_COLORS.warn}
           stroke-dasharray="3 3"
-          stroke-opacity="0.6"
+          stroke-opacity="0.65"
         />
 
         {#each buildTicks(maxDefectPct, 4) as tick (tick)}
@@ -1015,6 +1295,7 @@
             stroke="currentColor"
             class="text-border"
             stroke-opacity="0.45"
+            stroke-dasharray={effectiveSeriesMode === 'aggregate' ? '2 4' : undefined}
             shape-rendering="crispEdges"
           />
           <text
@@ -1051,36 +1332,82 @@
           {/each}
         {/if}
 
-        <!-- Aggregate defect rate line -->
+        <!-- Aggregate defect rate crisp polyline -->
         {#if metrics.buckets.length > 0}
+          {@const baseY = scaleY(0, maxDefectPct)}
           {@const aggD = bucketDefectRates
             .map(
               (rate, i) =>
                 `${i === 0 ? 'M' : 'L'}${pointX(i, metrics.buckets.length)},${scaleY(rate, maxDefectPct)}`,
             )
             .join(' ')}
-          <path d={aggD} fill="none" stroke={SEMANTIC_COLORS.neg} stroke-width="2" />
+          <path
+            d={aggD}
+            fill="none"
+            stroke={SEMANTIC_COLORS.neg}
+            stroke-width="1.65"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          {#if hoveredBucketIdx !== null && metrics.buckets[hoveredBucketIdx]}
+            {@const hx = pointX(hoveredBucketIdx, metrics.buckets.length)}
+            {@const hy = scaleY(bucketDefectRates[hoveredBucketIdx] ?? 0, maxDefectPct)}
+            <line
+              x1={hx}
+              x2={hx}
+              y1={M.t}
+              y2={baseY}
+              stroke="currentColor"
+              class="text-muted-foreground"
+              stroke-width="1"
+              stroke-dasharray="3 3"
+              stroke-opacity="0.55"
+            />
+            <circle cx={hx} cy={hy} r="6" fill={SEMANTIC_COLORS.neg} opacity="0.22" />
+            <circle
+              cx={hx}
+              cy={hy}
+              r="3"
+              fill={SEMANTIC_COLORS.neg}
+              stroke="currentColor"
+              class="text-card"
+              stroke-width="1.5"
+            />
+          {/if}
           {#each metrics.buckets as bucket, i (bucket.bucketStart)}
             {@const px = pointX(i, metrics.buckets.length)}
             {@const py = scaleY(bucketDefectRates[i] ?? 0, maxDefectPct)}
-            <circle
-              cx={px}
-              cy={py}
-              r={hoveredBucketIdx === i ? 4 : 2.5}
-              fill={SEMANTIC_COLORS.neg}
+            {@const stepW = PW / Math.max(1, metrics.buckets.length)}
+            {#if hoveredBucketIdx !== i}
+              <circle
+                cx={px}
+                cy={py}
+                r="2.2"
+                fill="currentColor"
+                class="text-card"
+                stroke={SEMANTIC_COLORS.neg}
+                stroke-width="1.4"
+              />
+            {/if}
+            {#if bucket.counters.bugsTracked > 0}
+              <circle
+                cx={px}
+                cy={baseY - 4}
+                r={Math.min(5.5, 2 + bucket.counters.bugsTracked * 0.65)}
+                fill={SEMANTIC_COLORS.warn}
+                fill-opacity="0.72"
+              />
+            {/if}
+            <rect
+              x={Math.max(M.l, px - stepW / 2)}
+              y={M.t}
+              width={stepW}
+              height={PH}
+              fill="transparent"
               role="img"
               onmouseenter={() => (hoveredBucketIdx = i)}
               onmouseleave={() => (hoveredBucketIdx = null)}
             />
-            {#if bucket.counters.bugsTracked > 0}
-              <circle
-                cx={px}
-                cy={scaleY(0, maxDefectPct) - 4}
-                r={Math.min(6, 2 + bucket.counters.bugsTracked * 0.7)}
-                fill={SEMANTIC_COLORS.warn}
-                fill-opacity="0.75"
-              />
-            {/if}
             <text
               x={px}
               y={CH - 5}
@@ -1104,12 +1431,19 @@
           {@const hb = metrics.buckets[hoveredBucketIdx]!}
           {hb.counters.prsMerged} merged ({hb.counters.prsAutorun} autorun)
         {:else}
-          {effectiveSeriesMode === 'children' ? `Stacked by ${childGroupLabel.toLowerCase()}` : 'Autorun vs manual'}
+          {effectiveSeriesMode === 'children' ? `Stacked by ${childGroupLabel.toLowerCase()}` : 'Autorun area · total line'}
         {/if}
       </span>
     </div>
     <div class={metricsStyles.chartBody}>
       <svg viewBox={`0 0 ${CW} ${CH}`} class="h-40 w-full">
+        <defs>
+          <linearGradient id="dl-area-prs" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color={SEMANTIC_COLORS.violet} stop-opacity="0.24" />
+            <stop offset="100%" stop-color={SEMANTIC_COLORS.violet} stop-opacity="0" />
+          </linearGradient>
+        </defs>
+
         {#each buildTicks(maxPrs, 4) as tick (tick)}
           {@const y = scaleY(tick, maxPrs)}
           <line
@@ -1119,7 +1453,8 @@
             y2={y}
             stroke="currentColor"
             class="text-border"
-            stroke-opacity="0.55"
+            stroke-opacity="0.45"
+            stroke-dasharray={effectiveSeriesMode === 'aggregate' ? '2 4' : undefined}
             shape-rendering="crispEdges"
           />
           <text
@@ -1132,9 +1467,9 @@
           </text>
         {/each}
 
-        {#each metrics.buckets as bucket, idx (bucket.bucketStart)}
-          {@const bx = bandX(idx, metrics.buckets.length)}
-          {#if effectiveSeriesMode === 'children'}
+        {#if effectiveSeriesMode === 'children'}
+          {#each metrics.buckets as bucket, idx (bucket.bucketStart)}
+            {@const bx = bandX(idx, metrics.buckets.length)}
             {@const stacked = children.reduce(
               (acc, child) => {
                 const v = child.byBucket[bucket.bucketStart]?.prsMerged ?? 0
@@ -1169,49 +1504,108 @@
                 />
               {/if}
             {/each}
-          {:else}
-            {@const autoTop = scaleY(bucket.counters.prsAutorun, maxPrs)}
-            {@const baseY = scaleY(0, maxPrs)}
-            {@const manualCount = Math.max(0, bucket.counters.prsMerged - bucket.counters.prsAutorun)}
-            {@const totalTop = scaleY(bucket.counters.prsAutorun + manualCount, maxPrs)}
-            <rect
-              x={bx.x}
-              y={autoTop}
-              width={bx.w}
-              height={Math.max(0, baseY - autoTop)}
+            <text
+              x={bx.cx}
+              y={CH - 5}
+              text-anchor="middle"
+              class="fill-muted-foreground font-mono text-[9px]"
+            >
+              {fmtBucketLabel(bucket.bucketStart, metrics.granularity)}
+            </text>
+          {/each}
+        {:else if metrics.buckets.length > 0}
+          {@const baseY = scaleY(0, maxPrs)}
+          {@const autoPts = metrics.buckets.map((b, i) => ({
+            x: pointX(i, metrics.buckets.length),
+            y: scaleY(b.counters.prsAutorun, maxPrs),
+          }))}
+          {@const totalPrPts = metrics.buckets.map((b, i) => ({
+            x: pointX(i, metrics.buckets.length),
+            y: scaleY(b.counters.prsMerged, maxPrs),
+          }))}
+          {@const hasManual = metrics.buckets.some((b) => b.counters.prsMerged > b.counters.prsAutorun)}
+          <path d={buildMonotoneAreaPath(autoPts, baseY)} fill="url(#dl-area-prs)" />
+          <path
+            d={buildMonotoneLinePath(autoPts)}
+            fill="none"
+            stroke={SEMANTIC_COLORS.violet}
+            stroke-width="1.65"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          {#if hasManual}
+            <path
+              d={buildMonotoneLinePath(totalPrPts)}
+              fill="none"
+              stroke={SEMANTIC_COLORS.muted}
+              stroke-width="1.25"
+              stroke-dasharray="3 2"
+              stroke-linecap="round"
+            />
+          {/if}
+          {#if hoveredBucketIdx !== null && autoPts[hoveredBucketIdx]}
+            {@const hp = autoPts[hoveredBucketIdx]!}
+            <line
+              x1={hp.x}
+              x2={hp.x}
+              y1={M.t}
+              y2={baseY}
+              stroke="currentColor"
+              class="text-muted-foreground"
+              stroke-width="1"
+              stroke-dasharray="3 3"
+              stroke-opacity="0.55"
+            />
+            <circle cx={hp.x} cy={hp.y} r="6" fill={SEMANTIC_COLORS.violet} opacity="0.22" />
+            <circle
+              cx={hp.x}
+              cy={hp.y}
+              r="3"
               fill={SEMANTIC_COLORS.violet}
-              opacity="0.85"
-              rx="1"
+              stroke="currentColor"
+              class="text-card"
+              stroke-width="1.5"
+            />
+          {/if}
+          {#each metrics.buckets as bucket, idx (bucket.bucketStart)}
+            {@const pt = autoPts[idx]!}
+            {@const stepW = PW / Math.max(1, metrics.buckets.length)}
+            {#if metrics.buckets.length <= 6 && hoveredBucketIdx !== idx}
+              <circle
+                cx={pt.x}
+                cy={pt.y}
+                r="2.2"
+                fill="currentColor"
+                class="text-card"
+                stroke={SEMANTIC_COLORS.violet}
+                stroke-width="1.4"
+              />
+            {/if}
+            <rect
+              x={Math.max(M.l, pt.x - stepW / 2)}
+              y={M.t}
+              width={stepW}
+              height={PH}
+              fill="transparent"
               role="img"
               onmouseenter={() => (hoveredBucketIdx = idx)}
               onmouseleave={() => (hoveredBucketIdx = null)}
             />
-            {#if manualCount > 0}
-              <rect
-                x={bx.x}
-                y={totalTop}
-                width={bx.w}
-                height={Math.max(1, autoTop - totalTop)}
-                fill={SEMANTIC_COLORS.muted}
-                opacity="0.7"
-                rx="1"
-              />
-            {/if}
-          {/if}
-          <text
-            x={bx.cx}
-            y={CH - 5}
-            text-anchor="middle"
-            class="fill-muted-foreground font-mono text-[9px]"
-          >
-            {fmtBucketLabel(bucket.bucketStart, metrics.granularity)}
-          </text>
-        {/each}
+            <text
+              x={pt.x}
+              y={CH - 5}
+              text-anchor="middle"
+              class="fill-muted-foreground font-mono text-[9px]"
+            >
+              {fmtBucketLabel(bucket.bucketStart, metrics.granularity)}
+            </text>
+          {/each}
+        {/if}
       </svg>
     </div>
   </div>
 
-  <!-- Chart 6: LOC Deltas / time (Git-diff diverging +/- bars + net line) -->
+  <!-- Chart 6: LOC Deltas / time (Mirrored diverging continuous area in All mode, +/- bars when sliced) -->
   <div class={metricsStyles.chartCard}>
     <div class={metricsStyles.chartHeader}>
       <span class={metricsStyles.chartTitle}>LOC Deltas / {metrics.granularity}</span>
@@ -1223,13 +1617,24 @@
           <span class={metricsStyles.diffDel}>-{fmtCompact(hb.counters.linesDeleted)}</span>
         {:else}
           <span class={metricsStyles.diffAdd}>+add</span> /
-          <span class={metricsStyles.diffDel}>-del</span> · net line
+          <span class={metricsStyles.diffDel}>-del</span> · net spine
         {/if}
       </span>
     </div>
     <div class={metricsStyles.chartBody}>
       <svg viewBox={`0 0 ${CW} ${CH}`} class="h-40 w-full">
-        <!-- Top (+max), Zero, Bottom (-max) -->
+        <defs>
+          <linearGradient id="dl-area-loc-add" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color={SEMANTIC_COLORS.pos} stop-opacity="0.24" />
+            <stop offset="100%" stop-color={SEMANTIC_COLORS.pos} stop-opacity="0.02" />
+          </linearGradient>
+          <linearGradient id="dl-area-loc-del" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color={SEMANTIC_COLORS.neg} stop-opacity="0.02" />
+            <stop offset="100%" stop-color={SEMANTIC_COLORS.neg} stop-opacity="0.24" />
+          </linearGradient>
+        </defs>
+
+        <!-- Top (+max), Zero spine, Bottom (-max) -->
         <line
           x1={M.l}
           x2={CW - M.r}
@@ -1237,7 +1642,8 @@
           y2={M.t}
           stroke="currentColor"
           class="text-border"
-          stroke-opacity="0.45"
+          stroke-opacity="0.4"
+          stroke-dasharray={effectiveSeriesMode === 'aggregate' ? '2 4' : undefined}
           shape-rendering="crispEdges"
         />
         <line
@@ -1247,7 +1653,7 @@
           y2={locZeroY}
           stroke="currentColor"
           class="text-foreground"
-          stroke-opacity="0.3"
+          stroke-opacity="0.28"
           shape-rendering="crispEdges"
         />
         <line
@@ -1257,7 +1663,8 @@
           y2={M.t + PH}
           stroke="currentColor"
           class="text-border"
-          stroke-opacity="0.45"
+          stroke-opacity="0.4"
+          stroke-dasharray={effectiveSeriesMode === 'aggregate' ? '2 4' : undefined}
           shape-rendering="crispEdges"
         />
         <text
@@ -1285,62 +1692,161 @@
           -{fmtCompact(locDomain)}
         </text>
 
-        {#each metrics.buckets as bucket, idx (bucket.bucketStart)}
-          {@const bx = bandX(idx, metrics.buckets.length)}
-          {@const addH = (bucket.counters.linesAdded / locDomain) * (PH / 2)}
-          {@const delH = (bucket.counters.linesDeleted / locDomain) * (PH / 2)}
-          <rect
-            x={bx.x}
-            y={locZeroY - addH}
-            width={bx.w}
-            height={Math.max(0, addH)}
-            fill={SEMANTIC_COLORS.pos}
-            opacity="0.82"
-            rx="1"
-            role="img"
-            onmouseenter={() => (hoveredBucketIdx = idx)}
-            onmouseleave={() => (hoveredBucketIdx = null)}
-          />
-          <rect
-            x={bx.x}
-            y={locZeroY}
-            width={bx.w}
-            height={Math.max(0, delH)}
-            fill={SEMANTIC_COLORS.neg}
-            opacity="0.82"
-            rx="1"
-            role="img"
-            onmouseenter={() => (hoveredBucketIdx = idx)}
-            onmouseleave={() => (hoveredBucketIdx = null)}
-          />
-          <text
-            x={bx.cx}
-            y={CH - 5}
-            text-anchor="middle"
-            class="fill-muted-foreground font-mono text-[9px]"
-          >
-            {fmtBucketLabel(bucket.bucketStart, metrics.granularity)}
-          </text>
-        {/each}
+        {#if effectiveSeriesMode === 'children'}
+          {#each metrics.buckets as bucket, idx (bucket.bucketStart)}
+            {@const bx = bandX(idx, metrics.buckets.length)}
+            {@const addH = (bucket.counters.linesAdded / locDomain) * (PH / 2)}
+            {@const delH = (bucket.counters.linesDeleted / locDomain) * (PH / 2)}
+            <rect
+              x={bx.x}
+              y={locZeroY - addH}
+              width={bx.w}
+              height={Math.max(0, addH)}
+              fill={SEMANTIC_COLORS.pos}
+              opacity="0.82"
+              rx="1"
+              role="img"
+              onmouseenter={() => (hoveredBucketIdx = idx)}
+              onmouseleave={() => (hoveredBucketIdx = null)}
+            />
+            <rect
+              x={bx.x}
+              y={locZeroY}
+              width={bx.w}
+              height={Math.max(0, delH)}
+              fill={SEMANTIC_COLORS.neg}
+              opacity="0.82"
+              rx="1"
+              role="img"
+              onmouseenter={() => (hoveredBucketIdx = idx)}
+              onmouseleave={() => (hoveredBucketIdx = null)}
+            />
+            <text
+              x={bx.cx}
+              y={CH - 5}
+              text-anchor="middle"
+              class="fill-muted-foreground font-mono text-[9px]"
+            >
+              {fmtBucketLabel(bucket.bucketStart, metrics.granularity)}
+            </text>
+          {/each}
 
-        {#if metrics.buckets.length > 0}
-          {@const netD = metrics.buckets
-            .map((b, idx) => {
-              const bx = bandX(idx, metrics.buckets.length)
-              const net = b.counters.linesAdded - b.counters.linesDeleted
-              const y = locZeroY - (net / locDomain) * (PH / 2)
-              return `${idx === 0 ? 'M' : 'L'}${bx.cx},${y}`
-            })
-            .join(' ')}
+          {#if metrics.buckets.length > 0}
+            {@const netD = metrics.buckets
+              .map((b, idx) => {
+                const bx = bandX(idx, metrics.buckets.length)
+                const net = b.counters.linesAdded - b.counters.linesDeleted
+                const y = locZeroY - (net / locDomain) * (PH / 2)
+                return `${idx === 0 ? 'M' : 'L'}${bx.cx},${y}`
+              })
+              .join(' ')}
+            <path
+              d={netD}
+              fill="none"
+              stroke="currentColor"
+              class="text-foreground"
+              stroke-opacity="0.65"
+              stroke-width="1.25"
+              stroke-dasharray="3 2"
+            />
+          {/if}
+        {:else if metrics.buckets.length > 0}
+          {@const addPts = metrics.buckets.map((b, i) => ({
+            x: pointX(i, metrics.buckets.length),
+            y: locZeroY - (b.counters.linesAdded / locDomain) * (PH / 2),
+          }))}
+          {@const delPts = metrics.buckets.map((b, i) => ({
+            x: pointX(i, metrics.buckets.length),
+            y: locZeroY + (b.counters.linesDeleted / locDomain) * (PH / 2),
+          }))}
+          {@const netPts = metrics.buckets.map((b, i) => ({
+            x: pointX(i, metrics.buckets.length),
+            y: locZeroY - ((b.counters.linesAdded - b.counters.linesDeleted) / locDomain) * (PH / 2),
+          }))}
+          <path d={buildMonotoneAreaPath(addPts, locZeroY)} fill="url(#dl-area-loc-add)" />
           <path
-            d={netD}
+            d={buildMonotoneLinePath(addPts)}
+            fill="none"
+            stroke={SEMANTIC_COLORS.pos}
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path d={buildMonotoneAreaPath(delPts, locZeroY)} fill="url(#dl-area-loc-del)" />
+          <path
+            d={buildMonotoneLinePath(delPts)}
+            fill="none"
+            stroke={SEMANTIC_COLORS.neg}
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d={buildMonotoneLinePath(netPts)}
             fill="none"
             stroke="currentColor"
             class="text-foreground"
-            stroke-opacity="0.65"
-            stroke-width="1.25"
+            stroke-opacity="0.55"
+            stroke-width="1.15"
             stroke-dasharray="3 2"
           />
+          {#if hoveredBucketIdx !== null && addPts[hoveredBucketIdx] && delPts[hoveredBucketIdx]}
+            {@const ha = addPts[hoveredBucketIdx]!}
+            {@const hd = delPts[hoveredBucketIdx]!}
+            <line
+              x1={ha.x}
+              x2={ha.x}
+              y1={M.t}
+              y2={M.t + PH}
+              stroke="currentColor"
+              class="text-muted-foreground"
+              stroke-width="1"
+              stroke-dasharray="3 3"
+              stroke-opacity="0.55"
+            />
+            <circle cx={ha.x} cy={ha.y} r="5.5" fill={SEMANTIC_COLORS.pos} opacity="0.22" />
+            <circle
+              cx={ha.x}
+              cy={ha.y}
+              r="2.8"
+              fill={SEMANTIC_COLORS.pos}
+              stroke="currentColor"
+              class="text-card"
+              stroke-width="1.4"
+            />
+            <circle cx={hd.x} cy={hd.y} r="5.5" fill={SEMANTIC_COLORS.neg} opacity="0.22" />
+            <circle
+              cx={hd.x}
+              cy={hd.y}
+              r="2.8"
+              fill={SEMANTIC_COLORS.neg}
+              stroke="currentColor"
+              class="text-card"
+              stroke-width="1.4"
+            />
+          {/if}
+          {#each metrics.buckets as bucket, idx (bucket.bucketStart)}
+            {@const pt = addPts[idx]!}
+            {@const stepW = PW / Math.max(1, metrics.buckets.length)}
+            <rect
+              x={Math.max(M.l, pt.x - stepW / 2)}
+              y={M.t}
+              width={stepW}
+              height={PH}
+              fill="transparent"
+              role="img"
+              onmouseenter={() => (hoveredBucketIdx = idx)}
+              onmouseleave={() => (hoveredBucketIdx = null)}
+            />
+            <text
+              x={pt.x}
+              y={CH - 5}
+              text-anchor="middle"
+              class="fill-muted-foreground font-mono text-[9px]"
+            >
+              {fmtBucketLabel(bucket.bucketStart, metrics.granularity)}
+            </text>
+          {/each}
         {/if}
       </svg>
     </div>
@@ -1699,3 +2205,16 @@
     </div>
   </div>
 {/if}
+
+<!-- 4. Model Usage & Spend Breakdown (pie when unsliced, stacked bar when sliced by workspace/repo) -->
+<ModelSpendPanel
+  runs={enrichedRuns}
+  sliceBy={effectiveSliceBy}
+  onSelectSlice={(sliceKey) => {
+    const found = children.find((c) => c.key === sliceKey)
+    if (found) {
+      const href = childHref(found)
+      if (href) void goto(href)
+    }
+  }}
+/>
