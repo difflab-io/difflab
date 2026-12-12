@@ -9,6 +9,7 @@
     buildMonotoneLinePath,
     buildSparklinePath,
     buildTicks,
+    buildWorkItems,
     computeDiffBlocks,
     computePeriodDelta,
     enrichFlowRuns,
@@ -21,9 +22,12 @@
     SEMANTIC_COLORS,
     type ChildSeriesSummary,
     type MetricDelta,
+    type WorkItem,
   } from './charts.js'
   import ModelSpendPanel from './ModelSpendPanel.svelte'
   import { metricsStyles } from './styles.js'
+  import WorkItemDetailDrawer from './WorkItemDetailDrawer.svelte'
+  import WorkItemsCharts from './WorkItemsCharts.svelte'
 
   type Props = {
     metrics: MetricsApiPayload
@@ -114,6 +118,8 @@
     effectiveSliceBy !== 'off' && hasMultipleChildren ? 'children' : 'aggregate',
   )
   const enrichedRuns = $derived(enrichFlowRuns(metrics.recentRuns))
+  const workItemsSummary = $derived(buildWorkItems(enrichedRuns))
+  let selectedWorkItem = $state<WorkItem | null>(null)
 
   const STATUS_LEGEND = [
     { label: 'Succeeded / +Add', color: SEMANTIC_COLORS.pos },
@@ -1853,7 +1859,16 @@
   </div>
 </div>
 
-<!-- 3. Parent View: Efficiency Quadrant Scatter + Child Breakdown Table ---- -->
+<!-- 3. Work-Item Spend, Outliers, ROI & Churn Graphs (slice-aware) --------- -->
+<WorkItemsCharts
+  summary={workItemsSummary}
+  sliceBy={effectiveSliceBy}
+  {hoveredSeries}
+  onHoverSeries={(key) => (hoveredSeries = key)}
+  onSelectItem={(item) => (selectedWorkItem = item)}
+/>
+
+<!-- 4. Parent View: Efficiency Quadrant Scatter + Child Breakdown Table ---- -->
 {#if hasMultipleChildren}
   <div class={metricsStyles.chartCard}>
     <div class={metricsStyles.chartHeader}>
@@ -2206,7 +2221,7 @@
   </div>
 {/if}
 
-<!-- 4. Model Usage & Spend Breakdown (pie when unsliced, stacked bar when sliced by workspace/repo) -->
+<!-- 5. Model Usage & Spend Breakdown (pie when unsliced, stacked bar when sliced by workspace/repo) -->
 <ModelSpendPanel
   runs={enrichedRuns}
   sliceBy={effectiveSliceBy}
@@ -2217,4 +2232,13 @@
       if (href) void goto(href)
     }
   }}
+/>
+
+<WorkItemDetailDrawer
+  item={selectedWorkItem}
+  {owner}
+  {fromDate}
+  {toDate}
+  granularity={metrics.granularity}
+  onClose={() => (selectedWorkItem = null)}
 />
