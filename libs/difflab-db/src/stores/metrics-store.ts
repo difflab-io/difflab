@@ -398,7 +398,7 @@ export function reduceFlowRuns(
     totals,
     buckets,
     byFlow,
-    recentRuns: [...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 50),
+    recentRuns: [...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 500),
   }
 }
 

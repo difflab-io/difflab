@@ -385,7 +385,7 @@ export class PostgresMetricsStore implements MetricsStore {
     if (query.executorType) recentQuery = recentQuery.where('executorType', '=', query.executorType)
     if (query.flowName) recentQuery = recentQuery.where('flowName', '=', query.flowName)
 
-    const recentRuns = await recentQuery.orderBy('startedAt', 'desc').limit(50).execute()
+    const recentRuns = await recentQuery.orderBy('startedAt', 'desc').limit(500).execute()
 
     return {
       granularity: query.granularity,

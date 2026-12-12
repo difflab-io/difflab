@@ -9,6 +9,7 @@
 @source '../../../node_modules/@cloudvoyant/helical-ui/dist/index.js';
 
 :root {
+  color-scheme: light;
   font-family:
     Inter,
     ui-sans-serif,
@@ -18,6 +19,10 @@
     sans-serif;
   color: var(--foreground);
   background: var(--background);
+}
+
+.dark {
+  color-scheme: dark;
 }
 
 html,

@@ -60,7 +60,7 @@
 </script>
 
 <span
-  class="inline-flex shrink-0 items-center justify-center {className}"
+  class="inline-flex shrink-0 items-center justify-center {colorHex ? '' : 'text-muted-foreground'} {className}"
   style:color={colorHex ?? undefined}
   data-workspace-icon={iconId}
   data-workspace-color={color ?? 'default'}
