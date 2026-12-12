@@ -21,7 +21,7 @@
   workspaces={data.workspaces}
   userLabel={data.userLabel}
 >
-  {#snippet topbarActions()}
+  {#snippet topbarCenter()}
     <MetricsTopbarControls
       {basePath}
       repoFilter={data.repoFilter}
@@ -29,7 +29,6 @@
       granularity={data.granularity}
       from={data.from}
       to={data.to}
-      orgCreatedAt={data.metrics?.orgCreatedAt ?? null}
       executorType={data.executorType}
       mine={data.mine}
     />

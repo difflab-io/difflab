@@ -45,9 +45,6 @@
   const metricsTo = $derived(
     typeof page.data.to === 'string' ? page.data.to : new Date().toISOString().slice(0, 10),
   )
-  const metricsOrgCreatedAt = $derived(
-    typeof page.data.metrics?.orgCreatedAt === 'string' ? page.data.metrics.orgCreatedAt : null,
-  )
   const metricsMine = $derived(Boolean(page.data.mine))
 </script>
 
@@ -59,7 +56,6 @@
     granularity={metricsGranularity}
     from={metricsFrom}
     to={metricsTo}
-    orgCreatedAt={metricsOrgCreatedAt}
     executorType={metricsExecutorType}
     mine={metricsMine}
   />
@@ -81,7 +77,7 @@
   accounts={data.accounts}
   workspaces={data.workspaces}
   userLabel={data.userLabel}
-  topbarActions={activeSection === 'metrics' ? metricsTopbar : undefined}
+  topbarCenter={activeSection === 'metrics' ? metricsTopbar : undefined}
 >
   {@render children()}
 </AppShell>

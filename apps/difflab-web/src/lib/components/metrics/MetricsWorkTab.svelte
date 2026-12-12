@@ -24,18 +24,33 @@
     shortModelName,
     type WorkItemChurnBand,
   } from './charts.js'
+  import MetricsFilterControls from './MetricsFilterControls.svelte'
   import { metricsStyles } from './styles.js'
   import WorkItemDetailDrawer from './WorkItemDetailDrawer.svelte'
 
   type Props = {
     metrics: MetricsApiPayload
     owner: string
+    workspaceKey?: string | null
+    repoFilter?: string | null
     fromDate: string
     toDate: string
+    executorType?: 'human' | 'bot' | null
+    mine?: boolean
     initialWorkKey?: string | null
   }
 
-  let { metrics, owner, fromDate, toDate, initialWorkKey = null }: Props = $props()
+  let {
+    metrics,
+    owner,
+    workspaceKey = null,
+    repoFilter = null,
+    fromDate,
+    toDate,
+    executorType = null,
+    mine = false,
+    initialWorkKey = null,
+  }: Props = $props()
 
   // Filter, sort & selection state
   let statusFilter = $state<'all' | 'outliers' | 'bugs' | 'failed'>('all')
@@ -328,7 +343,19 @@
     </div>
   </div>
 
-  <div class="flex items-center gap-1.5">
+  <div class="flex flex-wrap items-center gap-1.5">
+    <MetricsFilterControls
+      {owner}
+      {workspaceKey}
+      {repoFilter}
+      tab="data"
+      granularity={metrics.granularity}
+      from={fromDate}
+      to={toDate}
+      orgCreatedAt={metrics.orgCreatedAt}
+      {executorType}
+      {mine}
+    />
     <div class="relative">
       <Search class="pointer-events-none absolute left-2 top-1.5 size-3 text-muted-foreground" />
       <input
