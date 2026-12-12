@@ -1,7 +1,18 @@
 <script lang="ts">
   import { replaceState } from '$app/navigation'
   import {
+    Select,
+    SelectContent,
+    SelectIndicator,
+    SelectItem,
+    SelectItemIndicator,
+    SelectItemText,
+    SelectTrigger,
+    SelectValue,
+  } from '@cloudvoyant/helical-svelte'
+  import {
     AlertTriangle,
+    Check,
     CheckCircle2,
     ChevronDown,
     ChevronRight,
@@ -22,7 +33,6 @@
     formatDurationMs,
     formatRelativeAge,
     shortModelName,
-    type WorkItemChurnBand,
   } from './charts.js'
   import MetricsFilterControls from './MetricsFilterControls.svelte'
   import { metricsStyles } from './styles.js'
@@ -55,8 +65,7 @@
   // Filter, sort & selection state
   let statusFilter = $state<'all' | 'outliers' | 'bugs' | 'failed'>('all')
   let typeFilter = $state<'all' | 'issue' | 'pr' | 'branch'>('all')
-  let flowFilter = $state<string | null>(null)
-  let bandFilter = $state<WorkItemChurnBand | null>(null)
+  let flowFilter = $state<string>('all')
   let searchQuery = $state('')
   let sortCol = $state<'cost' | 'runs' | 'loc' | 'duration' | 'defects' | 'recent'>('cost')
   let sortDir = $state<'desc' | 'asc'>('desc')
@@ -87,6 +96,25 @@
     [...new Set(enrichedRuns.map((r) => r.flowName))].sort(),
   )
 
+  const statusSelectItems = $derived([
+    { value: 'all', label: 'All statuses' },
+    { value: 'outliers', label: `Outliers (${summary.outlierCount})` },
+    { value: 'bugs', label: `Bugs (${bugCount})` },
+    { value: 'failed', label: `Failed (${failedCount})` },
+  ])
+
+  const typeSelectItems = [
+    { value: 'all', label: 'All types' },
+    { value: 'issue', label: 'Issues' },
+    { value: 'pr', label: 'PRs' },
+    { value: 'branch', label: 'Branches' },
+  ]
+
+  const flowSelectItems = $derived([
+    { value: 'all', label: 'All flows' },
+    ...availableFlows.map((fn) => ({ value: fn, label: fn })),
+  ])
+
   const filteredItems = $derived.by(() => {
     const q = searchQuery.trim().toLowerCase()
     const list = workItems.filter((item) => {
@@ -94,8 +122,7 @@
       if (statusFilter === 'bugs' && !item.isBug) return false
       if (statusFilter === 'failed' && item.finalStatus === 'success') return false
       if (typeFilter !== 'all' && item.type !== typeFilter) return false
-      if (flowFilter && !item.flowChain.some((s) => s.flowName === flowFilter)) return false
-      if (bandFilter && item.churnBand !== bandFilter) return false
+      if (flowFilter !== 'all' && !item.flowChain.some((s) => s.flowName === flowFilter)) return false
       if (q) {
         const hay = [
           item.displayRef,
@@ -171,8 +198,7 @@
   function clearAllFilters() {
     statusFilter = 'all'
     typeFilter = 'all'
-    flowFilter = null
-    bandFilter = null
+    flowFilter = 'all'
     searchQuery = ''
   }
 
@@ -237,110 +263,114 @@
   const hasActiveFilter = $derived(
     statusFilter !== 'all' ||
       typeFilter !== 'all' ||
-      flowFilter !== null ||
-      bandFilter !== null ||
+      flowFilter !== 'all' ||
       searchQuery.trim() !== '',
   )
 </script>
 
-<!-- Data Secondary Toolbar (docked flush under topnav, matching Reviews/Flows) -->
+<!-- Data Secondary Toolbar (clean compact dropdowns + search + shared filters) -->
 <div class={metricsStyles.secondaryToolbar}>
-  <div class="flex flex-wrap items-center gap-2">
-    <span class={metricsStyles.panelTitle}>
-      Work Items ({filteredItems.length}{filteredItems.length !== workItems.length ? ` / ${workItems.length}` : ''})
+  <div class="flex flex-wrap items-center gap-1.5">
+    <span class="mr-1 font-mono text-[11px] font-medium text-muted-foreground">
+      {filteredItems.length}{filteredItems.length !== workItems.length ? ` / ${workItems.length}` : ''} items
     </span>
 
-    <div class={metricsStyles.segmented}>
-      <button
-        type="button"
-        class={statusFilter === 'all'
-          ? metricsStyles.segmentedItemActive
-          : metricsStyles.segmentedItem}
-        onclick={() => (statusFilter = 'all')}
-      >
-        All
-      </button>
-      <button
-        type="button"
-        class={statusFilter === 'outliers'
-          ? metricsStyles.segmentedItemActive
-          : metricsStyles.segmentedItem}
-        onclick={() => (statusFilter = 'outliers')}
-      >
-        Outliers ({summary.outlierCount})
-      </button>
-      <button
-        type="button"
-        class={statusFilter === 'bugs'
-          ? metricsStyles.segmentedItemActive
-          : metricsStyles.segmentedItem}
-        onclick={() => (statusFilter = 'bugs')}
-      >
-        Bugs ({bugCount})
-      </button>
-      <button
-        type="button"
-        class={statusFilter === 'failed'
-          ? metricsStyles.segmentedItemActive
-          : metricsStyles.segmentedItem}
-        onclick={() => (statusFilter = 'failed')}
-      >
-        Failed ({failedCount})
-      </button>
+    <div class="relative">
+      <Search class="pointer-events-none absolute left-2 top-1.5 size-3 text-muted-foreground" />
+      <input
+        type="search"
+        aria-label="Filter work items"
+        placeholder="Search ref, PR, flow…"
+        class={`${metricsStyles.searchInput} pl-6`}
+        bind:value={searchQuery}
+      />
     </div>
 
-    <div class={metricsStyles.segmented}>
-      {#each [{ id: 'all', label: 'All types' }, { id: 'issue', label: 'Issues' }, { id: 'pr', label: 'PRs' }, { id: 'branch', label: 'Branches' }] as const as t (t.id)}
-        <button
-          type="button"
-          class={typeFilter === t.id
-            ? metricsStyles.segmentedItemActive
-            : metricsStyles.segmentedItem}
-          onclick={() => (typeFilter = t.id)}
-        >
-          {t.label}
-        </button>
-      {/each}
-    </div>
+    <Select
+      items={statusSelectItems}
+      value={[statusFilter]}
+      size="sm"
+      onValueChange={(d) => {
+        const v = d.value[0]
+        if (v === 'all' || v === 'outliers' || v === 'bugs' || v === 'failed') statusFilter = v
+      }}
+      class="w-auto min-w-0"
+    >
+      <SelectTrigger aria-label="Status filter" class={metricsStyles.selectTrigger}>
+        <SelectValue placeholder="All statuses" />
+        <SelectIndicator>
+          <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
+        </SelectIndicator>
+      </SelectTrigger>
+      <SelectContent class="min-w-36">
+        {#each statusSelectItems as item (item.value)}
+          <SelectItem {item}>
+            <SelectItemText>{item.label}</SelectItemText>
+            <SelectItemIndicator>
+              <Check class="size-3" aria-hidden="true" />
+            </SelectItemIndicator>
+          </SelectItem>
+        {/each}
+      </SelectContent>
+    </Select>
+
+    <Select
+      items={typeSelectItems}
+      value={[typeFilter]}
+      size="sm"
+      onValueChange={(d) => {
+        const v = d.value[0]
+        if (v === 'all' || v === 'issue' || v === 'pr' || v === 'branch') typeFilter = v
+      }}
+      class="w-auto min-w-0"
+    >
+      <SelectTrigger aria-label="Type filter" class={metricsStyles.selectTrigger}>
+        <SelectValue placeholder="All types" />
+        <SelectIndicator>
+          <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
+        </SelectIndicator>
+      </SelectTrigger>
+      <SelectContent class="min-w-28">
+        {#each typeSelectItems as item (item.value)}
+          <SelectItem {item}>
+            <SelectItemText>{item.label}</SelectItemText>
+            <SelectItemIndicator>
+              <Check class="size-3" aria-hidden="true" />
+            </SelectItemIndicator>
+          </SelectItem>
+        {/each}
+      </SelectContent>
+    </Select>
 
     {#if availableFlows.length >= 2}
-      <div class={metricsStyles.segmented} aria-label="Flow filter">
-        <button
-          type="button"
-          class={flowFilter === null
-            ? metricsStyles.segmentedItemActive
-            : metricsStyles.segmentedItem}
-          onclick={() => (flowFilter = null)}
-        >
-          All flows
-        </button>
-        {#each availableFlows as fn (fn)}
-          <button
-            type="button"
-            class={flowFilter === fn
-              ? metricsStyles.segmentedItemActive
-              : metricsStyles.segmentedItem}
-            onclick={() => (flowFilter = flowFilter === fn ? null : fn)}
-          >
-            {fn}
-          </button>
-        {/each}
-      </div>
+      <Select
+        items={flowSelectItems}
+        value={[flowFilter]}
+        size="sm"
+        onValueChange={(d) => {
+          const v = d.value[0]
+          if (v) flowFilter = v
+        }}
+        class="w-auto min-w-0"
+      >
+        <SelectTrigger aria-label="Flow filter" class={metricsStyles.selectTrigger}>
+          <SelectValue placeholder="All flows" />
+          <SelectIndicator>
+            <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
+          </SelectIndicator>
+        </SelectTrigger>
+        <SelectContent class="min-w-32">
+          {#each flowSelectItems as item (item.value)}
+            <SelectItem {item}>
+              <SelectItemText>{item.label}</SelectItemText>
+              <SelectItemIndicator>
+                <Check class="size-3" aria-hidden="true" />
+              </SelectItemIndicator>
+            </SelectItem>
+          {/each}
+        </SelectContent>
+      </Select>
     {/if}
-
-    <div class={metricsStyles.segmented} aria-label="Run count band filter">
-      {#each [{ id: null, label: 'Any runs' }, { id: '2-3', label: '2–3' }, { id: '4-5', label: '4–5' }, { id: '6+', label: '6+' }] as const as b (b.label)}
-        <button
-          type="button"
-          class={bandFilter === b.id
-            ? metricsStyles.segmentedItemActive
-            : metricsStyles.segmentedItem}
-          onclick={() => (bandFilter = b.id)}
-        >
-          {b.label}
-        </button>
-      {/each}
-    </div>
   </div>
 
   <div class="flex flex-wrap items-center gap-1.5">
@@ -355,17 +385,8 @@
       orgCreatedAt={metrics.orgCreatedAt}
       {executorType}
       {mine}
+      compact={true}
     />
-    <div class="relative">
-      <Search class="pointer-events-none absolute left-2 top-1.5 size-3 text-muted-foreground" />
-      <input
-        type="search"
-        aria-label="Filter work items"
-        placeholder="Search ref, PR, flow…"
-        class={`${metricsStyles.searchInput} pl-6`}
-        bind:value={searchQuery}
-      />
-    </div>
     <button type="button" class={metricsStyles.exportLink} onclick={exportFilteredCsv}>
       <Download class="size-3" aria-hidden="true" />
       CSV
@@ -392,18 +413,10 @@
           </button>
         </span>
       {/if}
-      {#if flowFilter}
+      {#if flowFilter !== 'all'}
         <span class={metricsStyles.filterChip}>
           flow: {flowFilter}
-          <button type="button" class="cursor-pointer" onclick={() => (flowFilter = null)}>
-            <X class="size-2.5" />
-          </button>
-        </span>
-      {/if}
-      {#if bandFilter}
-        <span class={metricsStyles.filterChip}>
-          runs: {bandFilter}
-          <button type="button" class="cursor-pointer" onclick={() => (bandFilter = null)}>
+          <button type="button" class="cursor-pointer" onclick={() => (flowFilter = 'all')}>
             <X class="size-2.5" />
           </button>
         </span>

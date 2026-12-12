@@ -1,5 +1,16 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
+  import {
+    Select,
+    SelectContent,
+    SelectIndicator,
+    SelectItem,
+    SelectItemIndicator,
+    SelectItemText,
+    SelectTrigger,
+    SelectValue,
+  } from '@cloudvoyant/helical-svelte'
+  import { Check, ChevronDown } from 'lucide-svelte'
   import { metricsStyles } from './styles.js'
 
   type Props = {
@@ -14,6 +25,7 @@
     executorType?: 'human' | 'bot' | null
     mine?: boolean
     slice?: string | null
+    compact?: boolean
   }
 
   let {
@@ -28,6 +40,7 @@
     executorType = null,
     mine = false,
     slice = null,
+    compact = false,
   }: Props = $props()
 
   let fromDate = $state('')
@@ -43,6 +56,12 @@
       ? `/${encodeURIComponent(owner)}/${encodeURIComponent(workspaceKey)}/metrics`
       : `/${encodeURIComponent(owner)}/metrics`,
   )
+
+  const executorItems = [
+    { value: 'all', label: 'All executors' },
+    { value: 'human', label: 'Human' },
+    { value: 'bot', label: 'Bot' },
+  ]
 
   function buildUrl(overrides: Record<string, string | null | undefined>): string {
     const params = new URLSearchParams()
@@ -83,19 +102,49 @@
     </button>
   </div>
 
-  <div class={metricsStyles.segmented} aria-label="Executor filter">
-    {#each [{ id: null, label: 'All' }, { id: 'human', label: 'Human' }, { id: 'bot', label: 'Bot' }] as const as opt (opt.label)}
-      <button
-        type="button"
-        class={executorType === opt.id
-          ? metricsStyles.segmentedItemActive
-          : metricsStyles.segmentedItem}
-        onclick={() => void goto(buildUrl({ executorType: opt.id }))}
-      >
-        {opt.label}
-      </button>
-    {/each}
-  </div>
+  {#if compact}
+    <Select
+      items={executorItems}
+      value={[executorType ?? 'all']}
+      size="sm"
+      onValueChange={(d) => {
+        const v = d.value[0]
+        void goto(buildUrl({ executorType: v === 'human' || v === 'bot' ? v : null }))
+      }}
+      class="w-auto min-w-0"
+    >
+      <SelectTrigger aria-label="Executor filter" class={metricsStyles.selectTrigger}>
+        <SelectValue placeholder="All executors" />
+        <SelectIndicator>
+          <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
+        </SelectIndicator>
+      </SelectTrigger>
+      <SelectContent class="min-w-32">
+        {#each executorItems as item (item.value)}
+          <SelectItem {item}>
+            <SelectItemText>{item.label}</SelectItemText>
+            <SelectItemIndicator>
+              <Check class="size-3" aria-hidden="true" />
+            </SelectItemIndicator>
+          </SelectItem>
+        {/each}
+      </SelectContent>
+    </Select>
+  {:else}
+    <div class={metricsStyles.segmented} aria-label="Executor filter">
+      {#each [{ id: null, label: 'All' }, { id: 'human', label: 'Human' }, { id: 'bot', label: 'Bot' }] as const as opt (opt.label)}
+        <button
+          type="button"
+          class={executorType === opt.id
+            ? metricsStyles.segmentedItemActive
+            : metricsStyles.segmentedItem}
+          onclick={() => void goto(buildUrl({ executorType: opt.id }))}
+        >
+          {opt.label}
+        </button>
+      {/each}
+    </div>
+  {/if}
 
   <input
     type="date"
