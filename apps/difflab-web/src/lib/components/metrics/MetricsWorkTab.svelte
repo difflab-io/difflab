@@ -66,7 +66,6 @@
   // Filter, group, sort & selection state
   let groupBy = $state<WorkItemGroupBy>('issue')
   let statusFilter = $state<'all' | 'outliers' | 'bugs' | 'failed'>('all')
-  let flowFilter = $state<string>('all')
   let searchQuery = $state('')
   let sortCol = $state<'cost' | 'runs' | 'loc' | 'duration' | 'defects' | 'recent'>('cost')
   let sortDir = $state<'desc' | 'asc'>('desc')
@@ -93,9 +92,6 @@
 
   const bugCount = $derived(workItems.filter((w) => w.isBug).length)
   const failedCount = $derived(workItems.filter((w) => w.finalStatus !== 'success').length)
-  const availableFlows = $derived(
-    [...new Set(enrichedRuns.map((r) => r.flowName))].sort(),
-  )
 
   const statusSelectItems = $derived([
     { value: 'all', label: 'All statuses' },
@@ -111,18 +107,12 @@
     { value: 'run', label: 'Group: Run' },
   ]
 
-  const flowSelectItems = $derived([
-    { value: 'all', label: 'All flows' },
-    ...availableFlows.map((fn) => ({ value: fn, label: fn })),
-  ])
-
   const filteredItems = $derived.by(() => {
     const q = searchQuery.trim().toLowerCase()
     const list = workItems.filter((item) => {
       if (statusFilter === 'outliers' && !item.isOutlier) return false
       if (statusFilter === 'bugs' && !item.isBug) return false
       if (statusFilter === 'failed' && item.finalStatus === 'success') return false
-      if (flowFilter !== 'all' && !item.flowChain.some((s) => s.flowName === flowFilter)) return false
       if (q) {
         const hay = [
           item.displayRef,
@@ -197,7 +187,6 @@
 
   function clearAllFilters() {
     statusFilter = 'all'
-    flowFilter = 'all'
     searchQuery = ''
   }
 
@@ -259,9 +248,7 @@
     URL.revokeObjectURL(url)
   }
 
-  const hasActiveFilter = $derived(
-    statusFilter !== 'all' || flowFilter !== 'all' || searchQuery.trim() !== '',
-  )
+  const hasActiveFilter = $derived(statusFilter !== 'all' || searchQuery.trim() !== '')
 </script>
 
 <!-- Data Secondary Toolbar (clean compact dropdowns + search + shared filters) -->
@@ -336,36 +323,6 @@
         {/each}
       </SelectContent>
     </Select>
-
-    {#if availableFlows.length >= 2}
-      <Select
-        items={flowSelectItems}
-        value={[flowFilter]}
-        size="sm"
-        onValueChange={(d) => {
-          const v = d.value[0]
-          if (v) flowFilter = v
-        }}
-        class="w-auto min-w-0"
-      >
-        <SelectTrigger aria-label="Flow filter" class={metricsStyles.selectTrigger}>
-          <SelectValue placeholder="All flows" />
-          <SelectIndicator>
-            <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
-          </SelectIndicator>
-        </SelectTrigger>
-        <SelectContent class="min-w-32">
-          {#each flowSelectItems as item (item.value)}
-            <SelectItem {item}>
-              <SelectItemText>{item.label}</SelectItemText>
-              <SelectItemIndicator>
-                <Check class="size-3" aria-hidden="true" />
-              </SelectItemIndicator>
-            </SelectItem>
-          {/each}
-        </SelectContent>
-      </Select>
-    {/if}
   </div>
 
   <div class="flex flex-wrap items-center gap-1.5">
@@ -396,14 +353,6 @@
         <span class={metricsStyles.filterChip}>
           status: {statusFilter}
           <button type="button" class="cursor-pointer" onclick={() => (statusFilter = 'all')}>
-            <X class="size-2.5" />
-          </button>
-        </span>
-      {/if}
-      {#if flowFilter !== 'all'}
-        <span class={metricsStyles.filterChip}>
-          flow: {flowFilter}
-          <button type="button" class="cursor-pointer" onclick={() => (flowFilter = 'all')}>
             <X class="size-2.5" />
           </button>
         </span>
