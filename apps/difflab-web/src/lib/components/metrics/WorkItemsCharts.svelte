@@ -167,15 +167,15 @@
 
 {#if workItems.length > 0}
   <!-- 1. Work-Item Spend & Outlier Strip Plot -->
-  <div class={metricsStyles.chartCard}>
-    <div class={metricsStyles.chartHeader}>
-      <div class="flex min-w-0 items-center gap-2">
-        <span class={metricsStyles.chartTitle}>Work-Item Spend &amp; Outliers</span>
+  <div class={metricsStyles.chartCardPadded}>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex min-w-0 items-center gap-2.5">
+        <span class="text-xs font-semibold text-foreground">Work-Item Spend &amp; Outliers</span>
         <span class={`${metricsStyles.chartSub} truncate`}>
           {#if hoveredItem}
             {hoveredItem.displayRef} ({hoveredItem.workspaceKey}) · {fmtCurrency(hoveredItem.totalCostUsd)} · {hoveredItem.runCount} run{hoveredItem.runCount === 1 ? '' : 's'} · +{fmtCompact(hoveredItem.linesAdded)}/-{fmtCompact(hoveredItem.linesDeleted)}
           {:else}
-            P50 {fmtCurrency(summary.p50CostUsd)} · P90 {fmtCurrency(summary.p90CostUsd)} · Outlier ≥ {fmtCurrency(summary.outlierThresholdUsd)} ({summary.outlierCount}) · click to inspect
+            P50 {fmtCurrency(summary.p50CostUsd)} · P90 {fmtCurrency(summary.p90CostUsd)} · Outlier ≥ {fmtCurrency(summary.outlierThresholdUsd)} ({summary.outlierCount})
           {/if}
         </span>
       </div>
@@ -184,7 +184,7 @@
         {#each topOutliers as top (top.key)}
           <button
             type="button"
-            class="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-muted/40 px-1.5 py-0.5 text-foreground hover:bg-accent"
+            class="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border/60 bg-muted/40 px-2 py-0.5 text-foreground hover:bg-accent"
             onmouseenter={() => handleEnter(top)}
             onmouseleave={handleLeave}
             onclick={() => onSelectItem(top)}
@@ -202,7 +202,7 @@
       </div>
     </div>
 
-    <div class={metricsStyles.chartBody}>
+    <div>
       <svg viewBox={`0 0 ${BW} ${BH}`} class="h-24 w-full">
         {#each stripTicks as tick (tick)}
           {@const x = costStripX(tick)}
@@ -318,11 +318,11 @@
   </div>
 
   <!-- 2. ROI Quadrant + Churn vs Cost side-by-side -->
-  <div class="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+  <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
     <!-- ROI Quadrant (Total Cost vs LOC) -->
-    <div class={metricsStyles.chartCard}>
-      <div class={metricsStyles.chartHeader}>
-        <span class={metricsStyles.chartTitle}>Work-Item ROI Quadrant (Cost vs. LOC)</span>
+    <div class={metricsStyles.chartCardPadded}>
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-semibold text-foreground">Work-Item ROI Quadrant (Cost vs. LOC)</span>
         <div class="flex items-center gap-1.5">
           <span class={metricsStyles.chartSub}>Size = runs</span>
           <div class={metricsStyles.segmented}>
@@ -348,7 +348,7 @@
         </div>
       </div>
 
-      <div class={metricsStyles.chartBody}>
+      <div>
         <svg viewBox={`0 0 ${AW} ${AH}`} class="h-52 w-full">
           <rect
             x={roiP75X}
@@ -484,9 +484,9 @@
     </div>
 
     <!-- Churn vs Cost (Run-Count Bands) -->
-    <div class={metricsStyles.chartCard}>
-      <div class={metricsStyles.chartHeader}>
-        <span class={metricsStyles.chartTitle}>Work-Item Churn vs. Cost</span>
+    <div class={metricsStyles.chartCardPadded}>
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-semibold text-foreground">Work-Item Churn vs. Cost</span>
         <span class={metricsStyles.chartSub}>
           {#if selectedBand}
             Highlighting {selectedBand} runs · click band to reset
@@ -496,7 +496,7 @@
         </span>
       </div>
 
-      <div class={metricsStyles.chartBody}>
+      <div>
         <svg viewBox={`0 0 ${CW} ${CH}`} class="h-52 w-full">
           {#each stripTicks as tick (tick)}
             {@const x = churnX(tick)}

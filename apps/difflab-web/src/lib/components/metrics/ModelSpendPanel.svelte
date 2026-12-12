@@ -62,9 +62,9 @@
 </script>
 
 {#if rows.length > 0}
-  <div class={metricsStyles.chartCard}>
-    <div class={metricsStyles.chartHeader}>
-      <span class={metricsStyles.chartTitle}>Model Usage &amp; Spend</span>
+  <div class={metricsStyles.chartCardPadded}>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <span class="text-xs font-semibold text-foreground">Model Usage &amp; Spend</span>
       <span class={metricsStyles.chartSub}>
         {#if sliceLabel}
           Stacked spend by {sliceLabel} · priced from model token rates
@@ -78,7 +78,7 @@
 
     {#if sliceBy === 'off'}
       <!-- Aggregate view: Donut/Pie chart + compact model table -->
-      <div class="grid grid-cols-1 items-center gap-3 px-3 pb-3 pt-1 md:grid-cols-[152px_1fr]">
+      <div class="grid grid-cols-1 items-center gap-6 md:grid-cols-[164px_1fr]">
         <div class="flex items-center justify-center">
           <svg viewBox="0 0 136 136" class="size-34 shrink-0" role="img" aria-label="Model spend share pie chart">
             <circle
