@@ -8,10 +8,11 @@
     SelectItemIndicator,
     SelectItemText,
     SelectTrigger,
-    SelectValue,
   } from '@cloudvoyant/helical-svelte'
-  import { Check, ChevronDown } from 'lucide-svelte'
+  import { Bot, Check, ChevronDown, User, UserCheck, Users } from 'lucide-svelte'
   import { metricsStyles } from './styles.js'
+
+  type ActorValue = 'all' | 'mine' | 'human' | 'bot'
 
   type Props = {
     owner: string
@@ -25,7 +26,6 @@
     executorType?: 'human' | 'bot' | null
     mine?: boolean
     slice?: string | null
-    compact?: boolean
   }
 
   let {
@@ -40,7 +40,6 @@
     executorType = null,
     mine = false,
     slice = null,
-    compact = false,
   }: Props = $props()
 
   let fromDate = $state('')
@@ -57,11 +56,20 @@
       : `/${encodeURIComponent(owner)}/metrics`,
   )
 
-  const executorItems = [
-    { value: 'all', label: 'All executors' },
-    { value: 'human', label: 'Human' },
-    { value: 'bot', label: 'Bot' },
+  const activeActor = $derived<ActorValue>(
+    mine ? 'mine' : executorType === 'human' ? 'human' : executorType === 'bot' ? 'bot' : 'all',
+  )
+
+  const actorItems: Array<{ value: ActorValue; label: string }> = [
+    { value: 'all', label: 'All' },
+    { value: 'mine', label: 'Mine' },
+    { value: 'human', label: 'Humans' },
+    { value: 'bot', label: 'Bots' },
   ]
+
+  const activeActorLabel = $derived(
+    actorItems.find((i) => i.value === activeActor)?.label ?? 'All',
+  )
 
   function buildUrl(overrides: Record<string, string | null | undefined>): string {
     const params = new URLSearchParams()
@@ -82,69 +90,69 @@
     const qs = params.toString()
     return qs ? `${basePath}?${qs}` : basePath
   }
+
+  function handleActorChange(next: string | undefined) {
+    if (next === 'mine') {
+      void goto(buildUrl({ mine: 'true', executorType: null }))
+    } else if (next === 'human') {
+      void goto(buildUrl({ mine: null, executorType: 'human' }))
+    } else if (next === 'bot') {
+      void goto(buildUrl({ mine: null, executorType: 'bot' }))
+    } else {
+      void goto(buildUrl({ mine: null, executorType: null }))
+    }
+  }
 </script>
 
 <div class="flex flex-wrap items-center gap-1.5">
-  <div class={metricsStyles.segmented} aria-label="Attribution filter">
-    <button
-      type="button"
-      class={!mine ? metricsStyles.segmentedItemActive : metricsStyles.segmentedItem}
-      onclick={() => void goto(buildUrl({ mine: null }))}
+  <Select
+    items={actorItems}
+    value={[activeActor]}
+    size="sm"
+    onValueChange={(d) => handleActorChange(d.value[0])}
+    class="w-auto min-w-0"
+  >
+    <SelectTrigger
+      aria-label="Filter by actor"
+      title="Filter by actor (team, mine, humans, bots)"
+      class={metricsStyles.selectTrigger}
     >
-      Team
-    </button>
-    <button
-      type="button"
-      class={mine ? metricsStyles.segmentedItemActive : metricsStyles.segmentedItem}
-      onclick={() => void goto(buildUrl({ mine: 'true' }))}
-    >
-      Mine
-    </button>
-  </div>
-
-  {#if compact}
-    <Select
-      items={executorItems}
-      value={[executorType ?? 'all']}
-      size="sm"
-      onValueChange={(d) => {
-        const v = d.value[0]
-        void goto(buildUrl({ executorType: v === 'human' || v === 'bot' ? v : null }))
-      }}
-      class="w-auto min-w-0"
-    >
-      <SelectTrigger aria-label="Executor filter" class={metricsStyles.selectTrigger}>
-        <SelectValue placeholder="All executors" />
-        <SelectIndicator>
-          <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
-        </SelectIndicator>
-      </SelectTrigger>
-      <SelectContent class="min-w-32">
-        {#each executorItems as item (item.value)}
-          <SelectItem {item}>
+      {#if activeActor === 'mine'}
+        <User class="size-3 text-muted-foreground" aria-hidden="true" />
+      {:else if activeActor === 'human'}
+        <UserCheck class="size-3 text-muted-foreground" aria-hidden="true" />
+      {:else if activeActor === 'bot'}
+        <Bot class="size-3 text-muted-foreground" aria-hidden="true" />
+      {:else}
+        <Users class="size-3 text-muted-foreground" aria-hidden="true" />
+      {/if}
+      <span>{activeActorLabel}</span>
+      <SelectIndicator>
+        <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
+      </SelectIndicator>
+    </SelectTrigger>
+    <SelectContent class="min-w-32">
+      {#each actorItems as item (item.value)}
+        <SelectItem {item}>
+          <span class="inline-flex items-center gap-1.5">
+            {#if item.value === 'mine'}
+              <User class="size-3 text-muted-foreground" aria-hidden="true" />
+            {:else if item.value === 'human'}
+              <UserCheck class="size-3 text-muted-foreground" aria-hidden="true" />
+            {:else if item.value === 'bot'}
+              <Bot class="size-3 text-muted-foreground" aria-hidden="true" />
+            {:else}
+              <Users class="size-3 text-muted-foreground" aria-hidden="true" />
+            {/if}
             <SelectItemText>{item.label}</SelectItemText>
-            <SelectItemIndicator>
-              <Check class="size-3" aria-hidden="true" />
-            </SelectItemIndicator>
-          </SelectItem>
-        {/each}
-      </SelectContent>
-    </Select>
-  {:else}
-    <div class={metricsStyles.segmented} aria-label="Executor filter">
-      {#each [{ id: null, label: 'All' }, { id: 'human', label: 'Human' }, { id: 'bot', label: 'Bot' }] as const as opt (opt.label)}
-        <button
-          type="button"
-          class={executorType === opt.id
-            ? metricsStyles.segmentedItemActive
-            : metricsStyles.segmentedItem}
-          onclick={() => void goto(buildUrl({ executorType: opt.id }))}
-        >
-          {opt.label}
-        </button>
+          </span>
+          <SelectItemIndicator>
+            <Check class="size-3" aria-hidden="true" />
+          </SelectItemIndicator>
+        </SelectItem>
       {/each}
-    </div>
-  {/if}
+    </SelectContent>
+  </Select>
 
   <input
     type="date"

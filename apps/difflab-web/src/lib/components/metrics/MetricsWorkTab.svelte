@@ -8,17 +8,24 @@
     SelectItemIndicator,
     SelectItemText,
     SelectTrigger,
-    SelectValue,
   } from '@cloudvoyant/helical-svelte'
   import {
     AlertTriangle,
+    Bug,
     Check,
     CheckCircle2,
     ChevronDown,
     ChevronRight,
+    CircleDashed,
+    CircleDot,
+    CircleX,
     Download,
     ExternalLink,
+    GitBranch,
+    GitPullRequest,
+    Play,
     Search,
+    TrendingUp,
     X,
     XCircle,
   } from 'lucide-svelte'
@@ -94,18 +101,22 @@
   const failedCount = $derived(workItems.filter((w) => w.finalStatus !== 'success').length)
 
   const statusSelectItems = $derived([
-    { value: 'all', label: 'All statuses' },
-    { value: 'outliers', label: `Outliers (${summary.outlierCount})` },
-    { value: 'bugs', label: `Bugs (${bugCount})` },
-    { value: 'failed', label: `Failed (${failedCount})` },
+    { value: 'all', label: 'All statuses', count: null as number | null },
+    { value: 'outliers', label: 'Outliers', count: summary.outlierCount },
+    { value: 'bugs', label: 'Bugs', count: bugCount },
+    { value: 'failed', label: 'Failed', count: failedCount },
   ])
 
-  const groupByItems: Array<{ value: WorkItemGroupBy; label: string }> = [
-    { value: 'issue', label: 'Group: Issue' },
-    { value: 'pr', label: 'Group: PR' },
-    { value: 'branch', label: 'Group: Branch' },
-    { value: 'run', label: 'Group: Run' },
+  const groupByItems: Array<{ value: WorkItemGroupBy; label: string; menuLabel: string }> = [
+    { value: 'issue', label: 'Issues', menuLabel: 'Issues' },
+    { value: 'pr', label: 'PRs', menuLabel: 'Pull Requests' },
+    { value: 'branch', label: 'Branches', menuLabel: 'Branches' },
+    { value: 'run', label: 'Runs', menuLabel: 'Runs' },
   ]
+
+  const activeGroupLabel = $derived(
+    groupByItems.find((i) => i.value === groupBy)?.label ?? 'Issues',
+  )
 
   const filteredItems = $derived.by(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -251,7 +262,7 @@
   const hasActiveFilter = $derived(statusFilter !== 'all' || searchQuery.trim() !== '')
 </script>
 
-<!-- Data Secondary Toolbar (clean compact dropdowns + search + shared filters) -->
+<!-- Data Secondary Toolbar (icon-driven dropdowns + search + unified Actor filter) -->
 <div class={metricsStyles.secondaryToolbar}>
   <div class="flex flex-wrap items-center gap-1.5">
     <div class="relative">
@@ -265,34 +276,7 @@
       />
     </div>
 
-    <Select
-      items={statusSelectItems}
-      value={[statusFilter]}
-      size="sm"
-      onValueChange={(d) => {
-        const v = d.value[0]
-        if (v === 'all' || v === 'outliers' || v === 'bugs' || v === 'failed') statusFilter = v
-      }}
-      class="w-auto min-w-0"
-    >
-      <SelectTrigger aria-label="Status filter" class={metricsStyles.selectTrigger}>
-        <SelectValue placeholder="All statuses" />
-        <SelectIndicator>
-          <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
-        </SelectIndicator>
-      </SelectTrigger>
-      <SelectContent class="min-w-36">
-        {#each statusSelectItems as item (item.value)}
-          <SelectItem {item}>
-            <SelectItemText>{item.label}</SelectItemText>
-            <SelectItemIndicator>
-              <Check class="size-3" aria-hidden="true" />
-            </SelectItemIndicator>
-          </SelectItem>
-        {/each}
-      </SelectContent>
-    </Select>
-
+    <!-- Grouping selector: dynamic entity icon + short plural label -->
     <Select
       items={groupByItems}
       value={[groupBy]}
@@ -306,16 +290,103 @@
       }}
       class="w-auto min-w-0"
     >
-      <SelectTrigger aria-label="Group by" class={metricsStyles.selectTrigger}>
-        <SelectValue placeholder="Group: Issue" />
+      <SelectTrigger aria-label="Group by" title="Group rows by" class={metricsStyles.selectTrigger}>
+        {#if groupBy === 'pr'}
+          <GitPullRequest class="size-3 text-muted-foreground" aria-hidden="true" />
+        {:else if groupBy === 'branch'}
+          <GitBranch class="size-3 text-muted-foreground" aria-hidden="true" />
+        {:else if groupBy === 'run'}
+          <Play class="size-3 text-muted-foreground" aria-hidden="true" />
+        {:else}
+          <CircleDot class="size-3 text-muted-foreground" aria-hidden="true" />
+        {/if}
+        <span>{activeGroupLabel}</span>
         <SelectIndicator>
           <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
         </SelectIndicator>
       </SelectTrigger>
-      <SelectContent class="min-w-32">
+      <SelectContent class="min-w-36">
         {#each groupByItems as item (item.value)}
           <SelectItem {item}>
-            <SelectItemText>{item.label}</SelectItemText>
+            <span class="inline-flex items-center gap-1.5">
+              {#if item.value === 'pr'}
+                <GitPullRequest class="size-3 text-muted-foreground" aria-hidden="true" />
+              {:else if item.value === 'branch'}
+                <GitBranch class="size-3 text-muted-foreground" aria-hidden="true" />
+              {:else if item.value === 'run'}
+                <Play class="size-3 text-muted-foreground" aria-hidden="true" />
+              {:else}
+                <CircleDot class="size-3 text-muted-foreground" aria-hidden="true" />
+              {/if}
+              <SelectItemText>{item.menuLabel}</SelectItemText>
+            </span>
+            <SelectItemIndicator>
+              <Check class="size-3" aria-hidden="true" />
+            </SelectItemIndicator>
+          </SelectItem>
+        {/each}
+      </SelectContent>
+    </Select>
+
+    <!-- Status filter: dynamic icon + urgency color + count when filtered -->
+    <Select
+      items={statusSelectItems}
+      value={[statusFilter]}
+      size="sm"
+      onValueChange={(d) => {
+        const v = d.value[0]
+        if (v === 'all' || v === 'outliers' || v === 'bugs' || v === 'failed') statusFilter = v
+      }}
+      class="w-auto min-w-0"
+    >
+      <SelectTrigger
+        aria-label="Filter by status"
+        title="Filter by status"
+        class={`${metricsStyles.selectTrigger} ${
+          statusFilter === 'outliers'
+            ? 'border-amber-500/40 text-amber-500 dark:text-amber-400'
+            : statusFilter === 'bugs' || statusFilter === 'failed'
+              ? 'border-rose-500/40 text-rose-500 dark:text-rose-400'
+              : ''
+        }`}
+      >
+        {#if statusFilter === 'outliers'}
+          <TrendingUp class="size-3" aria-hidden="true" />
+          <span class="tabular-nums">{summary.outlierCount}</span>
+        {:else if statusFilter === 'bugs'}
+          <Bug class="size-3" aria-hidden="true" />
+          <span class="tabular-nums">{bugCount}</span>
+        {:else if statusFilter === 'failed'}
+          <CircleX class="size-3" aria-hidden="true" />
+          <span class="tabular-nums">{failedCount}</span>
+        {:else}
+          <CircleDashed class="size-3 text-muted-foreground" aria-hidden="true" />
+          <span>All</span>
+        {/if}
+        <SelectIndicator>
+          <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
+        </SelectIndicator>
+      </SelectTrigger>
+      <SelectContent class="min-w-36">
+        {#each statusSelectItems as item (item.value)}
+          <SelectItem {item}>
+            <span class="inline-flex items-center gap-1.5">
+              {#if item.value === 'outliers'}
+                <TrendingUp class="size-3 text-amber-500" aria-hidden="true" />
+              {:else if item.value === 'bugs'}
+                <Bug class="size-3 text-rose-500" aria-hidden="true" />
+              {:else if item.value === 'failed'}
+                <CircleX class="size-3 text-rose-500" aria-hidden="true" />
+              {:else}
+                <CircleDashed class="size-3 text-muted-foreground" aria-hidden="true" />
+              {/if}
+              <SelectItemText>{item.label}</SelectItemText>
+              {#if item.count !== null}
+                <span class="ml-1 font-mono text-[10px] text-muted-foreground tabular-nums">
+                  {item.count}
+                </span>
+              {/if}
+            </span>
             <SelectItemIndicator>
               <Check class="size-3" aria-hidden="true" />
             </SelectItemIndicator>
@@ -337,11 +408,15 @@
       orgCreatedAt={metrics.orgCreatedAt}
       {executorType}
       {mine}
-      compact={true}
     />
-    <button type="button" class={metricsStyles.exportLink} onclick={exportFilteredCsv}>
+    <button
+      type="button"
+      aria-label="Export CSV"
+      title="Export filtered rows as CSV"
+      class={`${metricsStyles.exportLink} px-1.5`}
+      onclick={exportFilteredCsv}
+    >
       <Download class="size-3" aria-hidden="true" />
-      CSV
     </button>
   </div>
 </div>

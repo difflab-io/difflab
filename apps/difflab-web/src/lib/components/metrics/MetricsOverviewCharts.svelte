@@ -1,6 +1,24 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
-  import { Download, Info } from 'lucide-svelte'
+  import {
+    Select,
+    SelectContent,
+    SelectIndicator,
+    SelectItem,
+    SelectItemIndicator,
+    SelectItemText,
+    SelectTrigger,
+  } from '@cloudvoyant/helical-svelte'
+  import {
+    Building2,
+    Check,
+    ChevronDown,
+    Download,
+    FolderGit2,
+    Info,
+    Layers,
+    Workflow,
+  } from 'lucide-svelte'
   import type { MetricsApiPayload } from '$lib/server/metrics/service.js'
   import {
     bucketLaborSaved,
@@ -128,6 +146,18 @@
         : sliceBy === 'flow' && canSliceFlow
           ? 'flow'
           : 'off',
+  )
+  const sliceSelectItems = $derived.by(() => {
+    const items: Array<{ value: 'off' | 'workspace' | 'repo' | 'flow'; label: string }> = [
+      { value: 'off', label: 'All' },
+    ]
+    if (canSliceWorkspace) items.push({ value: 'workspace', label: 'Workspace' })
+    if (canSliceRepo) items.push({ value: 'repo', label: 'Repo' })
+    if (canSliceFlow) items.push({ value: 'flow', label: 'Flow' })
+    return items
+  })
+  const activeSliceLabel = $derived(
+    sliceSelectItems.find((i) => i.value === effectiveSliceBy)?.label ?? 'All',
   )
   const childGroupBy = $derived<'workspace' | 'repo' | 'flow'>(
     effectiveSliceBy === 'flow'
@@ -460,71 +490,68 @@
   }
 </script>
 
-<!-- 1. Analytics Secondary Toolbar (docked flush under topnav, matching Reviews/Flows) -->
+<!-- 1. Analytics Secondary Toolbar (docked flush under topnav, icon-driven) -->
 <div class={metricsStyles.secondaryToolbar}>
-  <div class="flex flex-wrap items-center gap-2.5">
-    {#if canSliceWorkspace || canSliceRepo || canSliceFlow}
-      <span class="font-mono text-[11px] text-muted-foreground">Slice by</span>
-      <div class={metricsStyles.segmented}>
-        <button
-          type="button"
-          class={effectiveSliceBy === 'off'
-            ? metricsStyles.segmentedItemActive
-            : metricsStyles.segmentedItem}
-          onclick={() => {
-            sliceBy = 'off'
+  <div class="flex flex-wrap items-center gap-2">
+    {#if sliceSelectItems.length > 1}
+      <Select
+        items={sliceSelectItems}
+        value={[effectiveSliceBy]}
+        size="sm"
+        onValueChange={(d) => {
+          const v = d.value[0]
+          if (v === 'off' || v === 'workspace' || v === 'repo' || v === 'flow') {
+            sliceBy = v
             hoveredSeries = null
-          }}
+          }
+        }}
+        class="w-auto min-w-0"
+      >
+        <SelectTrigger
+          aria-label="Slice charts by"
+          title="Slice charts by dimension"
+          class={metricsStyles.selectTrigger}
         >
-          All
-        </button>
-        {#if canSliceWorkspace}
-          <button
-            type="button"
-            class={effectiveSliceBy === 'workspace'
-              ? metricsStyles.segmentedItemActive
-              : metricsStyles.segmentedItem}
-            onclick={() => {
-              sliceBy = 'workspace'
-              hoveredSeries = null
-            }}
-          >
-            Workspace
-          </button>
-        {/if}
-        {#if canSliceRepo}
-          <button
-            type="button"
-            class={effectiveSliceBy === 'repo'
-              ? metricsStyles.segmentedItemActive
-              : metricsStyles.segmentedItem}
-            onclick={() => {
-              sliceBy = 'repo'
-              hoveredSeries = null
-            }}
-          >
-            Repo
-          </button>
-        {/if}
-        {#if canSliceFlow}
-          <button
-            type="button"
-            class={effectiveSliceBy === 'flow'
-              ? metricsStyles.segmentedItemActive
-              : metricsStyles.segmentedItem}
-            onclick={() => {
-              sliceBy = 'flow'
-              hoveredSeries = null
-            }}
-          >
-            Flow
-          </button>
-        {/if}
-      </div>
+          {#if effectiveSliceBy === 'workspace'}
+            <Building2 class="size-3 text-muted-foreground" aria-hidden="true" />
+          {:else if effectiveSliceBy === 'repo'}
+            <FolderGit2 class="size-3 text-muted-foreground" aria-hidden="true" />
+          {:else if effectiveSliceBy === 'flow'}
+            <Workflow class="size-3 text-muted-foreground" aria-hidden="true" />
+          {:else}
+            <Layers class="size-3 text-muted-foreground" aria-hidden="true" />
+          {/if}
+          <span>{activeSliceLabel}</span>
+          <SelectIndicator>
+            <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
+          </SelectIndicator>
+        </SelectTrigger>
+        <SelectContent class="min-w-36">
+          {#each sliceSelectItems as item (item.value)}
+            <SelectItem {item}>
+              <span class="inline-flex items-center gap-1.5">
+                {#if item.value === 'workspace'}
+                  <Building2 class="size-3 text-muted-foreground" aria-hidden="true" />
+                {:else if item.value === 'repo'}
+                  <FolderGit2 class="size-3 text-muted-foreground" aria-hidden="true" />
+                {:else if item.value === 'flow'}
+                  <Workflow class="size-3 text-muted-foreground" aria-hidden="true" />
+                {:else}
+                  <Layers class="size-3 text-muted-foreground" aria-hidden="true" />
+                {/if}
+                <SelectItemText>{item.label}</SelectItemText>
+              </span>
+              <SelectItemIndicator>
+                <Check class="size-3" aria-hidden="true" />
+              </SelectItemIndicator>
+            </SelectItem>
+          {/each}
+        </SelectContent>
+      </Select>
     {/if}
   </div>
 
-  <div class="flex flex-wrap items-center gap-2">
+  <div class="flex flex-wrap items-center gap-1.5">
     <MetricsFilterControls
       {owner}
       {workspaceKey}
@@ -538,10 +565,11 @@
       {mine}
       slice={effectiveSliceBy}
     />
-    <div class={metricsStyles.segmented} aria-label="Chart interval">
-      {#each [{ id: 'week', label: 'W' }, { id: 'month', label: 'M' }, { id: 'year', label: 'Y' }] as const as g (g.id)}
+    <div class={metricsStyles.segmented} aria-label="Chart interval" title="Bucket interval">
+      {#each [{ id: 'week', label: 'W', title: 'Weekly' }, { id: 'month', label: 'M', title: 'Monthly' }, { id: 'year', label: 'Y', title: 'Yearly' }] as const as g (g.id)}
         <button
           type="button"
+          title={g.title}
           class={metrics.granularity === g.id
             ? metricsStyles.segmentedItemActive
             : metricsStyles.segmentedItem}
@@ -551,9 +579,14 @@
         </button>
       {/each}
     </div>
-    <a href={buildAggregateCsvHref()} download class={metricsStyles.exportLink}>
+    <a
+      href={buildAggregateCsvHref()}
+      download
+      aria-label="Export CSV"
+      title="Export CSV"
+      class={`${metricsStyles.exportLink} px-1.5`}
+    >
       <Download class="size-3" aria-hidden="true" />
-      CSV
     </a>
   </div>
 </div>
