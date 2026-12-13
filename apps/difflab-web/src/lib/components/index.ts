@@ -29,4 +29,12 @@ export { LandingPage, type LandingPageProps } from './landing/index.js'
 export { MetricsDashboard, MetricsTopbarControls, metricsStyles } from './metrics/index.js'
 export { PlanDetail, PlanListItem } from './plans/index.js'
 export { ReviewDetail, ReviewListItem } from './reviews/index.js'
+export {
+  ActiveSandboxesCard,
+  ConnectedWorkstationsCard,
+  SandboxesTopbarControls,
+  WebhookListenersCard,
+  WorkstationConfigCard,
+  sandboxesStyles,
+} from './sandboxes/index.js'
 export { WorkspaceSettingsDialog } from './workspace-settings/index.js'

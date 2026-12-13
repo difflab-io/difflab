@@ -226,7 +226,7 @@ describe('Given an active user sandbox (converged state)', () => {
   it('signs a short-lived OpenSSH Ed25519 certificate and pins the host key', () => {
     expect(herdrHandle.transport.signedUserCert).toMatch(/^ssh-ed25519-cert-v01@openssh\.com /)
     expect(herdrHandle.transport.hostPublicKey).toContain('AAAAC3NzaC1lZDI1NTE5AAAAIPinnedHostKey')
-    expect(herdrHandle.mux.attachCommand).toContain('herdr attach --session')
+    expect(herdrHandle.mux.attachCommand).toContain('herdr session attach')
   })
 
   it('reuses the same sandbox when re-acquired with another mux backend', () => {

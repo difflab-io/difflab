@@ -6,6 +6,7 @@ import { createAuthProvider, type AuthProvider } from './auth/index.js'
 import { remoteStore, type RemoteStore } from 'difflab-storage/remote'
 
 // Constants -------------------------------------------------------------------
+const WEB_RUNTIME_SYMBOL = Symbol.for('difflab.webRuntime')
 export const API_VERSION = '0.18.0'
 /** @deprecated Legacy date-based API version from v0.17.0 (removed in DIFF-333). */
 export const LEGACY_API_VERSION = '2026-11-01'
@@ -38,7 +39,6 @@ export type WebRuntime = {
 }
 
 // API -------------------------------------------------------------------------
-let cachedRuntime: WebRuntime | null = null
 let loggerConfigured = false
 
 /** Lazily initialize and return the `WebRuntime` for the current process environment. */
@@ -50,6 +50,8 @@ export function getWebRuntime(env: NodeJS.ProcessEnv = process.env): WebRuntime 
     })
     loggerConfigured = true
   }
+  const host = globalThis as Record<PropertyKey, unknown>
+  let cachedRuntime = (host[WEB_RUNTIME_SYMBOL] as WebRuntime | null | undefined) ?? null
   if (!cachedRuntime) {
     const config = loadDifflabConfig({ env })
     const authProvider = createAuthProvider(config)
@@ -118,6 +120,7 @@ export function getWebRuntime(env: NodeJS.ProcessEnv = process.env): WebRuntime 
         await db?.close()
       },
     }
+    host[WEB_RUNTIME_SYMBOL] = cachedRuntime
   }
   return cachedRuntime
 }
@@ -137,7 +140,8 @@ export async function ensureWebStartupReady(env: NodeJS.ProcessEnv = process.env
 
 /** Reset cached runtime state (intended for tests). */
 export async function resetWebRuntime(): Promise<void> {
-  const current = cachedRuntime
-  cachedRuntime = null
+  const host = globalThis as Record<PropertyKey, unknown>
+  const current = (host[WEB_RUNTIME_SYMBOL] as WebRuntime | null | undefined) ?? null
+  host[WEB_RUNTIME_SYMBOL] = null
   await current?.close()
 }
