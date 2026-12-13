@@ -1,21 +1,64 @@
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { resolveDifflabPaths } from 'difflab-config'
+import {
+  defaultUserConfig,
+  readUserConfig,
+  resolveDifflabPaths,
+  userConfigPath,
+  writeUserConfig,
+  type CodingHarnessKind,
+  type UserConfig,
+} from 'difflab-config'
+import type { MuxBackend } from 'difflab-db'
 import { TemplateService } from 'difflab-templates/service'
 import { lstatOrNull } from 'utils/fsx'
 import { probeCommandVersion } from 'utils/processx'
 import { HarnessHookService } from '../services/harness-hooks.js'
+import {
+  BUNDLED_DEFAULT_FLOWS,
+  DEFAULT_FLOW_NAMES,
+  renderRemoteDelegationHook,
+  renderWorktreeHook,
+} from './defaults.js'
 
 // Constants -------------------------------------------------------------------
 const MIN_BUN_VERSION = [1, 4, 2] as const
 const PREFERENCE_HOOKS = ['on-request-worktree', 'on-remote-delegation'] as const
 const OPTIONAL_HOOKS = ['on-merge'] as const
+const SUPPORTED_MUX_BINARIES = ['herdr', 'tmux'] as const
+const SUPPORTED_AGENT_BINARIES = [
+  ['agy', 'agy'],
+  ['claude', 'claude'],
+  ['codex', 'codex'],
+  ['opencode', 'opencode'],
+  ['pi', 'pi'],
+  ['cursor', 'cursor-agent'],
+] as const
 
 // Types -----------------------------------------------------------------------
 /** Options for running the non-mutating `difflab setup` report. */
 export type SetupReportOptions = {
-  home?: string
-  env?: NodeJS.ProcessEnv
-  templateService?: TemplateService
+  readonly home?: string
+  readonly env?: NodeJS.ProcessEnv
+  readonly templateService?: TemplateService
+}
+
+/** Options for mutating `difflab setup --install`. */
+export type SetupInstallOptions = SetupReportOptions & {
+  readonly mux?: MuxBackend
+  readonly agent?: CodingHarnessKind
+  readonly maxConcurrency?: number
+  readonly projectsDir?: string
+  readonly flows?: boolean
+  readonly hooks?: boolean
+  readonly force?: boolean
+}
+
+/** Summary returned by `runSetupInstall`. */
+export type SetupInstallResult = {
+  readonly configPath: string
+  readonly written: string[]
+  readonly skipped: string[]
 }
 
 // API -------------------------------------------------------------------------
@@ -60,6 +103,36 @@ export async function runSetupReport(
     write('  [missing] gh or glab (install gh or glab for remote PR and dispatch workflows)')
   }
 
+  const detectedMux = SUPPORTED_MUX_BINARIES.filter((tool) =>
+    Boolean(probeCommandVersion(tool, env)),
+  )
+  write('Mux Tools:')
+  if (detectedMux.length > 0) {
+    write(`  [ok] ${detectedMux.join(', ')}`)
+  } else {
+    write('  [optional] none detected (install herdr or tmux for dedicated difflab-flows sessions)')
+  }
+
+  const detectedAgents = SUPPORTED_AGENT_BINARIES.filter(([, bin]) =>
+    Boolean(probeCommandVersion(bin, env)),
+  ).map(([name]) => name)
+  write('Coding Agents:')
+  if (detectedAgents.length > 0) {
+    write(`  [ok] ${detectedAgents.join(', ')}`)
+  } else {
+    write('  [optional] none detected (install agy, claude, codex, opencode, pi, or cursor-agent)')
+  }
+
+  write('Config:')
+  const cfgPath = userConfigPath(root)
+  const cfgStat = await lstatOrNull(cfgPath)
+  if (cfgStat?.isFile()) {
+    write(`  [ok] ${cfgPath}`)
+  } else {
+    hasMissing = true
+    write(`  [missing] ${cfgPath} (run \`difflab setup --install\` to create config.yaml)`)
+  }
+
   write('Templates:')
   const templateService = options.templateService ?? new TemplateService({ home: options.home })
   const templates = await templateService.inspectTemplates()
@@ -76,6 +149,18 @@ export async function runSetupReport(
       write(
         `  [outdated] ${templates.directory} (${templates.outdated.length} differ from bundled templates: ${templates.outdated.join(', ')})`,
       )
+    }
+  }
+
+  write('Default Flows:')
+  for (const flowName of DEFAULT_FLOW_NAMES) {
+    const flowPath = join(root, 'flows', `${flowName}.md`)
+    const entry = await lstatOrNull(flowPath)
+    if (entry?.isFile()) {
+      write(`  [ok] ${flowName} (${flowPath})`)
+    } else {
+      hasMissing = true
+      write(`  [missing] ${flowName} (${flowPath})`)
     }
   }
 
@@ -161,6 +246,109 @@ export async function runSetupReport(
   } else {
     write('Difflab machine setup is ready.')
   }
+}
+
+/** Install or update `$DIFFLAB_HOME/config.yaml`, bundled templates, default flows, and mux/agent hooks safely. */
+export async function runSetupInstall(
+  write: (message: string) => void,
+  options: SetupInstallOptions = {},
+): Promise<SetupInstallResult> {
+  const env = options.env ?? process.env
+  const paths = resolveDifflabPaths(options.home, env)
+  const root = paths.root
+  const force = options.force === true
+  const installAll = !options.flows && !options.hooks
+  const installFlows = installAll || options.flows === true
+  const installHooks = installAll || options.hooks === true
+
+  const written: string[] = []
+  const skipped: string[] = []
+
+  // 1. Unpack bundled templates (idempotent; TemplateService preserves customized files).
+  const templateService = options.templateService ?? new TemplateService({ home: options.home })
+  await templateService.listTemplates()
+
+  // 2. Write or update $DIFFLAB_HOME/config.yaml.
+  const currentConfig = await readUserConfig(root, { env }).catch(() => defaultUserConfig())
+  const mux: MuxBackend = options.mux ?? currentConfig.runner.mux
+  const agent: CodingHarnessKind = options.agent ?? currentConfig.runner.agent
+  const maxConcurrency = options.maxConcurrency ?? currentConfig.runner.maxConcurrency
+  const projectsDir = options.projectsDir ?? currentConfig.runner.projectsDir
+
+  const nextConfig: UserConfig = {
+    ...currentConfig,
+    runner: {
+      ...currentConfig.runner,
+      mux,
+      agent,
+      maxConcurrency,
+      projectsDir,
+    },
+    harnesses: {
+      ...currentConfig.harnesses,
+      default: agent,
+    },
+  }
+  const cfgPath = userConfigPath(root)
+  await writeUserConfig(root, nextConfig)
+  written.push(cfgPath)
+  write(`[written] ${cfgPath}`)
+
+  // 3. Install bundled default flows (autoreview.md, autoaddress.md).
+  if (installFlows) {
+    const flowsDir = join(root, 'flows')
+    await mkdir(flowsDir, { recursive: true })
+    for (const flowName of DEFAULT_FLOW_NAMES) {
+      const target = join(flowsDir, `${flowName}.md`)
+      const exists = Boolean(await lstatOrNull(target))
+      if (exists && !force) {
+        skipped.push(target)
+        write(`[skipped] ${target} (exists; pass --force to overwrite)`)
+        continue
+      }
+      await writeFile(target, BUNDLED_DEFAULT_FLOWS[flowName], 'utf8')
+      written.push(target)
+      write(`[written] ${target}`)
+    }
+  }
+
+  // 4. Generate tailored HOOK.md files for the chosen mux and coding agent.
+  if (installHooks) {
+    const hookFiles: Array<[string, string]> = [
+      [
+        join(root, 'hooks', 'on-request-worktree', 'HOOK.md'),
+        renderWorktreeHook({
+          mux,
+          agent,
+          session: nextConfig.runner.session,
+          projectsDir,
+        }),
+      ],
+      [
+        join(root, 'hooks', 'on-remote-delegation', 'HOOK.md'),
+        renderRemoteDelegationHook({
+          mux,
+          agent,
+          session: nextConfig.runner.session,
+          projectsDir,
+        }),
+      ],
+    ]
+    for (const [target, content] of hookFiles) {
+      const exists = Boolean(await lstatOrNull(target))
+      if (exists && !force) {
+        skipped.push(target)
+        write(`[skipped] ${target} (exists; pass --force to overwrite)`)
+        continue
+      }
+      await mkdir(join(target, '..'), { recursive: true })
+      await writeFile(target, content, 'utf8')
+      written.push(target)
+      write(`[written] ${target}`)
+    }
+  }
+
+  return { configPath: cfgPath, written, skipped }
 }
 
 // Helpers ---------------------------------------------------------------------

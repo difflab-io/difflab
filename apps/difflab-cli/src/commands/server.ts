@@ -167,6 +167,9 @@ export async function runDifflabServerDown(options: RunServerDownOptions): Promi
 function resolveEmbeddedWebEntrypoint(): string {
   const currentDir = dirname(fileURLToPath(import.meta.url))
   const candidates = [
+    join(currentDir, 'web', 'server.js'),
+    join(currentDir, '..', '..', 'dist', 'web', 'server.js'),
+    join(currentDir, '..', '..', '..', 'difflab-web', 'build', 'server.js'),
     join(currentDir, 'web', 'index.js'),
     join(currentDir, '..', '..', 'dist', 'web', 'index.js'),
     join(currentDir, '..', '..', '..', 'difflab-web', 'build', 'index.js'),
