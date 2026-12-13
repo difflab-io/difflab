@@ -15,7 +15,8 @@ import {
 // Constants -------------------------------------------------------------------
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const RUNNER_ROUTE_PREFIX = '/api/sandboxes/runners'
+const RUNNER_RUNTIME_ROUTE_REGEX =
+  /^\/api\/sandboxes\/runners\/(?:ws|register|jobs\/[^/]+\/(?:start|heartbeat|complete|fail)|[^/]+\/(?:heartbeat|claim|disconnect))$/i
 const WORKSPACE_SYNC_ROUTE_REGEX = /^\/api\/workspaces\/([^/]+)\/sync(?:\/|$)/i
 
 // Types -----------------------------------------------------------------------
@@ -116,9 +117,9 @@ async function resolveScopedJwtSession(
   const pathname = new URL(request.url).pathname
   const runnerClaims = await verifySandboxRunnerToken(presented, secret)
   if (runnerClaims) {
-    if (pathname !== RUNNER_ROUTE_PREFIX && !pathname.startsWith(`${RUNNER_ROUTE_PREFIX}/`)) {
+    if (!RUNNER_RUNTIME_ROUTE_REGEX.test(pathname)) {
       throw new DifflabWebAuthError(
-        'Sandbox runner token is restricted strictly to /api/sandboxes/runners/*',
+        'Sandbox runner token is restricted strictly to runner runtime endpoints under /api/sandboxes/runners/*',
         403,
       )
     }

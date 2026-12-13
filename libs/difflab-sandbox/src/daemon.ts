@@ -176,6 +176,8 @@ type ActiveJobTrack = {
   readonly startedAt: string
   conversationId: string | null
   fenced: boolean
+  polling: boolean
+  finalized: boolean
   heartbeatTimer: ReturnType<typeof setInterval> | null
   watchTimer: ReturnType<typeof setInterval> | null
   donePromise: Promise<void>
@@ -699,6 +701,8 @@ export class SandboxRunnerDaemon {
       startedAt: new Date().toISOString(),
       conversationId: null,
       fenced: false,
+      polling: false,
+      finalized: false,
       heartbeatTimer: null,
       watchTimer: null,
       donePromise,
@@ -764,68 +768,75 @@ export class SandboxRunnerDaemon {
   }
 
   private async pollJobCompletion(track: ActiveJobTrack): Promise<void> {
-    if (track.fenced) return
-    const metaPath = join(track.jobDir, 'meta.json')
-    const exitPath = join(track.jobDir, 'exit.json')
-
-    // Read meta.json for live conversationId discovery
+    if (track.fenced || track.finalized || track.polling) return
+    track.polling = true
     try {
-      const rawMeta = await readFile(metaPath, 'utf8')
-      const meta = JSON.parse(rawMeta) as Partial<HarnessRunMeta>
-      if (meta.conversationId && meta.conversationId !== track.conversationId) {
-        track.conversationId = meta.conversationId
-        await this.persistRuntimeState('online')
+      const metaPath = join(track.jobDir, 'meta.json')
+      const exitPath = join(track.jobDir, 'exit.json')
+
+      // Read meta.json for live conversationId discovery
+      try {
+        const rawMeta = await readFile(metaPath, 'utf8')
+        const meta = JSON.parse(rawMeta) as Partial<HarnessRunMeta>
+        if (meta.conversationId && meta.conversationId !== track.conversationId) {
+          track.conversationId = meta.conversationId
+          await this.persistRuntimeState('online')
+        }
+      } catch {
+        // Meta file not written yet.
       }
-    } catch {
-      // Meta file not written yet.
-    }
 
-    // Check exit.json
-    let exitInfo: HarnessRunExit
-    try {
-      const rawExit = await readFile(exitPath, 'utf8')
-      exitInfo = JSON.parse(rawExit) as HarnessRunExit
-    } catch {
-      return
-    }
+      // Check exit.json
+      let exitInfo: HarnessRunExit
+      try {
+        const rawExit = await readFile(exitPath, 'utf8')
+        exitInfo = JSON.parse(rawExit) as HarnessRunExit
+      } catch {
+        return
+      }
 
-    this.stopJobTimers(track)
-    this.activeJobs.delete(track.job.id)
-    this.jobsProcessed += 1
+      if (track.fenced || track.finalized) return
+      track.finalized = true
+      this.stopJobTimers(track)
+      this.activeJobs.delete(track.job.id)
+      this.jobsProcessed += 1
 
-    const succeeded = exitInfo.exitCode === 0
-    const conversationId = exitInfo.conversationId ?? track.conversationId
+      const succeeded = exitInfo.exitCode === 0
+      const conversationId = exitInfo.conversationId ?? track.conversationId
 
-    if (succeeded) {
-      await this.reportJobCompleted(track, conversationId)
-      await this.applyCleanupOnFinish(track, true)
-    } else {
-      this.jobsFailed += 1
-      await this.reportJobFailed(
-        track.job.id,
-        track.leaseToken,
-        `Flow exited with status ${exitInfo.exitCode}`,
-      )
-      await this.applyCleanupOnFinish(track, false)
-    }
+      if (succeeded) {
+        await this.reportJobCompleted(track, conversationId)
+        await this.applyCleanupOnFinish(track, true)
+      } else {
+        this.jobsFailed += 1
+        await this.reportJobFailed(
+          track.job.id,
+          track.leaseToken,
+          `Flow exited with status ${exitInfo.exitCode}`,
+        )
+        await this.applyCleanupOnFinish(track, false)
+      }
 
-    this.completedHistory.push({
-      jobId: track.job.id,
-      flowName: track.job.flowName,
-      status: succeeded ? 'completed' : 'failed',
-      muxWindow: track.launch.windowName,
-      targetId: track.launch.targetId,
-      worktreeCwd: track.launch.worktreeCwd,
-      conversationId,
-      finishedAt: new Date().toISOString(),
-    })
+      this.completedHistory.push({
+        jobId: track.job.id,
+        flowName: track.job.flowName,
+        status: succeeded ? 'completed' : 'failed',
+        muxWindow: track.launch.windowName,
+        targetId: track.launch.targetId,
+        worktreeCwd: track.launch.worktreeCwd,
+        conversationId,
+        finishedAt: new Date().toISOString(),
+      })
 
-    await this.persistRuntimeState(this.stopping ? 'draining' : 'online')
-    this.sendRunnerStatus()
-    track.resolveDone()
+      await this.persistRuntimeState(this.stopping ? 'draining' : 'online')
+      this.sendRunnerStatus()
+      track.resolveDone()
 
-    if (this.once) {
-      await this.stop(succeeded ? 'once_complete' : 'job_failed')
+      if (this.once) {
+        await this.stop(succeeded ? 'once_complete' : 'job_failed')
+      }
+    } finally {
+      track.polling = false
     }
   }
 
@@ -857,8 +868,9 @@ export class SandboxRunnerDaemon {
 
   private async fenceActiveJob(jobId: string): Promise<void> {
     const track = this.activeJobs.get(jobId)
-    if (!track || track.fenced) return
+    if (!track || track.fenced || track.finalized) return
     track.fenced = true
+    track.finalized = true
     this.stopJobTimers(track)
     this.activeJobs.delete(jobId)
     this.jobsFenced += 1

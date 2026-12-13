@@ -513,11 +513,14 @@ export function createSandboxRunnerQueries(
     ): Promise<ClaimedFlowDispatchJob | null> {
       const now = input.nowIso ?? new Date().toISOString()
       return await db.transaction().execute(async (trx) => {
-        const runnerRow = await trx
+        let runnerQuery = trx
           .selectFrom('sandbox_runners')
           .selectAll()
           .where('id', '=', input.runnerId)
-          .executeTakeFirst()
+        if (dialect === 'postgres') {
+          runnerQuery = runnerQuery.forUpdate()
+        }
+        const runnerRow = await runnerQuery.executeTakeFirst()
         if (!runnerRow) return null
         const runner = SandboxRunnerModel.parse(runnerRow)
         if (runner.status !== 'online' || runner.activeJobs >= runner.maxConcurrency) {
@@ -595,6 +598,21 @@ export function createSandboxRunnerQueries(
 
         if (!candidateId) return null
 
+        const reservedSlot = await trx
+          .updateTable('sandbox_runners')
+          .set({
+            activeJobs: sql`active_jobs + 1`,
+            lastHeartbeatAt: now,
+            leaseExpiresAt: presenceExpiresAt,
+            updatedAt: now,
+          })
+          .where('id', '=', runner.id)
+          .where('status', '=', 'online')
+          .where(sql<boolean>`active_jobs < max_concurrency`)
+          .returning('id')
+          .executeTakeFirst()
+        if (!reservedSlot) return null
+
         const leaseToken = generateLeaseToken()
         const claimed = await trx
           .updateTable('flow_dispatch_jobs')
@@ -611,18 +629,10 @@ export function createSandboxRunnerQueries(
           .returningAll()
           .executeTakeFirst()
 
-        if (!claimed) return null
-
-        await trx
-          .updateTable('sandbox_runners')
-          .set({
-            activeJobs: sql`active_jobs + 1`,
-            lastHeartbeatAt: now,
-            leaseExpiresAt: presenceExpiresAt,
-            updatedAt: now,
-          })
-          .where('id', '=', runner.id)
-          .execute()
+        if (!claimed) {
+          await decrementRunnerActiveJobs(trx, runner.id, now)
+          return null
+        }
 
         return {
           job: FlowDispatchJobModel.parse(claimed),
