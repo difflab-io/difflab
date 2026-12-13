@@ -172,6 +172,13 @@
                   BUG
                 </span>
               {/if}
+              {#if item.hasImportedRuns}
+                <span
+                  class="rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+                >
+                  IMPORTED · {item.importedFrom ?? 'legacy'}
+                </span>
+              {/if}
             </div>
             {#if item.title}
               <p class="mt-0.5 text-xs font-medium text-foreground">{item.title}</p>
@@ -290,6 +297,15 @@
                       {run.startedAt.slice(5, 16).replace('T', ' ')}
                     </span>
                     <span class="font-semibold text-foreground">{run.flowName}</span>
+                    {#if run.importedFrom}
+                      <span
+                        class="rounded border border-border/70 bg-muted/60 px-1 py-0.25 text-[9px] font-medium uppercase text-muted-foreground"
+                        title={run.compatibilityNotes.join(' · ') ||
+                          `Imported from ${run.importedFrom}`}
+                      >
+                        {run.importedFrom}
+                      </span>
+                    {/if}
                     {#if isRetry}
                       <span
                         class="rounded bg-amber-500/15 px-1 py-0.25 text-[9px] font-semibold text-amber-600 dark:text-amber-400"
@@ -339,6 +355,25 @@
                     {#if run.branchName}
                       <div class="truncate text-muted-foreground">
                         Branch: <span class="text-foreground">{run.branchName}</span>
+                      </div>
+                    {/if}
+                    {#if run.importedFrom}
+                      <div
+                        class="rounded border border-border/60 bg-muted/30 px-2 py-1 text-muted-foreground"
+                      >
+                        <div class="font-semibold text-foreground">
+                          Imported from {run.importedFrom}
+                          {#if run.legacySourcePath}
+                            <span class="font-normal text-muted-foreground"
+                              >· {run.legacySourcePath}</span
+                            >
+                          {/if}
+                        </div>
+                        {#if run.compatibilityNotes.length > 0}
+                          <div class="mt-0.5 text-[9px]">
+                            {run.compatibilityNotes.join(' · ')}
+                          </div>
+                        {/if}
                       </div>
                     {/if}
                     {#if run.stepsTotal && run.stepsTotal > 0}

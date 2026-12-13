@@ -557,6 +557,14 @@
                       BUG
                     </span>
                   {/if}
+                  {#if item.hasImportedRuns}
+                    <span
+                      class="shrink-0 rounded border border-border/80 bg-muted/60 px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted-foreground"
+                      title={`Imported from legacy ${item.importedFrom ?? 'store'} — click for compatibility notes`}
+                    >
+                      IMPORTED
+                    </span>
+                  {/if}
                   {#if item.prUrl}
                     <a
                       href={item.prUrl}

@@ -28,6 +28,7 @@ import { backfillCloudFlowRunsFromArtifacts } from './backfill.js'
 /** Default per-flow baseline human minutes saved (never derived from CI runtime). */
 export const DEFAULT_FLOW_BASELINE_MINUTES: Readonly<Record<string, number>> = {
   autospec: 45,
+  autofix: 35,
   autoreview: 20,
   automerge: 10,
   autoblame: 25,

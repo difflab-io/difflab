@@ -1,5 +1,11 @@
 <script lang="ts">
   import {
+    Pagination,
+    PaginationItems,
+    PaginationNext,
+    PaginationPrevious,
+  } from '@cloudvoyant/helical-svelte'
+  import {
     buildModelSpendBreakdown,
     fmtCompact,
     fmtCurrency,
@@ -8,21 +14,86 @@
   } from './charts.js'
   import { metricsStyles } from './styles.js'
 
+  type SortCol = 'model' | 'runs' | 'tokens' | 'costUsd' | 'avgCostPerRun' | 'sharePct'
+
   type Props = {
     runs: readonly EnrichedFlowRun[]
     sliceBy?: SliceDimension
     onSelectSlice?: (sliceKey: string) => void
   }
 
+  const PAGE_SIZE = 7
+
   let { runs, sliceBy = 'off', onSelectSlice }: Props = $props()
 
   let hoveredModel = $state<string | null>(null)
+  let sortCol = $state<SortCol>('costUsd')
+  let sortDir = $state<'asc' | 'desc'>('desc')
+  let page = $state(1)
 
   const rows = $derived(buildModelSpendBreakdown(runs, sliceBy))
   const totalSpendUsd = $derived(rows.reduce((sum, r) => sum + r.costUsd, 0))
+  const totalTokens = $derived(rows.reduce((sum, r) => sum + r.tokens, 0))
+  const totalModelRuns = $derived(rows.reduce((sum, r) => sum + r.runs, 0))
   const hoveredRow = $derived(
     hoveredModel ? (rows.find((r) => r.model === hoveredModel) ?? null) : null,
   )
+
+  const sortedRows = $derived.by(() => {
+    const list = [...rows]
+    const mul = sortDir === 'desc' ? -1 : 1
+    list.sort((a, b) => {
+      if (sortCol === 'model') return a.model.localeCompare(b.model) * mul
+      const av =
+        sortCol === 'runs'
+          ? a.runs
+          : sortCol === 'tokens'
+            ? a.tokens
+            : sortCol === 'costUsd'
+              ? a.costUsd
+              : sortCol === 'avgCostPerRun'
+                ? (a.avgCostPerRun ?? -1)
+                : a.sharePct
+      const bv =
+        sortCol === 'runs'
+          ? b.runs
+          : sortCol === 'tokens'
+            ? b.tokens
+            : sortCol === 'costUsd'
+              ? b.costUsd
+              : sortCol === 'avgCostPerRun'
+                ? (b.avgCostPerRun ?? -1)
+                : b.sharePct
+      return (av - bv) * mul || b.costUsd - a.costUsd
+    })
+    return list
+  })
+
+  const totalPages = $derived(Math.max(1, Math.ceil(sortedRows.length / PAGE_SIZE)))
+  const safePage = $derived(Math.min(Math.max(1, page), totalPages))
+  const pageStart = $derived((safePage - 1) * PAGE_SIZE)
+  const pagedRows = $derived(sortedRows.slice(pageStart, pageStart + PAGE_SIZE))
+
+  $effect(() => {
+    if (page > totalPages) {
+      page = 1
+    }
+  })
+
+  function toggleSort(col: SortCol) {
+    if (sortCol === col) {
+      sortDir = sortDir === 'desc' ? 'asc' : 'desc'
+    } else {
+      sortCol = col
+      sortDir = col === 'model' ? 'asc' : 'desc'
+    }
+    page = 1
+  }
+
+  function sortGlyph(col: SortCol): string {
+    if (sortCol !== col) return ''
+    return sortDir === 'desc' ? ' ↓' : ' ↑'
+  }
 
   const sliceLabel = $derived(
     sliceBy === 'workspace'
@@ -38,10 +109,10 @@
               : null,
   )
 
-  // Donut/Pie geometry (aggregate)
-  const PIE_R = 52
-  const PIE_CX = 68
-  const PIE_CY = 68
+  // Donut/Pie geometry (aggregate — generous 200×200 canvas)
+  const PIE_R = 78
+  const PIE_CX = 100
+  const PIE_CY = 100
   const PIE_CIRC = 2 * Math.PI * PIE_R
 
   // Small-multiple donut/pie geometry (per slice)
@@ -154,12 +225,12 @@
     </div>
 
     {#if sliceBy === 'off' || sliceBy === 'model' || slicePies.length === 0}
-      <!-- Aggregate view: Donut/Pie chart + compact model table -->
-      <div class="grid grid-cols-1 items-center gap-6 md:grid-cols-[164px_1fr]">
-        <div class="flex items-center justify-center">
+      <!-- Aggregate view: Generous 200px donut + sortable paginated model table -->
+      <div class="grid grid-cols-1 items-center gap-6 md:grid-cols-[260px_1fr]">
+        <div class="flex flex-col items-center gap-3">
           <svg
-            viewBox="0 0 136 136"
-            class="size-34 shrink-0"
+            viewBox="0 0 200 200"
+            class="size-50 shrink-0"
             role="img"
             aria-label="Model spend share pie chart"
           >
@@ -170,7 +241,7 @@
               fill="none"
               stroke="currentColor"
               class="text-muted"
-              stroke-width="18"
+              stroke-width="22"
             />
             {#each pieSegments as seg (seg.model)}
               {@const dimmed = hoveredModel !== null && hoveredModel !== seg.model}
@@ -180,8 +251,8 @@
                 r={PIE_R}
                 fill="none"
                 stroke={seg.color}
-                stroke-width={hoveredModel === seg.model ? 21 : 18}
-                stroke-dasharray={`${Math.max(0.5, seg.dashLen - 0.8)} ${PIE_CIRC}`}
+                stroke-width={hoveredModel === seg.model ? 26 : 22}
+                stroke-dasharray={`${Math.max(0.5, seg.dashLen - 1.2)} ${PIE_CIRC}`}
                 stroke-dashoffset={seg.dashOffset}
                 transform={`rotate(-90 ${PIE_CX} ${PIE_CY})`}
                 opacity={dimmed ? 0.28 : 0.95}
@@ -195,70 +266,149 @@
             {/each}
             <text
               x={PIE_CX}
-              y={PIE_CY - 2}
+              y={PIE_CY - 4}
               text-anchor="middle"
-              class="fill-foreground font-mono text-[13px] font-semibold"
+              class="fill-foreground font-mono text-[18px] font-semibold"
             >
               {hoveredRow ? fmtCurrency(hoveredRow.costUsd) : fmtCurrency(totalSpendUsd)}
             </text>
             <text
               x={PIE_CX}
-              y={PIE_CY + 12}
+              y={PIE_CY + 14}
               text-anchor="middle"
-              class="fill-muted-foreground font-mono text-[9px]"
+              class="fill-muted-foreground font-mono text-[10px]"
             >
-              {hoveredRow ? `${hoveredRow.sharePct.toFixed(0)}% share` : 'total spend'}
+              {hoveredRow
+                ? `${hoveredRow.sharePct.toFixed(1)}% share`
+                : `${rows.length} model${rows.length === 1 ? '' : 's'}`}
             </text>
           </svg>
+
+          <div
+            class="grid w-full grid-cols-3 divide-x divide-border/60 rounded-lg border border-border/50 bg-muted/20 py-1.5 text-center font-mono"
+          >
+            <div class="px-2">
+              <div class="text-[9px] uppercase tracking-wider text-muted-foreground">Models</div>
+              <div class="text-xs font-semibold tabular-nums text-foreground">{rows.length}</div>
+            </div>
+            <div class="px-2">
+              <div class="text-[9px] uppercase tracking-wider text-muted-foreground">Tokens</div>
+              <div class="text-xs font-semibold tabular-nums text-foreground">
+                {totalTokens > 0 ? fmtCompact(totalTokens) : '—'}
+              </div>
+            </div>
+            <div class="px-2">
+              <div class="text-[9px] uppercase tracking-wider text-muted-foreground">$/Run</div>
+              <div class="text-xs font-semibold tabular-nums text-sky-600 dark:text-sky-400">
+                {totalModelRuns > 0 && totalSpendUsd > 0
+                  ? fmtCurrency(totalSpendUsd / totalModelRuns)
+                  : '—'}
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div class={metricsStyles.tableWrap}>
-          <table class={metricsStyles.table}>
-            <thead>
-              <tr>
-                <th class={metricsStyles.th}>Model</th>
-                <th class={`${metricsStyles.th} text-right`}>Runs</th>
-                <th class={`${metricsStyles.th} text-right`}>Tokens</th>
-                <th class={`${metricsStyles.th} text-right`}>Spend</th>
-                <th class={`${metricsStyles.th} text-right`}>Avg $/Run</th>
-                <th class={`${metricsStyles.th} text-right`}>Share</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each rows as m (m.model)}
-                {@const dimmed = hoveredModel !== null && hoveredModel !== m.model}
-                <tr
-                  class="transition-opacity hover:bg-muted/30"
-                  style={`opacity: ${dimmed ? 0.35 : 1}`}
-                  onmouseenter={() => (hoveredModel = m.model)}
-                  onmouseleave={() => (hoveredModel = null)}
-                >
-                  <td class={metricsStyles.td}>
-                    <span class="inline-flex items-center gap-1.5">
-                      <span
-                        class="inline-block size-2 shrink-0 rounded-full"
-                        style={`background: ${m.color}`}
-                      ></span>
-                      <span>{m.model}</span>
-                    </span>
-                  </td>
-                  <td class={`${metricsStyles.td} text-right`}>{m.runs}</td>
-                  <td class={`${metricsStyles.td} text-right`}>
-                    {m.tokens > 0 ? fmtCompact(m.tokens) : '—'}
-                  </td>
-                  <td class={`${metricsStyles.td} text-right text-sky-600 dark:text-sky-400`}>
-                    {m.costUsd > 0 ? fmtCurrency(m.costUsd) : '—'}
-                  </td>
-                  <td class={`${metricsStyles.tdMuted} text-right`}>
-                    {m.avgCostPerRun !== null ? fmtCurrency(m.avgCostPerRun) : '—'}
-                  </td>
-                  <td class={`${metricsStyles.tdMuted} text-right`}>
-                    {m.costUsd > 0 ? `${m.sharePct.toFixed(1)}%` : '—'}
-                  </td>
+        <div class="flex min-w-0 flex-col gap-2">
+          <div class={metricsStyles.tableWrap}>
+            <table class={metricsStyles.table}>
+              <thead>
+                <tr>
+                  <th class={metricsStyles.thSortable} onclick={() => toggleSort('model')}>
+                    Model{sortGlyph('model')}
+                  </th>
+                  <th
+                    class={`${metricsStyles.thSortable} text-right`}
+                    onclick={() => toggleSort('runs')}
+                  >
+                    Runs{sortGlyph('runs')}
+                  </th>
+                  <th
+                    class={`${metricsStyles.thSortable} text-right`}
+                    onclick={() => toggleSort('tokens')}
+                  >
+                    Tokens{sortGlyph('tokens')}
+                  </th>
+                  <th
+                    class={`${metricsStyles.thSortable} text-right`}
+                    onclick={() => toggleSort('costUsd')}
+                  >
+                    Spend{sortGlyph('costUsd')}
+                  </th>
+                  <th
+                    class={`${metricsStyles.thSortable} text-right`}
+                    onclick={() => toggleSort('avgCostPerRun')}
+                  >
+                    $/Run{sortGlyph('avgCostPerRun')}
+                  </th>
+                  <th
+                    class={`${metricsStyles.thSortable} text-right`}
+                    onclick={() => toggleSort('sharePct')}
+                  >
+                    Share{sortGlyph('sharePct')}
+                  </th>
                 </tr>
-              {/each}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {#each pagedRows as m (m.model)}
+                  {@const dimmed = hoveredModel !== null && hoveredModel !== m.model}
+                  <tr
+                    class="transition-opacity hover:bg-muted/30"
+                    style={`opacity: ${dimmed ? 0.35 : 1}`}
+                    onmouseenter={() => (hoveredModel = m.model)}
+                    onmouseleave={() => (hoveredModel = null)}
+                  >
+                    <td class={metricsStyles.td}>
+                      <span class="inline-flex items-center gap-1.5">
+                        <span
+                          class="inline-block size-2 shrink-0 rounded-full"
+                          style={`background: ${m.color}`}
+                        ></span>
+                        <span class="truncate">{m.model}</span>
+                      </span>
+                    </td>
+                    <td class={`${metricsStyles.td} text-right`}>{m.runs}</td>
+                    <td class={`${metricsStyles.td} text-right`}>
+                      {m.tokens > 0 ? fmtCompact(m.tokens) : '—'}
+                    </td>
+                    <td class={`${metricsStyles.td} text-right text-sky-600 dark:text-sky-400`}>
+                      {m.costUsd > 0 ? fmtCurrency(m.costUsd) : '—'}
+                    </td>
+                    <td class={`${metricsStyles.tdMuted} text-right`}>
+                      {m.avgCostPerRun !== null ? fmtCurrency(m.avgCostPerRun) : '—'}
+                    </td>
+                    <td class={`${metricsStyles.tdMuted} text-right`}>
+                      {m.costUsd > 0 ? `${m.sharePct.toFixed(1)}%` : '—'}
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+
+          {#if totalPages > 1}
+            <div
+              class="flex flex-wrap items-center justify-between gap-2 pt-1 font-mono text-[10px]"
+            >
+              <span class="text-muted-foreground tabular-nums">
+                Showing {pageStart + 1}–{Math.min(pageStart + PAGE_SIZE, sortedRows.length)} of {sortedRows.length}
+                models
+              </span>
+              <Pagination
+                count={sortedRows.length}
+                page={safePage}
+                pageSize={PAGE_SIZE}
+                siblingCount={1}
+                onPageChange={(details) => {
+                  page = details.page
+                }}
+                class="mx-0 w-auto justify-end gap-0.5 [&_button]:h-6 [&_button]:min-w-6 [&_button]:px-1.5 [&_button]:font-mono [&_button]:text-[10px] [&_svg]:size-3"
+              >
+                <PaginationPrevious aria-label="Previous models page">Prev</PaginationPrevious>
+                <PaginationItems />
+                <PaginationNext aria-label="Next models page">Next</PaginationNext>
+              </Pagination>
+            </div>
+          {/if}
         </div>
       </div>
     {:else}

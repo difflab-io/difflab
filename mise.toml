@@ -79,6 +79,15 @@ description = "Backfill FLOW.md runs and enrich isolated .tmp/difflab-home/local
 depends = ["install"]
 run = "bun apps/difflab-web/scripts/enrich-local-metrics.ts"
 
+[tasks."dev:import-legacy"]
+description = "Import legacy ~/.codevoyant flows/plans and ~/.difflab/diffpi plans into isolated .tmp/difflab-home (marked as imported) and re-enrich metrics"
+depends = ["install"]
+run = '''
+set -eu
+bun apps/difflab-web/scripts/import-legacy-artifacts.ts
+bun apps/difflab-web/scripts/enrich-local-metrics.ts
+'''
+
 [tasks."dev:reset"]
 description = "Reset the isolated worktree dev store (.tmp/difflab-home)"
 run = '''

@@ -14,12 +14,17 @@ export const metricsStyles = {
     'cursor-pointer rounded px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground',
   segmentedItemActive:
     'cursor-pointer rounded bg-background px-2 py-0.5 text-[11px] font-semibold text-foreground shadow-xs',
+  tabsTrack: 'inline-flex items-center rounded-md border border-border/70 bg-muted/40 p-0.5',
+  tabsList:
+    'inline-flex items-center gap-0 rounded-sm p-0 [&_[data-part=indicator]]:rounded-sm [&_[data-part=indicator]]:bg-background [&_[data-part=indicator]]:shadow-xs',
+  tabTrigger:
+    'h-5 sm:h-5 cursor-pointer rounded-sm border-0 px-2 text-[11px] font-medium text-muted-foreground hover:text-foreground aria-selected:font-semibold aria-selected:text-foreground [&_svg]:size-3',
   dateInput:
     'h-6 rounded-md border border-border bg-background px-1.5 font-mono text-[11px] text-foreground dark:[color-scheme:dark]',
   searchInput:
     'h-6 w-44 rounded-md border border-border bg-background px-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring',
   selectTrigger:
-    'h-6 w-auto min-w-0 gap-1.5 rounded-md border border-border bg-background px-2 font-mono text-[11px] text-foreground shadow-none hover:bg-accent hover:text-accent-foreground',
+    'inline-flex h-6 w-auto min-w-0 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-background px-2 font-mono text-[11px] text-foreground shadow-none hover:bg-accent hover:text-accent-foreground',
   filterChip:
     'inline-flex items-center gap-1 rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] text-foreground',
   exportLink:

@@ -1,7 +1,8 @@
 // Types -----------------------------------------------------------------------
 /** Per-1M-token USD pricing rates for a specific LLM model or family. */
 export type ModelPricingRate = {
-  readonly provider: 'anthropic' | 'google' | 'openai'
+  readonly provider:
+    'anthropic' | 'google' | 'openai' | 'deepseek' | 'qwen' | 'moonshot' | 'zhipu' | 'xai'
   readonly family: string
   readonly inputUsdPerMillion: number
   readonly cachedInputUsdPerMillion: number
@@ -168,6 +169,106 @@ export const MODEL_PRICING_RULES: ReadonlyArray<{
       inputUsdPerMillion: 2.0,
       cachedInputUsdPerMillion: 0.5,
       outputUsdPerMillion: 8.0,
+    },
+  },
+
+  // DeepSeek
+  {
+    match: /deepseek[-_\s.]*v4[-_\s.]*flash|deepseek[-_\s.]*chat/i,
+    rate: {
+      provider: 'deepseek',
+      family: 'deepseek-flash',
+      inputUsdPerMillion: 0.14,
+      cachedInputUsdPerMillion: 0.028,
+      outputUsdPerMillion: 0.42,
+    },
+  },
+  {
+    match: /deepseek/i,
+    rate: {
+      provider: 'deepseek',
+      family: 'deepseek-pro',
+      inputUsdPerMillion: 0.55,
+      cachedInputUsdPerMillion: 0.14,
+      outputUsdPerMillion: 2.19,
+    },
+  },
+
+  // Alibaba Qwen
+  {
+    match: /qwen.*flash/i,
+    rate: {
+      provider: 'qwen',
+      family: 'qwen-flash',
+      inputUsdPerMillion: 0.1,
+      cachedInputUsdPerMillion: 0.025,
+      outputUsdPerMillion: 0.4,
+    },
+  },
+  {
+    match: /qwen.*(?:max|pro)/i,
+    rate: {
+      provider: 'qwen',
+      family: 'qwen-max',
+      inputUsdPerMillion: 1.6,
+      cachedInputUsdPerMillion: 0.32,
+      outputUsdPerMillion: 6.4,
+    },
+  },
+  {
+    match: /qwen/i,
+    rate: {
+      provider: 'qwen',
+      family: 'qwen-plus',
+      inputUsdPerMillion: 0.4,
+      cachedInputUsdPerMillion: 0.1,
+      outputUsdPerMillion: 1.2,
+    },
+  },
+
+  // Moonshot Kimi (k2 / k3)
+  {
+    match: /kimi|\bk[23](?:[-_\s.]\w+)?\b/i,
+    rate: {
+      provider: 'moonshot',
+      family: 'kimi',
+      inputUsdPerMillion: 0.6,
+      cachedInputUsdPerMillion: 0.15,
+      outputUsdPerMillion: 2.5,
+    },
+  },
+
+  // Zhipu GLM
+  {
+    match: /glm/i,
+    rate: {
+      provider: 'zhipu',
+      family: 'glm',
+      inputUsdPerMillion: 0.6,
+      cachedInputUsdPerMillion: 0.11,
+      outputUsdPerMillion: 2.2,
+    },
+  },
+
+  // xAI Grok
+  {
+    match: /grok[-_\s.]*code|grok[-_\s.]*fast|grok[-_\s.]*mini/i,
+    rate: {
+      provider: 'xai',
+      family: 'grok-code',
+      inputUsdPerMillion: 0.2,
+      cachedInputUsdPerMillion: 0.02,
+      outputUsdPerMillion: 1.5,
+    },
+  },
+  {
+    match: /grok/i,
+    rate: {
+      provider: 'xai',
+      family: 'grok',
+      inputUsdPerMillion: 3.0,
+      cachedInputUsdPerMillion: 0.75,
+      outputUsdPerMillion: 15.0,
     },
   },
 ]

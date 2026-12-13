@@ -33,11 +33,13 @@ const IGNORED_ISSUE_PREFIXES = new Set([
   'POSIX',
   'ASCII',
 ])
-const BRANCH_PATTERN = /\bbranch\s*[:=]\s*["']?([a-zA-Z0-9._/-]+)["']?/
+const BRANCH_PATTERN = /(?:\*\*Branch:\*\*|\bbranch\s*[:=])\s*["'`]?([a-zA-Z0-9._/-]+)["'`]?/i
+const LOWERCASE_TEAM_ISSUE_PATTERN = /(?:^|[^a-z0-9])((?:diff|clo|hype|read|oh)-\d+)\b/i
 const CANONICAL_FLOW_ALIASES: Readonly<Record<string, string>> = {
   'auto-plan': 'autoplan',
   'auto-spec': 'autospec',
   'auto-review': 'autoreview',
+  'auto-fix': 'autofix',
   'auto-merge': 'automerge',
   'auto-blame': 'autoblame',
 }
@@ -104,28 +106,48 @@ export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource):
   const revMatch = /^-\s+\*\*Definition SHA-256:\*\*\s*([0-9a-f]+)/im.exec(source.flowMd)
   const flowRev = revMatch?.[1]?.trim() ?? null
 
+  const startedMatch = /^-\s+\*\*Started:\*\*\s*(\S+)/im.exec(source.flowMd)
+  const endedMatch = /^-\s+\*\*Ended:\*\*\s*(\S+)/im.exec(source.flowMd)
+  const importedFromMatch = /^-\s+\*\*Imported from:\*\*\s*(.+)$/im.exec(source.flowMd)
+  const legacySourceMatch = /^-\s+\*\*Legacy source:\*\*\s*(.+)$/im.exec(source.flowMd)
+  const compatNotesMatch = /^-\s+\*\*Compatibility notes:\*\*\s*(.+)$/im.exec(source.flowMd)
+
   const branchMatch = BRANCH_PATTERN.exec(source.flowMd)
   const rawBranch = branchMatch?.[1]?.trim() ?? null
   const branchName = rawBranch && rawBranch !== 'auto' ? rawBranch : null
 
   const externalPrRef = extractHandoffPrUrl(source.flowMd)
 
-  const externalIssueRef = extractIssueRef(source.flowMd)
+  const externalIssueRef = extractIssueRef(source.flowMd, branchName, source.slug)
 
   const stepMatches = [...source.flowMd.matchAll(/^- \[([ xX])\] \d+\./gm)]
   const stepsTotal = stepMatches.length
   const stepsCompleted = stepMatches.filter((m) => m[1]?.toLowerCase() === 'x').length
-  const implementChecked = /^- \[[xX]\] \d+\.\s+implement\b/m.test(source.flowMd)
+  const implementChecked = /^- \[[xX]\] \d+\.\s+(?:implement\b|\/spec\s+go\b)/m.test(source.flowMd)
 
   const logTimestamps = parseLogTimestamps(source.logsTxt ?? '')
+  const explicitStarted =
+    startedMatch?.[1] && !Number.isNaN(Date.parse(startedMatch[1]))
+      ? new Date(startedMatch[1]).toISOString()
+      : null
+  const explicitEnded =
+    endedMatch?.[1] && !Number.isNaN(Date.parse(endedMatch[1]))
+      ? new Date(endedMatch[1]).toISOString()
+      : null
   const fallbackIso =
-    parseSlugDateIso(source.slug) ?? source.fallbackDateIso ?? new Date().toISOString()
+    explicitStarted ??
+    parseSlugDateIso(source.slug) ??
+    source.fallbackDateIso ??
+    new Date().toISOString()
 
   const startedAt = logTimestamps[0] ?? fallbackIso
   const endedAt =
     status === 'running'
       ? null
-      : (logTimestamps[logTimestamps.length - 1] ?? source.fallbackDateIso ?? startedAt)
+      : (logTimestamps[logTimestamps.length - 1] ??
+        explicitEnded ??
+        source.fallbackDateIso ??
+        startedAt)
   const durationMs =
     endedAt !== null
       ? Math.max(0, new Date(endedAt).getTime() - new Date(startedAt).getTime())
@@ -133,8 +155,21 @@ export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource):
 
   const metricsJson: Record<string, unknown> = {
     backfilled: true,
-    backfillVersion: 2,
+    backfillVersion: 4,
     flowSlug: source.slug,
+  }
+  if (importedFromMatch?.[1]?.trim()) {
+    metricsJson.imported = true
+    metricsJson.importedFrom = importedFromMatch[1].trim()
+  }
+  if (legacySourceMatch?.[1]?.trim()) {
+    metricsJson.legacySourcePath = legacySourceMatch[1].trim()
+  }
+  if (compatNotesMatch?.[1]?.trim()) {
+    metricsJson.compatibilityNotes = compatNotesMatch[1]
+      .trim()
+      .split(/\s*;\s*/)
+      .filter(Boolean)
   }
   if (stepsTotal > 0) {
     metricsJson.stepsTotal = stepsTotal
@@ -249,7 +284,7 @@ export async function backfillLocalFlowRuns(
       ? (JSON.parse(existing.metricsJson) as Record<string, unknown>)
       : null
     const needsVersionUpgrade =
-      existingMetrics?.backfilled === true && existingMetrics?.backfillVersion !== 2
+      existingMetrics?.backfilled === true && existingMetrics?.backfillVersion !== 4
     const needsFlowRename = existing.flowName !== run.flowName
     if (needsVersionUpgrade || needsFlowRename) {
       const mergedMetrics = needsVersionUpgrade
@@ -257,7 +292,9 @@ export async function backfillLocalFlowRuns(
         : existingMetrics
       await db.sqliteMetrics?.refreshBackfilledRun(run.id, {
         flowName: run.flowName,
+        branchName: existing.branchName ?? run.branchName ?? null,
         externalPrRef: existing.externalPrRef ?? run.externalPrRef ?? null,
+        externalIssueRef: existing.externalIssueRef ?? run.externalIssueRef ?? null,
         metricsJson: mergedMetrics ? JSON.stringify(mergedMetrics) : null,
       })
     }
@@ -272,7 +309,9 @@ export async function backfillLocalFlowRuns(
 
 // Helpers ---------------------------------------------------------------------
 function extractHandoffPrUrl(flowMd: string): string | null {
-  const handoffLines = flowMd.split(/\r?\n/).filter((line) => /Result\/handoff/i.test(line))
+  const handoffLines = flowMd
+    .split(/\r?\n/)
+    .filter((line) => /Result\/handoff|\*\*PR:\*\*/i.test(line))
   for (const line of handoffLines) {
     const explicit = PR_HANDOFF_PATTERN.exec(line)
     if (explicit?.[1]) return explicit[1]
@@ -284,13 +323,22 @@ function extractHandoffPrUrl(flowMd: string): string | null {
   return null
 }
 
-function extractIssueRef(flowMd: string): string | null {
+function extractIssueRef(
+  flowMd: string,
+  branchName: string | null = null,
+  slug: string | null = null,
+): string | null {
   for (const match of flowMd.matchAll(ISSUE_REF_PATTERN)) {
     const token = match[1]
     if (!token) continue
     const prefix = token.split('-')[0] ?? ''
     if (IGNORED_ISSUE_PREFIXES.has(prefix)) continue
     return token
+  }
+  for (const candidate of [branchName, slug, flowMd]) {
+    if (!candidate) continue
+    const m = LOWERCASE_TEAM_ISSUE_PATTERN.exec(candidate)
+    if (m?.[1]) return m[1].toUpperCase()
   }
   return null
 }

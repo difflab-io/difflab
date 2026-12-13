@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Tabs, TabsList, TabsTrigger } from '@cloudvoyant/helical-svelte'
   import { goto } from '$app/navigation'
   import { LineChart, Table2 } from 'lucide-svelte'
   import { metricsStyles } from './styles.js'
@@ -47,25 +48,26 @@
   }
 </script>
 
-<div class={metricsStyles.segmented} role="tablist" aria-label="Metrics views">
-  <button
-    type="button"
-    role="tab"
-    aria-selected={tab === 'analytics'}
-    class={`inline-flex items-center gap-1 ${tab === 'analytics' ? metricsStyles.segmentedItemActive : metricsStyles.segmentedItem}`}
-    onclick={() => void goto(buildTabUrl('analytics'), { replaceState: true, noScroll: true })}
+<div class={metricsStyles.tabsTrack}>
+  <Tabs
+    value={tab}
+    onValueChange={(details) => {
+      const next = details.value
+      if (next === 'analytics' || next === 'data') {
+        void goto(buildTabUrl(next), { replaceState: true, noScroll: true })
+      }
+    }}
+    class="gap-0"
   >
-    <LineChart class="size-3" aria-hidden="true" />
-    Analytics
-  </button>
-  <button
-    type="button"
-    role="tab"
-    aria-selected={tab === 'data'}
-    class={`inline-flex items-center gap-1 ${tab === 'data' ? metricsStyles.segmentedItemActive : metricsStyles.segmentedItem}`}
-    onclick={() => void goto(buildTabUrl('data'), { replaceState: true, noScroll: true })}
-  >
-    <Table2 class="size-3" aria-hidden="true" />
-    Data
-  </button>
+    <TabsList aria-label="Metrics views" class={metricsStyles.tabsList}>
+      <TabsTrigger value="analytics" class={metricsStyles.tabTrigger}>
+        <LineChart class="size-3" aria-hidden="true" />
+        Analytics
+      </TabsTrigger>
+      <TabsTrigger value="data" class={metricsStyles.tabTrigger}>
+        <Table2 class="size-3" aria-hidden="true" />
+        Data
+      </TabsTrigger>
+    </TabsList>
+  </Tabs>
 </div>

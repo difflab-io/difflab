@@ -27,6 +27,7 @@ const PINNED_SERIES_COLORS: Readonly<Record<string, string>> = {
   autospec: '#38bdf8', // sky
   autoplan: '#f59e0b', // amber
   autoreview: '#a78bfa', // violet
+  autofix: '#fb923c', // orange
   automerge: '#2dd4bf', // teal
   autoblame: '#f472b6', // pink
   user: '#38bdf8', // individual-owned (steered)
@@ -162,6 +163,9 @@ export type EnrichedFlowRun = {
   isBug: boolean
   stepsCompleted: number | null
   stepsTotal: number | null
+  importedFrom: string | null
+  legacySourcePath: string | null
+  compatibilityNotes: string[]
   startedAt: string
   endedAt: string | null
 }
@@ -258,6 +262,8 @@ export type WorkItem = {
   bugsTracked: number
   defectsCaused: number
   isBug: boolean
+  importedFrom: string | null
+  hasImportedRuns: boolean
   finalStatus: 'success' | 'partial' | 'failed'
   isOutlier: boolean
   lastRunAt: string
@@ -855,6 +861,21 @@ export function enrichFlowRuns(
       extractRunHarness(run)
     const stepsCompleted = typeof m.stepsCompleted === 'number' ? m.stepsCompleted : null
     const stepsTotal = typeof m.stepsTotal === 'number' ? m.stepsTotal : null
+    const importedFrom =
+      typeof m.importedFrom === 'string' && m.importedFrom.trim()
+        ? m.importedFrom.trim()
+        : m.imported === true
+          ? 'legacy'
+          : null
+    const legacySourcePath =
+      typeof m.legacySourcePath === 'string' && m.legacySourcePath.trim()
+        ? m.legacySourcePath.trim()
+        : null
+    const compatibilityNotes = Array.isArray(m.compatibilityNotes)
+      ? m.compatibilityNotes.filter(
+          (n): n is string => typeof n === 'string' && n.trim().length > 0,
+        )
+      : []
     const ws = run.workspaceKey ?? 'UNSCOPED'
 
     let outcome: RunOutcomeKind
@@ -911,6 +932,9 @@ export function enrichFlowRuns(
       isBug,
       stepsCompleted,
       stepsTotal,
+      importedFrom,
+      legacySourcePath,
+      compatibilityNotes,
       startedAt: run.startedAt,
       endedAt: run.endedAt,
     }
@@ -1338,6 +1362,7 @@ export function buildWorkItems(
             ? (withBranch?.branchName ?? key)
             : `${latest.flowName} · ${latest.id.slice(0, 8)}`
 
+    const firstImported = ordered.find((r) => r.importedFrom) ?? null
     items.push({
       key,
       type: group.type,
@@ -1358,6 +1383,8 @@ export function buildWorkItems(
       flowChain,
       totalCostUsd,
       totalTokens,
+      importedFrom: firstImported?.importedFrom ?? null,
+      hasImportedRuns: Boolean(firstImported),
       linesAdded,
       linesDeleted,
       locChurn: linesAdded + linesDeleted,

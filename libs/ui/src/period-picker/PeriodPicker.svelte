@@ -72,10 +72,12 @@
     <PopoverTrigger
       aria-label={ariaLabel}
       title="Select period (All time, Year, Quarter, or Month)"
-      class={triggerClass || periodPickerStyles.trigger}
+      class={triggerClass
+        ? `${periodPickerStyles.trigger} ${triggerClass}`
+        : periodPickerStyles.trigger}
     >
       <Calendar class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span>{currentSelection.label}</span>
+      <span class="whitespace-nowrap">{currentSelection.label}</span>
       <ChevronDown class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
     </PopoverTrigger>
 
@@ -88,16 +90,21 @@
             activeTab = next
           }
         }}
+        class="gap-0"
         lazyMount={false}
         unmountOnExit={false}
       >
-        <TabsList class={periodPickerStyles.tabsList}>
-          {#each PERIOD_TABS as tab (tab.value)}
-            <TabsTrigger value={tab.value} class={periodPickerStyles.tabTrigger}>
-              {tab.label}
-            </TabsTrigger>
-          {/each}
-        </TabsList>
+        <div class={periodPickerStyles.tabsHeader}>
+          <div class={periodPickerStyles.tabsTrack}>
+            <TabsList class={periodPickerStyles.tabsList}>
+              {#each PERIOD_TABS as tab (tab.value)}
+                <TabsTrigger value={tab.value} class={periodPickerStyles.tabTrigger}>
+                  {tab.label}
+                </TabsTrigger>
+              {/each}
+            </TabsList>
+          </div>
+        </div>
 
         {#each PERIOD_TABS as tab (tab.value)}
           <TabsContent value={tab.value} class={periodPickerStyles.listWrap}>

@@ -7,7 +7,7 @@
 
 ## Summary
 
-This PRD extends [PRD 0001](../0001-core-concepts/README.md) with a **Metrics** app inside `difflab-web`. It gives teams a single view of flow automation performance (`autospec`, `autoreview`, `automerge`, `autoblame`, and custom flows) and overall engineering delivery metrics (PRs, LOC changed, bugs tracked, defect rate, per-model token spend, and estimated human labor saved). Every metric slices cleanly by `org / workspace / repo`, by ownership (**Individual-owned** steered work vs. **Team-owned** autonomous flows), by **Harness** and **Model** (backed by per-model usage rows for multi-model flows), and by `week / month / year` back to the organization's creation date.
+This PRD extends [PRD 0001](../0001-core-concepts/README.md) with a **Metrics** app inside `difflab-web`. It gives teams a single view of flow automation performance (`autospec`, `autoreview`, `autofix`, `automerge`, `autoblame`, and custom flows) and overall engineering delivery metrics (PRs, LOC changed, bugs tracked, defect rate, per-model token spend, and estimated human labor saved). Every metric slices cleanly by `org / workspace / repo`, by ownership (**Individual-owned** steered work vs. **Team-owned** autonomous flows), by **Harness** and **Model** (backed by per-model usage rows for multi-model flows), and by `week / month / year` back to the organization's creation date.
 
 ## Problem and Evidence
 
@@ -29,7 +29,7 @@ Today, flow runs exist only as individual `FLOW.md` files and sandbox sessions. 
 
 ## Goals
 
-- Provide per-flow funnels and efficiency metrics for `autospec`, `autoreview`, `automerge`, `autoblame`, and custom flows.
+- Provide per-flow funnels and efficiency metrics for `autospec`, `autoreview`, `autofix`, `automerge`, `autoblame`, and custom flows.
 - Provide overall delivery metrics (PRs, LOC changed, bugs tracked, defect rate, total spend, total human labor saved) sliced by `week`, `month`, and `year`.
 - Keep every view synchronized with the topnav `org / workspace / repo / user (or bot)` selector so switching scope updates all cards, charts, and tables immediately.
 - Support historical reporting back to the organization's creation date and preserve `flow_runs` plus `metrics_rollups` behind a swappable `MetricsStore` for future custom report mining.
