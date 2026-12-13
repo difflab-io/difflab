@@ -4,10 +4,19 @@ import { DifflabWebAuthError } from '../../../errors.js'
 import { getWebRuntime } from '../runtime.js'
 import { verifyCliSessionToken } from './cli-jwt.js'
 import { createOidcAuthProvider, type BetterAuthInstance } from './oidc.js'
+import {
+  resolveRunnerJwtSecret,
+  verifyJobSyncToken,
+  verifySandboxRunnerToken,
+  type VerifiedJobSyncClaims,
+  type VerifiedSandboxRunnerClaims,
+} from './runner-jwt.js'
 
 // Constants -------------------------------------------------------------------
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const RUNNER_ROUTE_PREFIX = '/api/sandboxes/runners'
+const WORKSPACE_SYNC_ROUTE_REGEX = /^\/api\/workspaces\/([^/]+)\/sync(?:\/|$)/i
 
 // Types -----------------------------------------------------------------------
 /** Authenticated caller identity attached to SvelteKit `event.locals`. */
@@ -17,6 +26,8 @@ export type AuthenticatedSession = {
   readonly name?: string | null
   readonly organizationId: string
   readonly via: 'loopback' | 'bearer' | 'session'
+  readonly runnerScope?: VerifiedSandboxRunnerClaims | null
+  readonly jobSyncScope?: VerifiedJobSyncClaims | null
 }
 
 /** Pluggable server authentication provider for local, token, and generic OIDC modes. */
@@ -29,8 +40,12 @@ export type AuthProvider = {
 // API -------------------------------------------------------------------------
 /** Create the configured `AuthProvider` (`local`, `token`, or generic `oidc`). */
 export function createAuthProvider(config: DifflabConfig): AuthProvider {
+  const runnerSecret = resolveRunnerJwtSecret(
+    process.env,
+    config.oidc?.sessionSecret ?? config.apiToken,
+  )
   if (config.authProvider === 'local') {
-    return createLocalAuthProvider()
+    return createLocalAuthProvider(runnerSecret)
   }
   if (config.authProvider === 'oidc') {
     if (!config.oidc) {
@@ -41,6 +56,8 @@ export function createAuthProvider(config: DifflabConfig): AuthProvider {
     return {
       ...oidcProvider,
       async resolveRequest(request: Request): Promise<AuthenticatedSession | null> {
+        const scoped = await resolveScopedJwtSession(request, runnerSecret)
+        if (scoped) return scoped
         const bearer = resolveBearerToken(request, config.apiToken)
         if (bearer) return bearer
         const cliSession = await resolveCliJwtSession(request, oidcConfig.sessionSecret)
@@ -53,14 +70,16 @@ export function createAuthProvider(config: DifflabConfig): AuthProvider {
       },
     }
   }
-  return createTokenAuthProvider(config.apiToken)
+  return createTokenAuthProvider(config.apiToken, runnerSecret)
 }
 
 // Helpers ---------------------------------------------------------------------
-function createLocalAuthProvider(): AuthProvider {
+function createLocalAuthProvider(runnerSecret: string): AuthProvider {
   return {
     kind: 'local',
     async resolveRequest(request: Request): Promise<AuthenticatedSession | null> {
+      const scoped = await resolveScopedJwtSession(request, runnerSecret)
+      if (scoped) return scoped
       const host = new URL(request.url).hostname.toLowerCase()
       if (!LOOPBACK_HOSTS.has(host)) return null
       return {
@@ -74,13 +93,66 @@ function createLocalAuthProvider(): AuthProvider {
   }
 }
 
-function createTokenAuthProvider(apiToken?: string): AuthProvider {
+function createTokenAuthProvider(apiToken?: string, runnerSecret = ''): AuthProvider {
   return {
     kind: 'token',
     async resolveRequest(request: Request): Promise<AuthenticatedSession | null> {
+      const scoped = await resolveScopedJwtSession(request, runnerSecret)
+      if (scoped) return scoped
       return resolveBearerToken(request, apiToken)
     },
   }
+}
+
+async function resolveScopedJwtSession(
+  request: Request,
+  secret: string,
+): Promise<AuthenticatedSession | null> {
+  const header = request.headers.get('authorization')
+  if (!header?.startsWith('Bearer ')) return null
+  const presented = header.slice('Bearer '.length).trim()
+  if (!presented) return null
+
+  const pathname = new URL(request.url).pathname
+  const runnerClaims = await verifySandboxRunnerToken(presented, secret)
+  if (runnerClaims) {
+    if (pathname !== RUNNER_ROUTE_PREFIX && !pathname.startsWith(`${RUNNER_ROUTE_PREFIX}/`)) {
+      throw new DifflabWebAuthError(
+        'Sandbox runner token is restricted strictly to /api/sandboxes/runners/*',
+        403,
+      )
+    }
+    return {
+      userId: runnerClaims.userId,
+      email: null,
+      name: `sandbox:${runnerClaims.sandboxId}`,
+      organizationId: runnerClaims.organizationId,
+      via: 'bearer',
+      runnerScope: runnerClaims,
+    }
+  }
+
+  const syncClaims = await verifyJobSyncToken(presented, secret)
+  if (syncClaims) {
+    const match = WORKSPACE_SYNC_ROUTE_REGEX.exec(pathname)
+    const targetWorkspaceKey = match?.[1] ? decodeURIComponent(match[1]).toUpperCase() : ''
+    if (!match || targetWorkspaceKey !== syncClaims.workspaceKey) {
+      throw new DifflabWebAuthError(
+        `Job sync token is restricted strictly to /api/workspaces/${syncClaims.workspaceKey}/sync/*`,
+        403,
+      )
+    }
+    return {
+      userId: syncClaims.userId,
+      email: null,
+      name: null,
+      organizationId: syncClaims.organizationId,
+      via: 'bearer',
+      jobSyncScope: syncClaims,
+    }
+  }
+
+  return null
 }
 
 function resolveBearerToken(request: Request, expectedToken?: string): AuthenticatedSession | null {
