@@ -2,6 +2,9 @@ import type { MuxBackend } from 'difflab-db'
 import { mergeMiseToml } from 'utils/misex'
 
 // Constants -------------------------------------------------------------------
+/** Default dedicated multiplexer session name shared by local and remote Difflab flow runs. */
+export const DIFFLAB_FLOWS_SESSION = 'difflab-flows'
+
 /** Mandatory base tools opaquely layered onto every Difflab workstation by `difflab sandbox bootstrap`. */
 export const MANDATORY_WORKSTATION_TOOLS = [
   'difflab',
@@ -29,11 +32,21 @@ export function mergeWorkstationMiseToml(orgMiseToml: string, instanceName: stri
   })
 }
 
-/** Build the interactive mux attach command executed on a sandbox host for `backend` and `session`. */
-export function buildMuxAttachCommand(backend: MuxBackend, session: string): string {
+/** Build the interactive mux attach command executed locally or on a sandbox host for `backend` and `session`. */
+export function buildMuxAttachCommand(
+  backend: MuxBackend,
+  session: string = DIFFLAB_FLOWS_SESSION,
+  windowTarget?: string,
+): string {
   const safeSession = sanitizeMuxSessionName(session)
   if (backend === 'herdr') {
-    return `herdr attach --session ${safeSession}`
+    if (windowTarget?.trim()) {
+      return `herdr --session ${safeSession} workspace focus ${windowTarget.trim()} && herdr session attach ${safeSession}`
+    }
+    return `herdr session attach ${safeSession}`
+  }
+  if (windowTarget?.trim()) {
+    return `tmux select-window -t ${safeSession}:${windowTarget.trim()} 2>/dev/null || true; tmux new-session -A -s ${safeSession}`
   }
   return `tmux new-session -A -s ${safeSession}`
 }
@@ -45,7 +58,17 @@ export function sanitizeMuxSessionName(raw: string): string {
     .replaceAll(/[^a-z0-9_-]+/g, '-')
     .replaceAll(/^-+|-+$/g, '')
     .slice(0, 48)
-  return cleaned || 'difflab'
+  return cleaned || DIFFLAB_FLOWS_SESSION
+}
+
+/** Normalize a mux window or workspace label (`<flow>-<slug>`, `ok:<label>`, `fail:<label>`, or `<repo>/<label>`). */
+export function normalizeMuxWindow(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replaceAll(/[^a-zA-Z0-9._:/-]+/g, '-')
+    .replaceAll(/^-+|-+$/g, '')
+    .slice(0, 64)
+  return cleaned || 'flow-run'
 }
 
 /** Derive a deterministic, starship-friendly instance name for a persistent user workstation. */

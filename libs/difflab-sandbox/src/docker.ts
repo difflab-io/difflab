@@ -10,11 +10,11 @@ const DEFAULT_LOCAL_DOCKER_IMAGE = 'debian:bookworm-slim'
 // API -------------------------------------------------------------------------
 /** Ensure a persistent local Docker workstation container mounting host `~` is running. */
 export async function ensureLocalDockerWorkstation(options: {
-  home?: string
-  image?: string
-  containerName?: string
-  instanceName?: string
-}): Promise<{ containerName: string; reused: boolean }> {
+  readonly home?: string
+  readonly image?: string
+  readonly containerName?: string
+  readonly instanceName?: string
+}): Promise<{ readonly containerName: string; readonly reused: boolean }> {
   const home = resolve(options.home ?? homedir())
   const image = options.image ?? DEFAULT_LOCAL_DOCKER_IMAGE
   const username = sanitizeContainerName(userInfo().username || 'dev')

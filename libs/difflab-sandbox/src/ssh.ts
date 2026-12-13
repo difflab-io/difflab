@@ -47,11 +47,11 @@ export type AcquireRemoteSandboxOptions = {
 // API -------------------------------------------------------------------------
 /** Acquire a remote sandbox handle and short-lived SSH User CA certificate from `difflab-web`. */
 export async function acquireRemoteSandbox(options: AcquireRemoteSandboxOptions): Promise<{
-  handle: RemoteSandboxHandle
-  keyPath: string
-  certPath: string
-  knownHostsPath: string
-  sshConfigPath: string
+  readonly handle: RemoteSandboxHandle
+  readonly keyPath: string
+  readonly certPath: string
+  readonly knownHostsPath: string
+  readonly sshConfigPath: string
 }> {
   const home = resolve(options.home ?? homedir())
   const sshDir = join(home, '.difflab', 'ssh')
@@ -134,12 +134,12 @@ export async function acquireRemoteSandbox(options: AcquireRemoteSandboxOptions)
 
 /** Build the OpenSSH argument list for zero-TOFU certificate-authenticated SSH commands. */
 export function buildZeroTofuSshArgs(input: {
-  handle: RemoteSandboxHandle
-  keyPath: string
-  certPath: string
-  knownHostsPath: string
-  tty?: boolean
-  remoteCommand?: string
+  readonly handle: RemoteSandboxHandle
+  readonly keyPath: string
+  readonly certPath: string
+  readonly knownHostsPath: string
+  readonly tty?: boolean
+  readonly remoteCommand?: string
 }): string[] {
   const args: string[] = []
   if (input.tty) args.push('-t')
@@ -169,11 +169,11 @@ export function buildZeroTofuSshArgs(input: {
 
 /** Attach interactively to a remote sandbox over SSH (native Herdr remote machine or `ssh -t`). */
 export async function attachToRemoteSandbox(input: {
-  handle: RemoteSandboxHandle
-  keyPath: string
-  certPath: string
-  knownHostsPath: string
-  directSsh?: boolean
+  readonly handle: RemoteSandboxHandle
+  readonly keyPath: string
+  readonly certPath: string
+  readonly knownHostsPath: string
+  readonly directSsh?: boolean
 }): Promise<number> {
   const sshArgs = buildZeroTofuSshArgs({
     handle: input.handle,
