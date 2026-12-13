@@ -1,4 +1,4 @@
-import { tryValidate } from 'utils/zodx'
+import { tryValidate } from 'utils/client'
 import { z } from 'zod'
 import { WorkspaceValidationError } from '../errors.js'
 
