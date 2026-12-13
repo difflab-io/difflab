@@ -242,6 +242,19 @@
               ? 'Repository'
               : 'Workspace',
   )
+  const childGroupPluralLabel = $derived(
+    childGroupBy === 'flow'
+      ? 'Flows'
+      : childGroupBy === 'ownership'
+        ? 'Ownership'
+        : childGroupBy === 'harness'
+          ? 'Harnesses'
+          : childGroupBy === 'model'
+            ? 'Models'
+            : childGroupBy === 'repo'
+              ? 'Repositories'
+              : 'Workspaces',
+  )
   const children = $derived(
     childGroupBy === 'flow'
       ? flowChildren
@@ -358,7 +371,7 @@
   function bandX(index: number, count: number): { x: number; w: number; cx: number } {
     const safeCount = Math.max(1, count)
     const step = PW / safeCount
-    const barW = Math.min(20, Math.max(8, step * 0.36))
+    const barW = Math.min(48, Math.max(10, step * 0.42))
     const cx = M.l + step * index + step / 2
     return { x: cx - barW / 2, w: barW, cx }
   }
@@ -595,6 +608,16 @@
     if (delta.direction === 'down') return '↓'
     return '·'
   }
+
+  /** Build an SVG path for a stacked bar segment: crisp flat seams, rounded top corners only on the cap. */
+  function stackedBarPath(x: number, y: number, w: number, h: number, isTop: boolean): string {
+    const safeH = Math.max(1, h)
+    if (!isTop) {
+      return `M${x},${y} H${x + w} V${y + safeH} H${x} Z`
+    }
+    const r = Math.min(2.5, w / 2, safeH)
+    return `M${x},${y + safeH} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + safeH} Z`
+  }
 </script>
 
 <!-- 1. Analytics Secondary Toolbar (docked flush under topnav, icon-driven) -->
@@ -751,7 +774,11 @@
             </div>
           </div>
 
-          <span class={metricsStyles.chartSub}>
+          <span
+            class={hoveredBucketIdx !== null && metrics.buckets[hoveredBucketIdx]
+              ? metricsStyles.chartSub
+              : metricsStyles.chartAnnotation}
+          >
             {#if hoveredBucketIdx !== null && metrics.buckets[hoveredBucketIdx]}
               {@const hb = metrics.buckets[hoveredBucketIdx]!}
               {fmtBucketLabel(hb.bucketStart, metrics.granularity)} · {hb.counters.succeeded} ok · {hb
@@ -808,29 +835,25 @@
                   }>,
                 },
               )}
-              {#each stacked.segs as seg (seg.key)}
-                {#if seg.v > 0}
-                  {@const top = scaleY(seg.y1, maxFlows)}
-                  {@const bot = scaleY(seg.y0, maxFlows)}
-                  <rect
-                    x={bx.x}
-                    y={top}
-                    width={bx.w}
-                    height={Math.max(2, bot - top)}
-                    fill={seg.color}
-                    opacity={seriesOpacity(seg.key)}
-                    rx="3"
-                    role="img"
-                    onmouseenter={() => {
-                      hoveredSeries = seg.key
-                      hoveredBucketIdx = idx
-                    }}
-                    onmouseleave={() => {
-                      hoveredSeries = null
-                      hoveredBucketIdx = null
-                    }}
-                  />
-                {/if}
+              {@const nonZeroSegs = stacked.segs.filter((s) => s.v > 0)}
+              {#each nonZeroSegs as seg, sIdx (seg.key)}
+                {@const top = scaleY(seg.y1, maxFlows)}
+                {@const bot = scaleY(seg.y0, maxFlows)}
+                {@const isTop = sIdx === nonZeroSegs.length - 1}
+                <path
+                  d={stackedBarPath(bx.x, top, bx.w, Math.max(1, bot - top), isTop)}
+                  fill={seg.color}
+                  opacity={seriesOpacity(seg.key)}
+                  role="img"
+                  onmouseenter={() => {
+                    hoveredSeries = seg.key
+                    hoveredBucketIdx = idx
+                  }}
+                  onmouseleave={() => {
+                    hoveredSeries = null
+                    hoveredBucketIdx = null
+                  }}
+                />
               {/each}
               {#if shouldShowDateLabel(idx, metrics.buckets.length)}
                 <text
@@ -974,7 +997,11 @@
             </div>
           </div>
 
-          <span class={metricsStyles.chartSub}>
+          <span
+            class={hoveredBucketIdx !== null && metrics.buckets[hoveredBucketIdx]
+              ? metricsStyles.chartSub
+              : metricsStyles.chartAnnotation}
+          >
             {#if hoveredBucketIdx !== null && metrics.buckets[hoveredBucketIdx]}
               {@const hb = metrics.buckets[hoveredBucketIdx]!}
               {fmtBucketLabel(hb.bucketStart, metrics.granularity)} · {hb.counters.prsMerged} merged ({hb
@@ -1026,29 +1053,25 @@
                   }>,
                 },
               )}
-              {#each stacked.segs as seg (seg.key)}
-                {#if seg.v > 0}
-                  {@const top = scaleY(seg.y1, maxPrs)}
-                  {@const bot = scaleY(seg.y0, maxPrs)}
-                  <rect
-                    x={bx.x}
-                    y={top}
-                    width={bx.w}
-                    height={Math.max(2, bot - top)}
-                    fill={seg.color}
-                    opacity={seriesOpacity(seg.key)}
-                    rx="3"
-                    role="img"
-                    onmouseenter={() => {
-                      hoveredSeries = seg.key
-                      hoveredBucketIdx = idx
-                    }}
-                    onmouseleave={() => {
-                      hoveredSeries = null
-                      hoveredBucketIdx = null
-                    }}
-                  />
-                {/if}
+              {@const nonZeroSegs = stacked.segs.filter((s) => s.v > 0)}
+              {#each nonZeroSegs as seg, sIdx (seg.key)}
+                {@const top = scaleY(seg.y1, maxPrs)}
+                {@const bot = scaleY(seg.y0, maxPrs)}
+                {@const isTop = sIdx === nonZeroSegs.length - 1}
+                <path
+                  d={stackedBarPath(bx.x, top, bx.w, Math.max(1, bot - top), isTop)}
+                  fill={seg.color}
+                  opacity={seriesOpacity(seg.key)}
+                  role="img"
+                  onmouseenter={() => {
+                    hoveredSeries = seg.key
+                    hoveredBucketIdx = idx
+                  }}
+                  onmouseleave={() => {
+                    hoveredSeries = null
+                    hoveredBucketIdx = null
+                  }}
+                />
               {/each}
               {#if shouldShowDateLabel(idx, metrics.buckets.length)}
                 <text
@@ -1251,29 +1274,25 @@
                   }>,
                 },
               )}
-              {#each stacked.segs as seg (seg.key)}
-                {#if seg.v > 0}
-                  {@const top = scaleY(seg.y1, maxCost)}
-                  {@const bot = scaleY(seg.y0, maxCost)}
-                  <rect
-                    x={bx.x}
-                    y={top}
-                    width={bx.w}
-                    height={Math.max(2, bot - top)}
-                    fill={seg.color}
-                    opacity={seriesOpacity(seg.key)}
-                    rx="3"
-                    role="img"
-                    onmouseenter={() => {
-                      hoveredSeries = seg.key
-                      hoveredBucketIdx = idx
-                    }}
-                    onmouseleave={() => {
-                      hoveredSeries = null
-                      hoveredBucketIdx = null
-                    }}
-                  />
-                {/if}
+              {@const nonZeroSegs = stacked.segs.filter((s) => s.v > 0)}
+              {#each nonZeroSegs as seg, sIdx (seg.key)}
+                {@const top = scaleY(seg.y1, maxCost)}
+                {@const bot = scaleY(seg.y0, maxCost)}
+                {@const isTop = sIdx === nonZeroSegs.length - 1}
+                <path
+                  d={stackedBarPath(bx.x, top, bx.w, Math.max(1, bot - top), isTop)}
+                  fill={seg.color}
+                  opacity={seriesOpacity(seg.key)}
+                  role="img"
+                  onmouseenter={() => {
+                    hoveredSeries = seg.key
+                    hoveredBucketIdx = idx
+                  }}
+                  onmouseleave={() => {
+                    hoveredSeries = null
+                    hoveredBucketIdx = null
+                  }}
+                />
               {/each}
               {#if shouldShowDateLabel(idx, metrics.buckets.length)}
                 <text
@@ -1586,7 +1605,11 @@
             </div>
           </div>
 
-          <span class={metricsStyles.chartSub}>
+          <span
+            class={hoveredBucketIdx !== null && metrics.buckets[hoveredBucketIdx]
+              ? metricsStyles.chartSub
+              : metricsStyles.chartAnnotation}
+          >
             {#if hoveredBucketIdx !== null && metrics.buckets[hoveredBucketIdx]}
               {@const hb = metrics.buckets[hoveredBucketIdx]!}
               {fmtBucketLabel(hb.bucketStart, metrics.granularity)} ·
@@ -1767,7 +1790,11 @@
             </div>
           </div>
 
-          <span class={metricsStyles.chartSub}>
+          <span
+            class={hoveredBucketIdx !== null && metrics.buckets[hoveredBucketIdx]
+              ? metricsStyles.chartSub
+              : metricsStyles.chartAnnotation}
+          >
             {#if hoveredBucketIdx !== null && metrics.buckets[hoveredBucketIdx]}
               {@const hb = metrics.buckets[hoveredBucketIdx]!}
               {fmtBucketLabel(hb.bucketStart, metrics.granularity)} · {(
@@ -2321,7 +2348,7 @@
 {#if effectiveSeriesMode === 'children' && children.length > 0}
   <div class={metricsStyles.bottomToolbar} aria-label="Series legend">
     <span class="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-      {childGroupLabel}s:
+      {childGroupPluralLabel}:
     </span>
     <div class="flex flex-wrap items-center gap-1 font-mono text-[10px]">
       {#each children as child (child.key)}

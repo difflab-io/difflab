@@ -43,11 +43,11 @@ export const metricsStyles = {
     'font-mono text-xl font-semibold leading-none tabular-nums text-sky-600 dark:text-sky-400',
   kpiMeta: 'font-mono text-[11px] text-muted-foreground tabular-nums truncate',
   deltaPos:
-    'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums bg-emerald-500/12 text-emerald-600 dark:text-emerald-400',
+    'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums bg-emerald-500/10 text-emerald-600/90 opacity-75 transition-opacity group-hover:opacity-100 dark:text-emerald-400/90',
   deltaNeg:
-    'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums bg-rose-500/12 text-rose-600 dark:text-rose-400',
+    'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums bg-rose-500/10 text-rose-600/90 opacity-75 transition-opacity group-hover:opacity-100 dark:text-rose-400/90',
   deltaNeutral:
-    'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums bg-muted text-muted-foreground',
+    'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums bg-muted/70 text-muted-foreground opacity-75 transition-opacity group-hover:opacity-100',
   diffAdd: 'font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400',
   diffDel: 'font-mono font-semibold tabular-nums text-rose-600 dark:text-rose-400',
   diffBlocks: 'inline-flex items-center gap-0.5 align-middle',
@@ -55,13 +55,14 @@ export const metricsStyles = {
   diffBlockDel: 'inline-block size-1.5 rounded-[1px] bg-rose-500',
   diffBlockMuted: 'inline-block size-1.5 rounded-[1px] bg-muted-foreground/25',
   chartsGrid: 'grid grid-cols-1 gap-5 lg:grid-cols-2',
-  chartCard: 'flex flex-col rounded-xl border border-border/60 bg-card/60 overflow-hidden',
+  chartCard: 'group flex flex-col rounded-xl border border-border/60 bg-card/60 overflow-hidden',
   chartCardPadded:
-    'flex flex-col gap-4 rounded-xl border border-border/60 bg-card/60 p-5 overflow-hidden',
+    'group flex flex-col gap-4 rounded-xl border border-border/60 bg-card/60 p-5 overflow-hidden',
   chartHeader: 'flex h-10 shrink-0 items-center justify-between gap-2 px-5 pt-3',
-  chartHeroHeader: 'flex flex-wrap items-start justify-between gap-2',
+  chartHeroHeader: 'flex min-h-11 flex-wrap items-start justify-between gap-2',
   chartTitle: 'text-xs font-medium tracking-tight text-muted-foreground',
-  chartSub: 'font-mono text-[11px] text-muted-foreground',
+  chartSub: 'font-mono text-[11px] tabular-nums text-muted-foreground',
+  chartAnnotation: 'font-mono text-[10px] italic text-muted-foreground/60',
   chartBody: 'relative px-4 pb-4 pt-1',
   legendRow:
     'flex flex-wrap items-center gap-2 px-5 pb-3 font-mono text-[10px] text-muted-foreground',

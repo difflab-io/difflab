@@ -48,8 +48,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
   const harness = url.searchParams.get('harness') ?? undefined
   const model = url.searchParams.get('model') ?? undefined
   const repoFilter = url.searchParams.get('repoFilter') ?? undefined
-  const from = url.searchParams.get('from') ?? undefined
-  const to = url.searchParams.get('to') ?? new Date().toISOString().slice(0, 10)
+  const currentYear = new Date().getUTCFullYear()
+  const defaultYearStart = `${currentYear}-01-01`
+  const defaultYearEnd = `${currentYear}-12-31`
+  const from = url.searchParams.get('from') ?? defaultYearStart
+  const to = url.searchParams.get('to') ?? defaultYearEnd
 
   if (!locals.session) {
     return {
@@ -67,7 +70,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       mine,
       harness: harness ?? null,
       model: model ?? null,
-      from: from ?? '2026-01-01',
+      from,
       to,
     }
   }
@@ -101,7 +104,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       mine,
       harness: metrics.scope.harness,
       model: metrics.scope.model,
-      from: from ?? metrics.orgCreatedAt.slice(0, 10),
+      from,
       to,
     }
   } catch (err) {
@@ -124,7 +127,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       mine,
       harness: harness ?? null,
       model: model ?? null,
-      from: from ?? '2026-01-01',
+      from,
       to,
     }
   }

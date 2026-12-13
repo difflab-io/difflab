@@ -157,7 +157,7 @@ describe('given a cloud Difflab server with an organization workspace and two me
                   calls: 6,
                 },
                 {
-                  harness: 'openrouter',
+                  harness: 'agy',
                   model: 'anthropic/claude-opus-4.5',
                   tokensInput: 4_000,
                   tokensOutput: 1_500,
@@ -188,7 +188,7 @@ describe('given a cloud Difflab server with an organization workspace and two me
         [AUTONOMOUS_RUN_ID, PLANNED_RUN_ID].sort(),
       )
       expect(data.modelUsage).toHaveLength(3)
-      expect(data.availableHarnesses.sort()).toEqual(['agy', 'codex', 'openrouter'])
+      expect(data.availableHarnesses.sort()).toEqual(['agy', 'codex'])
       expect(data.availableModels.sort()).toEqual([
         'claude-opus-4.5',
         'gemini-4-neon',
@@ -224,7 +224,7 @@ describe('given a cloud Difflab server with an organization workspace and two me
       expect(modelData.totals.runs).toBe(1)
       expect(modelData.totals.costUsdMicros).toBe(80_000)
       expect(modelData.modelUsage).toHaveLength(1)
-      expect(modelData.modelUsage[0]?.harness).toBe('openrouter')
+      expect(modelData.modelUsage[0]?.harness).toBe('agy')
     })
 
     it('then mine=true for Alice includes only the plan-backed run attributed to Alice', async () => {

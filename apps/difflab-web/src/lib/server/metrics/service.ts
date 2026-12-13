@@ -148,6 +148,17 @@ export class MetricsService {
     if (session.via !== 'loopback') {
       const org = await db.organizations.getOrganizationById(organizationId)
       if (org) orgCreatedAt = org.createdAt
+    } else if (db.sqliteMetrics) {
+      const earliest = await db.sqliteMetrics.queryMetrics({
+        organizationId,
+        granularity: 'year',
+        from: '2020-01-01',
+        to: new Date().toISOString().slice(0, 10),
+      })
+      const oldestRun = earliest.recentRuns.at(-1)
+      if (oldestRun?.startedAt) {
+        orgCreatedAt = oldestRun.startedAt
+      }
     }
 
     let workspaceId: string | null = null

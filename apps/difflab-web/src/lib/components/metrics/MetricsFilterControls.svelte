@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
+  import { PeriodPicker, type PeriodSelection } from '@difflab/ui'
   import {
     Select,
     SelectContent,
@@ -60,14 +61,6 @@
     slice = null,
   }: Props = $props()
 
-  let fromDate = $state('')
-  let toDate = $state('')
-
-  $effect(() => {
-    fromDate = from
-    toDate = to
-  })
-
   const basePath = $derived(
     workspaceKey
       ? `/${encodeURIComponent(owner)}/${encodeURIComponent(workspaceKey)}/metrics`
@@ -126,8 +119,8 @@
     const merged: Record<string, string | null | undefined> = {
       repoFilter: repoFilter ?? undefined,
       granularity,
-      from: fromDate || from,
-      to: toDate || to,
+      from,
+      to,
       ownerType: ownerType ?? undefined,
       executorType: executorType ?? undefined,
       mine: mine ? 'true' : undefined,
@@ -172,6 +165,26 @@
         buildUrl({ mine: null, ownerType: null, executorType: null, harness: null, model: name }),
       )
     }
+  }
+
+  function handlePeriodSelect(selection: PeriodSelection) {
+    let nextGranularity: 'week' | 'month' | 'year' = granularity
+    if (selection.kind === 'month' || selection.kind === 'quarter') {
+      nextGranularity = 'week'
+    } else if (selection.kind === 'year') {
+      nextGranularity = 'month'
+    } else if (selection.kind === 'all') {
+      const startYear = Number(selection.from.slice(0, 4))
+      const endYear = Number(selection.to.slice(0, 4))
+      nextGranularity = endYear - startYear >= 2 ? 'year' : 'month'
+    }
+    void goto(
+      buildUrl({
+        from: selection.from,
+        to: selection.to,
+        granularity: nextGranularity,
+      }),
+    )
   }
 </script>
 
@@ -288,20 +301,12 @@
     </SelectContent>
   </Select>
 
-  <input
-    type="date"
-    aria-label="From date"
-    class={metricsStyles.dateInput}
-    min={orgCreatedAt?.slice(0, 10)}
-    bind:value={fromDate}
-    onchange={() => void goto(buildUrl({ from: fromDate }))}
-  />
-  <span class="text-muted-foreground">–</span>
-  <input
-    type="date"
-    aria-label="To date"
-    class={metricsStyles.dateInput}
-    bind:value={toDate}
-    onchange={() => void goto(buildUrl({ to: toDate }))}
+  <PeriodPicker
+    {from}
+    {to}
+    minDate={orgCreatedAt?.slice(0, 10) ?? null}
+    defaultKind="year"
+    triggerClass={metricsStyles.selectTrigger}
+    onSelect={handlePeriodSelect}
   />
 </div>

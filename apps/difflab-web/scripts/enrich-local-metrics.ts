@@ -19,6 +19,7 @@ const AGY_BRAIN_DIR = join(homedir(), '.gemini', 'antigravity-cli', 'brain')
 const CLAUDE_PROJECTS_DIR = join(homedir(), '.claude', 'projects')
 const CODEX_SESSIONS_DIR = join(homedir(), '.codex', 'sessions')
 const CODEX_STATE_DB = join(homedir(), '.codex', 'state_5.sqlite')
+const PI_SESSIONS_DIR = join(homedir(), '.pi', 'agent', 'sessions')
 const FIX_PR_TITLE_PATTERN = /^(fix|bugfix|hotfix|revert)\b|\brevert\b|\bbug\b/i
 const LINEAR_KEY_PATTERN = /\b((?:DIFF|CLO|HYPE|READ|OH)-\d+)\b/
 const OPENROUTER_MODEL_PATTERN =
@@ -121,17 +122,18 @@ async function main(): Promise<void> {
       }
     }
 
-    const [agy, claude, codex] = await Promise.all([
+    const [agy, claude, codex, pi] = await Promise.all([
       scanAgySessions(),
       scanClaudeSessions(),
       scanCodexSessions(),
+      scanPiSessions(),
     ])
     console.log(
-      `Scanned local sessions: ${agy.length} agy, ${claude.length} claude-code, ${codex.length} codex`,
+      `Scanned local sessions: ${agy.length} agy, ${claude.length} claude-code, ${codex.length} codex, ${pi.length} pi`,
     )
-    const allSessions = [...agy, ...claude, ...codex]
-    const usedSessions = new Set<string>()
+    const allSessions = [...agy, ...claude, ...codex, ...pi]
     const artifactIndex = await indexLocalPlanAndReviewArtifacts(config.paths.root)
+    const { sessionsByRunId, shareCountBySessionId } = assignSessionsToRuns(rows, allSessions)
 
     const updateStmt = sqlite.prepare(
       'UPDATE flow_runs SET flow_name = ?, external_issue_ref = ?, owner_type = ?, owner_user_id = ?, owner_team_id = ?, attributed_user_id = ?, human_contribution = ?, attribution_json = ?, tokens_input = ?, tokens_output = ?, tokens_cached = ?, cost_usd_micros = ?, metrics_json = ? WHERE id = ?',
@@ -157,7 +159,6 @@ async function main(): Promise<void> {
         ? (JSON.parse(row.metrics_json) as Record<string, unknown>)
         : {}
       const slug = typeof metrics.flowSlug === 'string' ? metrics.flowSlug.toLowerCase() : ''
-      const repoShort = row.repo_slug?.split('--').at(-1)?.toLowerCase() ?? ''
       let issueRef = row.external_issue_ref === 'SHA-256' ? null : row.external_issue_ref
 
       const pr = row.external_pr_ref ? prMap.get(row.external_pr_ref) : undefined
@@ -186,7 +187,7 @@ async function main(): Promise<void> {
         }
       }
 
-      const matched = matchSessions(row, slug, repoShort, allSessions, usedSessions)
+      const matched = sessionsByRunId.get(row.id) ?? []
       let tokIn: number | null = row.tokens_input
       let tokOut: number | null = null
       let tokCached: number | null = null
@@ -196,11 +197,20 @@ async function main(): Promise<void> {
       deleteUsageStmt.run(row.id)
       if (matched.length > 0) {
         runsMatched += 1
-        mergedUsage = mergeModelUsage(matched.flatMap((s) => s.perModel))
-        for (const s of matched) {
-          usedSessions.add(s.sessionId)
-          sessionsMatched += 1
-        }
+        mergedUsage = mergeModelUsage(
+          matched.flatMap((s) => {
+            const shareDivisor = Math.max(1, shareCountBySessionId.get(s.sessionId) ?? 1)
+            if (shareDivisor === 1) return s.perModel
+            return s.perModel.map((u) => ({
+              ...u,
+              tokensInput: Math.round(u.tokensInput / shareDivisor),
+              tokensOutput: Math.round(u.tokensOutput / shareDivisor),
+              tokensCached: Math.round(u.tokensCached / shareDivisor),
+              costUsdMicros: Math.round(u.costUsdMicros / shareDivisor),
+            }))
+          }),
+        )
+        sessionsMatched += matched.length
         tokIn = mergedUsage.reduce((s, u) => s + u.tokensInput, 0)
         tokOut = mergedUsage.reduce((s, u) => s + u.tokensOutput, 0)
         tokCached = mergedUsage.reduce((s, u) => s + u.tokensCached, 0)
@@ -337,68 +347,197 @@ function mergeModelUsage(items: readonly ModelUsageBucket[]): ModelUsageBucket[]
   return [...map.values()].sort((a, b) => b.costUsdMicros - a.costUsdMicros)
 }
 
-function matchSessions(
-  row: FlowRunRow,
-  slug: string,
-  repoShort: string,
+/**
+ * Multi-pass session-to-run assignment so high-confidence PR / flow-slug / branch matches claim
+ * their sessions before loose time-window matching, preventing any single flow run from stealing
+ * sessions that belong to another run.
+ */
+function assignSessionsToRuns(
+  rows: readonly FlowRunRow[],
   sessions: readonly SessionUsage[],
-  used: ReadonlySet<string>,
-): SessionUsage[] {
-  const matches: SessionUsage[] = []
-  const seen = new Set<string>()
-  const add = (s: SessionUsage) => {
-    if (seen.has(s.sessionId) || used.has(s.sessionId)) return
-    seen.add(s.sessionId)
-    matches.push(s)
+): {
+  sessionsByRunId: Map<string, SessionUsage[]>
+  shareCountBySessionId: Map<string, number>
+} {
+  const byRun = new Map<string, SessionUsage[]>()
+  const shareCount = new Map<string, number>()
+  const used = new Set<string>()
+
+  const parsedRows = rows.map((row) => {
+    const metrics = row.metrics_json
+      ? (JSON.parse(row.metrics_json) as Record<string, unknown>)
+      : {}
+    const slug = typeof metrics.flowSlug === 'string' ? metrics.flowSlug.toLowerCase() : ''
+    const repoShort = row.repo_slug?.split('--').at(-1)?.toLowerCase() ?? ''
+    const prLower = row.external_pr_ref?.toLowerCase() ?? ''
+    const branchLower = row.branch_name?.toLowerCase() ?? ''
+    const issueLower =
+      row.external_issue_ref && row.external_issue_ref !== 'SHA-256'
+        ? row.external_issue_ref.toLowerCase()
+        : ''
+    const runStart = Date.parse(row.started_at)
+    const runEnd = Date.parse(row.ended_at ?? row.started_at)
+    return { row, slug, repoShort, prLower, branchLower, issueLower, runStart, runEnd }
+  })
+
+  // Count how many distinct PR URLs each session mentions so analytics/debugging meta-sessions
+  // that inspect many PRs don't claim unrelated PRs via raw URL mention.
+  const prUrlCounts = new Map<string, number>()
+  for (const s of sessions) {
+    const urls = new Set(
+      s.rawSearchText.match(/https:\/\/github\.com\/[^\s"'`)>,]+\/pull\/\d+/g) ?? [],
+    )
+    prUrlCounts.set(s.sessionId, urls.size)
   }
 
-  const prLower = row.external_pr_ref?.toLowerCase() ?? ''
-  const branchLower = row.branch_name?.toLowerCase() ?? ''
-  const runStart = Date.parse(row.started_at)
-  const runEnd = Date.parse(row.ended_at ?? row.started_at)
+  const attach = (runId: string, s: SessionUsage, allowShared = false) => {
+    if (!allowShared && used.has(s.sessionId)) return
+    const list = byRun.get(runId) ?? []
+    if (list.some((existing) => existing.sessionId === s.sessionId)) return
+    used.add(s.sessionId)
+    list.push(s)
+    byRun.set(runId, list)
+    shareCount.set(s.sessionId, (shareCount.get(s.sessionId) ?? 0) + 1)
+  }
 
-  // 1. High-confidence matches: exact PR URL or exact flow slug + repo (collect all matching sessions across harnesses).
-  if (prLower) {
-    for (const s of sessions) {
-      if (s.rawSearchText.includes(prLower)) add(s)
-    }
+  const withinWindow = (
+    s: SessionUsage,
+    runStart: number,
+    runEnd: number,
+    windowMs: number,
+  ): boolean => {
+    if (!s.startedAt || !s.endedAt) return true
+    const sStart = Date.parse(s.startedAt)
+    const sEnd = Date.parse(s.endedAt)
+    return sStart <= runEnd + windowMs && sEnd >= runStart - windowMs
   }
-  if (slug && repoShort) {
-    for (const s of sessions) {
-      if (s.rawSearchText.includes(slug) && s.rawSearchText.includes(repoShort)) add(s)
-    }
+
+  const timeDistance = (s: SessionUsage, runStart: number, runEnd: number): number => {
+    if (!s.startedAt || !s.endedAt) return Number.MAX_SAFE_INTEGER
+    const sMid = (Date.parse(s.startedAt) + Date.parse(s.endedAt)) / 2
+    const rMid = (runStart + runEnd) / 2
+    return Math.abs(sMid - rMid)
   }
-  if (branchLower && branchLower !== 'main' && branchLower !== 'master' && repoShort) {
-    for (const s of sessions) {
+
+  // Pass 1: Exact PR URL match (prefer closest overlapping run for each session; skip mega-meta sessions with > 5 PRs).
+  for (const s of sessions) {
+    if (used.has(s.sessionId)) continue
+    if ((prUrlCounts.get(s.sessionId) ?? 0) > 5) continue
+    const candidates = parsedRows.filter((r) => r.prLower && s.rawSearchText.includes(r.prLower))
+    if (candidates.length === 0) continue
+    candidates.sort((a, b) => {
+      const aOverlap = withinWindow(s, a.runStart, a.runEnd, 86_400_000) ? 0 : 1
+      const bOverlap = withinWindow(s, b.runStart, b.runEnd, 86_400_000) ? 0 : 1
+      return (
+        aOverlap - bOverlap ||
+        timeDistance(s, a.runStart, a.runEnd) - timeDistance(s, b.runStart, b.runEnd)
+      )
+    })
+    attach(candidates[0]!.row.id, s)
+  }
+
+  // Pass 2: Exact flow slug + repo match (for example `261122-autospec-e2e`).
+  for (const s of sessions) {
+    if (used.has(s.sessionId)) continue
+    const candidates = parsedRows.filter(
+      (r) =>
+        r.slug &&
+        r.repoShort &&
+        s.rawSearchText.includes(r.slug) &&
+        s.rawSearchText.includes(r.repoShort),
+    )
+    if (candidates.length === 0) continue
+    candidates.sort(
+      (a, b) => timeDistance(s, a.runStart, a.runEnd) - timeDistance(s, b.runStart, b.runEnd),
+    )
+    attach(candidates[0]!.row.id, s)
+  }
+
+  // Pass 3: Exact git branch or Linear issue key + repo + time window (+/- 72h).
+  for (const s of sessions) {
+    if (used.has(s.sessionId)) continue
+    const candidates = parsedRows.filter((r) => {
+      if (!r.repoShort || !s.rawSearchText.includes(r.repoShort)) return false
       const branchHit =
-        (s.branch && s.branch.toLowerCase() === branchLower) ||
-        s.rawSearchText.includes(branchLower)
-      if (!branchHit || !s.rawSearchText.includes(repoShort)) continue
-      if (s.startedAt && s.endedAt) {
-        const sStart = Date.parse(s.startedAt)
-        const sEnd = Date.parse(s.endedAt)
-        // Branch sessions within 24h window of this flow run belong to it.
-        if (sStart <= runEnd + 86_400_000 && sEnd >= runStart - 86_400_000) add(s)
-      } else {
-        add(s)
-      }
+        r.branchLower &&
+        r.branchLower !== 'main' &&
+        r.branchLower !== 'master' &&
+        ((s.branch && s.branch.toLowerCase() === r.branchLower) ||
+          s.rawSearchText.includes(r.branchLower))
+      const issueHit = r.issueLower && s.rawSearchText.includes(r.issueLower)
+      if (!branchHit && !issueHit) return false
+      return withinWindow(s, r.runStart, r.runEnd, 3 * 86_400_000)
+    })
+    if (candidates.length === 0) continue
+    candidates.sort(
+      (a, b) => timeDistance(s, a.runStart, a.runEnd) - timeDistance(s, b.runStart, b.runEnd),
+    )
+    attach(candidates[0]!.row.id, s)
+  }
+
+  // Pass 4: Repo + time overlap (+/- 6h), assigning each remaining session to its closest overlapping run.
+  for (const s of sessions) {
+    if (used.has(s.sessionId) || !s.startedAt || !s.endedAt) continue
+    const candidates = parsedRows.filter(
+      (r) =>
+        r.repoShort &&
+        s.rawSearchText.includes(r.repoShort) &&
+        withinWindow(s, r.runStart, r.runEnd, 6 * 3_600_000),
+    )
+    if (candidates.length === 0) continue
+    candidates.sort(
+      (a, b) => timeDistance(s, a.runStart, a.runEnd) - timeDistance(s, b.runStart, b.runEnd),
+    )
+    attach(candidates[0]!.row.id, s)
+  }
+
+  // Pass 5: Multi-flow conversations — when a single long-lived session ran multiple flows
+  // (exact PR URL, exact flow slug, or exact branch/issue within window), share it proportionally (1/N)
+  // so no flow is left unrecorded and zero tokens/spend are double-counted.
+  for (const r of parsedRows) {
+    if ((byRun.get(r.row.id)?.length ?? 0) > 0) continue
+    const sharedCandidate = sessions
+      .filter((s) => {
+        if ((prUrlCounts.get(s.sessionId) ?? 0) > 8) return false
+        const prHit = Boolean(r.prLower && s.rawSearchText.includes(r.prLower))
+        const slugHit = Boolean(
+          r.slug &&
+          r.repoShort &&
+          s.rawSearchText.includes(r.slug) &&
+          s.rawSearchText.includes(r.repoShort),
+        )
+        const branchOrIssueHit = Boolean(
+          r.repoShort &&
+          s.rawSearchText.includes(r.repoShort) &&
+          ((r.branchLower &&
+            r.branchLower !== 'main' &&
+            r.branchLower !== 'master' &&
+            s.rawSearchText.includes(r.branchLower)) ||
+            (r.issueLower && s.rawSearchText.includes(r.issueLower))) &&
+          withinWindow(s, r.runStart, r.runEnd, 7 * 86_400_000),
+        )
+        const timeHit = Boolean(
+          r.repoShort &&
+          s.rawSearchText.includes(r.repoShort) &&
+          withinWindow(s, r.runStart, r.runEnd, 12 * 3_600_000),
+        )
+        return prHit || slugHit || branchOrIssueHit || timeHit
+      })
+      .sort((a, b) => {
+        const score = (s: SessionUsage) =>
+          (r.prLower && s.rawSearchText.includes(r.prLower) ? 0 : 10) +
+          (r.slug && s.rawSearchText.includes(r.slug) ? 0 : 5)
+        return (
+          score(a) - score(b) ||
+          timeDistance(a, r.runStart, r.runEnd) - timeDistance(b, r.runStart, r.runEnd)
+        )
+      })[0]
+    if (sharedCandidate) {
+      attach(r.row.id, sharedCandidate, true)
     }
   }
 
-  // 2. Fallback: overlapping repo + time window (+/- 1h), including secondary harness sessions.
-  if (repoShort) {
-    for (const s of sessions) {
-      if (seen.has(s.sessionId) || used.has(s.sessionId) || !s.startedAt || !s.endedAt) continue
-      if (!s.rawSearchText.includes(repoShort)) continue
-      const sStart = Date.parse(s.startedAt)
-      const sEnd = Date.parse(s.endedAt)
-      if (sStart <= runEnd + 3_600_000 && sEnd >= runStart - 3_600_000) {
-        add(s)
-      }
-    }
-  }
-
-  return matches
+  return { sessionsByRunId: byRun, shareCountBySessionId: shareCount }
 }
 
 async function fetchPrInfo(url: string): Promise<PrInfo | null> {
@@ -493,7 +632,7 @@ async function readMaybeZstText(path: string): Promise<string | null> {
 function extractHints(str: string): string[] {
   return (
     str.match(
-      /https:\/\/github\.com\/[^\s"'`)>,]+\/pull\/\d+|\d{6}-[a-z0-9-]+|\/worktrees\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+|\/Projects\/[a-zA-Z0-9._-]+|feature\/[a-zA-Z0-9._/-]+|fix\/[a-zA-Z0-9._/-]+/g,
+      /https:\/\/github\.com\/[^\s"'`)>,]+\/pull\/\d+|\d{6}-[a-z0-9-]+|\/worktrees\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+|\/Projects\/[a-zA-Z0-9._-]+|feature\/[a-zA-Z0-9._/-]+|fix\/[a-zA-Z0-9._/-]+|\b(?:DIFF|CLO|HYPE|READ|OH)-\d+\b/gi,
     ) ?? []
   )
 }
@@ -572,7 +711,7 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
           ) {
             const promptTok = Math.max(100, Math.round(pendingOpenRouterModel.promptChars / 4))
             const compTok = Math.max(100, Math.round(obj.content.length / 4))
-            addUsage(usageMap, 'openrouter', pendingOpenRouterModel.model, promptTok, compTok, 0)
+            addUsage(usageMap, 'agy', pendingOpenRouterModel.model, promptTok, compTok, 0)
             pendingOpenRouterModel = null
           }
         }
@@ -606,12 +745,12 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
     // Flush any final OpenRouter call whose completion was recorded in an async task log.
     if (pendingOpenRouterModel) {
       const promptTok = Math.max(200, Math.round(pendingOpenRouterModel.promptChars / 4))
-      addUsage(usageMap, 'openrouter', pendingOpenRouterModel.model, promptTok, 1200, 0)
+      addUsage(usageMap, 'agy', pendingOpenRouterModel.model, promptTok, 1200, 0)
     }
 
     // If compact transcript truncated OpenRouter tool_calls, scan transcript_full.jsonl for exact model calls.
     if (
-      ![...usageMap.values()].some((u) => u.harness === 'openrouter') &&
+      ![...usageMap.values()].some((u) => /claude|opus|sonnet|gpt/i.test(u.model)) &&
       text.toLowerCase().includes('openrouter')
     ) {
       const fullPath = join(
@@ -633,7 +772,7 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
             const modelHit = matches[0]?.[1]
             if (modelHit) {
               const promptTok = Math.max(250, Math.round(serialized.length / 4))
-              addUsage(usageMap, 'openrouter', modelHit, promptTok, 1400, 0)
+              addUsage(usageMap, 'agy', modelHit, promptTok, 1400, 0)
             }
           } catch {
             // ignore
@@ -932,6 +1071,85 @@ async function parseCodexRollout(
     perModel: [...usageMap.values()],
     hints,
   }
+}
+
+async function scanPiSessions(): Promise<SessionUsage[]> {
+  const files = await walkSessionFiles(PI_SESSIONS_DIR)
+  const sessions: SessionUsage[] = []
+  for (const file of files) {
+    const text = await readMaybeZstText(file)
+    if (!text) continue
+    const usageMap = new Map<string, ModelUsageBucket>()
+    let startedAt: string | null = null
+    let endedAt: string | null = null
+    let activeModel = 'gpt-5-codex'
+    let humanTurns = 0
+    const hints: string[] = [file]
+
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue
+      try {
+        const obj = JSON.parse(line) as Record<string, unknown>
+        const ts = typeof obj.timestamp === 'string' ? obj.timestamp : null
+        if (ts) {
+          if (!startedAt) startedAt = ts
+          endedAt = ts
+        }
+        if (obj.type === 'session' && typeof obj.cwd === 'string') {
+          hints.push(obj.cwd, ...extractHints(obj.cwd))
+        }
+        if (obj.type === 'model_change' && typeof obj.modelId === 'string' && obj.modelId.trim()) {
+          activeModel = obj.modelId.trim()
+        }
+        if (obj.type === 'message' && obj.message && typeof obj.message === 'object') {
+          const msg = obj.message as Record<string, unknown>
+          if (msg.role === 'user') humanTurns += 1
+          if (typeof msg.content === 'string') {
+            hints.push(...extractHints(msg.content))
+          } else if (Array.isArray(msg.content)) {
+            hints.push(...extractHints(JSON.stringify(msg.content)))
+          }
+          const usage = msg.usage as Record<string, unknown> | undefined
+          if (usage && typeof usage === 'object') {
+            const inp = typeof usage.input === 'number' ? usage.input : 0
+            const out = typeof usage.output === 'number' ? usage.output : 0
+            const cached = typeof usage.cacheRead === 'number' ? usage.cacheRead : 0
+            const costObj = usage.cost as Record<string, unknown> | undefined
+            const exactCostUsd =
+              costObj && typeof costObj.total === 'number' && Number.isFinite(costObj.total)
+                ? Math.round(costObj.total * 1_000_000)
+                : null
+            const model =
+              typeof msg.model === 'string' && msg.model.trim() ? msg.model.trim() : activeModel
+            if (inp > 0 || out > 0 || cached > 0) {
+              addUsage(usageMap, 'pi', model, inp, out, cached, exactCostUsd)
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    if (usageMap.size > 0) {
+      sessions.push({
+        harness: 'pi',
+        sessionId: `pi:${
+          file
+            .split('/')
+            .at(-1)
+            ?.replace(/\.jsonl(?:\.zst)?$/, '') ?? file
+        }`,
+        startedAt,
+        endedAt,
+        branch: null,
+        humanTurns,
+        perModel: [...usageMap.values()],
+        rawSearchText: [...new Set(hints)].join(' ').toLowerCase(),
+      })
+    }
+  }
+  return sessions
 }
 
 async function indexLocalPlanAndReviewArtifacts(

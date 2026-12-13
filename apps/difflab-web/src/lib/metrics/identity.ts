@@ -33,11 +33,6 @@ export const COMMON_HARNESSES: Readonly<
     color: '#e879f9',
     aliases: ['diffpi', 'pi-coding-agent'],
   },
-  openrouter: {
-    label: 'OpenRouter',
-    color: '#f43f5e',
-    aliases: ['open-router'],
-  },
   copilot: {
     label: 'Copilot',
     color: '#818cf8',
