@@ -5,6 +5,7 @@
     fmtCurrency,
     niceMax,
     SEMANTIC_COLORS,
+    type SliceDimension,
     type WorkItem,
     type WorkItemChurnBand,
     type WorkItemsSummary,
@@ -13,7 +14,7 @@
 
   type Props = {
     summary: WorkItemsSummary
-    sliceBy?: 'off' | 'workspace' | 'repo' | 'flow'
+    sliceBy?: SliceDimension
     hoveredSeries?: string | null
     onHoverSeries?: (key: string | null) => void
     onSelectItem: (item: WorkItem) => void
@@ -39,6 +40,9 @@
     if (sliceBy === 'workspace') return item.workspaceKey
     if (sliceBy === 'repo') return item.runs[0]?.repoSlug ?? 'unscoped'
     if (sliceBy === 'flow') return item.flowChain.at(-1)?.flowName ?? item.runs[0]?.flowName ?? null
+    if (sliceBy === 'ownership') return item.runs[0]?.ownerType ?? 'user'
+    if (sliceBy === 'harness') return item.runs[0]?.harness ?? 'unrecorded'
+    if (sliceBy === 'model') return item.runs[0]?.models[0] ?? 'unrecorded'
     return null
   }
 
@@ -100,7 +104,9 @@
   const BH = 96
   const BM = { t: 18, r: 22, b: 24, l: 22 }
   const BPW = BW - BM.l - BM.r
-  const stripTicks = $derived([0, 0.25, 0.5, 0.75, 1].map((t) => Math.expm1(t * Math.log1p(maxCost))))
+  const stripTicks = $derived(
+    [0, 0.25, 0.5, 0.75, 1].map((t) => Math.expm1(t * Math.log1p(maxCost))),
+  )
 
   function costStripX(costUsd: number): number {
     return BM.l + logCostNorm(costUsd) * BPW
@@ -174,9 +180,14 @@
         <span class="text-xs font-semibold text-foreground">Work-Item Spend &amp; Outliers</span>
         <span class={`${metricsStyles.chartSub} truncate`}>
           {#if hoveredItem}
-            {hoveredItem.displayRef} ({hoveredItem.workspaceKey}) · {fmtCurrency(hoveredItem.totalCostUsd)} · {hoveredItem.runCount} run{hoveredItem.runCount === 1 ? '' : 's'} · +{fmtCompact(hoveredItem.linesAdded)}/-{fmtCompact(hoveredItem.linesDeleted)}
+            {hoveredItem.displayRef} ({hoveredItem.workspaceKey}) · {fmtCurrency(
+              hoveredItem.totalCostUsd,
+            )} · {hoveredItem.runCount} run{hoveredItem.runCount === 1 ? '' : 's'} · +{fmtCompact(
+              hoveredItem.linesAdded,
+            )}/-{fmtCompact(hoveredItem.linesDeleted)}
           {:else}
-            P50 {fmtCurrency(summary.p50CostUsd)} · P90 {fmtCurrency(summary.p90CostUsd)} · Outlier ≥ {fmtCurrency(summary.outlierThresholdUsd)} ({summary.outlierCount})
+            P50 {fmtCurrency(summary.p50CostUsd)} · P90 {fmtCurrency(summary.p90CostUsd)} · Outlier ≥
+            {fmtCurrency(summary.outlierThresholdUsd)} ({summary.outlierCount})
           {/if}
         </span>
       </div>
@@ -219,7 +230,7 @@
             shape-rendering="crispEdges"
           />
           <text
-            x={x}
+            {x}
             y={BH - 7}
             text-anchor="middle"
             class="fill-muted-foreground font-mono text-[9px]"
@@ -239,7 +250,12 @@
             class="text-muted-foreground"
             stroke-width="1.25"
           />
-          <text x={px50} y={BM.t - 7} text-anchor="middle" class="fill-muted-foreground font-mono text-[8px]">
+          <text
+            x={px50}
+            y={BM.t - 7}
+            text-anchor="middle"
+            class="fill-muted-foreground font-mono text-[8px]"
+          >
             P50
           </text>
         {/if}
@@ -255,7 +271,12 @@
             stroke-width="1.25"
             stroke-dasharray="3 2"
           />
-          <text x={px90} y={BM.t - 7} text-anchor="middle" class="fill-amber-500 font-mono text-[8px]">
+          <text
+            x={px90}
+            y={BM.t - 7}
+            text-anchor="middle"
+            class="fill-amber-500 font-mono text-[8px]"
+          >
             P90
           </text>
         {/if}
@@ -297,7 +318,10 @@
                 stroke={SEMANTIC_COLORS.neg}
                 stroke-width="1.5"
               >
-                <title>{item.displayRef} ({item.workspaceKey}): {fmtCurrency(item.totalCostUsd)} ({item.runCount} runs)</title>
+                <title
+                  >{item.displayRef} ({item.workspaceKey}): {fmtCurrency(item.totalCostUsd)} ({item.runCount}
+                  runs)</title
+                >
               </polygon>
             {:else}
               <line
@@ -309,7 +333,10 @@
                 stroke-width="2"
                 stroke-linecap="round"
               >
-                <title>{item.displayRef} ({item.workspaceKey}): {fmtCurrency(item.totalCostUsd)} ({item.runCount} runs)</title>
+                <title
+                  >{item.displayRef} ({item.workspaceKey}): {fmtCurrency(item.totalCostUsd)} ({item.runCount}
+                  runs)</title
+                >
               </line>
             {/if}
           </g>
@@ -323,7 +350,9 @@
     <!-- ROI Quadrant (Total Cost vs LOC) -->
     <div class={metricsStyles.chartCardPadded}>
       <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-semibold text-foreground">Work-Item ROI Quadrant (Cost vs. LOC)</span>
+        <span class="text-xs font-semibold text-foreground"
+          >Work-Item ROI Quadrant (Cost vs. LOC)</span
+        >
         <div class="flex items-center gap-1.5">
           <span class={metricsStyles.chartSub}>Size = runs</span>
           <div class={metricsStyles.segmented}>
@@ -397,7 +426,7 @@
           {#each stripTicks as tick (tick)}
             {@const x = roiX(tick)}
             <text
-              x={x}
+              {x}
               y={AH - 7}
               text-anchor="middle"
               class="fill-muted-foreground font-mono text-[9px]"
@@ -456,17 +485,11 @@
                   stroke-dasharray="2 2"
                 />
               {/if}
-              <circle
-                {cx}
-                {cy}
-                {r}
-                fill={col}
-                fill-opacity="0.7"
-                stroke={col}
-                stroke-width="1.25"
-              >
+              <circle {cx} {cy} {r} fill={col} fill-opacity="0.7" stroke={col} stroke-width="1.25">
                 <title>
-                  {item.displayRef} ({item.workspaceKey}): {fmtCurrency(item.totalCostUsd)} · {roiLocVal(item)} LOC · {item.runCount} run(s)
+                  {item.displayRef} ({item.workspaceKey}): {fmtCurrency(item.totalCostUsd)} · {roiLocVal(
+                    item,
+                  )} LOC · {item.runCount} run(s)
                 </title>
               </circle>
               {#if item.isOutlier}
@@ -513,7 +536,7 @@
               shape-rendering="crispEdges"
             />
             <text
-              x={x}
+              {x}
               y={CH - 7}
               text-anchor="middle"
               class="fill-muted-foreground font-mono text-[9px]"
@@ -571,26 +594,20 @@
               {#if item.defectsCaused > 0}
                 <polygon
                   points={`${cx},${cy - r - 1} ${cx + r + 1},${cy} ${cx},${cy + r + 1} ${cx - r - 1},${cy}`}
-                  fill={fill}
+                  {fill}
                   stroke={SEMANTIC_COLORS.neg}
                   stroke-width="1.4"
                 >
                   <title>
-                    {item.displayRef} ({item.workspaceKey}): {item.runCount} runs ({item.retryCount} retries) · {fmtCurrency(item.totalCostUsd)} · {item.defectsCaused} defect(s)
+                    {item.displayRef} ({item.workspaceKey}): {item.runCount} runs ({item.retryCount} retries)
+                    · {fmtCurrency(item.totalCostUsd)} · {item.defectsCaused} defect(s)
                   </title>
                 </polygon>
               {:else}
-                <circle
-                  {cx}
-                  {cy}
-                  {r}
-                  fill={fill}
-                  fill-opacity="0.72"
-                  stroke={fill}
-                  stroke-width="1.2"
-                >
+                <circle {cx} {cy} {r} {fill} fill-opacity="0.72" stroke={fill} stroke-width="1.2">
                   <title>
-                    {item.displayRef} ({item.workspaceKey}): {item.runCount} runs ({item.retryCount} retries) · {fmtCurrency(item.totalCostUsd)}
+                    {item.displayRef} ({item.workspaceKey}): {item.runCount} runs ({item.retryCount} retries)
+                    · {fmtCurrency(item.totalCostUsd)}
                   </title>
                 </circle>
               {/if}

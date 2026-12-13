@@ -218,7 +218,7 @@ flowchart TD
 
 ### 2. Core data model
 
-`flow_runs` stores typed columns for universal flow fields and `metrics_json` for flow-specific signals. `metrics_rollups` stores deterministic weekly and monthly bucket counters across `org`, `workspace`, `repo`, and `user`.
+`flow_runs` stores typed columns for universal flow fields—including immutable executor identity (`executor_type`, `executor_id`) and attributed ownership (`owner_type`: `user` vs. `team`, `owner_user_id`, `owner_team_id`)—plus `metrics_json` for flow-specific signals. A sibling `flow_run_model_usage` table (shared on SQLite and PostgreSQL with RLS) records 1..N per-model and per-harness token/cost rows (`harness`, `model`, `tokens_input`, `tokens_output`, `tokens_cached`, `cost_usd_micros`, `calls`) per flow run so multi-model and multi-harness flows attribute spend accurately. `metrics_rollups` stores deterministic weekly and monthly bucket counters across `org`, `workspace`, `repo`, and `user`, while ownership (`user` vs. `team`), harness, and model slices compose cleanly on top of `flow_runs` and `flow_run_model_usage`.
 
 ![Core data model](./diagrams/core-data-model.png)
 

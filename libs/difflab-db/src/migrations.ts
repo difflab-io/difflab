@@ -12,6 +12,8 @@ import { migration0009WorkspaceAppearance } from '../migrations/0009_workspace_a
 import { migration0010Sandboxes } from '../migrations/0010_sandboxes.js'
 import { migration0011FlowRuns } from '../migrations/0011_flow_runs.js'
 import { migration0012MetricsRollupsAndAttribution } from '../migrations/0012_metrics_rollups_and_attribution.js'
+import { migration0013FlowOwnershipAndModelUsage } from '../migrations/0013_flow_ownership_and_model_usage.js'
+import { migration0014FlowRunModelUsageRls } from '../migrations/0014_flow_run_model_usage_rls.js'
 import { DifflabDb, type DatabaseConfig } from './db.js'
 import { DifflabDbError } from './errors.js'
 import type { CoreDatabase, DifflabDatabase } from './schema/index.js'
@@ -127,6 +129,8 @@ function getAllMigrations(): readonly TaggedMigration[] {
     migration0010Sandboxes,
     migration0011FlowRuns,
     migration0012MetricsRollupsAndAttribution,
+    migration0013FlowOwnershipAndModelUsage,
+    migration0014FlowRunModelUsageRls,
   ]
 }
 

@@ -7,7 +7,7 @@
 
 ## Summary
 
-This PRD extends [PRD 0001](../0001-core-concepts/README.md) with a **Metrics** app inside `difflab-web`. It gives teams a single view of flow automation performance (`autospec`, `autoreview`, `automerge`, `autoblame`, and custom flows) and overall engineering delivery metrics (PRs, LOC changed, bugs tracked, defect rate, spend, and estimated human labor saved). Every metric slices cleanly by the topnav `org / workspace / repo / user (or bot)` scope and by `week / month / year` as far back as the organization's creation date.
+This PRD extends [PRD 0001](../0001-core-concepts/README.md) with a **Metrics** app inside `difflab-web`. It gives teams a single view of flow automation performance (`autospec`, `autoreview`, `automerge`, `autoblame`, and custom flows) and overall engineering delivery metrics (PRs, LOC changed, bugs tracked, defect rate, per-model token spend, and estimated human labor saved). Every metric slices cleanly by `org / workspace / repo`, by ownership (**Individual-owned** steered work vs. **Team-owned** autonomous flows), by **Harness** and **Model** (backed by per-model usage rows for multi-model flows), and by `week / month / year` back to the organization's creation date.
 
 ## Problem and Evidence
 
@@ -51,34 +51,23 @@ The **Metrics** app sits in the left icon-only app bar alongside Home, Plans, Re
 flowchart LR
   Org["Org (/acme)"] --> WS["Workspace (/acme/core-platform)"]
   WS --> Repo["Repo (?repoFilter=acme-difflab-web)"]
-  Repo --> User["User / Bot (?user=usr_123 | ?executorType=bot)"]
-  User --> View["Metrics View (Overview | Flows | History) x (Week | Month | Year)"]
+  Repo --> Filter["Ownership / Harness / Model (?ownerType=user|team, ?mine=true, ?harness=..., ?model=...)"]
+  Filter --> View["Metrics View (Analytics | Data) x Slice (All | Workspace | Repo | Flow | Ownership | Harness | Model)"]
 ```
 
-- Changing **Org**, **Workspace**, **Repo**, or **User / Bot** in the topnav updates the URL and re-queries `GET /api/metrics` for that exact slice. User-scoped views include both human-run flows and `difflab-io` bot runs attributed to that user ([ADR 0007](../../adr/0007-bot-and-human-attribution-model/ADR.md)); selecting `Bot` isolates automated bot runs.
-- A granularity switch (`Week` | `Month` | `Year`) and a date-range picker sit in the page header. The date picker's earliest selectable date is the organization's `created_at` date, with quick presets (`Last 12 weeks`, `Last 12 months`, `Year to date`, `All time (since org creation)`).
+- Changing **Org**, **Workspace**, or **Repo** in the topnav updates the URL and re-queries `GET /api/metrics` for that exact scope. The topnav centers the two view tabs (**Analytics** and **Data**), while a flush secondary toolbar holds tab-specific controls (`Slice by`, Ownership / Harness / Model filter, date range, and `W | M | Y` granularity on Analytics; `Search`, `Group by`, `Status`, Ownership / Harness / Model filter, and CSV export on Data).
+- **Ownership vs. Execution vs. Tooling ([ADR 0007](../../adr/0007-bot-and-human-attribution-model/ADR.md)):** Selecting `Individual` (`ownerType=user`) isolates human-steered flows (where a person planned, copiloted, or steered review); selecting `Team (Auto)` (`ownerType=team`) isolates autonomously launched flows with no human in the loop; selecting `Mine` filters to the current user's owned flows. Within any ownership filter, teams can slice charts and spend by **Harness** (only showing harnesses actually used) or **Model** (backed by `flow_run_model_usage` per-model rows so multi-model flows split spend accurately).
+- A docked bottom toolbar displays the interactive slice legend on **Analytics** and item/run/spend totals on **Data**.
 
-### Screen 1: Overview & delivery trends
+### Screen 1: Analytics (delivery, quality, work outliers & per-model spend)
 
-The default **Overview** tab shows six headline KPI cards (PRs merged, LOC changed with `+added / -deleted`, Bugs tracked, Defect rate, Total spend with tokens and runs, and Estimated human labor saved in hours and optional USD value). Below the cards sit two primary time-series charts (**PRs merged & defect rate** and **Flow spend vs. estimated labor saved**) followed by a clickable breakdown table (workspaces when at org scope, repositories when at workspace scope, or flows when at repo scope) that narrows the topnav filter on click.
+The default **Analytics** tab pairs six dense Linear-style time-series charts with embedded KPI headers (**Flows**, **Spend & Tokens**, **Labor Saved**, **Defect Rate**, **PRs Merged**, and **LOC Delta** styled like git diffs). Each chart switches smoothly from continuous spline curves (`All`) to stacked slice series when sliced by `Workspace`, `Repo`, `Flow`, `Ownership`, `Harness`, or `Model`. Below sit slice-aware **Work-Item Outliers / ROI / Churn** plots, an **Efficiency Quadrant**, a **Model Usage & Spend** panel (donut chart when unsliced, stacked bars by slice when sliced, computed from exact per-model `flow_run_model_usage` rows), and a sortable breakdown table.
 
 ![Metrics overview dashboard](./metrics-overview.svg)
 
-### Screen 2: Flow funnels & per-flow efficiency
+### Screen 2: Data (grouped work items & flow chain drill-down)
 
-The **Flows** tab focuses on automation quality and cost. Three dedicated cards highlight the core built-in flows:
-
-- **Autospec:** Runs → Executed (`%`) → Defects caused (`%`), plus spend, avg duration, and estimated effort saved.
-- **Autoreview:** Total runs, PRs reviewed, tokens spent, spend, avg duration, and estimated effort saved.
-- **Automerge:** Runs / auto-merged PRs, defects or follow-up work caused (`%`), `% of PRs autorun`, and average review cycles before a PR becomes auto-mergeable.
-
-Below the cards, a sortable **All flows** table compares `autospec`, `autoreview`, `automerge`, `autoblame`, custom flows, and the **Total** row across runs, executed/merged count, defects, tokens, spend (USD), total/average duration, and estimated human effort saved.
-
-![Metrics flows dashboard](./metrics-flows.svg)
-
-### Screen 3: Historical reports (History tab)
-
-The **History** tab provides a period-by-period archive table (one row per week, month, or year back to `organizations.created_at`) showing every overall and per-flow summary column, with one-click CSV export and drill-down links to `flow_runs` (including `autoblame` runs and their external forge/tracker PR and bug links) for any historical period. Org admins can open an attribution drawer on any run to override `attributed_user_id`, `human_contribution`, or dismiss a false-positive `autoblame` defect (`PATCH /api/metrics/:flowRunId`).
+The **Data** tab groups flow runs by **Issues** (default), **PRs**, **Branches**, or **Runs**, with status filtering (`All`, `Outliers`, `Bugs`, `Failed`), full-text search, inline child-run expansion, and CSV export. Expanding a work item or opening its slide-over **Flow Chain Timeline** drawer displays each run's **Owner** (`Individual` vs. `Team`), **Executor** (`human` vs. `difflab-bot` / managed agent), step progress, exact **per-model & harness usage rows**, external PR/Linear links, and admin attribution override / false-positive defect dismissal (`PATCH /api/metrics/:flowRunId`).
 
 ![Metrics history archive](./metrics-history.svg)
 

@@ -2,9 +2,16 @@ import { randomUUID } from 'node:crypto'
 import type { Kysely } from 'kysely'
 import { LOCAL_ORGANIZATION_ID } from '../schema/common.js'
 import type { CoreDatabase, DifflabDatabase } from '../schema/index.js'
-import { parseFlowRunMetrics, type FlowRun } from '../schema/metrics.js'
+import {
+  parseFlowRunMetrics,
+  type FlowRun,
+  type FlowRunModelUsage,
+  type FlowRunModelUsageInput,
+} from '../schema/metrics.js'
 import {
   reduceFlowRuns,
+  resolveFlowOwnership,
+  summarizeModelUsage,
   type FlowRunInput,
   type MetricsQuery,
   type MetricsQueryResult,
@@ -45,8 +52,12 @@ export type FinishLocalFlowRunInput = {
   externalPrRef?: string | null
   externalIssueRef?: string | null
   metricsJson?: Record<string, unknown>
+  ownerType?: FlowRun['ownerType']
+  ownerUserId?: string | null
+  ownerTeamId?: string | null
   humanContribution?: FlowRun['humanContribution']
   attributionJson?: Record<string, unknown> | null
+  modelUsage?: FlowRunModelUsageInput[]
   endedAt?: string
 }
 
@@ -57,6 +68,7 @@ export type AttachUsageInput = {
   tokensOutput?: number | null
   tokensCached?: number | null
   costUsdMicros?: number | null
+  modelUsage?: FlowRunModelUsageInput[]
 }
 
 // API -------------------------------------------------------------------------
@@ -68,25 +80,36 @@ export class SqliteMetricsStore implements MetricsStore {
     this.db = db as Kysely<CoreDatabase>
   }
 
-  /** Insert `flow_runs` rows into `local.sqlite` with `synced_at = null` (idempotent on UUID). */
+  /** Insert `flow_runs` (and optional `flow_run_model_usage`) rows into `local.sqlite` with `synced_at = null`. */
   async recordFlowRuns(
     organizationId: string,
     runs: FlowRunInput[],
   ): Promise<{ acceptedIds: string[] }> {
     const acceptedIds: string[] = []
+    const orgId = organizationId || LOCAL_ORGANIZATION_ID
     for (const run of runs) {
-      await this.db
+      const ownership = resolveFlowOwnership({
+        ownerType: run.ownerType,
+        ownerUserId: run.ownerUserId,
+        ownerTeamId: run.ownerTeamId,
+        attributedUserId: run.attributedUserId,
+      })
+      const usageTotals = summarizeModelUsage(run.modelUsage)
+      const inserted = await this.db
         .insertInto('flow_runs')
         .values({
           id: run.id,
-          organizationId: organizationId || LOCAL_ORGANIZATION_ID,
+          organizationId: orgId,
           workspaceId: run.workspaceId ?? null,
           workspaceKey: run.workspaceKey ?? null,
           gitRemoteId: run.gitRemoteId ?? null,
           repoSlug: run.repoSlug ?? null,
           executorType: run.executorType ?? 'human',
           executorId: run.executorId,
-          attributedUserId: run.attributedUserId ?? null,
+          ownerType: ownership.ownerType,
+          ownerUserId: ownership.ownerUserId,
+          ownerTeamId: ownership.ownerTeamId,
+          attributedUserId: ownership.attributedUserId,
           externalAuthorRef: run.externalAuthorRef ?? null,
           humanContribution: run.humanContribution ?? null,
           attributionJson: run.attributionJson ? JSON.stringify(run.attributionJson) : null,
@@ -100,17 +123,22 @@ export class SqliteMetricsStore implements MetricsStore {
           externalPrRef: run.externalPrRef ?? null,
           externalIssueRef: run.externalIssueRef ?? null,
           durationMs: run.durationMs ?? null,
-          tokensInput: run.tokensInput ?? null,
-          tokensOutput: run.tokensOutput ?? null,
-          tokensCached: run.tokensCached ?? null,
-          costUsdMicros: run.costUsdMicros ?? null,
+          tokensInput: run.tokensInput ?? usageTotals?.tokensInput ?? null,
+          tokensOutput: run.tokensOutput ?? usageTotals?.tokensOutput ?? null,
+          tokensCached: run.tokensCached ?? usageTotals?.tokensCached ?? null,
+          costUsdMicros: run.costUsdMicros ?? usageTotals?.costUsdMicros ?? null,
           metricsJson: run.metricsJson ? JSON.stringify(run.metricsJson) : null,
           startedAt: run.startedAt,
           endedAt: run.endedAt ?? null,
           syncedAt: null,
         })
         .onConflict((oc) => oc.column('id').doNothing())
-        .execute()
+        .returning('id')
+        .executeTakeFirst()
+
+      if (inserted && run.modelUsage && run.modelUsage.length > 0) {
+        await this.replaceModelUsage(run.id, orgId, run.modelUsage)
+      }
       acceptedIds.push(run.id)
     }
     return { acceptedIds }
@@ -127,6 +155,9 @@ export class SqliteMetricsStore implements MetricsStore {
         repoSlug: input.repoSlug ?? null,
         executorType: 'human',
         executorId: input.executorId ?? 'local',
+        ownerType: 'user',
+        ownerUserId: input.executorId ?? 'local',
+        attributedUserId: input.executorId ?? 'local',
         flowName: input.flowName,
         flowRev: input.flowRev ?? null,
         status: 'running',
@@ -190,6 +221,19 @@ export class SqliteMetricsStore implements MetricsStore {
           }
         : null
 
+    const ownership =
+      input.ownerType !== undefined ||
+      input.ownerUserId !== undefined ||
+      input.ownerTeamId !== undefined
+        ? resolveFlowOwnership({
+            ownerType: input.ownerType,
+            ownerUserId: input.ownerUserId !== undefined ? input.ownerUserId : existing.ownerUserId,
+            ownerTeamId: input.ownerTeamId !== undefined ? input.ownerTeamId : existing.ownerTeamId,
+            attributedUserId: existing.attributedUserId,
+          })
+        : null
+    const usageTotals = summarizeModelUsage(input.modelUsage)
+
     await this.db
       .updateTable('flow_runs')
       .set({
@@ -198,16 +242,73 @@ export class SqliteMetricsStore implements MetricsStore {
         durationMs,
         externalPrRef: input.externalPrRef ?? existing.externalPrRef,
         externalIssueRef: input.externalIssueRef ?? existing.externalIssueRef,
+        ...(ownership
+          ? {
+              ownerType: ownership.ownerType,
+              ownerUserId: ownership.ownerUserId,
+              ownerTeamId: ownership.ownerTeamId,
+              attributedUserId: ownership.attributedUserId,
+            }
+          : {}),
         humanContribution: input.humanContribution ?? existing.humanContribution,
         attributionJson: input.attributionJson
           ? JSON.stringify(input.attributionJson)
           : existing.attributionJson,
+        ...(usageTotals
+          ? {
+              tokensInput: usageTotals.tokensInput,
+              tokensOutput: usageTotals.tokensOutput,
+              tokensCached: usageTotals.tokensCached,
+              costUsdMicros: usageTotals.costUsdMicros,
+            }
+          : {}),
         metricsJson: mergedMetrics ? JSON.stringify(mergedMetrics) : null,
       })
       .where('id', '=', input.flowRunId)
       .execute()
 
+    if (input.modelUsage && input.modelUsage.length > 0) {
+      await this.replaceModelUsage(input.flowRunId, existing.organizationId, input.modelUsage)
+    }
+
     return { flowRunId: input.flowRunId, durationMs }
+  }
+
+  /** Replace per-model usage rows for a local flow run. */
+  async replaceModelUsage(
+    flowRunId: string,
+    organizationId: string,
+    usage: readonly FlowRunModelUsageInput[],
+  ): Promise<void> {
+    await this.db.deleteFrom('flow_run_model_usage').where('flowRunId', '=', flowRunId).execute()
+    if (usage.length === 0) return
+    await this.db
+      .insertInto('flow_run_model_usage')
+      .values(
+        usage.map((item) => ({
+          id: randomUUID(),
+          flowRunId,
+          organizationId,
+          harness: item.harness ?? null,
+          model: item.model,
+          tokensInput: item.tokensInput ?? 0,
+          tokensOutput: item.tokensOutput ?? 0,
+          tokensCached: item.tokensCached ?? 0,
+          costUsdMicros: item.costUsdMicros ?? 0,
+          calls: item.calls ?? 1,
+        })),
+      )
+      .execute()
+  }
+
+  /** List per-model usage rows for a batch of local flow run IDs. */
+  async listModelUsageForRuns(flowRunIds: readonly string[]): Promise<FlowRunModelUsage[]> {
+    if (flowRunIds.length === 0) return []
+    return await this.db
+      .selectFrom('flow_run_model_usage')
+      .selectAll()
+      .where('flowRunId', 'in', [...flowRunIds])
+      .execute()
   }
 
   /** Attach host-level harness token and USD spend to a specific or most recent local flow run. */
@@ -227,13 +328,18 @@ export class SqliteMetricsStore implements MetricsStore {
 
     if (!target) return null
 
+    const usageTotals = summarizeModelUsage(input.modelUsage)
+    if (input.modelUsage && input.modelUsage.length > 0) {
+      await this.replaceModelUsage(target.id, target.organizationId, input.modelUsage)
+    }
+
     const updated = await this.db
       .updateTable('flow_runs')
       .set({
-        tokensInput: input.tokensInput ?? target.tokensInput,
-        tokensOutput: input.tokensOutput ?? target.tokensOutput,
-        tokensCached: input.tokensCached ?? target.tokensCached,
-        costUsdMicros: input.costUsdMicros ?? target.costUsdMicros,
+        tokensInput: input.tokensInput ?? usageTotals?.tokensInput ?? target.tokensInput,
+        tokensOutput: input.tokensOutput ?? usageTotals?.tokensOutput ?? target.tokensOutput,
+        tokensCached: input.tokensCached ?? usageTotals?.tokensCached ?? target.tokensCached,
+        costUsdMicros: input.costUsdMicros ?? usageTotals?.costUsdMicros ?? target.costUsdMicros,
       })
       .where('id', '=', target.id)
       .returningAll()
@@ -327,12 +433,14 @@ export class SqliteMetricsStore implements MetricsStore {
 
     if (query.workspaceId) q = q.where('workspaceId', '=', query.workspaceId)
     if (query.gitRemoteId) q = q.where('gitRemoteId', '=', query.gitRemoteId)
-    if (query.userId) q = q.where('attributedUserId', '=', query.userId)
+    if (query.userId) q = q.where('ownerUserId', '=', query.userId)
+    if (query.ownerType) q = q.where('ownerType', '=', query.ownerType)
     if (query.executorType) q = q.where('executorType', '=', query.executorType)
     if (query.flowName) q = q.where('flowName', '=', query.flowName)
 
     const runs = await q.orderBy('startedAt', 'asc').execute()
-    return reduceFlowRuns(runs, query.granularity)
+    const modelUsage = await this.listModelUsageForRuns(runs.map((r) => r.id))
+    return reduceFlowRuns(runs, query.granularity, modelUsage)
   }
 
   /** No-op in local-only SQLite mode (no rollup table stored in SQLite). */

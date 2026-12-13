@@ -10,8 +10,11 @@
     granularity: 'week' | 'month' | 'year'
     from: string
     to: string
+    ownerType?: 'user' | 'team' | null
     executorType?: 'human' | 'bot' | null
     mine?: boolean
+    harness?: string | null
+    model?: string | null
   }
 
   let {
@@ -21,8 +24,11 @@
     granularity,
     from,
     to,
+    ownerType = null,
     executorType = null,
     mine = false,
+    harness = null,
+    model = null,
   }: Props = $props()
 
   function buildTabUrl(nextTab: 'analytics' | 'data'): string {
@@ -31,8 +37,11 @@
     params.set('granularity', granularity)
     if (from) params.set('from', from)
     if (to) params.set('to', to)
+    if (ownerType) params.set('ownerType', ownerType)
     if (executorType) params.set('executorType', executorType)
     if (mine) params.set('mine', 'true')
+    if (harness) params.set('harness', harness)
+    if (model) params.set('model', model)
     params.set('tab', nextTab)
     return `${basePath}?${params.toString()}`
   }

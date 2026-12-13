@@ -47,6 +47,17 @@ describe('given a cloud Difflab server with an organization workspace and two me
               tokensInput: 12_000,
               tokensOutput: 3_000,
               costUsdMicros: 150_000,
+              modelUsage: [
+                {
+                  harness: 'codex',
+                  model: 'gpt-6.1-sol',
+                  tokensInput: 12_000,
+                  tokensOutput: 3_000,
+                  tokensCached: 0,
+                  costUsdMicros: 150_000,
+                  calls: 4,
+                },
+              ],
               startedAt: '2026-06-10T10:00:00.000Z',
               endedAt: '2026-06-10T10:00:42.000Z',
             },
@@ -76,6 +87,9 @@ describe('given a cloud Difflab server with an organization workspace and two me
       expect(data.recentRuns).toHaveLength(1)
       expect(data.recentRuns[0]?.id).toBe(AUTONOMOUS_RUN_ID)
       expect(data.recentRuns[0]?.executorType).toBe('bot')
+      expect(data.recentRuns[0]?.ownerType).toBe('team')
+      expect(data.recentRuns[0]?.ownerUserId).toBeNull()
+      expect(data.recentRuns[0]?.ownerTeamId).toBeTruthy()
       expect(data.recentRuns[0]?.attributedUserId).toBeNull()
       expect(data.recentRuns[0]?.humanContribution).toBe('autonomous')
     })
@@ -132,9 +146,26 @@ describe('given a cloud Difflab server with an organization workspace and two me
               branchName: 'feature/alice-planned',
               externalIssueRef: 'DIFF-302',
               durationMs: 65_000,
-              tokensInput: 18_000,
-              tokensOutput: 4_500,
-              costUsdMicros: 240_000,
+              modelUsage: [
+                {
+                  harness: 'agy',
+                  model: 'gemini-4-neon',
+                  tokensInput: 14_000,
+                  tokensOutput: 3_000,
+                  tokensCached: 0,
+                  costUsdMicros: 160_000,
+                  calls: 6,
+                },
+                {
+                  harness: 'openrouter',
+                  model: 'anthropic/claude-opus-4.5',
+                  tokensInput: 4_000,
+                  tokensOutput: 1_500,
+                  tokensCached: 0,
+                  costUsdMicros: 80_000,
+                  calls: 2,
+                },
+              ],
               startedAt: '2026-06-12T14:00:00.000Z',
               endedAt: '2026-06-12T14:01:05.000Z',
             },
@@ -156,6 +187,44 @@ describe('given a cloud Difflab server with an organization workspace and two me
       expect(data.recentRuns.map((r) => r.id).sort()).toEqual(
         [AUTONOMOUS_RUN_ID, PLANNED_RUN_ID].sort(),
       )
+      expect(data.modelUsage).toHaveLength(3)
+      expect(data.availableHarnesses.sort()).toEqual(['agy', 'codex', 'openrouter'])
+      expect(data.availableModels.sort()).toEqual([
+        'claude-opus-4.5',
+        'gemini-4-neon',
+        'gpt-6.1-sol',
+      ])
+    })
+
+    it('then ownerType=team vs ownerType=user separates autonomous from steered flows and supports model/harness filtering', async () => {
+      const teamRes = await fetch(
+        `${env.server.apiUrl}/api/metrics?workspaceKey=DIFF&ownerType=team&granularity=month&from=2026-06-01&to=2026-06-30`,
+        { headers: authHeaders(env.org.id, env.alice.id) },
+      )
+      expect(teamRes.status).toBe(200)
+      const teamData = (await teamRes.json()) as MetricsResponse
+      expect(teamData.totals.runs).toBe(1)
+      expect(teamData.recentRuns.map((r) => r.id)).toEqual([AUTONOMOUS_RUN_ID])
+
+      const userRes = await fetch(
+        `${env.server.apiUrl}/api/metrics?workspaceKey=DIFF&ownerType=user&granularity=month&from=2026-06-01&to=2026-06-30`,
+        { headers: authHeaders(env.org.id, env.alice.id) },
+      )
+      expect(userRes.status).toBe(200)
+      const userData = (await userRes.json()) as MetricsResponse
+      expect(userData.totals.runs).toBe(1)
+      expect(userData.recentRuns.map((r) => r.id)).toEqual([PLANNED_RUN_ID])
+
+      const modelRes = await fetch(
+        `${env.server.apiUrl}/api/metrics?workspaceKey=DIFF&ownerType=user&model=claude-opus-4.5&granularity=month&from=2026-06-01&to=2026-06-30`,
+        { headers: authHeaders(env.org.id, env.alice.id) },
+      )
+      expect(modelRes.status).toBe(200)
+      const modelData = (await modelRes.json()) as MetricsResponse
+      expect(modelData.totals.runs).toBe(1)
+      expect(modelData.totals.costUsdMicros).toBe(80_000)
+      expect(modelData.modelUsage).toHaveLength(1)
+      expect(modelData.modelUsage[0]?.harness).toBe('openrouter')
     })
 
     it('then mine=true for Alice includes only the plan-backed run attributed to Alice', async () => {
@@ -218,6 +287,15 @@ describe('given a cloud Difflab server with an organization workspace and two me
       expect(data.recentRuns.map((r) => r.id).sort()).toEqual(
         [AUTONOMOUS_RUN_ID, PLANNED_RUN_ID].sort(),
       )
+      expect(data.recentRuns.every((r) => r.ownerType === 'user')).toBe(true)
+
+      const teamRes = await fetch(
+        `${env.server.apiUrl}/api/metrics?workspaceKey=DIFF&ownerType=team&granularity=month&from=2026-06-01&to=2026-06-30`,
+        { headers: authHeaders(env.org.id, env.alice.id) },
+      )
+      expect(teamRes.status).toBe(200)
+      const teamData = (await teamRes.json()) as MetricsResponse
+      expect(teamData.totals.runs).toBe(0)
     })
   })
 
@@ -235,17 +313,33 @@ type MetricsResponse = {
     organizationId: string
     workspaceKey: string | null
     userId: string | null
+    ownerType: 'user' | 'team' | null
     executorType: 'human' | 'bot' | null
+    harness: string | null
+    model: string | null
   }
+  availableHarnesses: string[]
+  availableModels: string[]
   totals: {
     runs: number
     succeeded: number
+    costUsdMicros: number
   }
   recentRuns: Array<{
     id: string
     executorType: 'human' | 'bot'
+    ownerType: 'user' | 'team'
+    ownerUserId: string | null
+    ownerTeamId: string | null
     attributedUserId: string | null
     humanContribution: string | null
+  }>
+  modelUsage: Array<{
+    id: string
+    flowRunId: string
+    harness: string | null
+    model: string
+    costUsdMicros: number
   }>
 }
 

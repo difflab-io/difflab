@@ -267,7 +267,10 @@ export class ArtifactSyncService {
       baseManifest,
     )
 
-    const unsyncedFlowRuns = await this.readUnsyncedFlowRuns(workspaceKey, repoSlug)
+    const { runs: unsyncedFlowRuns, modelUsageByRunId } = await this.readUnsyncedFlowRuns(
+      workspaceKey,
+      repoSlug,
+    )
     if (uploadedArtifactKeys.size > 0 || unsyncedFlowRuns.length > 0) {
       const acceptedFlowRunIds = await this.commitUploadedArtifacts(
         workspaceKey,
@@ -275,6 +278,7 @@ export class ArtifactSyncService {
         uploadedArtifactKeys,
         scanned,
         unsyncedFlowRuns,
+        modelUsageByRunId,
       )
       if (acceptedFlowRunIds.length > 0) {
         await this.markLocalFlowRunsSynced(acceptedFlowRunIds)
@@ -398,6 +402,18 @@ export class ArtifactSyncService {
     uploadedArtifactKeys: ReadonlySet<string>,
     scanned: ReadonlyArray<ScannedFile>,
     unsyncedFlowRuns: ReadonlyArray<FlowRun>,
+    modelUsageByRunId: ReadonlyMap<
+      string,
+      Array<{
+        harness?: string | null
+        model: string
+        tokensInput: number
+        tokensOutput: number
+        tokensCached: number
+        costUsdMicros: number
+        calls: number
+      }>
+    >,
   ): Promise<string[]> {
     const artifactsToCommit = []
     for (const pair of uploadedArtifactKeys) {
@@ -428,6 +444,9 @@ export class ArtifactSyncService {
             id: run.id,
             executorType: run.executorType,
             executorId: run.executorId,
+            ownerType: run.ownerType,
+            ownerUserId: run.ownerUserId,
+            ownerTeamId: run.ownerTeamId,
             attributedUserId: run.attributedUserId,
             externalAuthorRef: run.externalAuthorRef,
             humanContribution: run.humanContribution,
@@ -449,6 +468,7 @@ export class ArtifactSyncService {
             tokensOutput: run.tokensOutput,
             tokensCached: run.tokensCached,
             costUsdMicros: run.costUsdMicros,
+            modelUsage: modelUsageByRunId.get(run.id),
             metricsJson: parseFlowRunMetrics(run.metricsJson),
             startedAt: run.startedAt,
             endedAt: run.endedAt,
@@ -464,14 +484,59 @@ export class ArtifactSyncService {
     return committed.acceptedFlowRunIds ?? []
   }
 
-  private async readUnsyncedFlowRuns(workspaceKey: string, repoSlug: string): Promise<FlowRun[]> {
+  private async readUnsyncedFlowRuns(
+    workspaceKey: string,
+    repoSlug: string,
+  ): Promise<{
+    runs: FlowRun[]
+    modelUsageByRunId: Map<
+      string,
+      Array<{
+        harness?: string | null
+        model: string
+        tokensInput: number
+        tokensOutput: number
+        tokensCached: number
+        costUsdMicros: number
+        calls: number
+      }>
+    >
+  }> {
+    const empty = { runs: [], modelUsageByRunId: new Map() }
     const paths = resolveDifflabPaths()
     const dbFile = await lstatOrNull(paths.database)
-    if (!dbFile) return []
+    if (!dbFile) return empty
     const db = await DifflabDb.open({ mode: 'local', stateDir: paths.root })
     try {
       await backfillLocalFlowRuns(db, paths.workspaces)
-      return (await db.sqliteMetrics?.listUnsyncedFlowRuns({ workspaceKey, repoSlug })) ?? []
+      const runs = (await db.sqliteMetrics?.listUnsyncedFlowRuns({ workspaceKey, repoSlug })) ?? []
+      const usageRows = (await db.sqliteMetrics?.listModelUsageForRuns(runs.map((r) => r.id))) ?? []
+      const modelUsageByRunId = new Map<
+        string,
+        Array<{
+          harness?: string | null
+          model: string
+          tokensInput: number
+          tokensOutput: number
+          tokensCached: number
+          costUsdMicros: number
+          calls: number
+        }>
+      >()
+      for (const row of usageRows) {
+        const list = modelUsageByRunId.get(row.flowRunId) ?? []
+        list.push({
+          harness: row.harness,
+          model: row.model,
+          tokensInput: row.tokensInput,
+          tokensOutput: row.tokensOutput,
+          tokensCached: row.tokensCached,
+          costUsdMicros: row.costUsdMicros,
+          calls: row.calls,
+        })
+        modelUsageByRunId.set(row.flowRunId, list)
+      }
+      return { runs, modelUsageByRunId }
     } finally {
       await db.close()
     }

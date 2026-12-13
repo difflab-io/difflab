@@ -6,8 +6,93 @@ import { isoTimestampSchema, organizationIdSchema } from './common.js'
 /** Immutable principal kind indicating whether a human user or bot executed an action. */
 export const executorTypeSchema = z.enum(['human', 'bot'])
 
+/** Flow owner kind determined by attribution (`user` for human-steered work, `team` for autonomous flows). */
+export const ownerTypeSchema = z.enum(['user', 'team'])
+
 /** Kind of non-human principal registered in `bot_principals`. */
-export const botPrincipalKindSchema = z.enum(['system_bot', 'custom_agent'])
+export const botPrincipalKindSchema = z.enum(['system_bot', 'managed_agent', 'custom_agent'])
+
+/** Canonical catalog of known managed agents / bot executors. */
+export const KNOWN_AGENTS = [
+  {
+    slug: 'difflab-io',
+    displayName: 'Difflab Bot',
+    kind: 'system_bot',
+    aliases: ['difflab-bot', 'diffbot', 'difflab'],
+  },
+  {
+    slug: 'grok-build',
+    displayName: 'Grok Build',
+    kind: 'managed_agent',
+    aliases: ['grokbuild', 'grok'],
+  },
+  {
+    slug: 'claude-code',
+    displayName: 'Claude Code',
+    kind: 'managed_agent',
+    aliases: ['claude', 'claude-remote'],
+  },
+  {
+    slug: 'antigravity',
+    displayName: 'Antigravity',
+    kind: 'managed_agent',
+    aliases: ['agy', 'jules'],
+  },
+  {
+    slug: 'codex',
+    displayName: 'Codex',
+    kind: 'managed_agent',
+    aliases: ['openai-codex', 'codex-cloud', 'gpt'],
+  },
+  {
+    slug: 'cursor',
+    displayName: 'Cursor',
+    kind: 'managed_agent',
+    aliases: ['cursor-remote', 'cursor-agent'],
+  },
+  {
+    slug: 'copilot',
+    displayName: 'Copilot',
+    kind: 'managed_agent',
+    aliases: ['github-copilot', 'copilot-workspace'],
+  },
+  { slug: 'devin', displayName: 'Devin', kind: 'managed_agent', aliases: [] },
+] as const
+
+/** Canonical catalog of known coding agent harnesses. */
+export const KNOWN_HARNESSES = [
+  {
+    slug: 'agy',
+    displayName: 'Antigravity (Agy)',
+    aliases: ['antigravity', 'antigravity-cli', 'agy-cli', 'jules'],
+  },
+  {
+    slug: 'claude-code',
+    displayName: 'Claude Code',
+    aliases: ['claude', 'claude_code', 'claude-remote', 'claudecode'],
+  },
+  { slug: 'codex', displayName: 'Codex', aliases: ['openai-codex', 'codex-cli', 'gpt'] },
+  {
+    slug: 'cursor',
+    displayName: 'Cursor',
+    aliases: ['cursor-agent', 'cursor-remote', 'cursor-cli'],
+  },
+  { slug: 'opencode', displayName: 'OpenCode', aliases: ['open-code'] },
+  { slug: 'pi', displayName: 'Pi', aliases: ['diffpi', 'pi-coding-agent'] },
+  { slug: 'gemini-cli', displayName: 'Gemini CLI', aliases: ['gemini', 'gemini_cli'] },
+  { slug: 'grok-build', displayName: 'Grok Build', aliases: ['grokbuild', 'grok'] },
+  {
+    slug: 'copilot',
+    displayName: 'Copilot',
+    aliases: ['github-copilot', 'copilot-cli', 'copilot-workspace'],
+  },
+  { slug: 'aider', displayName: 'Aider', aliases: [] },
+  { slug: 'windsurf', displayName: 'Windsurf', aliases: ['codeium'] },
+  { slug: 'cline', displayName: 'Cline', aliases: [] },
+  { slug: 'roo', displayName: 'Roo Code', aliases: ['roo-code', 'roocode'] },
+  { slug: 'amp', displayName: 'Amp', aliases: ['ampcode'] },
+  { slug: 'goose', displayName: 'Goose', aliases: [] },
+] as const
 
 /** Lifecycle status of a `bot_principals` record. */
 export const botPrincipalStatusSchema = z.enum(['active', 'disabled'])
@@ -54,6 +139,8 @@ export const attributionContributorSchema = z.strictObject({
   type: executorTypeSchema,
   userId: z.string().min(1).optional(),
   principalId: z.string().min(1).optional(),
+  model: z.string().trim().min(1).optional(),
+  harness: z.string().trim().min(1).optional(),
   roles: z.array(z.string().min(1)).default([]),
   share: z.number().min(0).max(1),
 })
@@ -64,6 +151,8 @@ export const attributionOverrideAuditSchema = z.strictObject({
   overriddenAt: isoTimestampSchema,
   reason: z.string().trim().min(1),
   previousAttributedUserId: z.string().min(1).nullable().default(null),
+  previousOwnerType: ownerTypeSchema.nullable().optional(),
+  previousOwnerTeamId: z.string().min(1).nullable().optional(),
   previousHumanContribution: humanContributionSchema.nullable().default(null),
   dismissedDefect: z.boolean().optional(),
 })
@@ -78,6 +167,9 @@ export const attributionPayloadSchema = z.strictObject({
 // Types -----------------------------------------------------------------------
 /** Execution principal kind (`human` or `bot`). */
 export type ExecutorType = z.infer<typeof executorTypeSchema>
+
+/** Attribution owner kind (`user` for human-steered, `team` for autonomous). */
+export type OwnerType = z.infer<typeof ownerTypeSchema>
 
 /** Bot principal classification (`system_bot` or `custom_agent`). */
 export type BotPrincipalKind = z.infer<typeof botPrincipalKindSchema>

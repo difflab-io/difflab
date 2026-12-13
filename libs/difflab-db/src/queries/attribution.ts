@@ -130,7 +130,12 @@ export function createAttributionQueries(
         const externalRef = `${input.provider}:${input.externalHandle}`
         await db
           .updateTable('flow_runs')
-          .set({ attributedUserId: input.userId })
+          .set({
+            ownerType: 'user',
+            ownerUserId: input.userId,
+            ownerTeamId: null,
+            attributedUserId: input.userId,
+          })
           .where('organizationId', '=', organizationId)
           .where('attributedUserId', 'is', null)
           .where('externalAuthorRef', '=', externalRef)

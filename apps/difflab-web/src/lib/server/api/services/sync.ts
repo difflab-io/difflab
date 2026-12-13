@@ -287,30 +287,46 @@ export class SyncService {
     let acceptedFlowRunIds: string[] = []
     if (input.flowRuns && input.flowRuns.length > 0) {
       const remote = workspace.gitRemotes.find((r) => r.slug === input.repoSlug)
+      const isEventLaunched = (run: (typeof input.flowRuns)[number]) =>
+        run.triggerSource === 'webhook' ||
+        run.triggerSource === 'schedule' ||
+        run.executionEnvironment === 'remote_sandbox'
       const needsDefaultBot = input.flowRuns.some(
         (run) =>
           (run.executorType === 'bot' ||
-            (run.executorType === undefined && run.executionEnvironment === 'remote_sandbox')) &&
+            (run.executorType === undefined && isEventLaunched(run))) &&
           !run.executorId,
       )
       const defaultBot = needsDefaultBot ? await db.attribution.ensureDefaultBot(org.id) : null
+      const orgTeams = await db.teams.listTeams(org.id)
+      const defaultTeamId = orgTeams.find((t) => t.isDefault)?.id ?? orgTeams[0]?.id ?? null
+
       const drained = await db.metrics.recordFlowRuns(
         org.id,
         input.flowRuns.map((run) => {
-          const executorType =
-            run.executorType ?? (run.executionEnvironment === 'remote_sandbox' ? 'bot' : 'human')
+          const eventLaunched = isEventLaunched(run)
+          const executorType = run.executorType ?? (eventLaunched ? 'bot' : 'human')
           const executorId =
             run.executorId ?? (executorType === 'bot' ? (defaultBot?.id ?? 'difflab-io') : userId)
-          const hasSubstantialHumanPlan =
+          const hasSubstantialHumanSteering =
             run.humanContribution === 'co_authored' || run.humanContribution === 'human_led'
-          const attributedUserId =
-            run.attributedUserId !== undefined
-              ? run.attributedUserId
-              : executorType === 'bot'
-                ? hasSubstantialHumanPlan
-                  ? userId
-                  : null
-                : userId
+          const explicitOwnerUserId =
+            run.ownerUserId !== undefined ? run.ownerUserId : run.attributedUserId
+
+          let ownerType: 'user' | 'team'
+          if (run.ownerType) {
+            ownerType = run.ownerType
+          } else if (explicitOwnerUserId !== undefined) {
+            ownerType = explicitOwnerUserId ? 'user' : 'team'
+          } else if (executorType === 'bot') {
+            ownerType = hasSubstantialHumanSteering ? 'user' : 'team'
+          } else {
+            ownerType = run.humanContribution === 'autonomous' ? 'team' : 'user'
+          }
+
+          const ownerUserId = ownerType === 'user' ? (explicitOwnerUserId ?? userId) : null
+          const ownerTeamId = ownerType === 'team' ? (run.ownerTeamId ?? defaultTeamId) : null
+
           return {
             ...run,
             workspaceId: workspace.id,
@@ -319,7 +335,10 @@ export class SyncService {
             repoSlug: input.repoSlug,
             executorType,
             executorId,
-            attributedUserId,
+            ownerType,
+            ownerUserId,
+            ownerTeamId,
+            attributedUserId: ownerUserId,
           }
         }),
       )

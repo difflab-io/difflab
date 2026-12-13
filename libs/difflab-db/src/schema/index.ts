@@ -2,7 +2,7 @@ import type { ArtifactRow } from './artifact.js'
 import type { BotPrincipal, UserExternalIdentity } from './attribution.js'
 import type { GitRemote } from './git-remote.js'
 import type { LocalProfile } from './local-profile.js'
-import type { FlowRun, MetricsRollup } from './metrics.js'
+import type { FlowRun, FlowRunModelUsage, MetricsRollup } from './metrics.js'
 import type { Organization, OrganizationMember } from './organization.js'
 import type { Sandbox, SandboxSession, WorkstationConfig } from './sandbox.js'
 import type { Team, TeamMember } from './team.js'
@@ -16,6 +16,7 @@ export type CoreDatabase = {
   git_remotes: GitRemote
   local_profile: LocalProfile
   flow_runs: FlowRun
+  flow_run_model_usage: FlowRunModelUsage
 }
 
 /** Kysely table map for cloud-only tenancy tables present on PostgreSQL. */
@@ -73,6 +74,9 @@ export {
   executorTypeSchema,
   externalIdentityProviderSchema,
   humanContributionSchema,
+  KNOWN_AGENTS,
+  KNOWN_HARNESSES,
+  ownerTypeSchema,
   parseAttributionPayload,
   UserExternalIdentityModel,
   userExternalIdentitySchema,
@@ -85,12 +89,16 @@ export {
   type ExecutorType,
   type ExternalIdentityProvider,
   type HumanContribution,
+  type OwnerType,
   type UserExternalIdentity,
 } from './attribution.js'
 export {
   emptyMetricsCounters,
   executionEnvironmentSchema,
   FlowRunModel,
+  FlowRunModelUsageModel,
+  flowRunModelUsageInputSchema,
+  flowRunModelUsageSchema,
   flowRunSchema,
   flowRunStatusSchema,
   metricsCountersSchema,
@@ -104,6 +112,8 @@ export {
   triggerSourceSchema,
   type ExecutionEnvironment,
   type FlowRun,
+  type FlowRunModelUsage,
+  type FlowRunModelUsageInput,
   type FlowRunStatus,
   type MetricsCounters,
   type MetricsGranularity,

@@ -1,16 +1,25 @@
 import {
   backfillLocalFlowRuns,
+  reduceFlowRuns,
   WorkspaceNotFoundError,
   type AttributionOverrideInput,
   type DefectBucketDelta,
   type DifflabDb,
   type FlowRun,
   type FlowRunInput,
+  type FlowRunModelUsage,
   type MetricsCounters,
   type MetricsGranularity,
   type MetricsQueryResult,
   type MetricsStore,
+  type OwnerType,
 } from 'difflab-db'
+import {
+  extractRunHarness,
+  extractRunModels,
+  normalizeHarnessName,
+  shortModelName,
+} from '../../metrics/identity.js'
 import type { AuthenticatedSession } from '../auth/index.js'
 import { getWebRuntime } from '../runtime.js'
 import { backfillCloudFlowRunsFromArtifacts } from './backfill.js'
@@ -61,8 +70,11 @@ export type MetricsServiceQuery = {
   repoFilter?: string
   userId?: string
   mine?: boolean
+  ownerType?: OwnerType
   executorType?: 'human' | 'bot'
   flowName?: string
+  harness?: string
+  model?: string
   granularity: MetricsGranularity
   from?: string
   to?: string
@@ -87,9 +99,14 @@ export type MetricsApiPayload = MetricsQueryResult & {
     workspaceKey: string | null
     repoFilter: string | null
     userId: string | null
+    ownerType: OwnerType | null
     executorType: 'human' | 'bot' | null
     flowName: string | null
+    harness: string | null
+    model: string | null
   }
+  availableHarnesses: string[]
+  availableModels: string[]
   orgCreatedAt: string
   laborSaved: DerivedLaborSaved
   defectRate: number
@@ -185,17 +202,54 @@ export class MetricsService {
       }
     }
 
-    const result = await store.queryMetrics({
+    const baseResult = await store.queryMetrics({
       organizationId,
       workspaceId,
       gitRemoteId,
       userId: effectiveUserId,
+      ownerType: query.ownerType ?? null,
       executorType: query.executorType ?? null,
       flowName: query.flowName ?? null,
       granularity: query.granularity,
       from,
       to,
     })
+
+    let identityRuns = baseResult.recentRuns
+    let identityUsage = baseResult.modelUsage
+    if ((effectiveUserId || query.ownerType || query.executorType) && identityRuns.length === 0) {
+      const unscoped = await store.queryMetrics({
+        organizationId,
+        workspaceId,
+        gitRemoteId,
+        userId: null,
+        ownerType: null,
+        executorType: null,
+        flowName: query.flowName ?? null,
+        granularity: query.granularity,
+        from,
+        to,
+      })
+      identityRuns = unscoped.recentRuns
+      identityUsage = unscoped.modelUsage
+    }
+    const { availableHarnesses, availableModels } = collectUsedIdentities(
+      identityRuns,
+      identityUsage,
+    )
+    const normalizedHarness = normalizeHarnessName(query.harness)
+    const normalizedModel = query.model?.trim() ? shortModelName(query.model) : null
+
+    const result =
+      normalizedHarness || normalizedModel
+        ? filterMetricsByHarnessOrModel(
+            baseResult.recentRuns,
+            baseResult.modelUsage,
+            query.granularity,
+            normalizedHarness,
+            normalizedModel,
+          )
+        : baseResult
 
     const formula = this.resolveFormula(query.hourlyRateUsd)
     const laborSaved = computeLaborSaved(result.totals, result.byFlow, formula)
@@ -217,9 +271,14 @@ export class MetricsService {
         workspaceKey: query.workspaceKey ?? null,
         repoFilter: query.repoFilter ?? null,
         userId: effectiveUserId,
+        ownerType: query.ownerType ?? null,
         executorType: query.executorType ?? null,
         flowName: query.flowName ?? null,
+        harness: normalizedHarness,
+        model: normalizedModel,
       },
+      availableHarnesses,
+      availableModels,
       orgCreatedAt,
       laborSaved,
       defectRate,
@@ -365,4 +424,89 @@ export function computeLaborSaved(
   const hours = Math.round((totalMinutes / 60) * 10) / 10
   const usd = Math.round(hours * formula.hourlyRateUsd * 100) / 100
   return { hours, usd, formula }
+}
+
+function collectUsedIdentities(
+  runs: readonly FlowRun[],
+  modelUsage: readonly FlowRunModelUsage[],
+): {
+  availableHarnesses: string[]
+  availableModels: string[]
+} {
+  const harnessCounts = new Map<string, number>()
+  const modelCounts = new Map<string, number>()
+  const usageRunIds = new Set<string>()
+
+  for (const row of modelUsage) {
+    usageRunIds.add(row.flowRunId)
+    const h = normalizeHarnessName(row.harness)
+    if (h) harnessCounts.set(h, (harnessCounts.get(h) ?? 0) + 1)
+    const m = shortModelName(row.model)
+    if (m && m !== 'unrecorded') modelCounts.set(m, (modelCounts.get(m) ?? 0) + 1)
+  }
+
+  for (const run of runs) {
+    if (usageRunIds.has(run.id)) continue
+    const h = extractRunHarness(run)
+    if (h) harnessCounts.set(h, (harnessCounts.get(h) ?? 0) + 1)
+    for (const m of extractRunModels(run)) {
+      modelCounts.set(m, (modelCounts.get(m) ?? 0) + 1)
+    }
+  }
+  const sortByFreq = (map: Map<string, number>): string[] =>
+    [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([key]) => key)
+  return {
+    availableHarnesses: sortByFreq(harnessCounts),
+    availableModels: sortByFreq(modelCounts),
+  }
+}
+
+function filterMetricsByHarnessOrModel(
+  runs: readonly FlowRun[],
+  modelUsage: readonly FlowRunModelUsage[],
+  granularity: MetricsGranularity,
+  harnessFilter: string | null,
+  modelFilter: string | null,
+): MetricsQueryResult {
+  const usageByRun = new Map<string, FlowRunModelUsage[]>()
+  for (const row of modelUsage) {
+    const list = usageByRun.get(row.flowRunId) ?? []
+    list.push(row)
+    usageByRun.set(row.flowRunId, list)
+  }
+
+  const matchedRuns: FlowRun[] = []
+  const matchedUsage: FlowRunModelUsage[] = []
+
+  for (const run of runs) {
+    const rows = usageByRun.get(run.id)
+    if (rows && rows.length > 0) {
+      const matchingRows = rows.filter((row) => {
+        if (harnessFilter && normalizeHarnessName(row.harness) !== harnessFilter) return false
+        if (modelFilter && shortModelName(row.model) !== modelFilter) return false
+        return true
+      })
+      if (matchingRows.length === 0) continue
+      matchedUsage.push(...matchingRows)
+      // Scope token and cost totals on this run to the matching model/harness rows.
+      const tokensInput = matchingRows.reduce((s, r) => s + r.tokensInput, 0)
+      const tokensOutput = matchingRows.reduce((s, r) => s + r.tokensOutput, 0)
+      const tokensCached = matchingRows.reduce((s, r) => s + r.tokensCached, 0)
+      const costUsdMicros = matchingRows.reduce((s, r) => s + r.costUsdMicros, 0)
+      matchedRuns.push({
+        ...run,
+        tokensInput,
+        tokensOutput,
+        tokensCached,
+        costUsdMicros,
+      })
+      continue
+    }
+
+    if (harnessFilter && extractRunHarness(run) !== harnessFilter) continue
+    if (modelFilter && !extractRunModels(run).includes(modelFilter)) continue
+    matchedRuns.push(run)
+  }
+
+  return reduceFlowRuns(matchedRuns, granularity, matchedUsage)
 }

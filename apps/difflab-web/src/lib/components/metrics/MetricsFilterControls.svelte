@@ -5,14 +5,22 @@
     SelectContent,
     SelectIndicator,
     SelectItem,
+    SelectItemGroup,
+    SelectItemGroupLabel,
     SelectItemIndicator,
     SelectItemText,
     SelectTrigger,
   } from '@cloudvoyant/helical-svelte'
-  import { Bot, Check, ChevronDown, User, UserCheck, Users } from 'lucide-svelte'
+  import { Bot, Check, ChevronDown, Cpu, Terminal, User, UserCheck, Users } from 'lucide-svelte'
+  import { colorForSeriesKey, formatHarnessLabel } from './charts.js'
   import { metricsStyles } from './styles.js'
 
-  type ActorValue = 'all' | 'mine' | 'human' | 'bot'
+  type FilterItem = {
+    value: string
+    label: string
+    kind: 'ownership' | 'harness' | 'model'
+    color?: string
+  }
 
   type Props = {
     owner: string
@@ -23,8 +31,13 @@
     from: string
     to: string
     orgCreatedAt?: string | null
+    ownerType?: 'user' | 'team' | null
     executorType?: 'human' | 'bot' | null
     mine?: boolean
+    harness?: string | null
+    model?: string | null
+    availableHarnesses?: readonly string[]
+    availableModels?: readonly string[]
     slice?: string | null
   }
 
@@ -37,8 +50,13 @@
     from,
     to,
     orgCreatedAt = null,
+    ownerType = null,
     executorType = null,
     mine = false,
+    harness = null,
+    model = null,
+    availableHarnesses = [],
+    availableModels = [],
     slice = null,
   }: Props = $props()
 
@@ -56,20 +74,52 @@
       : `/${encodeURIComponent(owner)}/metrics`,
   )
 
-  const activeActor = $derived<ActorValue>(
-    mine ? 'mine' : executorType === 'human' ? 'human' : executorType === 'bot' ? 'bot' : 'all',
-  )
-
-  const actorItems: Array<{ value: ActorValue; label: string }> = [
-    { value: 'all', label: 'All' },
-    { value: 'mine', label: 'Mine' },
-    { value: 'human', label: 'Humans' },
-    { value: 'bot', label: 'Bots' },
+  const ownershipItems: FilterItem[] = [
+    { value: 'all', label: 'All', kind: 'ownership' },
+    { value: 'mine', label: 'Mine', kind: 'ownership' },
+    { value: 'owner:user', label: 'Individual', kind: 'ownership' },
+    { value: 'owner:team', label: 'Team (Auto)', kind: 'ownership' },
   ]
 
-  const activeActorLabel = $derived(
-    actorItems.find((i) => i.value === activeActor)?.label ?? 'All',
+  const harnessItems = $derived.by((): FilterItem[] => {
+    const keys = [...availableHarnesses]
+    if (harness && !keys.includes(harness)) keys.unshift(harness)
+    return keys.map((slug) => ({
+      value: `harness:${slug}`,
+      label: formatHarnessLabel(slug),
+      kind: 'harness',
+      color: colorForSeriesKey(slug),
+    }))
+  })
+
+  const modelItems = $derived.by((): FilterItem[] => {
+    const keys = [...availableModels]
+    if (model && !keys.includes(model)) keys.unshift(model)
+    return keys.map((name) => ({
+      value: `model:${name}`,
+      label: name,
+      kind: 'model',
+      color: colorForSeriesKey(name),
+    }))
+  })
+
+  const allItems = $derived<FilterItem[]>([...ownershipItems, ...harnessItems, ...modelItems])
+
+  const activeFilter = $derived<string>(
+    model
+      ? `model:${model}`
+      : harness
+        ? `harness:${harness}`
+        : mine
+          ? 'mine'
+          : ownerType === 'user'
+            ? 'owner:user'
+            : ownerType === 'team'
+              ? 'owner:team'
+              : 'all',
   )
+
+  const activeItem = $derived(allItems.find((i) => i.value === activeFilter) ?? ownershipItems[0]!)
 
   function buildUrl(overrides: Record<string, string | null | undefined>): string {
     const params = new URLSearchParams()
@@ -78,8 +128,11 @@
       granularity,
       from: fromDate || from,
       to: toDate || to,
+      ownerType: ownerType ?? undefined,
       executorType: executorType ?? undefined,
       mine: mine ? 'true' : undefined,
+      harness: harness ?? undefined,
+      model: model ?? undefined,
       tab,
       slice: slice && slice !== 'off' ? slice : undefined,
       ...overrides,
@@ -91,66 +144,147 @@
     return qs ? `${basePath}?${qs}` : basePath
   }
 
-  function handleActorChange(next: string | undefined) {
-    if (next === 'mine') {
-      void goto(buildUrl({ mine: 'true', executorType: null }))
-    } else if (next === 'human') {
-      void goto(buildUrl({ mine: null, executorType: 'human' }))
-    } else if (next === 'bot') {
-      void goto(buildUrl({ mine: null, executorType: 'bot' }))
-    } else {
-      void goto(buildUrl({ mine: null, executorType: null }))
+  function handleFilterChange(next: string | undefined) {
+    if (!next || next === 'all') {
+      void goto(
+        buildUrl({ mine: null, ownerType: null, executorType: null, harness: null, model: null }),
+      )
+    } else if (next === 'mine') {
+      void goto(
+        buildUrl({ mine: 'true', ownerType: null, executorType: null, harness: null, model: null }),
+      )
+    } else if (next === 'owner:user') {
+      void goto(
+        buildUrl({ mine: null, ownerType: 'user', executorType: null, harness: null, model: null }),
+      )
+    } else if (next === 'owner:team') {
+      void goto(
+        buildUrl({ mine: null, ownerType: 'team', executorType: null, harness: null, model: null }),
+      )
+    } else if (next.startsWith('harness:')) {
+      const slug = next.slice('harness:'.length)
+      void goto(
+        buildUrl({ mine: null, ownerType: null, executorType: null, harness: slug, model: null }),
+      )
+    } else if (next.startsWith('model:')) {
+      const name = next.slice('model:'.length)
+      void goto(
+        buildUrl({ mine: null, ownerType: null, executorType: null, harness: null, model: name }),
+      )
     }
   }
 </script>
 
 <div class="flex flex-wrap items-center gap-1.5">
   <Select
-    items={actorItems}
-    value={[activeActor]}
+    items={allItems}
+    value={[activeFilter]}
     size="sm"
-    onValueChange={(d) => handleActorChange(d.value[0])}
+    onValueChange={(d) => handleFilterChange(d.value[0])}
     class="w-auto min-w-0"
   >
     <SelectTrigger
-      aria-label="Filter by actor"
-      title="Filter by actor (team, mine, humans, bots)"
+      aria-label="Filter by owner, harness, or model"
+      title="Filter by ownership (individual vs team), harness, or model"
       class={metricsStyles.selectTrigger}
     >
-      {#if activeActor === 'mine'}
+      {#if activeItem.kind === 'harness'}
+        <Terminal class="size-3 text-muted-foreground" aria-hidden="true" />
+      {:else if activeItem.kind === 'model'}
+        <Cpu class="size-3 text-muted-foreground" aria-hidden="true" />
+      {:else if activeFilter === 'mine'}
         <User class="size-3 text-muted-foreground" aria-hidden="true" />
-      {:else if activeActor === 'human'}
+      {:else if activeFilter === 'owner:user'}
         <UserCheck class="size-3 text-muted-foreground" aria-hidden="true" />
-      {:else if activeActor === 'bot'}
+      {:else if activeFilter === 'owner:team'}
         <Bot class="size-3 text-muted-foreground" aria-hidden="true" />
       {:else}
         <Users class="size-3 text-muted-foreground" aria-hidden="true" />
       {/if}
-      <span>{activeActorLabel}</span>
+      <span class="max-w-36 truncate">{activeItem.label}</span>
       <SelectIndicator>
         <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
       </SelectIndicator>
     </SelectTrigger>
-    <SelectContent class="min-w-32">
-      {#each actorItems as item (item.value)}
-        <SelectItem {item}>
-          <span class="inline-flex items-center gap-1.5">
-            {#if item.value === 'mine'}
-              <User class="size-3 text-muted-foreground" aria-hidden="true" />
-            {:else if item.value === 'human'}
-              <UserCheck class="size-3 text-muted-foreground" aria-hidden="true" />
-            {:else if item.value === 'bot'}
-              <Bot class="size-3 text-muted-foreground" aria-hidden="true" />
-            {:else}
-              <Users class="size-3 text-muted-foreground" aria-hidden="true" />
-            {/if}
-            <SelectItemText>{item.label}</SelectItemText>
-          </span>
-          <SelectItemIndicator>
-            <Check class="size-3" aria-hidden="true" />
-          </SelectItemIndicator>
-        </SelectItem>
-      {/each}
+    <SelectContent class="min-w-44">
+      <SelectItemGroup>
+        <SelectItemGroupLabel
+          class="px-2 py-1 text-[10px] uppercase tracking-wider text-muted-foreground"
+        >
+          Ownership
+        </SelectItemGroupLabel>
+        {#each ownershipItems as item (item.value)}
+          <SelectItem {item}>
+            <span class="inline-flex items-center gap-1.5">
+              {#if item.value === 'mine'}
+                <User class="size-3 text-muted-foreground" aria-hidden="true" />
+              {:else if item.value === 'owner:user'}
+                <UserCheck class="size-3 text-muted-foreground" aria-hidden="true" />
+              {:else if item.value === 'owner:team'}
+                <Bot class="size-3 text-muted-foreground" aria-hidden="true" />
+              {:else}
+                <Users class="size-3 text-muted-foreground" aria-hidden="true" />
+              {/if}
+              <SelectItemText>{item.label}</SelectItemText>
+            </span>
+            <SelectItemIndicator>
+              <Check class="size-3" aria-hidden="true" />
+            </SelectItemIndicator>
+          </SelectItem>
+        {/each}
+      </SelectItemGroup>
+
+      {#if harnessItems.length > 0}
+        <SelectItemGroup class="mt-1 border-t border-border pt-1">
+          <SelectItemGroupLabel
+            class="px-2 py-1 text-[10px] uppercase tracking-wider text-muted-foreground"
+          >
+            Harnesses
+          </SelectItemGroupLabel>
+          {#each harnessItems as item (item.value)}
+            <SelectItem {item}>
+              <span class="inline-flex items-center gap-1.5">
+                <span
+                  class="inline-block size-2 shrink-0 rounded-full"
+                  style={`background: ${item.color}`}
+                  aria-hidden="true"
+                ></span>
+                <Terminal class="size-3 text-muted-foreground" aria-hidden="true" />
+                <SelectItemText>{item.label}</SelectItemText>
+              </span>
+              <SelectItemIndicator>
+                <Check class="size-3" aria-hidden="true" />
+              </SelectItemIndicator>
+            </SelectItem>
+          {/each}
+        </SelectItemGroup>
+      {/if}
+
+      {#if modelItems.length > 0}
+        <SelectItemGroup class="mt-1 border-t border-border pt-1">
+          <SelectItemGroupLabel
+            class="px-2 py-1 text-[10px] uppercase tracking-wider text-muted-foreground"
+          >
+            Models
+          </SelectItemGroupLabel>
+          {#each modelItems as item (item.value)}
+            <SelectItem {item}>
+              <span class="inline-flex items-center gap-1.5">
+                <span
+                  class="inline-block size-2 shrink-0 rounded-full"
+                  style={`background: ${item.color}`}
+                  aria-hidden="true"
+                ></span>
+                <Cpu class="size-3 text-muted-foreground" aria-hidden="true" />
+                <SelectItemText>{item.label}</SelectItemText>
+              </span>
+              <SelectItemIndicator>
+                <Check class="size-3" aria-hidden="true" />
+              </SelectItemIndicator>
+            </SelectItem>
+          {/each}
+        </SelectItemGroup>
+      {/if}
     </SelectContent>
   </Select>
 

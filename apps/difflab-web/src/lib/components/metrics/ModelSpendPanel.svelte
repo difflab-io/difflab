@@ -4,12 +4,13 @@
     fmtCompact,
     fmtCurrency,
     type EnrichedFlowRun,
+    type SliceDimension,
   } from './charts.js'
   import { metricsStyles } from './styles.js'
 
   type Props = {
     runs: readonly EnrichedFlowRun[]
-    sliceBy?: 'off' | 'workspace' | 'repo' | 'flow'
+    sliceBy?: SliceDimension
     onSelectSlice?: (sliceKey: string) => void
   }
 
@@ -31,7 +32,11 @@
         ? 'repo'
         : sliceBy === 'flow'
           ? 'flow'
-          : null,
+          : sliceBy === 'ownership'
+            ? 'ownership'
+            : sliceBy === 'harness'
+              ? 'harness'
+              : null,
   )
 
   // Donut/Pie geometry (used when sliceBy === 'off')
@@ -42,7 +47,10 @@
 
   const pieSegments = $derived.by(() => {
     const priced = rows.filter((r) => r.costUsd > 0)
-    const total = Math.max(0.0001, priced.reduce((sum, r) => sum + r.costUsd, 0))
+    const total = Math.max(
+      0.0001,
+      priced.reduce((sum, r) => sum + r.costUsd, 0),
+    )
     let accFrac = 0
     return priced.map((row) => {
       const frac = row.costUsd / total
@@ -76,11 +84,16 @@
       </span>
     </div>
 
-    {#if sliceBy === 'off'}
+    {#if sliceBy === 'off' || sliceBy === 'model'}
       <!-- Aggregate view: Donut/Pie chart + compact model table -->
       <div class="grid grid-cols-1 items-center gap-6 md:grid-cols-[164px_1fr]">
         <div class="flex items-center justify-center">
-          <svg viewBox="0 0 136 136" class="size-34 shrink-0" role="img" aria-label="Model spend share pie chart">
+          <svg
+            viewBox="0 0 136 136"
+            class="size-34 shrink-0"
+            role="img"
+            aria-label="Model spend share pie chart"
+          >
             <circle
               cx={PIE_CX}
               cy={PIE_CY}

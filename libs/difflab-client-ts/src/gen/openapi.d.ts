@@ -2589,6 +2589,10 @@ export interface operations {
                         /** @enum {string} */
                         executorType?: "human" | "bot";
                         executorId?: string;
+                        /** @enum {string} */
+                        ownerType?: "user" | "team";
+                        ownerUserId?: string | null;
+                        ownerTeamId?: string | null;
                         attributedUserId?: string | null;
                         externalAuthorRef?: string | null;
                         humanContribution?: ("autonomous" | "light_steering" | "co_authored" | "human_led") | null;
@@ -2612,6 +2616,20 @@ export interface operations {
                         tokensOutput?: number | null;
                         tokensCached?: number | null;
                         costUsdMicros?: number | null;
+                        modelUsage?: {
+                            harness?: string | null;
+                            model: string;
+                            /** @default 0 */
+                            tokensInput?: number;
+                            /** @default 0 */
+                            tokensOutput?: number;
+                            /** @default 0 */
+                            tokensCached?: number;
+                            /** @default 0 */
+                            costUsdMicros?: number;
+                            /** @default 1 */
+                            calls?: number;
+                        }[];
                         metricsJson?: {
                             [key: string]: unknown;
                         } | null;
@@ -4000,8 +4018,11 @@ export interface operations {
                 repoFilter?: string;
                 userId?: string;
                 mine?: boolean | ("0" | "1" | "true" | "false");
+                ownerType?: "user" | "team";
                 executorType?: "human" | "bot";
                 flowName?: string;
+                harness?: string;
+                model?: string;
                 granularity?: "week" | "month" | "year";
                 from?: string;
                 to?: string;
@@ -4029,9 +4050,14 @@ export interface operations {
                             workspaceKey: string | null;
                             repoFilter: string | null;
                             userId: string | null;
+                            ownerType: ("user" | "team") | null;
                             executorType: ("human" | "bot") | null;
                             flowName: string | null;
+                            harness: string | null;
+                            model: string | null;
                         };
+                        availableHarnesses: string[];
+                        availableModels: string[];
                         totals: {
                             /** @default 0 */
                             runs: number;
@@ -4181,6 +4207,15 @@ export interface operations {
                              */
                             executorType: "human" | "bot";
                             executorId: string;
+                            /**
+                             * @default user
+                             * @enum {string}
+                             */
+                            ownerType: "user" | "team";
+                            /** @default null */
+                            ownerUserId: string | null;
+                            /** @default null */
+                            ownerTeamId: string | null;
                             /** @default null */
                             attributedUserId: string | null;
                             /** @default null */
@@ -4232,6 +4267,24 @@ export interface operations {
                             endedAt: string | null;
                             /** @default null */
                             syncedAt: string | null;
+                        }[];
+                        modelUsage: {
+                            id: string;
+                            flowRunId: string;
+                            organizationId: string;
+                            /** @default null */
+                            harness: string | null;
+                            model: string;
+                            /** @default 0 */
+                            tokensInput: number;
+                            /** @default 0 */
+                            tokensOutput: number;
+                            /** @default 0 */
+                            tokensCached: number;
+                            /** @default 0 */
+                            costUsdMicros: number;
+                            /** @default 1 */
+                            calls: number;
                         }[];
                         laborSaved: {
                             hours: number;
@@ -4340,6 +4393,10 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @enum {string} */
+                    ownerType?: "user" | "team";
+                    ownerUserId?: string | null;
+                    ownerTeamId?: string | null;
                     attributedUserId?: string | null;
                     humanContribution?: ("autonomous" | "light_steering" | "co_authored" | "human_led") | null;
                     dismissedDefect?: boolean;
@@ -4372,6 +4429,15 @@ export interface operations {
                              */
                             executorType: "human" | "bot";
                             executorId: string;
+                            /**
+                             * @default user
+                             * @enum {string}
+                             */
+                            ownerType: "user" | "team";
+                            /** @default null */
+                            ownerUserId: string | null;
+                            /** @default null */
+                            ownerTeamId: string | null;
                             /** @default null */
                             attributedUserId: string | null;
                             /** @default null */

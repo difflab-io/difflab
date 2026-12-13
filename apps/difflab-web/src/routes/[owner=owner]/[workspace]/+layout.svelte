@@ -26,26 +26,27 @@
   const metricsBasePath = $derived(
     `/${encodeURIComponent(data.owner)}/${encodeURIComponent(data.workspace?.key ?? '')}/metrics`,
   )
-  const metricsTab = $derived<'analytics' | 'data'>(
-    page.data.tab === 'data' ? 'data' : 'analytics',
-  )
+  const metricsTab = $derived<'analytics' | 'data'>(page.data.tab === 'data' ? 'data' : 'analytics')
   const metricsGranularity = $derived<'week' | 'month' | 'year'>(
     page.data.granularity === 'week' || page.data.granularity === 'year'
       ? page.data.granularity
       : 'month',
+  )
+  const metricsOwnerType = $derived<'user' | 'team' | null>(
+    page.data.ownerType === 'user' || page.data.ownerType === 'team' ? page.data.ownerType : null,
   )
   const metricsExecutorType = $derived<'human' | 'bot' | null>(
     page.data.executorType === 'human' || page.data.executorType === 'bot'
       ? page.data.executorType
       : null,
   )
-  const metricsFrom = $derived(
-    typeof page.data.from === 'string' ? page.data.from : '2026-01-01',
-  )
+  const metricsFrom = $derived(typeof page.data.from === 'string' ? page.data.from : '2026-01-01')
   const metricsTo = $derived(
     typeof page.data.to === 'string' ? page.data.to : new Date().toISOString().slice(0, 10),
   )
   const metricsMine = $derived(Boolean(page.data.mine))
+  const metricsHarness = $derived(typeof page.data.harness === 'string' ? page.data.harness : null)
+  const metricsModel = $derived(typeof page.data.model === 'string' ? page.data.model : null)
 </script>
 
 {#snippet metricsTopbar()}
@@ -56,8 +57,11 @@
     granularity={metricsGranularity}
     from={metricsFrom}
     to={metricsTo}
+    ownerType={metricsOwnerType}
     executorType={metricsExecutorType}
     mine={metricsMine}
+    harness={metricsHarness}
+    model={metricsModel}
   />
 {/snippet}
 

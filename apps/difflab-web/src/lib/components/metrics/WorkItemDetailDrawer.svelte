@@ -19,6 +19,7 @@
     fmtCurrency,
     fmtInt,
     formatDurationMs,
+    formatHarnessLabel,
     shortModelName,
     type WorkItem,
   } from './charts.js'
@@ -158,12 +159,16 @@
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="font-mono text-sm font-semibold text-foreground">{item.displayRef}</span>
               {#if item.isOutlier}
-                <span class="rounded bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                <span
+                  class="rounded bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-600 dark:text-rose-400"
+                >
                   OUTLIER
                 </span>
               {/if}
               {#if item.isBug}
-                <span class="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                <span
+                  class="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-600 dark:text-amber-400"
+                >
                   BUG
                 </span>
               {/if}
@@ -286,7 +291,9 @@
                     </span>
                     <span class="font-semibold text-foreground">{run.flowName}</span>
                     {#if isRetry}
-                      <span class="rounded bg-amber-500/15 px-1 py-0.25 text-[9px] font-semibold text-amber-600 dark:text-amber-400">
+                      <span
+                        class="rounded bg-amber-500/15 px-1 py-0.25 text-[9px] font-semibold text-amber-600 dark:text-amber-400"
+                      >
                         RETRY
                       </span>
                     {/if}
@@ -307,10 +314,27 @@
                 </button>
 
                 {#if isExpanded}
-                  <div class="flex flex-col gap-1.5 border-t border-border/60 bg-background/50 px-2.5 py-2 text-[10px]">
-                    <div class="flex justify-between text-muted-foreground">
-                      <span>Executor: <span class="text-foreground">{run.executorType} ({run.executorId})</span></span>
-                      <span>Tokens: <span class="text-foreground">{run.tokens > 0 ? fmtCompact(run.tokens) : '—'}</span></span>
+                  <div
+                    class="flex flex-col gap-1.5 border-t border-border/60 bg-background/50 px-2.5 py-2 text-[10px]"
+                  >
+                    <div class="flex flex-wrap justify-between gap-2 text-muted-foreground">
+                      <span
+                        >Owner: <span class="text-foreground"
+                          >{run.ownerType === 'team'
+                            ? 'Team (Autonomous)'
+                            : 'Individual (Steered)'}</span
+                        ></span
+                      >
+                      <span
+                        >Executor: <span class="text-foreground"
+                          >{run.executorType} ({run.executorId})</span
+                        ></span
+                      >
+                      <span
+                        >Tokens: <span class="text-foreground"
+                          >{run.tokens > 0 ? fmtCompact(run.tokens) : '—'}</span
+                        ></span
+                      >
                     </div>
                     {#if run.branchName}
                       <div class="truncate text-muted-foreground">
@@ -330,10 +354,39 @@
                         </div>
                       </div>
                     {/if}
-                    {#if run.models.length > 0}
+                    {#if run.modelUsage.length > 0}
+                      <div class="flex flex-col gap-1">
+                        {#each run.modelUsage as u (u.id)}
+                          <div
+                            class="flex items-center justify-between gap-2 rounded bg-muted/40 px-1.5 py-0.5"
+                          >
+                            <span class="inline-flex items-center gap-1.5">
+                              {#if u.harness}
+                                <span class="text-muted-foreground"
+                                  >{formatHarnessLabel(u.harness)}</span
+                                >
+                              {/if}
+                              <span
+                                class="rounded bg-sky-500/15 px-1 text-sky-600 dark:text-sky-400"
+                              >
+                                {shortModelName(u.model)}
+                              </span>
+                            </span>
+                            <span class="text-muted-foreground tabular-nums">
+                              {fmtCompact(u.tokensInput + u.tokensOutput + u.tokensCached)} tok ·
+                              <span class="text-foreground"
+                                >{fmtCurrency(u.costUsdMicros / 1_000_000)}</span
+                              >
+                            </span>
+                          </div>
+                        {/each}
+                      </div>
+                    {:else if run.models.length > 0}
                       <div class="flex flex-wrap gap-1">
                         {#each run.models as model (model)}
-                          <span class="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-600 dark:text-sky-400">
+                          <span
+                            class="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-600 dark:text-sky-400"
+                          >
                             {shortModelName(model)}
                           </span>
                         {/each}
@@ -346,7 +399,8 @@
 
             {#if item.prUrl}
               <div class="pt-0.5 text-[10px] text-muted-foreground">
-                └─ PR #{item.prNumber} {item.prMerged ? 'merged ✓' : 'open / unmerged'}
+                └─ PR #{item.prNumber}
+                {item.prMerged ? 'merged ✓' : 'open / unmerged'}
               </div>
             {/if}
           </div>
@@ -408,7 +462,9 @@
       </div>
 
       <!-- Footer actions -->
-      <div class="flex items-center justify-between gap-2 border-t border-border bg-muted/20 px-4 py-2.5">
+      <div
+        class="flex items-center justify-between gap-2 border-t border-border bg-muted/20 px-4 py-2.5"
+      >
         <button
           type="button"
           class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded border border-border bg-background px-2.5 font-mono text-[10px] font-medium text-foreground hover:bg-accent"

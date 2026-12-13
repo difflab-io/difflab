@@ -1,5 +1,11 @@
 import { readRepoConfig, resolveDifflabPaths } from 'difflab-config'
-import { DifflabDb, executionEnvironmentSchema, humanContributionSchema } from 'difflab-db'
+import {
+  DifflabDb,
+  executionEnvironmentSchema,
+  flowRunModelUsageInputSchema,
+  humanContributionSchema,
+  ownerTypeSchema,
+} from 'difflab-db'
 import { canonicalGitUrl, discoverGitRepository, repositorySlug } from 'utils/gitx'
 import { absolutePath } from 'utils/zodx'
 import { z } from 'zod'
@@ -39,8 +45,12 @@ const flowEventInputSchema = z.discriminatedUnion('kind', [
     externalPrRef: z.string().min(1).optional(),
     externalIssueRef: z.string().min(1).optional(),
     metricsJson: z.record(z.string(), z.unknown()).optional(),
+    ownerType: ownerTypeSchema.optional(),
+    ownerUserId: z.string().min(1).nullable().optional(),
+    ownerTeamId: z.string().min(1).nullable().optional(),
     humanContribution: humanContributionSchema.optional(),
     attributionJson: z.record(z.string(), z.unknown()).optional(),
+    modelUsage: z.array(flowRunModelUsageInputSchema).optional(),
   }),
 ])
 
@@ -107,8 +117,12 @@ export const metricsTools = [
           externalPrRef: input.externalPrRef ?? null,
           externalIssueRef: input.externalIssueRef ?? null,
           metricsJson: input.metricsJson,
+          ownerType: input.ownerType,
+          ownerUserId: input.ownerUserId,
+          ownerTeamId: input.ownerTeamId,
           humanContribution: input.humanContribution ?? null,
           attributionJson: input.attributionJson ?? null,
+          modelUsage: input.modelUsage,
         })
         if (!finished) {
           throw new Error(`Unknown flowRunId: ${input.flowRunId}`)

@@ -17,6 +17,9 @@ import {
   flowRunToDelta,
   getAffectedBuckets,
   mergeMetricsCounters,
+  reduceFlowRuns,
+  resolveFlowOwnership,
+  summarizeModelUsage,
   toUtcYearStart,
   type AttributionOverrideInput,
   type BugMetricEvent,
@@ -59,6 +62,26 @@ export class PostgresMetricsStore implements MetricsStore {
         if (!inserted) {
           // Duplicate retry: already counted in metrics_rollups.
           continue
+        }
+
+        if (run.modelUsage && run.modelUsage.length > 0) {
+          await trx
+            .insertInto('flow_run_model_usage')
+            .values(
+              run.modelUsage.map((item) => ({
+                id: randomUUID(),
+                flowRunId: row.id,
+                organizationId,
+                harness: item.harness ?? null,
+                model: item.model,
+                tokensInput: item.tokensInput ?? 0,
+                tokensOutput: item.tokensOutput ?? 0,
+                tokensCached: item.tokensCached ?? 0,
+                costUsdMicros: item.costUsdMicros ?? 0,
+                calls: item.calls ?? 1,
+              })),
+            )
+            .execute()
         }
 
         if (row.status === 'running') {
@@ -174,8 +197,25 @@ export class PostgresMetricsStore implements MetricsStore {
 
       if (!existing) return null
 
-      const nextAttributedUserId =
-        input.attributedUserId !== undefined ? input.attributedUserId : existing.attributedUserId
+      const requestedUserId =
+        input.ownerUserId !== undefined
+          ? input.ownerUserId
+          : input.attributedUserId !== undefined
+            ? input.attributedUserId
+            : (existing.ownerUserId ?? existing.attributedUserId)
+      const ownership = resolveFlowOwnership({
+        ownerType:
+          input.ownerType ??
+          (input.ownerUserId !== undefined || input.attributedUserId !== undefined
+            ? requestedUserId
+              ? 'user'
+              : 'team'
+            : existing.ownerType),
+        ownerUserId: requestedUserId,
+        ownerTeamId: input.ownerTeamId !== undefined ? input.ownerTeamId : existing.ownerTeamId,
+        attributedUserId: requestedUserId,
+      })
+      const nextAttributedUserId = ownership.attributedUserId
       const nextHumanContribution =
         input.humanContribution !== undefined ? input.humanContribution : existing.humanContribution
 
@@ -192,6 +232,8 @@ export class PostgresMetricsStore implements MetricsStore {
           overriddenAt: now,
           reason: input.reason,
           previousAttributedUserId: existing.attributedUserId,
+          previousOwnerType: existing.ownerType,
+          previousOwnerTeamId: existing.ownerTeamId,
           previousHumanContribution: existing.humanContribution,
           dismissedDefect: input.dismissedDefect,
         },
@@ -200,6 +242,9 @@ export class PostgresMetricsStore implements MetricsStore {
       const updated = await trx
         .updateTable('flow_runs')
         .set({
+          ownerType: ownership.ownerType,
+          ownerUserId: ownership.ownerUserId,
+          ownerTeamId: ownership.ownerTeamId,
           attributedUserId: nextAttributedUserId,
           humanContribution: nextHumanContribution,
           attributionJson: JSON.stringify(updatedPayload),
@@ -371,7 +416,7 @@ export class PostgresMetricsStore implements MetricsStore {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([flowName, counters]) => ({ flowName, counters }))
 
-    // Recent flow_runs for History drill-down.
+    // Recent flow_runs for History / Data drill-down.
     let recentQuery = this.db
       .selectFrom('flow_runs')
       .selectAll()
@@ -381,11 +426,31 @@ export class PostgresMetricsStore implements MetricsStore {
 
     if (query.workspaceId) recentQuery = recentQuery.where('workspaceId', '=', query.workspaceId)
     if (query.gitRemoteId) recentQuery = recentQuery.where('gitRemoteId', '=', query.gitRemoteId)
-    if (query.userId) recentQuery = recentQuery.where('attributedUserId', '=', query.userId)
+    if (query.userId) recentQuery = recentQuery.where('ownerUserId', '=', query.userId)
+    if (query.ownerType) recentQuery = recentQuery.where('ownerType', '=', query.ownerType)
     if (query.executorType) recentQuery = recentQuery.where('executorType', '=', query.executorType)
     if (query.flowName) recentQuery = recentQuery.where('flowName', '=', query.flowName)
 
     const recentRuns = await recentQuery.orderBy('startedAt', 'desc').limit(500).execute()
+    const runIds = recentRuns.map((r) => r.id)
+    const modelUsage =
+      runIds.length > 0
+        ? await this.db
+            .selectFrom('flow_run_model_usage')
+            .selectAll()
+            .where('organizationId', '=', query.organizationId)
+            .where('flowRunId', 'in', runIds)
+            .execute()
+        : []
+
+    // When filtering by ownerType ('user' | 'team'), reduce from filtered flow_runs directly.
+    if (query.ownerType) {
+      return reduceFlowRuns(
+        recentRuns.filter((r) => r.status !== 'running'),
+        query.granularity,
+        modelUsage,
+      )
+    }
 
     return {
       granularity: query.granularity,
@@ -393,6 +458,7 @@ export class PostgresMetricsStore implements MetricsStore {
       buckets,
       byFlow,
       recentRuns,
+      modelUsage,
     }
   }
 
@@ -440,6 +506,13 @@ export class PostgresMetricsStore implements MetricsStore {
 
 // Helpers ---------------------------------------------------------------------
 function toFlowRunRow(organizationId: string, run: FlowRunInput, now: string): FlowRun {
+  const ownership = resolveFlowOwnership({
+    ownerType: run.ownerType,
+    ownerUserId: run.ownerUserId,
+    ownerTeamId: run.ownerTeamId,
+    attributedUserId: run.attributedUserId,
+  })
+  const usageTotals = summarizeModelUsage(run.modelUsage)
   return {
     id: run.id,
     organizationId,
@@ -449,7 +522,10 @@ function toFlowRunRow(organizationId: string, run: FlowRunInput, now: string): F
     repoSlug: run.repoSlug ?? null,
     executorType: run.executorType ?? 'human',
     executorId: run.executorId,
-    attributedUserId: run.attributedUserId ?? null,
+    ownerType: ownership.ownerType,
+    ownerUserId: ownership.ownerUserId,
+    ownerTeamId: ownership.ownerTeamId,
+    attributedUserId: ownership.attributedUserId,
     externalAuthorRef: run.externalAuthorRef ?? null,
     humanContribution: run.humanContribution ?? null,
     attributionJson: run.attributionJson ? JSON.stringify(run.attributionJson) : null,
@@ -463,10 +539,10 @@ function toFlowRunRow(organizationId: string, run: FlowRunInput, now: string): F
     externalPrRef: run.externalPrRef ?? null,
     externalIssueRef: run.externalIssueRef ?? null,
     durationMs: run.durationMs ?? null,
-    tokensInput: run.tokensInput ?? null,
-    tokensOutput: run.tokensOutput ?? null,
-    tokensCached: run.tokensCached ?? null,
-    costUsdMicros: run.costUsdMicros ?? null,
+    tokensInput: run.tokensInput ?? usageTotals?.tokensInput ?? null,
+    tokensOutput: run.tokensOutput ?? usageTotals?.tokensOutput ?? null,
+    tokensCached: run.tokensCached ?? usageTotals?.tokensCached ?? null,
+    costUsdMicros: run.costUsdMicros ?? usageTotals?.costUsdMicros ?? null,
     metricsJson: run.metricsJson ? JSON.stringify(run.metricsJson) : null,
     startedAt: run.startedAt,
     endedAt: run.endedAt ?? null,

@@ -155,7 +155,11 @@ export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource):
     repoSlug: source.repoSlug,
     executorType: 'human',
     executorId: source.executorId ?? 'local',
-    attributedUserId: source.attributedUserId ?? 'local',
+    ownerType: source.attributedUserId === null ? 'team' : 'user',
+    ownerUserId: source.attributedUserId === null ? null : (source.attributedUserId ?? 'local'),
+    ownerTeamId: source.attributedUserId === null ? 'team' : null,
+    attributedUserId:
+      source.attributedUserId === null ? null : (source.attributedUserId ?? 'local'),
     flowName,
     flowRev,
     status,

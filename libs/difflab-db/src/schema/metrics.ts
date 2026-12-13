@@ -1,6 +1,6 @@
 import { defineModel } from 'utils/model'
 import { z } from 'zod'
-import { executorTypeSchema, humanContributionSchema } from './attribution.js'
+import { executorTypeSchema, humanContributionSchema, ownerTypeSchema } from './attribution.js'
 import { isoTimestampSchema, organizationIdSchema } from './common.js'
 
 // Constants -------------------------------------------------------------------
@@ -32,6 +32,9 @@ export const flowRunSchema = z.strictObject({
   repoSlug: z.string().min(1).nullable().default(null),
   executorType: executorTypeSchema.default('human'),
   executorId: z.string().min(1),
+  ownerType: ownerTypeSchema.default('user'),
+  ownerUserId: z.string().min(1).nullable().default(null),
+  ownerTeamId: z.string().min(1).nullable().default(null),
   attributedUserId: z.string().min(1).nullable().default(null),
   externalAuthorRef: z.string().min(1).nullable().default(null),
   humanContribution: humanContributionSchema.nullable().default(null),
@@ -54,6 +57,31 @@ export const flowRunSchema = z.strictObject({
   startedAt: isoTimestampSchema,
   endedAt: isoTimestampSchema.nullable().default(null),
   syncedAt: isoTimestampSchema.nullable().default(null),
+})
+
+/** Zod schema for `flow_run_model_usage` rows recording per-model token spend and cost per flow run. */
+export const flowRunModelUsageSchema = z.strictObject({
+  id: z.string().min(1),
+  flowRunId: z.string().min(1),
+  organizationId: organizationIdSchema,
+  harness: z.string().trim().min(1).nullable().default(null),
+  model: z.string().trim().min(1),
+  tokensInput: z.number().int().nonnegative().default(0),
+  tokensOutput: z.number().int().nonnegative().default(0),
+  tokensCached: z.number().int().nonnegative().default(0),
+  costUsdMicros: z.number().int().nonnegative().default(0),
+  calls: z.number().int().positive().default(1),
+})
+
+/** Input schema for attaching one per-model usage breakdown item to a flow run. */
+export const flowRunModelUsageInputSchema = z.strictObject({
+  harness: z.string().trim().min(1).nullable().optional(),
+  model: z.string().trim().min(1),
+  tokensInput: z.number().int().nonnegative().default(0),
+  tokensOutput: z.number().int().nonnegative().default(0),
+  tokensCached: z.number().int().nonnegative().default(0),
+  costUsdMicros: z.number().int().nonnegative().default(0),
+  calls: z.number().int().positive().default(1),
 })
 
 /** Structured numeric counters stored inside `metrics_rollups.counters_json`. */
@@ -117,6 +145,12 @@ export type RollupExecutorFilter = z.infer<typeof rollupExecutorFilterSchema>
 /** Persisted `FlowRun` row model shared between SQLite and PostgreSQL. */
 export type FlowRun = z.infer<typeof flowRunSchema>
 
+/** Persisted per-model token and cost usage row linked to a `FlowRun`. */
+export type FlowRunModelUsage = z.infer<typeof flowRunModelUsageSchema>
+
+/** Caller input for recording one model's token and cost spend on a flow run. */
+export type FlowRunModelUsageInput = z.infer<typeof flowRunModelUsageInputSchema>
+
 /** Aggregated counter bag stored in `metrics_rollups.counters_json`. */
 export type MetricsCounters = z.infer<typeof metricsCountersSchema>
 
@@ -126,6 +160,9 @@ export type MetricsRollup = z.infer<typeof metricsRollupSchema>
 // API -------------------------------------------------------------------------
 /** Model definition for `FlowRun` records. */
 export const FlowRunModel = defineModel({ schema: flowRunSchema })
+
+/** Model definition for `FlowRunModelUsage` records. */
+export const FlowRunModelUsageModel = defineModel({ schema: flowRunModelUsageSchema })
 
 /** Model definition for `MetricsRollup` records. */
 export const MetricsRollupModel = defineModel({ schema: metricsRollupSchema })

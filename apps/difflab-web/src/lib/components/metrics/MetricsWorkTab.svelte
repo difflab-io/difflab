@@ -38,6 +38,7 @@
     fmtCompact,
     fmtCurrency,
     formatDurationMs,
+    formatHarnessLabel,
     formatRelativeAge,
     shortModelName,
     type WorkItemGroupBy,
@@ -53,8 +54,11 @@
     repoFilter?: string | null
     fromDate: string
     toDate: string
+    ownerType?: 'user' | 'team' | null
     executorType?: 'human' | 'bot' | null
     mine?: boolean
+    harness?: string | null
+    model?: string | null
     initialWorkKey?: string | null
   }
 
@@ -65,8 +69,11 @@
     repoFilter = null,
     fromDate,
     toDate,
+    ownerType = null,
     executorType = null,
     mine = false,
+    harness = null,
+    model = null,
     initialWorkKey = null,
   }: Props = $props()
 
@@ -89,7 +96,7 @@
     }
   })
 
-  const enrichedRuns = $derived(enrichFlowRuns(metrics.recentRuns))
+  const enrichedRuns = $derived(enrichFlowRuns(metrics.recentRuns, metrics.modelUsage))
   const summary = $derived(buildWorkItems(enrichedRuns, groupBy))
   const workItems = $derived(summary.items)
 
@@ -232,7 +239,9 @@
           w.title ?? '',
           w.workspaceKey,
           w.repoLabel,
-          w.flowChain.map((s) => (s.count > 1 ? `${s.flowName} x${s.count}` : s.flowName)).join(' -> '),
+          w.flowChain
+            .map((s) => (s.count > 1 ? `${s.flowName} x${s.count}` : s.flowName))
+            .join(' -> '),
           w.runCount,
           w.retryCount,
           w.totalCostUsd.toFixed(4),
@@ -290,7 +299,11 @@
       }}
       class="w-auto min-w-0"
     >
-      <SelectTrigger aria-label="Group by" title="Group rows by" class={metricsStyles.selectTrigger}>
+      <SelectTrigger
+        aria-label="Group by"
+        title="Group rows by"
+        class={metricsStyles.selectTrigger}
+      >
         {#if groupBy === 'pr'}
           <GitPullRequest class="size-3 text-muted-foreground" aria-hidden="true" />
         {:else if groupBy === 'branch'}
@@ -406,8 +419,13 @@
       from={fromDate}
       to={toDate}
       orgCreatedAt={metrics.orgCreatedAt}
+      {ownerType}
       {executorType}
       {mine}
+      {harness}
+      {model}
+      availableHarnesses={metrics.availableHarnesses}
+      availableModels={metrics.availableModels}
     />
     <button
       type="button"
@@ -422,7 +440,9 @@
 </div>
 
 {#if hasActiveFilter}
-  <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/15 px-4 py-1">
+  <div
+    class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/15 px-4 py-1"
+  >
     <div class="flex flex-wrap items-center gap-1.5">
       {#if statusFilter !== 'all'}
         <span class={metricsStyles.filterChip}>
@@ -455,287 +475,317 @@
 <div class="min-h-0 flex-1 overflow-auto bg-background">
   <table class={metricsStyles.table}>
     <thead class="sticky top-0 z-10 bg-card/95 backdrop-blur-xs">
-        <tr>
-          <th class={metricsStyles.th}>Work Item / PR</th>
-          <th class={metricsStyles.th}>Workspace</th>
-          <th class={metricsStyles.th}>Flow Chain</th>
-          <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('runs')}>
-            Runs {sortCol === 'runs' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
-          </th>
-          <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('cost')}>
-            Cost {sortCol === 'cost' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
-          </th>
-          <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('loc')}>
-            LOC diffstat {sortCol === 'loc' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
-          </th>
-          <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('duration')}>
-            Duration {sortCol === 'duration' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
-          </th>
-          <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('defects')}>
-            Defects {sortCol === 'defects' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
-          </th>
-          <th class={metricsStyles.th}>Status</th>
-          <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('recent')}>
-            Last Run {sortCol === 'recent' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each filteredItems as item (item.key)}
-          {@const diff = computeDiffBlocks(item.linesAdded, item.linesDeleted, 5)}
-          {@const isHighCost = summary.p90CostUsd > 0 && item.totalCostUsd >= summary.p90CostUsd}
-          {@const isExpanded = Boolean(expandedGroups[item.key])}
-          <tr
-            class="cursor-pointer transition-colors hover:bg-muted/35"
-            onclick={() => openWorkDrawer(item.key)}
-          >
-            <td class={`${metricsStyles.td} max-w-[320px]`}>
-              <div class="flex items-start gap-1.5">
-                {#if groupBy !== 'run'}
-                  <button
-                    type="button"
-                    aria-label={isExpanded ? `Collapse ${item.displayRef} runs` : `Expand ${item.displayRef} runs`}
-                    class="mt-0.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-                    onclick={(e) => {
-                      e.stopPropagation()
-                      toggleGroup(item.key)
-                    }}
-                  >
-                    {#if isExpanded}
-                      <ChevronDown class="size-3" />
-                    {:else}
-                      <ChevronRight class="size-3" />
-                    {/if}
-                  </button>
-                {/if}
-                <div class="min-w-0 flex-1 flex flex-col gap-0.5">
-                  <div class="flex items-center gap-1.5">
-                    {#if item.issueRef}
-                      <a
-                        href={`https://linear.app/issue/${encodeURIComponent(item.issueRef)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        class="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-semibold text-foreground hover:underline"
-                        onclick={(e) => e.stopPropagation()}
-                      >
-                        {item.issueRef}
-                      </a>
-                    {/if}
-                    {#if item.isOutlier}
-                      <span class="shrink-0 rounded bg-rose-500/15 px-1 py-0.5 text-[9px] font-semibold text-rose-600 dark:text-rose-400">
-                        OUTLIER
-                      </span>
-                    {/if}
-                    {#if item.isBug}
-                      <span class="shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400">
-                        BUG
-                      </span>
-                    {/if}
-                    {#if item.prUrl}
-                      <a
-                        href={item.prUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        class="inline-flex min-w-0 items-center gap-1 truncate font-sans text-xs font-medium text-foreground hover:underline"
-                        title={item.title ?? item.prUrl}
-                        onclick={(e) => e.stopPropagation()}
-                      >
-                        <span class="truncate">{item.title ?? `${item.repoLabel} #${item.prNumber}`}</span>
-                        <ExternalLink class="size-3 shrink-0 text-muted-foreground" />
-                      </a>
-                    {:else}
-                      <span class="truncate font-sans text-xs text-muted-foreground">
-                        {item.title ?? item.branchName ?? item.displayRef}
-                      </span>
-                    {/if}
-                  </div>
-                  <span class="truncate text-[10px] text-muted-foreground">
-                    {item.repoLabel}{item.prNumber ? ` · #${item.prNumber}` : ''}
-                  </span>
-                </div>
-              </div>
-            </td>
-
-            <td class={metricsStyles.td}>
-              <a
-                href={`/${encodeURIComponent(owner)}/${encodeURIComponent(item.workspaceKey)}/metrics?granularity=${metrics.granularity}&from=${fromDate}&to=${toDate}`}
-                class="inline-flex items-center gap-1.5 hover:underline"
-                onclick={(e) => e.stopPropagation()}
-              >
-                <span
-                  class="inline-block size-2 shrink-0 rounded-full"
-                  style={`background: ${item.workspaceColor}`}
-                ></span>
-                <span>{item.workspaceKey}</span>
-              </a>
-            </td>
-
-            <td class={`${metricsStyles.td} max-w-[240px]`}>
-              <div class="flex flex-wrap items-center gap-1 text-[10px]">
-                {#each item.flowChain as step, idx (`${item.key}-${idx}`)}
-                  {#if idx > 0}
-                    <span class="text-muted-foreground">→</span>
-                  {/if}
-                  <span class="inline-flex items-center gap-1 rounded bg-muted/60 px-1 py-0.25">
-                    <span
-                      class="inline-block size-1.5 rounded-full"
-                      style={`background: ${step.color}`}
-                    ></span>
-                    <span class="text-foreground">{step.flowName}</span>
-                    {#if step.count > 1}
-                      <span
-                        class={step.hasRetryFailure
-                          ? 'font-semibold text-amber-600 dark:text-amber-400'
-                          : 'text-muted-foreground'}
-                      >
-                        ×{step.count}
-                      </span>
-                    {/if}
-                  </span>
-                {/each}
-              </div>
-            </td>
-
-            <td class={`${metricsStyles.td} text-right`}>
-              <span
-                class={item.runCount >= 6
-                  ? 'rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-600 dark:text-rose-400'
-                  : item.runCount >= 4
-                    ? 'rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-600 dark:text-amber-400'
-                    : 'text-foreground'}
-              >
-                {item.runCount}
-              </span>
-            </td>
-
-            <td
-              class={`${metricsStyles.td} text-right font-semibold ${isHighCost ? 'text-rose-600 dark:text-rose-400' : item.totalCostUsd > 0 ? 'text-sky-600 dark:text-sky-400' : 'text-muted-foreground'}`}
-            >
-              {item.totalCostUsd > 0 ? fmtCurrency(item.totalCostUsd) : '—'}
-            </td>
-
-            <td class={`${metricsStyles.td} text-right`}>
-              {#if item.locChurn > 0}
-                <div class="inline-flex items-center gap-1.5">
-                  <span class={metricsStyles.diffAdd}>+{fmtCompact(item.linesAdded)}</span>
-                  <span class={metricsStyles.diffDel}>-{fmtCompact(item.linesDeleted)}</span>
-                  <span class={metricsStyles.diffBlocks} aria-hidden="true">
-                    {#each Array(diff.green) as _, i (`wtg-${i}`)}
-                      <span class={metricsStyles.diffBlockAdd}></span>
-                    {/each}
-                    {#each Array(diff.red) as _, i (`wtr-${i}`)}
-                      <span class={metricsStyles.diffBlockDel}></span>
-                    {/each}
-                  </span>
-                </div>
-              {:else}
-                <span class="text-muted-foreground">—</span>
-              {/if}
-            </td>
-
-            <td class={`${metricsStyles.tdMuted} text-right`}>
-              {formatDurationMs(item.totalDurationMs)}
-            </td>
-
-            <td class={`${metricsStyles.td} text-right`}>
-              {#if item.defectsCaused > 0}
-                <span class="rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-600 dark:text-rose-400">
-                  {item.defectsCaused}
-                </span>
-              {:else}
-                <span class="text-muted-foreground">—</span>
-              {/if}
-            </td>
-
-            <td class={metricsStyles.td}>
-              {#if item.finalStatus === 'success'}
-                <CheckCircle2 class="size-3.5 text-emerald-500" aria-label="Succeeded" />
-              {:else if item.finalStatus === 'partial'}
-                <AlertTriangle class="size-3.5 text-amber-500" aria-label="Partial" />
-              {:else}
-                <XCircle class="size-3.5 text-rose-500" aria-label="Failed" />
-              {/if}
-            </td>
-
-            <td class={`${metricsStyles.tdMuted} text-right`} title={item.lastRunAt}>
-              {formatRelativeAge(item.lastRunAt)}
-            </td>
-          </tr>
-          {#if isExpanded}
-            {#each item.runs as run, rIdx (run.id)}
-              {@const isRetry = rIdx > 0 && item.runs[rIdx - 1]?.flowName === run.flowName}
-              <tr
-                class="cursor-pointer bg-muted/20 text-[10px] transition-colors hover:bg-muted/40"
-                onclick={() => openWorkDrawer(item.key)}
-              >
-                <td class="border-b border-border/40 py-1 pl-9 pr-2.5 text-muted-foreground">
-                  <span class="inline-flex items-center gap-1.5">
-                    <span
-                      class="inline-block size-1.5 rounded-full"
-                      style={`background: ${colorForSeriesKey(run.flowName)}`}
-                    ></span>
-                    <span class="font-medium text-foreground">{run.flowName}</span>
-                    {#if isRetry}
-                      <span class="rounded bg-amber-500/15 px-1 text-[9px] font-semibold text-amber-600 dark:text-amber-400">
-                        RETRY
-                      </span>
-                    {/if}
-                    <span class="truncate">{run.branchName ?? run.id.slice(0, 8)}</span>
-                  </span>
-                </td>
-                <td class="border-b border-border/40 px-2.5 py-1 text-muted-foreground">
-                  {run.executorType}
-                </td>
-                <td class="border-b border-border/40 px-2.5 py-1 text-muted-foreground">
-                  {run.models[0] ? shortModelName(run.models[0]) : '—'}
-                </td>
-                <td class="border-b border-border/40 px-2.5 py-1 text-right text-muted-foreground">
-                  {run.stepsTotal ? `${run.stepsCompleted ?? 0}/${run.stepsTotal}` : '—'}
-                </td>
-                <td class="border-b border-border/40 px-2.5 py-1 text-right text-sky-600 dark:text-sky-400">
-                  {run.costUsd > 0 ? fmtCurrency(run.costUsd) : '—'}
-                </td>
-                <td class="border-b border-border/40 px-2.5 py-1 text-right">
-                  {#if run.locChurn > 0}
-                    <span class={metricsStyles.diffAdd}>+{fmtCompact(run.linesAdded)}</span>
-                    {' '}
-                    <span class={metricsStyles.diffDel}>-{fmtCompact(run.linesDeleted)}</span>
-                  {:else}
-                    <span class="text-muted-foreground">—</span>
-                  {/if}
-                </td>
-                <td class="border-b border-border/40 px-2.5 py-1 text-right text-muted-foreground">
-                  {formatDurationMs(run.durationMs)}
-                </td>
-                <td class="border-b border-border/40 px-2.5 py-1 text-right text-muted-foreground">
-                  {run.defectsCaused > 0 ? run.defectsCaused : '—'}
-                </td>
-                <td
-                  class={`border-b border-border/40 px-2.5 py-1 ${run.status === 'succeeded' ? 'text-emerald-600 dark:text-emerald-400' : run.status === 'failed' ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'}`}
+      <tr>
+        <th class={metricsStyles.th}>Work Item / PR</th>
+        <th class={metricsStyles.th}>Workspace</th>
+        <th class={metricsStyles.th}>Flow Chain</th>
+        <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('runs')}>
+          Runs {sortCol === 'runs' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+        </th>
+        <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('cost')}>
+          Cost {sortCol === 'cost' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+        </th>
+        <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('loc')}>
+          LOC diffstat {sortCol === 'loc' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+        </th>
+        <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('duration')}>
+          Duration {sortCol === 'duration' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+        </th>
+        <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('defects')}>
+          Defects {sortCol === 'defects' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+        </th>
+        <th class={metricsStyles.th}>Status</th>
+        <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('recent')}>
+          Last Run {sortCol === 'recent' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {#each filteredItems as item (item.key)}
+        {@const diff = computeDiffBlocks(item.linesAdded, item.linesDeleted, 5)}
+        {@const isHighCost = summary.p90CostUsd > 0 && item.totalCostUsd >= summary.p90CostUsd}
+        {@const isExpanded = Boolean(expandedGroups[item.key])}
+        <tr
+          class="cursor-pointer transition-colors hover:bg-muted/35"
+          onclick={() => openWorkDrawer(item.key)}
+        >
+          <td class={`${metricsStyles.td} max-w-[320px]`}>
+            <div class="flex items-start gap-1.5">
+              {#if groupBy !== 'run'}
+                <button
+                  type="button"
+                  aria-label={isExpanded
+                    ? `Collapse ${item.displayRef} runs`
+                    : `Expand ${item.displayRef} runs`}
+                  class="mt-0.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onclick={(e) => {
+                    e.stopPropagation()
+                    toggleGroup(item.key)
+                  }}
                 >
-                  {run.status}
-                </td>
-                <td class="border-b border-border/40 px-2.5 py-1 text-right text-muted-foreground" title={run.startedAt}>
-                  {run.startedAt.slice(5, 16).replace('T', ' ')}
-                </td>
-              </tr>
-            {/each}
-          {/if}
-        {:else}
-          <tr>
-            <td colspan="10" class={`${metricsStyles.tdMuted} text-center`}>
-              No work items match the current filter.
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
+                  {#if isExpanded}
+                    <ChevronDown class="size-3" />
+                  {:else}
+                    <ChevronRight class="size-3" />
+                  {/if}
+                </button>
+              {/if}
+              <div class="min-w-0 flex-1 flex flex-col gap-0.5">
+                <div class="flex items-center gap-1.5">
+                  {#if item.issueRef}
+                    <a
+                      href={`https://linear.app/issue/${encodeURIComponent(item.issueRef)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      class="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-semibold text-foreground hover:underline"
+                      onclick={(e) => e.stopPropagation()}
+                    >
+                      {item.issueRef}
+                    </a>
+                  {/if}
+                  {#if item.isOutlier}
+                    <span
+                      class="shrink-0 rounded bg-rose-500/15 px-1 py-0.5 text-[9px] font-semibold text-rose-600 dark:text-rose-400"
+                    >
+                      OUTLIER
+                    </span>
+                  {/if}
+                  {#if item.isBug}
+                    <span
+                      class="shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400"
+                    >
+                      BUG
+                    </span>
+                  {/if}
+                  {#if item.prUrl}
+                    <a
+                      href={item.prUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      class="inline-flex min-w-0 items-center gap-1 truncate font-sans text-xs font-medium text-foreground hover:underline"
+                      title={item.title ?? item.prUrl}
+                      onclick={(e) => e.stopPropagation()}
+                    >
+                      <span class="truncate"
+                        >{item.title ?? `${item.repoLabel} #${item.prNumber}`}</span
+                      >
+                      <ExternalLink class="size-3 shrink-0 text-muted-foreground" />
+                    </a>
+                  {:else}
+                    <span class="truncate font-sans text-xs text-muted-foreground">
+                      {item.title ?? item.branchName ?? item.displayRef}
+                    </span>
+                  {/if}
+                </div>
+                <span class="truncate text-[10px] text-muted-foreground">
+                  {item.repoLabel}{item.prNumber ? ` · #${item.prNumber}` : ''}
+                </span>
+              </div>
+            </div>
+          </td>
+
+          <td class={metricsStyles.td}>
+            <a
+              href={`/${encodeURIComponent(owner)}/${encodeURIComponent(item.workspaceKey)}/metrics?granularity=${metrics.granularity}&from=${fromDate}&to=${toDate}`}
+              class="inline-flex items-center gap-1.5 hover:underline"
+              onclick={(e) => e.stopPropagation()}
+            >
+              <span
+                class="inline-block size-2 shrink-0 rounded-full"
+                style={`background: ${item.workspaceColor}`}
+              ></span>
+              <span>{item.workspaceKey}</span>
+            </a>
+          </td>
+
+          <td class={`${metricsStyles.td} max-w-[240px]`}>
+            <div class="flex flex-wrap items-center gap-1 text-[10px]">
+              {#each item.flowChain as step, idx (`${item.key}-${idx}`)}
+                {#if idx > 0}
+                  <span class="text-muted-foreground">→</span>
+                {/if}
+                <span class="inline-flex items-center gap-1 rounded bg-muted/60 px-1 py-0.25">
+                  <span
+                    class="inline-block size-1.5 rounded-full"
+                    style={`background: ${step.color}`}
+                  ></span>
+                  <span class="text-foreground">{step.flowName}</span>
+                  {#if step.count > 1}
+                    <span
+                      class={step.hasRetryFailure
+                        ? 'font-semibold text-amber-600 dark:text-amber-400'
+                        : 'text-muted-foreground'}
+                    >
+                      ×{step.count}
+                    </span>
+                  {/if}
+                </span>
+              {/each}
+            </div>
+          </td>
+
+          <td class={`${metricsStyles.td} text-right`}>
+            <span
+              class={item.runCount >= 6
+                ? 'rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-600 dark:text-rose-400'
+                : item.runCount >= 4
+                  ? 'rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-600 dark:text-amber-400'
+                  : 'text-foreground'}
+            >
+              {item.runCount}
+            </span>
+          </td>
+
+          <td
+            class={`${metricsStyles.td} text-right font-semibold ${isHighCost ? 'text-rose-600 dark:text-rose-400' : item.totalCostUsd > 0 ? 'text-sky-600 dark:text-sky-400' : 'text-muted-foreground'}`}
+          >
+            {item.totalCostUsd > 0 ? fmtCurrency(item.totalCostUsd) : '—'}
+          </td>
+
+          <td class={`${metricsStyles.td} text-right`}>
+            {#if item.locChurn > 0}
+              <div class="inline-flex items-center gap-1.5">
+                <span class={metricsStyles.diffAdd}>+{fmtCompact(item.linesAdded)}</span>
+                <span class={metricsStyles.diffDel}>-{fmtCompact(item.linesDeleted)}</span>
+                <span class={metricsStyles.diffBlocks} aria-hidden="true">
+                  {#each Array(diff.green) as _, i (`wtg-${i}`)}
+                    <span class={metricsStyles.diffBlockAdd}></span>
+                  {/each}
+                  {#each Array(diff.red) as _, i (`wtr-${i}`)}
+                    <span class={metricsStyles.diffBlockDel}></span>
+                  {/each}
+                </span>
+              </div>
+            {:else}
+              <span class="text-muted-foreground">—</span>
+            {/if}
+          </td>
+
+          <td class={`${metricsStyles.tdMuted} text-right`}>
+            {formatDurationMs(item.totalDurationMs)}
+          </td>
+
+          <td class={`${metricsStyles.td} text-right`}>
+            {#if item.defectsCaused > 0}
+              <span
+                class="rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-600 dark:text-rose-400"
+              >
+                {item.defectsCaused}
+              </span>
+            {:else}
+              <span class="text-muted-foreground">—</span>
+            {/if}
+          </td>
+
+          <td class={metricsStyles.td}>
+            {#if item.finalStatus === 'success'}
+              <CheckCircle2 class="size-3.5 text-emerald-500" aria-label="Succeeded" />
+            {:else if item.finalStatus === 'partial'}
+              <AlertTriangle class="size-3.5 text-amber-500" aria-label="Partial" />
+            {:else}
+              <XCircle class="size-3.5 text-rose-500" aria-label="Failed" />
+            {/if}
+          </td>
+
+          <td class={`${metricsStyles.tdMuted} text-right`} title={item.lastRunAt}>
+            {formatRelativeAge(item.lastRunAt)}
+          </td>
+        </tr>
+        {#if isExpanded}
+          {#each item.runs as run, rIdx (run.id)}
+            {@const isRetry = rIdx > 0 && item.runs[rIdx - 1]?.flowName === run.flowName}
+            <tr
+              class="cursor-pointer bg-muted/20 text-[10px] transition-colors hover:bg-muted/40"
+              onclick={() => openWorkDrawer(item.key)}
+            >
+              <td class="border-b border-border/40 py-1 pl-9 pr-2.5 text-muted-foreground">
+                <span class="inline-flex items-center gap-1.5">
+                  <span
+                    class="inline-block size-1.5 rounded-full"
+                    style={`background: ${colorForSeriesKey(run.flowName)}`}
+                  ></span>
+                  <span class="font-medium text-foreground">{run.flowName}</span>
+                  {#if isRetry}
+                    <span
+                      class="rounded bg-amber-500/15 px-1 text-[9px] font-semibold text-amber-600 dark:text-amber-400"
+                    >
+                      RETRY
+                    </span>
+                  {/if}
+                  <span class="truncate">{run.branchName ?? run.id.slice(0, 8)}</span>
+                </span>
+              </td>
+              <td class="border-b border-border/40 px-2.5 py-1 text-muted-foreground">
+                {run.ownerType === 'team' ? 'Team' : 'Individual'} · {run.harness
+                  ? formatHarnessLabel(run.harness)
+                  : run.executorType}
+              </td>
+              <td class="border-b border-border/40 px-2.5 py-1 text-muted-foreground">
+                {#if run.models.length > 0}
+                  {run.models
+                    .slice(0, 2)
+                    .map((m) => shortModelName(m))
+                    .join(', ')}{run.models.length > 2 ? ` +${run.models.length - 2}` : ''}
+                {:else}
+                  —
+                {/if}
+              </td>
+              <td class="border-b border-border/40 px-2.5 py-1 text-right text-muted-foreground">
+                {run.stepsTotal ? `${run.stepsCompleted ?? 0}/${run.stepsTotal}` : '—'}
+              </td>
+              <td
+                class="border-b border-border/40 px-2.5 py-1 text-right text-sky-600 dark:text-sky-400"
+              >
+                {run.costUsd > 0 ? fmtCurrency(run.costUsd) : '—'}
+              </td>
+              <td class="border-b border-border/40 px-2.5 py-1 text-right">
+                {#if run.locChurn > 0}
+                  <span class={metricsStyles.diffAdd}>+{fmtCompact(run.linesAdded)}</span>
+                  {' '}
+                  <span class={metricsStyles.diffDel}>-{fmtCompact(run.linesDeleted)}</span>
+                {:else}
+                  <span class="text-muted-foreground">—</span>
+                {/if}
+              </td>
+              <td class="border-b border-border/40 px-2.5 py-1 text-right text-muted-foreground">
+                {formatDurationMs(run.durationMs)}
+              </td>
+              <td class="border-b border-border/40 px-2.5 py-1 text-right text-muted-foreground">
+                {run.defectsCaused > 0 ? run.defectsCaused : '—'}
+              </td>
+              <td
+                class={`border-b border-border/40 px-2.5 py-1 ${run.status === 'succeeded' ? 'text-emerald-600 dark:text-emerald-400' : run.status === 'failed' ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'}`}
+              >
+                {run.status}
+              </td>
+              <td
+                class="border-b border-border/40 px-2.5 py-1 text-right text-muted-foreground"
+                title={run.startedAt}
+              >
+                {run.startedAt.slice(5, 16).replace('T', ' ')}
+              </td>
+            </tr>
+          {/each}
+        {/if}
+      {:else}
+        <tr>
+          <td colspan="10" class={`${metricsStyles.tdMuted} text-center`}>
+            No work items match the current filter.
+          </td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
 </div>
 
 <!-- Docked Bottom Status Bar -->
-<div class={`${metricsStyles.bottomToolbar} justify-between font-mono text-[10px] text-muted-foreground`}>
+<div
+  class={`${metricsStyles.bottomToolbar} justify-between font-mono text-[10px] text-muted-foreground`}
+>
   <span>
-    {filteredItems.length}{filteredItems.length !== workItems.length ? ` / ${workItems.length}` : ''}
+    {filteredItems.length}{filteredItems.length !== workItems.length
+      ? ` / ${workItems.length}`
+      : ''}
     {filteredItems.length === 1 ? ' item' : ' items'}
     · {filteredItems.reduce((sum, i) => sum + i.runCount, 0)} runs
   </span>

@@ -17,8 +17,11 @@
   activeTab={data.tab}
   fromDate={data.from}
   toDate={data.to}
+  ownerType={data.ownerType}
   executorType={data.executorType}
   mine={data.mine}
+  harness={data.harness}
+  model={data.model}
   initialSlice={data.initialSlice}
   initialWorkKey={data.initialWorkKey}
 />

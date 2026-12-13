@@ -1,11 +1,14 @@
 import {
   executionEnvironmentSchema,
   executorTypeSchema,
+  flowRunModelUsageInputSchema,
+  flowRunModelUsageSchema,
   flowRunSchema,
   flowRunStatusSchema,
   humanContributionSchema,
   metricsCountersSchema,
   metricsGranularitySchema,
+  ownerTypeSchema,
   triggerSourceSchema,
 } from 'difflab-db'
 import { z } from 'zod'
@@ -16,6 +19,9 @@ export const flowRunSyncInputSchema = z.object({
   id: z.string().min(1),
   executorType: executorTypeSchema.optional(),
   executorId: z.string().min(1).optional(),
+  ownerType: ownerTypeSchema.optional(),
+  ownerUserId: z.string().min(1).nullable().optional(),
+  ownerTeamId: z.string().min(1).nullable().optional(),
   attributedUserId: z.string().min(1).nullable().optional(),
   externalAuthorRef: z.string().min(1).nullable().optional(),
   humanContribution: humanContributionSchema.nullable().optional(),
@@ -34,6 +40,7 @@ export const flowRunSyncInputSchema = z.object({
   tokensOutput: z.number().int().nonnegative().nullable().optional(),
   tokensCached: z.number().int().nonnegative().nullable().optional(),
   costUsdMicros: z.number().int().nonnegative().nullable().optional(),
+  modelUsage: z.array(flowRunModelUsageInputSchema).optional(),
   metricsJson: z.record(z.string(), z.unknown()).nullable().optional(),
   startedAt: z.string().min(1),
   endedAt: z.string().min(1).nullable().optional(),
@@ -48,8 +55,11 @@ export const metricsQueryParamsSchema = z.object({
     .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
     .transform((v) => v === true || v === 'true' || v === '1')
     .optional(),
+  ownerType: ownerTypeSchema.optional(),
   executorType: executorTypeSchema.optional(),
   flowName: z.string().min(1).optional(),
+  harness: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
   granularity: metricsGranularitySchema.default('month'),
   from: z
     .string()
@@ -72,9 +82,14 @@ export const metricsResponseSchema = z.object({
     workspaceKey: z.string().nullable(),
     repoFilter: z.string().nullable(),
     userId: z.string().nullable(),
+    ownerType: ownerTypeSchema.nullable(),
     executorType: executorTypeSchema.nullable(),
     flowName: z.string().nullable(),
+    harness: z.string().nullable(),
+    model: z.string().nullable(),
   }),
+  availableHarnesses: z.array(z.string()),
+  availableModels: z.array(z.string()),
   totals: metricsCountersSchema,
   buckets: z.array(
     z.object({
@@ -89,6 +104,7 @@ export const metricsResponseSchema = z.object({
     }),
   ),
   recentRuns: z.array(flowRunSchema),
+  modelUsage: z.array(flowRunModelUsageSchema),
   laborSaved: z.object({
     hours: z.number(),
     usd: z.number(),
@@ -105,6 +121,9 @@ export const metricsResponseSchema = z.object({
 
 /** Request DTO for `PATCH /api/metrics/:flowRunId` (admin attribution override or defect dismissal). */
 export const patchMetricsAttributionRequestSchema = z.object({
+  ownerType: ownerTypeSchema.optional(),
+  ownerUserId: z.string().min(1).nullable().optional(),
+  ownerTeamId: z.string().min(1).nullable().optional(),
   attributedUserId: z.string().min(1).nullable().optional(),
   humanContribution: humanContributionSchema.nullable().optional(),
   dismissedDefect: z.boolean().optional(),

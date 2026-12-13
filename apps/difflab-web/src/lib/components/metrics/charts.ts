@@ -1,4 +1,14 @@
-import type { FlowRun, MetricsBucketPoint, MetricsGranularity } from 'difflab-db'
+import type { FlowRun, FlowRunModelUsage, MetricsBucketPoint, MetricsGranularity } from 'difflab-db'
+import {
+  extractRunHarness,
+  extractRunModels,
+  formatHarnessLabel,
+  normalizeHarnessName,
+  pinnedHarnessColor,
+  shortModelName,
+} from '$lib/metrics/identity.js'
+
+export { formatHarnessLabel, normalizeHarnessName, shortModelName }
 
 // Constants -------------------------------------------------------------------
 /** Stable categorical palette + slate "Other" slot (avoids semantic emerald/rose). */
@@ -19,6 +29,8 @@ const PINNED_SERIES_COLORS: Readonly<Record<string, string>> = {
   autoreview: '#a78bfa', // violet
   automerge: '#2dd4bf', // teal
   autoblame: '#f472b6', // pink
+  user: '#38bdf8', // individual-owned (steered)
+  team: '#f59e0b', // team-owned (autonomous)
 }
 
 export const OTHER_SERIES_COLOR = '#94a3b8'
@@ -35,6 +47,10 @@ export const SEMANTIC_COLORS = {
 // Types -----------------------------------------------------------------------
 export type DeltaPolarity = 'up-good' | 'up-bad' | 'neutral'
 export type DeltaTone = 'pos' | 'neg' | 'neutral'
+
+/** Supported chart slice dimensions on the Analytics view. */
+export type SliceDimension =
+  'off' | 'workspace' | 'repo' | 'flow' | 'ownership' | 'harness' | 'model'
 
 /** Computed period-over-period delta badge values. */
 export type MetricDelta = {
@@ -116,6 +132,9 @@ export type EnrichedFlowRun = {
   repoLabel: string
   executorType: string
   executorId: string
+  ownerType: 'user' | 'team'
+  ownerUserId: string | null
+  ownerTeamId: string | null
   attributedUserId: string | null
   prUrl: string | null
   prNumber: string | null
@@ -137,6 +156,7 @@ export type EnrichedFlowRun = {
   tokens: number
   models: string[]
   harness: string | null
+  modelUsage: FlowRunModelUsage[]
   bugsTracked: number
   defectsCaused: number
   isBug: boolean
@@ -255,10 +275,10 @@ export type WorkItemsSummary = {
 }
 
 // API -------------------------------------------------------------------------
-/** Assign a deterministic categorical color to a workspace, repo, model, or flow key. */
+/** Assign a deterministic categorical color to a workspace, repo, model, flow, or harness key. */
 export function colorForSeriesKey(key: string): string {
-  if (key === '__other__') return OTHER_SERIES_COLOR
-  const pinned = PINNED_SERIES_COLORS[key.toLowerCase()]
+  if (key === '__other__' || key === 'unrecorded') return OTHER_SERIES_COLOR
+  const pinned = PINNED_SERIES_COLORS[key.toLowerCase()] ?? pinnedHarnessColor(key)
   if (pinned) return pinned
   let hash = 2166136261
   for (let i = 0; i < key.length; i += 1) {
@@ -506,28 +526,27 @@ export function bucketLaborSaved(
 }
 
 /**
- * Group `recentRuns` into child workspace, repository, or flow summaries with per-bucket
- * time-series, collapsing children beyond top 6 into `Other`.
+ * Group `recentRuns` into child workspace, repository, flow, ownership, harness, or model summaries
+ * with per-bucket time-series, collapsing children beyond top 6 into `Other`.
+ * Harness and model slices read true per-model `flow_run_model_usage` rows when available.
  */
 export function buildChildSeries(
   runs: readonly FlowRun[],
   bucketKeys: readonly string[],
   granularity: MetricsGranularity,
-  groupBy: 'workspace' | 'repo' | 'flow',
+  groupBy: 'workspace' | 'repo' | 'flow' | 'ownership' | 'harness' | 'model',
   formula: FormulaInputs,
+  modelUsage: readonly FlowRunModelUsage[] = [],
 ): ChildSeriesSummary[] {
   const map = new Map<string, ChildSeriesSummary>()
+  const usageByRun = new Map<string, FlowRunModelUsage[]>()
+  for (const row of modelUsage) {
+    const list = usageByRun.get(row.flowRunId) ?? []
+    list.push(row)
+    usageByRun.set(row.flowRunId, list)
+  }
 
-  for (const run of runs) {
-    if (run.status === 'running') continue
-    const rawKey =
-      groupBy === 'workspace'
-        ? (run.workspaceKey ?? 'UNSCOPED')
-        : groupBy === 'repo'
-          ? (run.repoSlug ?? 'unscoped')
-          : run.flowName
-    const label = groupBy === 'repo' ? formatRepoShortLabel(rawKey) : rawKey
-
+  const getOrCreate = (rawKey: string, label: string): ChildSeriesSummary => {
     let entry = map.get(rawKey)
     if (!entry) {
       entry = {
@@ -557,6 +576,11 @@ export function buildChildSeries(
       }
       map.set(rawKey, entry)
     }
+    return entry
+  }
+
+  for (const run of runs) {
+    if (run.status === 'running') continue
 
     const parsed = parseMetricsJsonSafe(run.metricsJson)
     const num = (k: string): number => (typeof parsed[k] === 'number' ? (parsed[k] as number) : 0)
@@ -567,14 +591,101 @@ export function buildChildSeries(
     const linesDeleted = num('linesDeleted')
     const bugsTracked = num('bugsTracked')
     const defectsCaused = num('defectsCaused')
-    const costUsd = (run.costUsdMicros ?? 0) / 1_000_000
-    const tokens = (run.tokensInput ?? 0) + (run.tokensOutput ?? 0) + (run.tokensCached ?? 0)
+    const runCostUsd = (run.costUsdMicros ?? 0) / 1_000_000
+    const runTokens = (run.tokensInput ?? 0) + (run.tokensOutput ?? 0) + (run.tokensCached ?? 0)
     const flowMin = run.status === 'succeeded' ? (formula.flowMinutes[run.flowName] ?? 15) : 0
     const locMin =
       prsAutorun > 0 ? ((linesAdded + linesDeleted) / 100) * formula.minutesPer100Loc : 0
     const savedHours = (flowMin + locMin) / 60
     const savedUsd = savedHours * formula.hourlyRateUsd
+    const bucketKey = toBucketKey(run.endedAt ?? run.startedAt, granularity)
 
+    // For harness or model slicing, attribute exact token & cost spend from `flow_run_model_usage` rows.
+    const runUsage = usageByRun.get(run.id) ?? []
+    if ((groupBy === 'harness' || groupBy === 'model') && runUsage.length > 0) {
+      const sliceGroups = new Map<string, { label: string; costUsd: number; tokens: number }>()
+      for (const u of runUsage) {
+        const key =
+          groupBy === 'harness'
+            ? (normalizeHarnessName(u.harness) ?? 'unrecorded')
+            : shortModelName(u.model) || 'unrecorded'
+        const label = groupBy === 'harness' ? formatHarnessLabel(key) : key
+        const cur = sliceGroups.get(key)
+        const uCost = u.costUsdMicros / 1_000_000
+        const uTok = u.tokensInput + u.tokensOutput + u.tokensCached
+        if (cur) {
+          cur.costUsd += uCost
+          cur.tokens += uTok
+        } else {
+          sliceGroups.set(key, { label, costUsd: uCost, tokens: uTok })
+        }
+      }
+      const totalSliceCost = [...sliceGroups.values()].reduce((s, g) => s + g.costUsd, 0)
+      const sliceCount = Math.max(1, sliceGroups.size)
+
+      for (const [rawKey, g] of sliceGroups.entries()) {
+        const weight = totalSliceCost > 0 ? g.costUsd / totalSliceCost : 1 / sliceCount
+        const entry = getOrCreate(rawKey, g.label)
+        entry.runs += 1
+        if (run.status === 'succeeded') entry.succeeded += 1
+        else if (run.status === 'failed') entry.failed += 1
+        entry.prsMerged += prsMerged * weight
+        entry.prsAutorun += prsAutorun * weight
+        entry.linesAdded += Math.round(linesAdded * weight)
+        entry.linesDeleted += Math.round(linesDeleted * weight)
+        entry.locChurn += Math.round((linesAdded + linesDeleted) * weight)
+        entry.bugsTracked += bugsTracked * weight
+        entry.defectsCaused += defectsCaused * weight
+        entry.costUsd += g.costUsd
+        entry.tokens += g.tokens
+        entry.laborSavedHours += savedHours * weight
+        entry.laborSavedUsd += savedUsd * weight
+        entry.durationMs += Math.round((run.durationMs ?? 0) * weight)
+
+        const b = (entry.byBucket[bucketKey] ??= emptyChildBucket())
+        b.runs += 1
+        if (run.status === 'succeeded') b.succeeded += 1
+        else if (run.status === 'failed') b.failed += 1
+        b.prsMerged += prsMerged * weight
+        b.prsAutorun += prsAutorun * weight
+        b.linesAdded += Math.round(linesAdded * weight)
+        b.linesDeleted += Math.round(linesDeleted * weight)
+        b.bugsTracked += bugsTracked * weight
+        b.defectsCaused += defectsCaused * weight
+        b.costUsd += g.costUsd
+        b.tokens += g.tokens
+        b.laborSavedHours += savedHours * weight
+        b.laborSavedUsd += savedUsd * weight
+      }
+      continue
+    }
+
+    const rawKey =
+      groupBy === 'workspace'
+        ? (run.workspaceKey ?? 'UNSCOPED')
+        : groupBy === 'repo'
+          ? (run.repoSlug ?? 'unscoped')
+          : groupBy === 'ownership'
+            ? run.ownerType === 'team'
+              ? 'team'
+              : 'user'
+            : groupBy === 'harness'
+              ? (extractRunHarness(run) ?? 'unrecorded')
+              : groupBy === 'model'
+                ? (extractRunModels(run)[0] ?? 'unrecorded')
+                : run.flowName
+    const label =
+      groupBy === 'repo'
+        ? formatRepoShortLabel(rawKey)
+        : groupBy === 'ownership'
+          ? rawKey === 'team'
+            ? 'Team (Autonomous)'
+            : 'Individual (Steered)'
+          : groupBy === 'harness'
+            ? formatHarnessLabel(rawKey)
+            : rawKey
+
+    const entry = getOrCreate(rawKey, label)
     entry.runs += 1
     if (run.status === 'succeeded') entry.succeeded += 1
     else if (run.status === 'failed') entry.failed += 1
@@ -585,13 +696,12 @@ export function buildChildSeries(
     entry.locChurn += linesAdded + linesDeleted
     entry.bugsTracked += bugsTracked
     entry.defectsCaused += defectsCaused
-    entry.costUsd += costUsd
-    entry.tokens += tokens
+    entry.costUsd += runCostUsd
+    entry.tokens += runTokens
     entry.laborSavedHours += savedHours
     entry.laborSavedUsd += savedUsd
     entry.durationMs += run.durationMs ?? 0
 
-    const bucketKey = toBucketKey(run.endedAt ?? run.startedAt, granularity)
     const b = (entry.byBucket[bucketKey] ??= emptyChildBucket())
     b.runs += 1
     if (run.status === 'succeeded') b.succeeded += 1
@@ -602,8 +712,8 @@ export function buildChildSeries(
     b.linesDeleted += linesDeleted
     b.bugsTracked += bugsTracked
     b.defectsCaused += defectsCaused
-    b.costUsd += costUsd
-    b.tokens += tokens
+    b.costUsd += runCostUsd
+    b.tokens += runTokens
     b.laborSavedHours += savedHours
     b.laborSavedUsd += savedUsd
   }
@@ -688,25 +798,6 @@ export function buildChildSeries(
   return [...top, finalize(other)]
 }
 
-/** Shorten and sanitize provider-prefixed model names for compact tables and badges. */
-export function shortModelName(model: string): string {
-  const stripped = model
-    .split(/\.\s|\n/)[0]!
-    .replace(/^anthropic\//i, '')
-    .replace(/^google\//i, '')
-    .replace(/^openai\//i, '')
-    .replace(/\s*\((?:low|medium|high|thinking|fast|default)\)\s*$/i, '')
-    .replace(/-(?:low|medium|high)$/i, '')
-    .trim()
-  if (/\s/.test(stripped)) {
-    return stripped
-      .toLowerCase()
-      .replace(/[^a-z0-9.]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-  }
-  return stripped
-}
-
 /** Format milliseconds as a compact human duration (`12m`, `1h 04m`, `42s`). */
 export function formatDurationMs(ms: number): string {
   if (ms <= 0) return '—'
@@ -730,8 +821,18 @@ export function quantile(values: readonly number[], q: number): number {
   return (sorted[lo] ?? 0) * (1 - frac) + (sorted[hi] ?? 0) * frac
 }
 
-/** Parse raw `FlowRun` rows into UI-ready `EnrichedFlowRun` items with outcome classification. */
-export function enrichFlowRuns(runs: readonly FlowRun[]): EnrichedFlowRun[] {
+/** Parse raw `FlowRun` rows (plus optional `flow_run_model_usage` rows) into UI-ready `EnrichedFlowRun` items. */
+export function enrichFlowRuns(
+  runs: readonly FlowRun[],
+  modelUsage: readonly FlowRunModelUsage[] = [],
+): EnrichedFlowRun[] {
+  const usageByRun = new Map<string, FlowRunModelUsage[]>()
+  for (const row of modelUsage) {
+    const list = usageByRun.get(row.flowRunId) ?? []
+    list.push(row)
+    usageByRun.set(row.flowRunId, list)
+  }
+
   return runs.map((run) => {
     const m = parseMetricsJsonSafe(run.metricsJson)
     const num = (k: string): number => (typeof m[k] === 'number' ? (m[k] as number) : 0)
@@ -742,10 +843,16 @@ export function enrichFlowRuns(runs: readonly FlowRun[]): EnrichedFlowRun[] {
     const bugsTracked = num('bugsTracked')
     const defectsCaused = num('defectsCaused')
     const isBug = bugsTracked > 0 || defectsCaused > 0
-    const models = Array.isArray(m.models)
-      ? m.models.filter((v): v is string => typeof v === 'string')
-      : []
-    const harness = typeof m.harness === 'string' ? m.harness : null
+    const runUsage = (usageByRun.get(run.id) ?? []).sort(
+      (a, b) => b.costUsdMicros - a.costUsdMicros,
+    )
+    const models =
+      runUsage.length > 0
+        ? [...new Set(runUsage.map((u) => shortModelName(u.model)).filter(Boolean))]
+        : extractRunModels(run)
+    const harness =
+      (runUsage[0]?.harness ? normalizeHarnessName(runUsage[0].harness) : null) ??
+      extractRunHarness(run)
     const stepsCompleted = typeof m.stepsCompleted === 'number' ? m.stepsCompleted : null
     const stepsTotal = typeof m.stepsTotal === 'number' ? m.stepsTotal : null
     const ws = run.workspaceKey ?? 'UNSCOPED'
@@ -774,6 +881,9 @@ export function enrichFlowRuns(runs: readonly FlowRun[]): EnrichedFlowRun[] {
       repoLabel: run.repoSlug ? formatRepoShortLabel(run.repoSlug) : '—',
       executorType: run.executorType,
       executorId: run.executorId,
+      ownerType: run.ownerType === 'team' ? 'team' : 'user',
+      ownerUserId: run.ownerUserId ?? run.attributedUserId ?? null,
+      ownerTeamId: run.ownerTeamId ?? null,
       attributedUserId: run.attributedUserId,
       prUrl: run.externalPrRef,
       prNumber: run.externalPrRef ? (run.externalPrRef.split('/').at(-1) ?? null) : null,
@@ -795,6 +905,7 @@ export function enrichFlowRuns(runs: readonly FlowRun[]): EnrichedFlowRun[] {
       tokens: tokensInput + tokensOutput + tokensCached,
       models,
       harness,
+      modelUsage: runUsage,
       bugsTracked,
       defectsCaused,
       isBug,
@@ -929,51 +1040,93 @@ export function buildStepDropoffSeries(
   return { series, maxSteps: Math.max(1, globalMaxSteps) }
 }
 
-/** Build per-model usage & spend breakdown with optional slice-by (`workspace` | `repo` | `flow`) attribution shares. */
+/** Build per-model usage & spend breakdown from true `flow_run_model_usage` rows with optional slice-by attribution shares. */
 export function buildModelSpendBreakdown(
   runs: readonly EnrichedFlowRun[],
-  sliceBy: 'off' | 'workspace' | 'repo' | 'flow' = 'off',
+  sliceBy: SliceDimension = 'off',
 ): ModelSpendRow[] {
   const map = new Map<
     string,
     {
       model: string
-      runs: number
+      runIds: Set<string>
       tokens: number
       costUsd: number
       sliceSpend: Map<string, { label: string; costUsd: number }>
     }
   >()
 
-  for (const run of runs) {
-    const key = run.models[0] ? shortModelName(run.models[0]) : 'unrecorded'
-    let cur = map.get(key)
-    if (!cur) {
-      cur = { model: key, runs: 0, tokens: 0, costUsd: 0, sliceSpend: new Map() }
-      map.set(key, cur)
-    }
-    cur.runs += 1
-    cur.tokens += run.tokens
-    cur.costUsd += run.costUsd
+  const effectiveSlice = sliceBy === 'model' ? 'off' : sliceBy
 
-    if (sliceBy !== 'off') {
-      const sliceKey =
-        sliceBy === 'workspace'
-          ? run.workspaceKey
-          : sliceBy === 'repo'
-            ? (run.repoSlug ?? 'unscoped')
-            : run.flowName
-      const sliceLabel = sliceBy === 'repo' ? run.repoLabel : sliceKey
-      const prev = cur.sliceSpend.get(sliceKey)
-      if (prev) {
-        prev.costUsd += run.costUsd
-      } else {
-        cur.sliceSpend.set(sliceKey, { label: sliceLabel, costUsd: run.costUsd })
-      }
+  const recordSlice = (
+    cur: { sliceSpend: Map<string, { label: string; costUsd: number }> },
+    run: EnrichedFlowRun,
+    usageHarness: string | null,
+    costUsd: number,
+  ) => {
+    if (effectiveSlice === 'off') return
+    const sliceKey =
+      effectiveSlice === 'workspace'
+        ? run.workspaceKey
+        : effectiveSlice === 'repo'
+          ? (run.repoSlug ?? 'unscoped')
+          : effectiveSlice === 'ownership'
+            ? run.ownerType
+            : effectiveSlice === 'harness'
+              ? (normalizeHarnessName(usageHarness) ?? run.harness ?? 'unrecorded')
+              : run.flowName
+    const sliceLabel =
+      effectiveSlice === 'repo'
+        ? run.repoLabel
+        : effectiveSlice === 'ownership'
+          ? sliceKey === 'team'
+            ? 'Team (Autonomous)'
+            : 'Individual (Steered)'
+          : effectiveSlice === 'harness'
+            ? formatHarnessLabel(sliceKey)
+            : sliceKey
+    const prev = cur.sliceSpend.get(sliceKey)
+    if (prev) {
+      prev.costUsd += costUsd
+    } else {
+      cur.sliceSpend.set(sliceKey, { label: sliceLabel, costUsd })
     }
   }
 
-  const raw = [...map.values()].sort((a, b) => b.costUsd - a.costUsd || b.runs - a.runs)
+  for (const run of runs) {
+    if (run.modelUsage.length > 0) {
+      for (const u of run.modelUsage) {
+        const key = shortModelName(u.model) || 'unrecorded'
+        let cur = map.get(key)
+        if (!cur) {
+          cur = { model: key, runIds: new Set(), tokens: 0, costUsd: 0, sliceSpend: new Map() }
+          map.set(key, cur)
+        }
+        const uCost = u.costUsdMicros / 1_000_000
+        const uTok = u.tokensInput + u.tokensOutput + u.tokensCached
+        cur.runIds.add(run.id)
+        cur.tokens += uTok
+        cur.costUsd += uCost
+        recordSlice(cur, run, u.harness, uCost)
+      }
+      continue
+    }
+
+    const key = run.models[0] ? shortModelName(run.models[0]) : 'unrecorded'
+    let cur = map.get(key)
+    if (!cur) {
+      cur = { model: key, runIds: new Set(), tokens: 0, costUsd: 0, sliceSpend: new Map() }
+      map.set(key, cur)
+    }
+    cur.runIds.add(run.id)
+    cur.tokens += run.tokens
+    cur.costUsd += run.costUsd
+    recordSlice(cur, run, run.harness, run.costUsd)
+  }
+
+  const raw = [...map.values()]
+    .map((r) => ({ ...r, runs: r.runIds.size }))
+    .sort((a, b) => b.costUsd - a.costUsd || b.runs - a.runs)
   const totalSpend = Math.max(
     0.0001,
     raw.reduce((sum, r) => sum + r.costUsd, 0),

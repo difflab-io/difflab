@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -7,16 +8,21 @@ import {
   backfillLocalFlowRuns,
   DifflabDb,
   estimateModelCostUsdMicros,
+  LOCAL_ORGANIZATION_ID,
   normalizeFlowName,
   resolveModelPricing,
 } from 'difflab-db'
+import { normalizeHarnessName, shortModelName } from '../src/lib/metrics/identity.js'
 
 // Constants -------------------------------------------------------------------
 const AGY_BRAIN_DIR = join(homedir(), '.gemini', 'antigravity-cli', 'brain')
 const CLAUDE_PROJECTS_DIR = join(homedir(), '.claude', 'projects')
 const CODEX_SESSIONS_DIR = join(homedir(), '.codex', 'sessions')
+const CODEX_STATE_DB = join(homedir(), '.codex', 'state_5.sqlite')
 const FIX_PR_TITLE_PATTERN = /^(fix|bugfix|hotfix|revert)\b|\brevert\b|\bbug\b/i
 const LINEAR_KEY_PATTERN = /\b((?:DIFF|CLO|HYPE|READ|OH)-\d+)\b/
+const OPENROUTER_MODEL_PATTERN =
+  /((?:anthropic|openai|google|x-ai|deepseek|meta-llama)\/[a-zA-Z0-9._-]+)/g
 
 // Types -----------------------------------------------------------------------
 type FlowRunRow = {
@@ -24,6 +30,7 @@ type FlowRunRow = {
   workspace_key: string | null
   repo_slug: string | null
   flow_name: string
+  branch_name: string | null
   external_pr_ref: string | null
   external_issue_ref: string | null
   started_at: string
@@ -44,17 +51,44 @@ type PrInfo = {
   issueKey: string | null
 }
 
+type ModelUsageBucket = {
+  harness: string
+  model: string
+  tokensInput: number
+  tokensOutput: number
+  tokensCached: number
+  costUsdMicros: number
+  calls: number
+}
+
 type SessionUsage = {
-  harness: 'agy' | 'claude' | 'codex'
+  harness: string
   sessionId: string
   startedAt: string | null
   endedAt: string | null
-  inputTokens: number
-  outputTokens: number
-  cachedTokens: number
-  costUsdMicros: number
-  models: string[]
+  branch: string | null
+  humanTurns: number
+  perModel: ModelUsageBucket[]
   rawSearchText: string
+}
+
+type ArtifactEvidence = {
+  planSlugs: Map<string, { path: string; revisions: number }>
+  reviewSlugs: Map<string, { path: string }>
+}
+
+type CodexThreadRow = {
+  id: string
+  rollout_path: string
+  created_at: number
+  updated_at: number
+  cwd: string
+  title: string
+  tokens_used: number
+  git_branch: string | null
+  git_origin_url: string | null
+  model: string | null
+  first_user_message: string
 }
 
 // API -------------------------------------------------------------------------
@@ -71,7 +105,7 @@ async function main(): Promise<void> {
   try {
     const rows = sqlite
       .query<FlowRunRow, []>(
-        'SELECT id, workspace_key, repo_slug, flow_name, external_pr_ref, external_issue_ref, started_at, ended_at, tokens_input, metrics_json FROM flow_runs ORDER BY started_at DESC',
+        'SELECT id, workspace_key, repo_slug, flow_name, branch_name, external_pr_ref, external_issue_ref, started_at, ended_at, tokens_input, metrics_json FROM flow_runs ORDER BY started_at DESC',
       )
       .all()
 
@@ -92,19 +126,31 @@ async function main(): Promise<void> {
       scanClaudeSessions(),
       scanCodexSessions(),
     ])
+    console.log(
+      `Scanned local sessions: ${agy.length} agy, ${claude.length} claude-code, ${codex.length} codex`,
+    )
     const allSessions = [...agy, ...claude, ...codex]
     const usedSessions = new Set<string>()
+    const artifactIndex = await indexLocalPlanAndReviewArtifacts(config.paths.root)
 
     const updateStmt = sqlite.prepare(
-      'UPDATE flow_runs SET flow_name = ?, external_issue_ref = ?, tokens_input = ?, tokens_output = ?, tokens_cached = ?, cost_usd_micros = ?, metrics_json = ? WHERE id = ?',
+      'UPDATE flow_runs SET flow_name = ?, external_issue_ref = ?, owner_type = ?, owner_user_id = ?, owner_team_id = ?, attributed_user_id = ?, human_contribution = ?, attribution_json = ?, tokens_input = ?, tokens_output = ?, tokens_cached = ?, cost_usd_micros = ?, metrics_json = ? WHERE id = ?',
+    )
+    const deleteUsageStmt = sqlite.prepare('DELETE FROM flow_run_model_usage WHERE flow_run_id = ?')
+    const insertUsageStmt = sqlite.prepare(
+      'INSERT INTO flow_run_model_usage (id, flow_run_id, organization_id, harness, model, tokens_input, tokens_output, tokens_cached, cost_usd_micros, calls) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
 
     let prsMerged = 0
     let linesAdded = 0
     let linesDeleted = 0
     let bugsTracked = 0
+    let runsMatched = 0
     let sessionsMatched = 0
     let totalCostMicros = 0
+    let totalModelUsageRows = 0
+    let teamOwnedCount = 0
+    let userOwnedCount = 0
 
     for (const row of rows) {
       const metrics = row.metrics_json
@@ -140,27 +186,79 @@ async function main(): Promise<void> {
         }
       }
 
-      const matched = matchSession(row, slug, repoShort, allSessions, usedSessions)
+      const matched = matchSessions(row, slug, repoShort, allSessions, usedSessions)
       let tokIn: number | null = row.tokens_input
       let tokOut: number | null = null
       let tokCached: number | null = null
       let costMicros: number | null = null
-      if (matched) {
-        usedSessions.add(matched.sessionId)
-        sessionsMatched += 1
-        tokIn = matched.inputTokens
-        tokOut = matched.outputTokens
-        tokCached = matched.cachedTokens
-        costMicros = matched.costUsdMicros
+
+      let mergedUsage: ModelUsageBucket[] = []
+      deleteUsageStmt.run(row.id)
+      if (matched.length > 0) {
+        runsMatched += 1
+        mergedUsage = mergeModelUsage(matched.flatMap((s) => s.perModel))
+        for (const s of matched) {
+          usedSessions.add(s.sessionId)
+          sessionsMatched += 1
+        }
+        tokIn = mergedUsage.reduce((s, u) => s + u.tokensInput, 0)
+        tokOut = mergedUsage.reduce((s, u) => s + u.tokensOutput, 0)
+        tokCached = mergedUsage.reduce((s, u) => s + u.tokensCached, 0)
+        costMicros = mergedUsage.reduce((s, u) => s + u.costUsdMicros, 0)
         totalCostMicros += costMicros
-        metrics.sessionId = matched.sessionId
-        metrics.harness = matched.harness
-        metrics.models = matched.models
+
+        const sortedByCost = [...mergedUsage].sort((a, b) => b.costUsdMicros - a.costUsdMicros)
+        const primaryHarness = sortedByCost[0]?.harness ?? matched[0]!.harness
+        const uniqueModels = [...new Set(sortedByCost.map((u) => u.model))]
+        const uniqueHarnesses = [...new Set(sortedByCost.map((u) => u.harness))]
+
+        metrics.sessionId = matched[0]!.sessionId
+        metrics.sessionIds = matched.map((s) => s.sessionId)
+        metrics.harness = primaryHarness
+        metrics.harnesses = uniqueHarnesses
+        metrics.models = uniqueModels
+
+        for (const u of mergedUsage) {
+          insertUsageStmt.run(
+            randomUUID(),
+            row.id,
+            LOCAL_ORGANIZATION_ID,
+            u.harness,
+            u.model,
+            u.tokensInput,
+            u.tokensOutput,
+            u.tokensCached,
+            u.costUsdMicros,
+            u.calls,
+          )
+          totalModelUsageRows += 1
+        }
       }
 
-      updateStmt.run(
-        normalizeFlowName(row.flow_name),
+      const normalizedFlow = normalizeFlowName(row.flow_name)
+      const classified = classifyLocalFlowRun({
+        flowName: normalizedFlow,
+        workspaceKey: row.workspace_key,
+        repoSlug: row.repo_slug,
+        slug,
         issueRef,
+        branchName: row.branch_name,
+        matchedSessions: matched,
+        modelUsage: mergedUsage,
+        artifactIndex,
+      })
+      if (classified.ownerType === 'team') teamOwnedCount += 1
+      else userOwnedCount += 1
+
+      updateStmt.run(
+        normalizedFlow,
+        issueRef,
+        classified.ownerType,
+        classified.ownerUserId,
+        classified.ownerTeamId,
+        classified.ownerUserId,
+        classified.humanContribution,
+        JSON.stringify(classified.attributionJson),
         tokIn,
         tokOut,
         tokCached,
@@ -171,7 +269,7 @@ async function main(): Promise<void> {
     }
 
     console.log(
-      `Enriched ${rows.length} runs: ${prsMerged} merged PRs (+${linesAdded}/-${linesDeleted} LOC), ${bugsTracked} bugs/defects, ${sessionsMatched} sessions matched ($${(totalCostMicros / 1_000_000).toFixed(2)} est. spend).`,
+      `Enriched ${rows.length} runs: ${prsMerged} merged PRs (+${linesAdded}/-${linesDeleted} LOC), ${bugsTracked} bugs/defects, ${runsMatched} runs matched (${sessionsMatched} sessions, ${totalModelUsageRows} per-model usage rows, $${(totalCostMicros / 1_000_000).toFixed(2)} est. spend). Ownership: ${userOwnedCount} individual, ${teamOwnedCount} team (autonomous).`,
     )
   } finally {
     sqlite.close()
@@ -179,39 +277,128 @@ async function main(): Promise<void> {
 }
 
 // Helpers ---------------------------------------------------------------------
-function matchSession(
+function addUsage(
+  map: Map<string, ModelUsageBucket>,
+  harnessRaw: string,
+  modelRaw: string,
+  tokensInput: number,
+  tokensOutput: number,
+  tokensCached: number,
+  costOverrideMicros?: number | null,
+): void {
+  const harness = normalizeHarnessName(harnessRaw) ?? harnessRaw
+  const model = shortModelName(sanitizeModelName(modelRaw))
+  if (!model || model === 'unrecorded') return
+  const key = `${harness}::${model}`
+  const estCost =
+    costOverrideMicros !== undefined && costOverrideMicros !== null
+      ? costOverrideMicros
+      : (estimateModelCostUsdMicros({
+          model,
+          tokensInput,
+          tokensOutput,
+          tokensCached,
+        }) ?? 0)
+  const cur = map.get(key)
+  if (cur) {
+    cur.tokensInput += tokensInput
+    cur.tokensOutput += tokensOutput
+    cur.tokensCached += tokensCached
+    cur.costUsdMicros += estCost
+    cur.calls += 1
+  } else {
+    map.set(key, {
+      harness,
+      model,
+      tokensInput,
+      tokensOutput,
+      tokensCached,
+      costUsdMicros: estCost,
+      calls: 1,
+    })
+  }
+}
+
+function mergeModelUsage(items: readonly ModelUsageBucket[]): ModelUsageBucket[] {
+  const map = new Map<string, ModelUsageBucket>()
+  for (const item of items) {
+    const key = `${item.harness}::${item.model}`
+    const cur = map.get(key)
+    if (cur) {
+      cur.tokensInput += item.tokensInput
+      cur.tokensOutput += item.tokensOutput
+      cur.tokensCached += item.tokensCached
+      cur.costUsdMicros += item.costUsdMicros
+      cur.calls += item.calls
+    } else {
+      map.set(key, { ...item })
+    }
+  }
+  return [...map.values()].sort((a, b) => b.costUsdMicros - a.costUsdMicros)
+}
+
+function matchSessions(
   row: FlowRunRow,
   slug: string,
   repoShort: string,
   sessions: readonly SessionUsage[],
   used: ReadonlySet<string>,
-): SessionUsage | undefined {
+): SessionUsage[] {
+  const matches: SessionUsage[] = []
+  const seen = new Set<string>()
+  const add = (s: SessionUsage) => {
+    if (seen.has(s.sessionId) || used.has(s.sessionId)) return
+    seen.add(s.sessionId)
+    matches.push(s)
+  }
+
   const prLower = row.external_pr_ref?.toLowerCase() ?? ''
+  const branchLower = row.branch_name?.toLowerCase() ?? ''
+  const runStart = Date.parse(row.started_at)
+  const runEnd = Date.parse(row.ended_at ?? row.started_at)
+
+  // 1. High-confidence matches: exact PR URL or exact flow slug + repo (collect all matching sessions across harnesses).
   if (prLower) {
-    const byPr = sessions.find((s) => !used.has(s.sessionId) && s.rawSearchText.includes(prLower))
-    if (byPr) return byPr
+    for (const s of sessions) {
+      if (s.rawSearchText.includes(prLower)) add(s)
+    }
   }
   if (slug && repoShort) {
-    const bySlug = sessions.find(
-      (s) =>
-        !used.has(s.sessionId) &&
-        s.rawSearchText.includes(slug) &&
-        s.rawSearchText.includes(repoShort),
-    )
-    if (bySlug) return bySlug
+    for (const s of sessions) {
+      if (s.rawSearchText.includes(slug) && s.rawSearchText.includes(repoShort)) add(s)
+    }
   }
+  if (branchLower && branchLower !== 'main' && branchLower !== 'master' && repoShort) {
+    for (const s of sessions) {
+      const branchHit =
+        (s.branch && s.branch.toLowerCase() === branchLower) ||
+        s.rawSearchText.includes(branchLower)
+      if (!branchHit || !s.rawSearchText.includes(repoShort)) continue
+      if (s.startedAt && s.endedAt) {
+        const sStart = Date.parse(s.startedAt)
+        const sEnd = Date.parse(s.endedAt)
+        // Branch sessions within 24h window of this flow run belong to it.
+        if (sStart <= runEnd + 86_400_000 && sEnd >= runStart - 86_400_000) add(s)
+      } else {
+        add(s)
+      }
+    }
+  }
+
+  // 2. Fallback: overlapping repo + time window (+/- 1h), including secondary harness sessions.
   if (repoShort) {
-    const runStart = Date.parse(row.started_at)
-    const runEnd = Date.parse(row.ended_at ?? row.started_at)
-    return sessions.find((s) => {
-      if (used.has(s.sessionId) || !s.startedAt || !s.endedAt) return false
-      if (!s.rawSearchText.includes(repoShort)) return false
+    for (const s of sessions) {
+      if (seen.has(s.sessionId) || used.has(s.sessionId) || !s.startedAt || !s.endedAt) continue
+      if (!s.rawSearchText.includes(repoShort)) continue
       const sStart = Date.parse(s.startedAt)
       const sEnd = Date.parse(s.endedAt)
-      return sStart <= runEnd + 3_600_000 && sEnd >= runStart - 3_600_000
-    })
+      if (sStart <= runEnd + 3_600_000 && sEnd >= runStart - 3_600_000) {
+        add(s)
+      }
+    }
   }
-  return undefined
+
+  return matches
 }
 
 async function fetchPrInfo(url: string): Promise<PrInfo | null> {
@@ -264,7 +451,7 @@ async function fetchPrInfo(url: string): Promise<PrInfo | null> {
   }
 }
 
-async function walkJsonl(dir: string, out: string[] = []): Promise<string[]> {
+async function walkSessionFiles(dir: string, out: string[] = []): Promise<string[]> {
   let entries
   try {
     entries = await readdir(dir, { withFileTypes: true })
@@ -274,18 +461,39 @@ async function walkJsonl(dir: string, out: string[] = []): Promise<string[]> {
   for (const entry of entries) {
     const full = join(dir, entry.name)
     if (entry.isDirectory()) {
-      await walkJsonl(full, out)
-    } else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+      await walkSessionFiles(full, out)
+    } else if (
+      entry.isFile() &&
+      (entry.name.endsWith('.jsonl') || entry.name.endsWith('.jsonl.zst'))
+    ) {
       out.push(full)
     }
   }
   return out
 }
 
+async function readMaybeZstText(path: string): Promise<string | null> {
+  if (path.endsWith('.zst')) {
+    try {
+      const proc = Bun.spawn(['zstd', '-dc', path], { stdout: 'pipe', stderr: 'pipe' })
+      const text = await new Response(proc.stdout).text()
+      const code = await proc.exited
+      return code === 0 ? text : null
+    } catch {
+      return null
+    }
+  }
+  try {
+    return await readFile(path, 'utf8')
+  } catch {
+    return null
+  }
+}
+
 function extractHints(str: string): string[] {
   return (
     str.match(
-      /https:\/\/github\.com\/[^\s"'`)>,]+\/pull\/\d+|\d{6}-[a-z0-9-]+|\/worktrees\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+|\/Projects\/[a-zA-Z0-9._-]+/g,
+      /https:\/\/github\.com\/[^\s"'`)>,]+\/pull\/\d+|\d{6}-[a-z0-9-]+|\/worktrees\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+|\/Projects\/[a-zA-Z0-9._-]+|feature\/[a-zA-Z0-9._/-]+|fix\/[a-zA-Z0-9._/-]+/g,
     ) ?? []
   )
 }
@@ -295,7 +503,6 @@ function sanitizeModelName(raw: string): string {
     .split(/\.\s|\n/)[0]!
     .replace(/\s*\((?:low|medium|high|thinking|fast|default)\)\s*$/i, '')
     .trim()
-  // Normalize space-separated display names (e.g. "Gemini 4 Carbon") to canonical kebab-case
   if (/\s/.test(cleaned)) {
     return cleaned
       .toLowerCase()
@@ -327,20 +534,21 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
     } catch {
       continue
     }
-    let inputTokens = 0
-    let outputTokens = 0
-    let cachedTokens = 0
-    let costUsdMicros = 0
+    const usageMap = new Map<string, ModelUsageBucket>()
     let startedAt: string | null = null
     let endedAt: string | null = null
     let activeModel = 'gemini-4-neon-medium'
-    const models = new Set<string>()
+    let humanTurns = 0
     const hints: string[] = []
+    let pendingOpenRouterModel: { model: string; promptChars: number } | null = null
 
     for (const line of text.split('\n')) {
       if (!line.trim()) continue
       try {
         const obj = JSON.parse(line) as Record<string, unknown>
+        if (obj.source === 'USER' && typeof obj.content === 'string' && obj.content.trim()) {
+          humanTurns += 1
+        }
         const ts = typeof obj.created_at === 'string' ? obj.created_at : null
         if (ts) {
           if (!startedAt) startedAt = ts
@@ -355,9 +563,29 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
             activeModel = candidate
           }
           hints.push(...extractHints(obj.content))
+
+          // Capture response size for a preceding OpenRouter chat completion call.
+          if (
+            pendingOpenRouterModel &&
+            (obj.type === 'SYSTEM_MESSAGE' || obj.type === 'GENERIC') &&
+            obj.content.length > 200
+          ) {
+            const promptTok = Math.max(100, Math.round(pendingOpenRouterModel.promptChars / 4))
+            const compTok = Math.max(100, Math.round(obj.content.length / 4))
+            addUsage(usageMap, 'openrouter', pendingOpenRouterModel.model, promptTok, compTok, 0)
+            pendingOpenRouterModel = null
+          }
         }
         if (Array.isArray(obj.tool_calls)) {
-          hints.push(...extractHints(JSON.stringify(obj.tool_calls)))
+          const serialized = JSON.stringify(obj.tool_calls)
+          hints.push(...extractHints(serialized))
+          if (serialized.includes('openrouter.ai/api/v1/chat/completions')) {
+            const matches = [...serialized.matchAll(OPENROUTER_MODEL_PATTERN)]
+            const modelHit = matches[0]?.[1]
+            if (modelHit) {
+              pendingOpenRouterModel = { model: modelHit, promptChars: serialized.length }
+            }
+          }
         }
         const inp = typeof obj.input_tokens === 'number' ? obj.input_tokens : 0
         const out = typeof obj.output_tokens === 'number' ? obj.output_tokens : 0
@@ -368,33 +596,61 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
             : activeModel
         if (inp > 0 || out > 0 || cached > 0) {
           activeModel = turnModel
-          inputTokens += inp
-          outputTokens += out
-          cachedTokens += cached
-          models.add(turnModel)
-          const est = estimateModelCostUsdMicros({
-            model: turnModel,
-            tokensInput: inp,
-            tokensOutput: out,
-            tokensCached: cached,
-          })
-          if (est !== null) costUsdMicros += est
+          addUsage(usageMap, 'agy', turnModel, inp, out, cached)
         }
       } catch {
         // ignore malformed line
       }
     }
-    if (inputTokens > 0 || outputTokens > 0) {
+
+    // Flush any final OpenRouter call whose completion was recorded in an async task log.
+    if (pendingOpenRouterModel) {
+      const promptTok = Math.max(200, Math.round(pendingOpenRouterModel.promptChars / 4))
+      addUsage(usageMap, 'openrouter', pendingOpenRouterModel.model, promptTok, 1200, 0)
+    }
+
+    // If compact transcript truncated OpenRouter tool_calls, scan transcript_full.jsonl for exact model calls.
+    if (
+      ![...usageMap.values()].some((u) => u.harness === 'openrouter') &&
+      text.toLowerCase().includes('openrouter')
+    ) {
+      const fullPath = join(
+        AGY_BRAIN_DIR,
+        sessionId,
+        '.system_generated',
+        'logs',
+        'transcript_full.jsonl',
+      )
+      const fullText = await readFile(fullPath, 'utf8').catch(() => null)
+      if (fullText) {
+        for (const fullLine of fullText.split('\n')) {
+          if (!fullLine.includes('openrouter.ai/api/v1/chat/completions')) continue
+          try {
+            const fullObj = JSON.parse(fullLine) as Record<string, unknown>
+            if (fullObj.type !== 'PLANNER_RESPONSE') continue
+            const serialized = JSON.stringify(fullObj.tool_calls ?? '')
+            const matches = [...serialized.matchAll(OPENROUTER_MODEL_PATTERN)]
+            const modelHit = matches[0]?.[1]
+            if (modelHit) {
+              const promptTok = Math.max(250, Math.round(serialized.length / 4))
+              addUsage(usageMap, 'openrouter', modelHit, promptTok, 1400, 0)
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+
+    if (usageMap.size > 0) {
       sessions.push({
         harness: 'agy',
         sessionId,
         startedAt,
         endedAt,
-        inputTokens,
-        outputTokens,
-        cachedTokens,
-        costUsdMicros,
-        models: [...models],
+        branch: null,
+        humanTurns,
+        perModel: [...usageMap.values()],
         rawSearchText: [...new Set(hints)].join(' ').toLowerCase(),
       })
     }
@@ -403,36 +659,52 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
 }
 
 async function scanClaudeSessions(): Promise<SessionUsage[]> {
-  const files = await walkJsonl(CLAUDE_PROJECTS_DIR)
+  const files = await walkSessionFiles(CLAUDE_PROJECTS_DIR)
   const sessions: SessionUsage[] = []
   for (const file of files) {
-    let text: string
-    try {
-      text = await readFile(file, 'utf8')
-    } catch {
-      continue
-    }
-    let inputTokens = 0
-    let outputTokens = 0
-    let cachedTokens = 0
-    let costUsdMicros = 0
+    const text = await readMaybeZstText(file)
+    if (!text) continue
+    const usageMap = new Map<string, ModelUsageBucket>()
     let startedAt: string | null = null
     let endedAt: string | null = null
-    const models = new Set<string>()
+    let detectedModel: string | null = null
+    let branch: string | null = null
+    let humanTurns = 0
     const hints: string[] = [file]
 
     for (const line of text.split('\n')) {
       if (!line.trim()) continue
       try {
         const obj = JSON.parse(line) as Record<string, unknown>
+        if (obj.type === 'user' && obj.isSidechain !== true) humanTurns += 1
         const ts = typeof obj.timestamp === 'string' ? obj.timestamp : null
         if (ts) {
           if (!startedAt) startedAt = ts
           endedAt = ts
         }
+        if (typeof obj.cwd === 'string') hints.push(obj.cwd, ...extractHints(obj.cwd))
+        if (typeof obj.gitBranch === 'string' && obj.gitBranch) {
+          branch = obj.gitBranch
+          hints.push(obj.gitBranch)
+        }
+        const attachment = obj.attachment as Record<string, unknown> | undefined
+        if (attachment?.type === 'model') {
+          const identity = attachment.identity as Record<string, unknown> | undefined
+          if (typeof identity?.modelId === 'string' && identity.modelId.trim()) {
+            detectedModel = identity.modelId.trim()
+          }
+        }
+        if (attachment?.type === 'environment') {
+          const snapshot = attachment.snapshot as Record<string, unknown> | undefined
+          if (typeof snapshot?.workingDirectory === 'string') {
+            hints.push(snapshot.workingDirectory, ...extractHints(snapshot.workingDirectory))
+          }
+        }
         const msg = obj.message as Record<string, unknown> | undefined
         if (msg && typeof msg === 'object') {
-          const model = typeof msg.model === 'string' ? msg.model : null
+          const rawModel = typeof msg.model === 'string' ? msg.model : null
+          const effModel =
+            rawModel && rawModel !== '<synthetic>' ? rawModel : (detectedModel ?? 'claude-sonnet-4')
           const usage = msg.usage as Record<string, unknown> | undefined
           if (usage) {
             const inp = typeof usage.input_tokens === 'number' ? usage.input_tokens : 0
@@ -440,41 +712,32 @@ async function scanClaudeSessions(): Promise<SessionUsage[]> {
             const cached =
               typeof usage.cache_read_input_tokens === 'number' ? usage.cache_read_input_tokens : 0
             if (inp > 0 || out > 0 || cached > 0) {
-              inputTokens += inp
-              outputTokens += out
-              cachedTokens += cached
-              const effModel = model ?? 'claude-sonnet-4'
-              models.add(effModel)
-              const est = estimateModelCostUsdMicros({
-                model: effModel,
-                tokensInput: inp,
-                tokensOutput: out,
-                tokensCached: cached,
-              })
-              if (est !== null) costUsdMicros += est
+              addUsage(usageMap, 'claude-code', effModel, inp, out, cached)
             }
           }
-          if (typeof msg.content === 'string') hints.push(...extractHints(msg.content))
+          if (typeof msg.content === 'string') {
+            hints.push(...extractHints(msg.content))
+          } else if (Array.isArray(msg.content)) {
+            hints.push(...extractHints(JSON.stringify(msg.content)))
+          }
         }
       } catch {
         // ignore
       }
     }
-    if (inputTokens > 0 || outputTokens > 0) {
+    if (usageMap.size > 0) {
       sessions.push({
-        harness: 'claude',
+        harness: 'claude-code',
         sessionId:
           file
             .split('/')
             .at(-1)
-            ?.replace(/\.jsonl$/, '') ?? file,
+            ?.replace(/\.jsonl(?:\.zst)?$/, '') ?? file,
         startedAt,
         endedAt,
-        inputTokens,
-        outputTokens,
-        cachedTokens,
-        costUsdMicros,
-        models: [...models],
+        branch,
+        humanTurns,
+        perModel: [...usageMap.values()],
         rawSearchText: [...new Set(hints)].join(' ').toLowerCase(),
       })
     }
@@ -483,77 +746,350 @@ async function scanClaudeSessions(): Promise<SessionUsage[]> {
 }
 
 async function scanCodexSessions(): Promise<SessionUsage[]> {
-  const files = await walkJsonl(CODEX_SESSIONS_DIR)
   const sessions: SessionUsage[] = []
-  for (const file of files) {
-    let text: string
-    try {
-      text = await readFile(file, 'utf8')
-    } catch {
-      continue
-    }
-    let inputTokens = 0
-    let outputTokens = 0
-    let cachedTokens = 0
-    let startedAt: string | null = null
-    let endedAt: string | null = null
-    let model = 'gpt-5-codex'
-    const hints: string[] = [file]
+  const seenRollouts = new Set<string>()
 
-    for (const line of text.split('\n')) {
-      if (!line.trim()) continue
-      try {
-        const obj = JSON.parse(line) as Record<string, unknown>
-        const ts = typeof obj.timestamp === 'string' ? obj.timestamp : null
-        if (ts) {
-          if (!startedAt) startedAt = ts
-          endedAt = ts
-        }
-        const payload = obj.payload as Record<string, unknown> | undefined
-        if (payload?.type === 'thread_settings_applied') {
-          const settings = payload.thread_settings as Record<string, unknown> | undefined
-          if (typeof settings?.model === 'string') model = settings.model
-        }
-        if (payload?.type === 'token_count') {
-          const info = payload.info as Record<string, unknown> | undefined
-          const total = info?.total_token_usage as Record<string, unknown> | undefined
-          if (total) {
-            inputTokens = Math.max(inputTokens, Number(total.input_tokens ?? 0))
-            outputTokens = Math.max(outputTokens, Number(total.output_tokens ?? 0))
-            cachedTokens = Math.max(cachedTokens, Number(total.cached_input_tokens ?? 0))
-          }
-        }
-      } catch {
-        // ignore
-      }
+  // 1. Read indexed Codex threads from ~/.codex/state_5.sqlite (contains cwd, git_branch, git_origin_url, model, tokens_used).
+  let threadRows: CodexThreadRow[] = []
+  try {
+    const codexDb = new Database(CODEX_STATE_DB, { readonly: true })
+    try {
+      threadRows = codexDb
+        .query<CodexThreadRow, []>(
+          'SELECT id, rollout_path, created_at, updated_at, cwd, title, tokens_used, git_branch, git_origin_url, model, first_user_message FROM threads WHERE tokens_used > 0',
+        )
+        .all()
+    } finally {
+      codexDb.close()
     }
-    if (inputTokens > 0 || outputTokens > 0) {
-      const est =
-        estimateModelCostUsdMicros({
-          model,
-          tokensInput: inputTokens,
-          tokensOutput: outputTokens,
-          tokensCached: cachedTokens,
-        }) ?? 0
+  } catch {
+    // state_5.sqlite not present
+  }
+
+  for (const thread of threadRows) {
+    if (thread.rollout_path) seenRollouts.add(thread.rollout_path)
+    const hints: string[] = [
+      thread.cwd,
+      thread.title,
+      thread.git_branch ?? '',
+      thread.git_origin_url ?? '',
+      ...extractHints(thread.cwd),
+      ...extractHints(thread.first_user_message ?? ''),
+      ...extractHints(thread.title ?? ''),
+    ].filter(Boolean)
+
+    const rolloutParsed = thread.rollout_path
+      ? await parseCodexRollout(thread.rollout_path, thread.model ?? 'gpt-5-codex')
+      : null
+
+    if (rolloutParsed) {
+      hints.push(...rolloutParsed.hints)
+    }
+
+    const usageMap = new Map<string, ModelUsageBucket>()
+    if (rolloutParsed && rolloutParsed.perModel.length > 0) {
+      for (const u of rolloutParsed.perModel) {
+        addUsage(
+          usageMap,
+          'codex',
+          u.model,
+          u.tokensInput,
+          u.tokensOutput,
+          u.tokensCached,
+          u.costUsdMicros,
+        )
+      }
+    } else if (thread.tokens_used > 0) {
+      // Codex threads typically carry ~85% prompt cache hits, ~10% uncached input, ~5% output.
+      const approxCached = Math.round(thread.tokens_used * 0.85)
+      const approxIn = Math.round(thread.tokens_used * 0.1)
+      const approxOut = Math.max(0, thread.tokens_used - approxCached - approxIn)
+      addUsage(usageMap, 'codex', thread.model ?? 'gpt-5-codex', approxIn, approxOut, approxCached)
+    }
+
+    if (usageMap.size > 0) {
+      const startedAt =
+        rolloutParsed?.startedAt ??
+        (thread.created_at > 0 ? new Date(thread.created_at * 1000).toISOString() : null)
+      const endedAt =
+        rolloutParsed?.endedAt ??
+        (thread.updated_at > 0 ? new Date(thread.updated_at * 1000).toISOString() : startedAt)
       sessions.push({
         harness: 'codex',
-        sessionId:
-          file
-            .split('/')
-            .at(-1)
-            ?.replace(/\.jsonl$/, '') ?? file,
+        sessionId: `codex:${thread.id}`,
         startedAt,
         endedAt,
-        inputTokens,
-        outputTokens,
-        cachedTokens,
-        costUsdMicros: est,
-        models: [model],
+        branch: thread.git_branch ?? null,
+        humanTurns: rolloutParsed?.humanTurns ?? 1,
+        perModel: [...usageMap.values()],
         rawSearchText: [...new Set(hints)].join(' ').toLowerCase(),
       })
     }
   }
+
+  // 2. Also scan any rollout files (.jsonl and .jsonl.zst) not indexed in state_5.sqlite.
+  const files = await walkSessionFiles(CODEX_SESSIONS_DIR)
+  for (const file of files) {
+    if (seenRollouts.has(file)) continue
+    const parsed = await parseCodexRollout(file, 'gpt-5-codex')
+    if (!parsed || parsed.perModel.length === 0) continue
+    sessions.push({
+      harness: 'codex',
+      sessionId: `codex:${
+        file
+          .split('/')
+          .at(-1)
+          ?.replace(/\.jsonl(?:\.zst)?$/, '') ?? file
+      }`,
+      startedAt: parsed.startedAt,
+      endedAt: parsed.endedAt,
+      branch: parsed.branch,
+      humanTurns: parsed.humanTurns,
+      perModel: parsed.perModel,
+      rawSearchText: [...new Set([file, ...parsed.hints])].join(' ').toLowerCase(),
+    })
+  }
+
   return sessions
+}
+
+async function parseCodexRollout(
+  filePath: string,
+  fallbackModel: string,
+): Promise<{
+  startedAt: string | null
+  endedAt: string | null
+  branch: string | null
+  humanTurns: number
+  perModel: ModelUsageBucket[]
+  hints: string[]
+} | null> {
+  const text = await readMaybeZstText(filePath)
+  if (!text) return null
+
+  let inputTokens = 0
+  let outputTokens = 0
+  let cachedTokens = 0
+  let startedAt: string | null = null
+  let endedAt: string | null = null
+  let branch: string | null = null
+  let humanTurns = 0
+  let model = fallbackModel
+  const hints: string[] = []
+
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue
+    try {
+      const obj = JSON.parse(line) as Record<string, unknown>
+      const ts = typeof obj.timestamp === 'string' ? obj.timestamp : null
+      if (ts) {
+        if (!startedAt) startedAt = ts
+        endedAt = ts
+      }
+      const payload = obj.payload as Record<string, unknown> | undefined
+      if (obj.type === 'session_meta' && payload) {
+        if (typeof payload.cwd === 'string') hints.push(payload.cwd, ...extractHints(payload.cwd))
+        const git = payload.git as Record<string, unknown> | undefined
+        if (typeof git?.branch === 'string') {
+          branch = git.branch
+          hints.push(git.branch)
+        }
+        if (typeof git?.repository_url === 'string') hints.push(git.repository_url)
+      }
+      if (payload?.type === 'thread_settings_applied') {
+        const settings = payload.thread_settings as Record<string, unknown> | undefined
+        if (typeof settings?.model === 'string' && settings.model.trim()) model = settings.model
+      }
+      if (payload?.type === 'token_count') {
+        const info = payload.info as Record<string, unknown> | undefined
+        const total = info?.total_token_usage as Record<string, unknown> | undefined
+        if (total) {
+          inputTokens = Math.max(inputTokens, Number(total.input_tokens ?? 0))
+          outputTokens = Math.max(outputTokens, Number(total.output_tokens ?? 0))
+          cachedTokens = Math.max(cachedTokens, Number(total.cached_input_tokens ?? 0))
+        }
+      }
+      if (payload?.type === 'message' && Array.isArray(payload.content)) {
+        if (payload.role === 'user') humanTurns += 1
+        hints.push(...extractHints(JSON.stringify(payload.content)))
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const usageMap = new Map<string, ModelUsageBucket>()
+  if (inputTokens > 0 || outputTokens > 0) {
+    // OpenAI/Codex `input_tokens` includes `cached_input_tokens`; subtract cached so we don't double-bill.
+    const uncachedInput = Math.max(0, inputTokens - cachedTokens)
+    addUsage(usageMap, 'codex', model, uncachedInput, outputTokens, cachedTokens)
+  }
+  return {
+    startedAt,
+    endedAt,
+    branch,
+    humanTurns,
+    perModel: [...usageMap.values()],
+    hints,
+  }
+}
+
+async function indexLocalPlanAndReviewArtifacts(
+  stateRoot: string,
+): Promise<Map<string, ArtifactEvidence>> {
+  const index = new Map<string, ArtifactEvidence>()
+  for (const baseDir of ['workspaces', 'projects']) {
+    const root = join(stateRoot, baseDir)
+    const wsNames = await readdir(root).catch(() => [] as string[])
+    for (const wsKey of wsNames) {
+      const wsDir = join(root, wsKey)
+      const repoNames = await readdir(wsDir).catch(() => [] as string[])
+      for (const repoSlug of repoNames) {
+        const key = `${wsKey}::${repoSlug}`
+        let bucket = index.get(key)
+        if (!bucket) {
+          bucket = { planSlugs: new Map(), reviewSlugs: new Map() }
+          index.set(key, bucket)
+        }
+        const plansDir = join(wsDir, repoSlug, 'plans')
+        const planEntries = await readdir(plansDir).catch(() => [] as string[])
+        for (const pSlug of planEntries) {
+          const revDir = join(plansDir, pSlug, 'revisions')
+          const revs = await readdir(revDir).catch(() => [] as string[])
+          bucket.planSlugs.set(pSlug.toLowerCase(), {
+            path: `plans/${pSlug}/PLAN.md`,
+            revisions: revs.filter((f) => f.endsWith('.md')).length,
+          })
+        }
+        const reviewsDir = join(wsDir, repoSlug, 'reviews')
+        const reviewEntries = await readdir(reviewsDir).catch(() => [] as string[])
+        for (const rSlug of reviewEntries) {
+          bucket.reviewSlugs.set(rSlug.toLowerCase(), {
+            path: `reviews/${rSlug}/REVIEW.md`,
+          })
+        }
+      }
+    }
+  }
+  return index
+}
+
+function classifyLocalFlowRun(input: {
+  flowName: string
+  workspaceKey: string | null
+  repoSlug: string | null
+  slug: string
+  issueRef: string | null
+  branchName: string | null
+  matchedSessions: readonly SessionUsage[]
+  modelUsage: readonly ModelUsageBucket[]
+  artifactIndex: ReadonlyMap<string, ArtifactEvidence>
+}): {
+  ownerType: 'user' | 'team'
+  ownerUserId: string | null
+  ownerTeamId: string | null
+  humanContribution: 'autonomous' | 'light_steering' | 'co_authored' | 'human_led'
+  attributionJson: Record<string, unknown>
+} {
+  const scopeKey = `${input.workspaceKey ?? ''}::${input.repoSlug ?? ''}`
+  const artifacts = input.artifactIndex.get(scopeKey)
+  const slugCore = input.slug
+    .replace(/^\d{6}-/, '')
+    .replace(/^(?:autospec|autoplan|autoreview|automerge|autoblame)-/, '')
+  const issueLower = input.issueRef?.toLowerCase() ?? ''
+  const branchCore = input.branchName?.split('/').at(-1)?.toLowerCase() ?? ''
+
+  const matchesArtifact = (artSlug: string): boolean => {
+    if (issueLower && artSlug.includes(issueLower)) return true
+    if (slugCore.length >= 4 && artSlug.includes(slugCore)) return true
+    if (branchCore.length >= 4 && artSlug.includes(branchCore)) return true
+    return false
+  }
+
+  let matchedPlan: { path: string; revisions: number } | null = null
+  let matchedReview: { path: string } | null = null
+  if (artifacts) {
+    for (const [k, v] of artifacts.planSlugs.entries()) {
+      if (matchesArtifact(k)) {
+        if (!matchedPlan || v.revisions > matchedPlan.revisions) matchedPlan = v
+      }
+    }
+    for (const [k, v] of artifacts.reviewSlugs.entries()) {
+      if (matchesArtifact(k)) {
+        matchedReview = v
+        break
+      }
+    }
+  }
+
+  const humanTurns = input.matchedSessions.reduce((sum, s) => sum + s.humanTurns, 0)
+  const evidence: string[] = []
+  if (matchedPlan) {
+    evidence.push(`plan:${matchedPlan.path}`)
+    if (matchedPlan.revisions > 0) evidence.push(`revisions:${matchedPlan.revisions}`)
+  }
+  if (matchedReview) evidence.push(`review:${matchedReview.path}`)
+  if (input.issueRef) evidence.push(`ticket:${input.issueRef}`)
+  if (humanTurns > 0) evidence.push(`session:${humanTurns}_human_turns`)
+
+  let humanContribution: 'autonomous' | 'light_steering' | 'co_authored' | 'human_led'
+  let ownerType: 'user' | 'team'
+  let humanShare: number
+
+  if (humanTurns >= 12 || (matchedPlan && matchedPlan.revisions >= 3 && Boolean(matchedReview))) {
+    humanContribution = 'human_led'
+    ownerType = 'user'
+    humanShare = 0.65
+  } else if (
+    (matchedPlan && matchedPlan.revisions >= 1) ||
+    (matchedReview && humanTurns >= 3) ||
+    humanTurns >= 4
+  ) {
+    humanContribution = 'co_authored'
+    ownerType = 'user'
+    humanShare = 0.45
+  } else if (humanTurns >= 2 || matchedPlan || matchedReview) {
+    humanContribution = 'light_steering'
+    ownerType = input.flowName === 'autoreview' || input.flowName === 'automerge' ? 'team' : 'user'
+    humanShare = 0.2
+  } else {
+    humanContribution = 'autonomous'
+    ownerType = 'team'
+    humanShare = 0.0
+  }
+
+  const primaryModel = input.modelUsage[0]
+  const contributors: Array<Record<string, unknown>> = []
+  if (humanShare > 0) {
+    contributors.push({
+      type: 'human',
+      userId: 'local',
+      roles: matchedPlan ? ['planner', 'steering'] : ['steering'],
+      share: humanShare,
+    })
+  }
+  const botShare = Math.round((1 - humanShare) * 100) / 100
+  if (botShare > 0) {
+    contributors.push({
+      type: 'bot',
+      principalId: 'difflab-io',
+      ...(primaryModel?.harness ? { harness: primaryModel.harness } : {}),
+      ...(primaryModel?.model ? { model: primaryModel.model } : {}),
+      roles: ['implementer', 'executor'],
+      share: botShare,
+    })
+  }
+
+  return {
+    ownerType,
+    ownerUserId: ownerType === 'user' ? 'local' : null,
+    ownerTeamId: ownerType === 'team' ? 'team' : null,
+    humanContribution,
+    attributionJson: {
+      contributors,
+      evidence,
+    },
+  }
 }
 
 await main()

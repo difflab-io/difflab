@@ -13,8 +13,10 @@ Static per-flow attribution rules break down in practice. For example, `autospec
 ## Decision Drivers
 
 - Never let bots impersonate human credentials, sessions, or audit trails.
-- Separate objective execution identity (`executor_type`, `executor_id`) from actual human-vs-bot contribution.
+- Separate three orthogonal dimensions: objective execution principal (`executor_type`, `executor_id`), attributed flow ownership (`owner_type`: `user` vs. `team`), and per-model/harness execution telemetry (`flow_run_model_usage`).
+- Keep models and harnesses strictly out of ownership: a flow is always owned by either the person who planned/copiloted/steered it (`user`) or the team that owns the flow when autonomously launched (`team`).
 - Compute human attribution from real evidence (session history, linked `PLAN.md` / `REVIEW.md` artifacts, prior flows on the ticket, and Git commits) instead of brittle per-flow lookup tables.
+- Maintain canonical catalogs of managed agents (`difflab-bot` / `difflab-io`, `grok-build`, `claude-code`, `antigravity` / `jules`, `codex`, `cursor`, `copilot`, `devin`) and coding harnesses (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`, `gemini-cli`, `grok-build`, `copilot`, `aider`, `windsurf`) so multi-harness metrics stay consistent.
 - Use one contract across plans, reviews, flows, artifact sync ([ADR 0003](../0003-namespaces-object-storage-and-sync/ADR.md)), sandboxes ([ADR 0004](../0004-workstations-sandboxes-and-remote-flows/ADR.md)), webhooks ([ADR 0005](../0005-inbound-webhooks-linear-and-github/ADR.md)), and metrics ([ADR 0006](../0006-flow-and-engineering-metrics/ADR.md)).
 - Keep local offline mode user-scoped by default with zero bot setup.
 
@@ -82,28 +84,39 @@ flowchart TD
   MCP --> Sync["difflab sync -> PostgreSQL MetricsService (ADR 0006)"]
 ```
 
-### 2. Core data model
+### 2. Core data model: Executor, Owner, and Per-Model Usage
 
 ![Core data model](./diagrams/core-data-model.png)
 
 Source: [core-data-model.mmd](./diagrams/core-data-model.mmd).
 
-### 3. Human contribution bands (output of `difflab-attribution`)
+- **Executor (`executor_type`, `executor_id`)**: immutable audit identity of who executed the run. Manual local CLI runs use the human `userId` (`executor_type = 'human'`). Event-launched flows—both remote sandboxes and local-sandbox hosted event-driven flows—use `difflab-bot` (`difflab-io`, `executor_type = 'bot'`) or a managed external agent principal (`kind = 'managed_agent'`, such as `grok-build`, `claude-code`, `antigravity`, `codex`, `cursor`).
+- **Owner (`owner_type`, `owner_user_id`, `owner_team_id`)**: determined by `difflab-attribution`. Set to `owner_type = 'user'` (with `owner_user_id`, mirrored to `attributed_user_id`) when a human authored architecture/planning, copiloted the session, or steered review. Set to `owner_type = 'team'` (with `owner_team_id` and `owner_user_id = null`) when autonomously launched with no human in the loop. Models and harnesses are never owners.
+- **Per-model & harness usage (`flow_run_model_usage`)**: a single flow run can invoke multiple models and harnesses (for example, `agy` + `gemini-4-neon` alongside `codex` or an `openrouter` Claude Opus consultation). Each `(harness, model)` pair writes its own row (`tokens_input`, `tokens_output`, `tokens_cached`, `cost_usd_micros`, `calls`) linked to `flow_runs.id`, allowing accurate Team-owned vs. Individual-owned slicing further broken down by harness and model.
 
-| Band (`human_contribution`) | Meaning | Example evidence mined by `difflab-attribution` |
-| --- | --- | --- |
-| `autonomous` | Bot performed nearly all work | Webhook-triggered `autospec` from a brief ticket with zero prior `PLAN.md`, zero human edits, and auto-merge |
-| `light_steering` | Bot drove execution with minor human guidance | Human added a short prompt, approved a gate, or made one or two clarifying replies |
-| `co_authored` | Meaningful split between human and bot | Human authored a detailed `PLAN.md` or PRD before `autospec`, or iterated heavily on `REVIEW.md` comments |
-| `human_led` | Human drove most of the design and code | Local session with manual commits or heavy human edits where the agent ran targeted helper steps |
+### 3. Human contribution bands and ownership (output of `difflab-attribution`)
 
-`attribution_json` records the structured breakdown behind the band:
+| Band (`human_contribution`) | Default owner (`owner_type`) | Meaning | Example evidence mined by `difflab-attribution` |
+| --- | --- | --- | --- |
+| `autonomous` | `team` (`owner_team_id`) | Bot performed nearly all work with no human in the loop | Webhook-triggered `autospec` from a brief ticket with zero prior `PLAN.md`, zero human edits, and auto-merge |
+| `light_steering` | `team` (event-launched) or `user` (manual) | Agent drove execution with minor human guidance | Human added a short prompt, approved a gate, or made one or two clarifying replies |
+| `co_authored` | `user` (`owner_user_id`) | Meaningful split between human and agent | Human authored a detailed `PLAN.md` or PRD before `autospec`, copiloted the session, or iterated heavily on `REVIEW.md` comments |
+| `human_led` | `user` (`owner_user_id`) | Human drove most of the design and code | Local session with manual commits or heavy human edits where the agent ran targeted helper steps |
+
+`attribution_json` records the structured breakdown behind the band, attributing non-human shares to the specific `model` and `harness` alongside `principalId`:
 
 ```json
 {
   "contributors": [
     { "type": "human", "userId": "usr_alice", "roles": ["spec", "review"], "share": 0.45 },
-    { "type": "bot", "principalId": "bot_difflab", "roles": ["code", "test"], "share": 0.55 }
+    {
+      "type": "bot",
+      "principalId": "bot_difflab",
+      "harness": "agy",
+      "model": "gemini-4-neon",
+      "roles": ["code", "test"],
+      "share": 0.55
+    }
   ],
   "evidence": ["plan:261208-flow-metrics/PLAN.md", "ticket:DIFF-273", "session:3_human_turns"]
 }

@@ -26,15 +26,27 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
   }
   const tab: 'analytics' | 'data' = tabParam === 'data' ? 'data' : 'analytics'
   const sliceParam = url.searchParams.get('slice')
-  const initialSlice: 'off' | 'workspace' | 'repo' | 'flow' =
-    tabParam === 'flows' || sliceParam === 'flow' ? 'flow' : sliceParam === 'repo' ? 'repo' : 'off'
+  const initialSlice: 'off' | 'workspace' | 'repo' | 'flow' | 'ownership' | 'harness' | 'model' =
+    tabParam === 'flows' || sliceParam === 'flow'
+      ? 'flow'
+      : sliceParam === 'repo' ||
+          sliceParam === 'ownership' ||
+          sliceParam === 'harness' ||
+          sliceParam === 'model'
+        ? sliceParam
+        : 'off'
   const initialRunId = url.searchParams.get('run')
   const initialWorkKey = url.searchParams.get('work')
+  const ownerTypeParam = url.searchParams.get('ownerType')
+  const ownerType: 'user' | 'team' | undefined =
+    ownerTypeParam === 'user' || ownerTypeParam === 'team' ? ownerTypeParam : undefined
   const executorParam = url.searchParams.get('executorType')
   const executorType: 'human' | 'bot' | undefined =
     executorParam === 'human' || executorParam === 'bot' ? executorParam : undefined
   const mineParam = url.searchParams.get('mine')
   const mine = mineParam === 'true' || mineParam === '1'
+  const harness = url.searchParams.get('harness') ?? undefined
+  const model = url.searchParams.get('model') ?? undefined
   const repoFilter = url.searchParams.get('repoFilter') ?? undefined
   const from = url.searchParams.get('from') ?? undefined
   const to = url.searchParams.get('to') ?? new Date().toISOString().slice(0, 10)
@@ -50,8 +62,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       initialSlice,
       initialRunId,
       initialWorkKey,
+      ownerType: ownerType ?? null,
       executorType: executorType ?? null,
       mine,
+      harness: harness ?? null,
+      model: model ?? null,
       from: from ?? '2026-01-01',
       to,
     }
@@ -62,8 +77,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
     const metrics = await service.queryMetrics(locals.session, {
       workspaceKey,
       repoFilter,
+      ownerType,
       executorType,
       mine: mine || undefined,
+      harness,
+      model,
       granularity,
       from,
       to,
@@ -78,8 +96,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       initialSlice,
       initialRunId,
       initialWorkKey,
+      ownerType: ownerType ?? null,
       executorType: executorType ?? null,
       mine,
+      harness: metrics.scope.harness,
+      model: metrics.scope.model,
       from: from ?? metrics.orgCreatedAt.slice(0, 10),
       to,
     }
@@ -98,8 +119,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       initialSlice,
       initialRunId,
       initialWorkKey,
+      ownerType: ownerType ?? null,
       executorType: executorType ?? null,
       mine,
+      harness: harness ?? null,
+      model: model ?? null,
       from: from ?? '2026-01-01',
       to,
     }

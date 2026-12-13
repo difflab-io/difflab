@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { MetricsApiPayload } from '$lib/server/metrics/service.js'
+  import type { SliceDimension } from './charts.js'
   import MetricsOverviewCharts from './MetricsOverviewCharts.svelte'
   import MetricsWorkTab from './MetricsWorkTab.svelte'
   import { metricsStyles } from './styles.js'
@@ -12,9 +13,12 @@
     activeTab: 'analytics' | 'data'
     fromDate: string
     toDate: string
+    ownerType?: 'user' | 'team' | null
     executorType?: 'human' | 'bot' | null
     mine?: boolean
-    initialSlice?: 'off' | 'workspace' | 'repo' | 'flow'
+    harness?: string | null
+    model?: string | null
+    initialSlice?: SliceDimension
     initialWorkKey?: string | null
   }
 
@@ -26,8 +30,11 @@
     activeTab,
     fromDate,
     toDate,
+    ownerType = null,
     executorType = null,
     mine = false,
+    harness = null,
+    model = null,
     initialSlice = 'off',
     initialWorkKey = null,
   }: Props = $props()
@@ -38,7 +45,9 @@
     <div class="p-6">
       <div class={metricsStyles.emptyState}>
         <p class="font-medium text-foreground">No metrics available for this scope.</p>
-        <p>Run a flow with Difflab MCP and sync via <code>difflab sync</code> to populate metrics.</p>
+        <p>
+          Run a flow with Difflab MCP and sync via <code>difflab sync</code> to populate metrics.
+        </p>
       </div>
     </div>
   {:else if activeTab === 'analytics'}
@@ -49,8 +58,11 @@
       {repoFilter}
       {fromDate}
       {toDate}
+      {ownerType}
       {executorType}
       {mine}
+      {harness}
+      {model}
       {initialSlice}
     />
   {:else}
@@ -61,8 +73,11 @@
       {repoFilter}
       {fromDate}
       {toDate}
+      {ownerType}
       {executorType}
       {mine}
+      {harness}
+      {model}
       {initialWorkKey}
     />
   {/if}

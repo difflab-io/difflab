@@ -16,7 +16,8 @@ export const MODEL_PRICING_RULES: ReadonlyArray<{
 }> = [
   // Anthropic Claude
   {
-    match: /claude[-_\s.]*opus[-_\s.]*4[-._\s]*(?:5|6)|opus[-_\s.]*4[-._\s]*(?:5|6)/i,
+    match:
+      /claude[-_\s.]*opus[-_\s.]*(?:4[-._\s]*(?:5|6|7|8)|5(?:[-._\s]*\d+)?)|opus[-_\s.]*(?:4[-._\s]*(?:5|6|7|8)|5(?:[-._\s]*\d+)?)/i,
     rate: {
       provider: 'anthropic',
       family: 'claude-opus-4.5+',
@@ -130,7 +131,17 @@ export const MODEL_PRICING_RULES: ReadonlyArray<{
     },
   },
   {
-    match: /gpt[-_\s.]*5|codex|\bo3\b/i,
+    match: /gpt[-_\s.]*6|codex|\bsol\b|\bluna\b/i,
+    rate: {
+      provider: 'openai',
+      family: 'gpt-6-codex',
+      inputUsdPerMillion: 2.5,
+      cachedInputUsdPerMillion: 0.25,
+      outputUsdPerMillion: 15.0,
+    },
+  },
+  {
+    match: /gpt[-_\s.]*5|\bo3\b/i,
     rate: {
       provider: 'openai',
       family: 'gpt-5-codex',

@@ -1,9 +1,16 @@
-import type { AttributionPayload, ExecutorType, HumanContribution } from '../schema/attribution.js'
+import type {
+  AttributionPayload,
+  ExecutorType,
+  HumanContribution,
+  OwnerType,
+} from '../schema/attribution.js'
 import {
   emptyMetricsCounters,
   parseFlowRunMetrics,
   type ExecutionEnvironment,
   type FlowRun,
+  type FlowRunModelUsage,
+  type FlowRunModelUsageInput,
   type FlowRunStatus,
   type MetricsCounters,
   type MetricsGranularity,
@@ -22,6 +29,7 @@ export type MetricsScope = {
   workspaceId?: string | null
   gitRemoteId?: string | null
   userId?: string | null
+  ownerType?: OwnerType | null
   executorType?: ExecutorType | null
 }
 
@@ -42,6 +50,9 @@ export type FlowRunInput = {
   repoSlug?: string | null
   executorType?: ExecutorType
   executorId: string
+  ownerType?: OwnerType
+  ownerUserId?: string | null
+  ownerTeamId?: string | null
   attributedUserId?: string | null
   externalAuthorRef?: string | null
   humanContribution?: HumanContribution | null
@@ -60,6 +71,7 @@ export type FlowRunInput = {
   tokensOutput?: number | null
   tokensCached?: number | null
   costUsdMicros?: number | null
+  modelUsage?: FlowRunModelUsageInput[]
   metricsJson?: Record<string, unknown> | null
   startedAt: string
   endedAt?: string | null
@@ -100,6 +112,9 @@ export type DefectBucketDelta = {
 
 /** Input payload for an admin attribution override or false-positive defect dismissal. */
 export type AttributionOverrideInput = {
+  ownerType?: OwnerType
+  ownerUserId?: string | null
+  ownerTeamId?: string | null
   attributedUserId?: string | null
   humanContribution?: HumanContribution | null
   dismissedDefect?: boolean
@@ -133,6 +148,7 @@ export type MetricsQueryResult = {
   buckets: MetricsBucketPoint[]
   byFlow: FlowSummaryPoint[]
   recentRuns: FlowRun[]
+  modelUsage: FlowRunModelUsage[]
 }
 
 /** Swappable persistence interface fronting PostgreSQL, SQLite, or a future OLAP backend. */
@@ -357,10 +373,62 @@ export function expandRollupSlices(input: {
   return slices
 }
 
+/** Resolve consistent `(ownerType, ownerUserId, ownerTeamId, attributedUserId)` from partial run inputs. */
+export function resolveFlowOwnership(input: {
+  ownerType?: OwnerType
+  ownerUserId?: string | null
+  ownerTeamId?: string | null
+  attributedUserId?: string | null
+}): {
+  ownerType: OwnerType
+  ownerUserId: string | null
+  ownerTeamId: string | null
+  attributedUserId: string | null
+} {
+  const userId = input.ownerUserId ?? input.attributedUserId ?? null
+  const ownerType: OwnerType = input.ownerType ?? (userId ? 'user' : 'team')
+  if (ownerType === 'team') {
+    return {
+      ownerType: 'team',
+      ownerUserId: null,
+      ownerTeamId: input.ownerTeamId ?? null,
+      attributedUserId: null,
+    }
+  }
+  return {
+    ownerType: 'user',
+    ownerUserId: userId,
+    ownerTeamId: null,
+    attributedUserId: userId,
+  }
+}
+
+/** Sum per-model usage inputs into aggregate token and USD-micros totals for `flow_runs`. */
+export function summarizeModelUsage(usage: readonly FlowRunModelUsageInput[] | undefined): {
+  tokensInput: number
+  tokensOutput: number
+  tokensCached: number
+  costUsdMicros: number
+} | null {
+  if (!usage || usage.length === 0) return null
+  let tokensInput = 0
+  let tokensOutput = 0
+  let tokensCached = 0
+  let costUsdMicros = 0
+  for (const item of usage) {
+    tokensInput += item.tokensInput ?? 0
+    tokensOutput += item.tokensOutput ?? 0
+    tokensCached += item.tokensCached ?? 0
+    costUsdMicros += item.costUsdMicros ?? 0
+  }
+  return { tokensInput, tokensOutput, tokensCached, costUsdMicros }
+}
+
 /** Reduce a list of `FlowRun` rows in memory into totals, time buckets, and per-flow summaries. */
 export function reduceFlowRuns(
   runs: readonly FlowRun[],
   granularity: MetricsGranularity,
+  modelUsage: readonly FlowRunModelUsage[] = [],
 ): MetricsQueryResult {
   const bucketMap = new Map<string, MetricsCounters>()
   const flowMap = new Map<string, MetricsCounters>()
@@ -393,12 +461,16 @@ export function reduceFlowRuns(
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([flowName, counters]) => ({ flowName, counters }))
 
+  const recentRuns = [...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 500)
+  const runIds = new Set(recentRuns.map((r) => r.id))
+
   return {
     granularity,
     totals,
     buckets,
     byFlow,
-    recentRuns: [...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 500),
+    recentRuns,
+    modelUsage: modelUsage.filter((u) => runIds.has(u.flowRunId)),
   }
 }
 
