@@ -22,7 +22,7 @@ const SAFE_SEGMENT_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const IGNORED_ARTIFACT_DIRS = new Set(['__pycache__', 'node_modules'])
 
 const KIND_DIRS: ReadonlyArray<{
-  kind: 'plan' | 'flow' | 'review' | 'explore'
+  kind: 'plan' | 'flow' | 'review' | 'explore' | 'blame' | 'rootcause'
   dir: string
   primaryDoc: string
 }> = [
@@ -30,6 +30,8 @@ const KIND_DIRS: ReadonlyArray<{
   { kind: 'flow', dir: 'flows', primaryDoc: 'FLOW.md' },
   { kind: 'review', dir: 'reviews', primaryDoc: 'REVIEW.md' },
   { kind: 'explore', dir: 'explore', primaryDoc: 'SUMMARY.md' },
+  { kind: 'blame', dir: 'blames', primaryDoc: 'BLAME.md' },
+  { kind: 'rootcause', dir: 'rootcauses', primaryDoc: 'ROOTCAUSE.md' },
 ]
 
 // Types -----------------------------------------------------------------------
@@ -106,7 +108,7 @@ export type SyncAllInput = {
 }
 
 type ScannedFile = {
-  kind: 'plan' | 'flow' | 'review' | 'explore'
+  kind: 'plan' | 'flow' | 'review' | 'explore' | 'blame' | 'rootcause'
   slug: string
   relativePath: string
   fullPath: string

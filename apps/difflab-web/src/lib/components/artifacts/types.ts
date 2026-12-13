@@ -11,7 +11,7 @@ export type UiArtifactRepoDisplay = {
 /** Minimal artifact list item rendered in the contextual left sidebar. */
 export type UiArtifactItem = {
   readonly id: string
-  readonly kind: 'plan' | 'flow' | 'review' | 'explore'
+  readonly kind: 'plan' | 'flow' | 'review' | 'explore' | 'blame' | 'rootcause'
   readonly repoSlug: string
   readonly rawRepoSlug?: string
   readonly workspaceKey?: string

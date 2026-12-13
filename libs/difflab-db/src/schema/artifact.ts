@@ -4,7 +4,14 @@ import { isoTimestampSchema, organizationIdSchema, workspaceKeySchema } from './
 
 // Constants -------------------------------------------------------------------
 /** Zod schema for supported `.difflab/` artifact kinds. */
-export const artifactKindSchema = z.enum(['plan', 'flow', 'review', 'explore'])
+export const artifactKindSchema = z.enum([
+  'plan',
+  'flow',
+  'review',
+  'explore',
+  'blame',
+  'rootcause',
+])
 
 /** Zod schema for a single file entry inside an artifact's synced manifest. */
 export const artifactFileEntrySchema = z.strictObject({

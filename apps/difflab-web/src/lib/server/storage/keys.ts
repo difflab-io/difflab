@@ -9,6 +9,8 @@ const KIND_DIR_MAP: Record<ArtifactKind, string> = {
   flow: 'flows',
   review: 'reviews',
   explore: 'explore',
+  blame: 'blames',
+  rootcause: 'rootcauses',
 }
 
 // Types -----------------------------------------------------------------------

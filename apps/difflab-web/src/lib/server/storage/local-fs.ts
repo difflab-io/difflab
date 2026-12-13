@@ -5,13 +5,22 @@ import { lstatOrNull } from 'utils/fsx'
 import { artifactKindToDir, assertSafeRelativePath } from './keys.js'
 
 // Constants -------------------------------------------------------------------
-const ALL_KINDS: readonly ArtifactKind[] = ['plan', 'flow', 'review', 'explore']
+const ALL_KINDS: readonly ArtifactKind[] = [
+  'plan',
+  'flow',
+  'review',
+  'explore',
+  'blame',
+  'rootcause',
+]
 
 const PRIMARY_DOC_BY_KIND: Record<ArtifactKind, string> = {
   plan: 'PLAN.md',
   flow: 'FLOW.md',
   review: 'REVIEW.md',
   explore: 'SUMMARY.md',
+  blame: 'BLAME.md',
+  rootcause: 'ROOTCAUSE.md',
 }
 
 // Types -----------------------------------------------------------------------
