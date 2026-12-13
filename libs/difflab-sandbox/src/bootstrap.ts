@@ -16,6 +16,7 @@ export type BootstrapWorkstationOptions = {
   readonly fnoxTomlPath?: string
   readonly caPubPath?: string
   readonly skipInstall?: boolean
+  readonly runnerService?: boolean
 }
 
 /** Result of `difflab sandbox bootstrap`. */
@@ -24,10 +25,11 @@ export type BootstrapWorkstationResult = {
   readonly miseConfigPath: string
   readonly starshipConfigPath: string
   readonly fnoxConfigPath: string | null
+  readonly runnerServicePath: string | null
 }
 
 // API -------------------------------------------------------------------------
-/** Bootstrap mandatory base config, org `mise.toml`, optional `fnox.toml`, and `starship` instance prompt. */
+/** Bootstrap mandatory base config, org `mise.toml`, optional `fnox.toml`, `starship` prompt, and optional systemd user service for `difflab sandbox up --env remote`. */
 export async function bootstrapWorkstation(
   options: BootstrapWorkstationOptions,
 ): Promise<BootstrapWorkstationResult> {
@@ -67,6 +69,14 @@ export async function bootstrapWorkstation(
     await writeFile(fnoxConfigPath, fnoxContent, 'utf8')
   }
 
+  let runnerServicePath: string | null = null
+  if (options.runnerService) {
+    const systemdDir = join(home, '.config', 'systemd', 'user')
+    await mkdir(systemdDir, { recursive: true })
+    runnerServicePath = join(systemdDir, 'difflab-sandbox-runner.service')
+    await writeFile(runnerServicePath, renderRunnerSystemdUnit(options.instanceName), 'utf8')
+  }
+
   if (!options.skipInstall) {
     try {
       await execFileAsync('mise', ['trust', misePath])
@@ -81,5 +91,27 @@ export async function bootstrapWorkstation(
     miseConfigPath: misePath,
     starshipConfigPath: starshipPath,
     fnoxConfigPath,
+    runnerServicePath,
   }
+}
+
+/** Render the user-level systemd service template for remote persistent sandboxes. */
+export function renderRunnerSystemdUnit(instanceName: string): string {
+  return [
+    '[Unit]',
+    `Description=Difflab Sandbox Runner Daemon (${instanceName})`,
+    'After=network-online.target',
+    '',
+    '[Service]',
+    'Type=simple',
+    'ExecStart=/usr/bin/env difflab sandbox up --env remote',
+    'Restart=always',
+    'RestartSec=5',
+    'Environment=DIFFLAB_WORKSTATION=1',
+    `Environment=DIFFLAB_INSTANCE_NAME=${instanceName}`,
+    '',
+    '[Install]',
+    'WantedBy=default.target',
+    '',
+  ].join('\n')
 }

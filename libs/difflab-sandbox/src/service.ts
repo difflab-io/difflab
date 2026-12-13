@@ -1,18 +1,47 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import type { DifflabConfig } from 'difflab-config'
+import {
+  defaultUserConfig,
+  readUserConfig,
+  resolveDifflabPaths,
+  userConfigPath,
+  writeUserConfig,
+  type CodingHarnessKind,
+  type DifflabConfig,
+  type HarnessPostRunMode,
+  type RunnerEnvironment,
+  type UserConfig,
+} from 'difflab-config'
 import type { MuxBackend } from 'difflab-db'
-import { createAppLogger, type ILogLayer } from 'utils/logx'
-import { createMuxAdapter, normalizeMuxSession } from '../mux/adapter.js'
+import { createLibLogger } from 'utils/logx'
 import {
   bootstrapWorkstation,
   type BootstrapWorkstationOptions,
   type BootstrapWorkstationResult,
 } from './bootstrap.js'
+import {
+  cleanFinishedRunnerWindows,
+  isProcessAlive,
+  readRunnerPidState,
+  readRunnerRuntimeState,
+  SandboxRunnerDaemon,
+  stopDetachedRunner,
+  type RunnerPidState,
+  type RunnerRuntimeState,
+  type SandboxRunnerDaemonOptions,
+  type SandboxRunnerDaemonResult,
+} from './daemon.js'
 import { ensureLocalDockerWorkstation } from './docker.js'
+import { buildFlowPrompt, resolveHarnessEntryConfig } from './harness/adapter.js'
+import {
+  HarnessOrchestrator,
+  type HarnessOrchestratorRunOptions,
+  type HarnessOrchestratorRunResult,
+} from './harness/orchestrator.js'
+import { createMuxAdapter, normalizeMuxSession } from './mux/adapter.js'
 import {
   acquireRemoteSandbox,
   attachToRemoteSandbox,
@@ -20,21 +49,22 @@ import {
   type AcquireRemoteSandboxOptions,
   type RemoteSandboxHandle,
 } from './ssh.js'
+import { DIFFLAB_FLOWS_SESSION } from './workstation.js'
 
 // Constants -------------------------------------------------------------------
 const execFileAsync = promisify(execFile)
+const logger = createLibLogger('sandbox')
 
-/** Dedicated Herdr session name used when running Difflab flows in a local user-machine sandbox. */
-export const LOCAL_HERDR_SANDBOX_SESSION = 'difflab'
+/** Dedicated session name used when running Difflab flows in local or remote sandboxes. */
+export const LOCAL_HERDR_SANDBOX_SESSION = DIFFLAB_FLOWS_SESSION
 
 // Types -----------------------------------------------------------------------
 /** Supported coding agent CLIs for autonomous flow execution. */
-export type FlowAgentKind = 'auto' | 'agy' | 'opencode' | 'codex' | 'claude' | 'cursor'
+export type FlowAgentKind = CodingHarnessKind
 
 /** Dependencies injected into `SandboxService`. */
 export type SandboxServiceOptions = {
   readonly config?: DifflabConfig
-  readonly logger?: ILogLayer
   readonly home?: string
   readonly env?: NodeJS.ProcessEnv
   readonly fetchImpl?: typeof fetch
@@ -84,21 +114,71 @@ export type DispatchFlowToSandboxResult = {
   readonly handle?: RemoteSandboxHandle
 }
 
+/** Options for queuing a flow through the control-plane `/api/sandboxes/dispatch` API. */
+export type DispatchFlowQueueOptions = {
+  readonly flowName: string
+  readonly workspaceKey: string
+  readonly prompt?: string
+  readonly command?: string
+  readonly repoUrl?: string
+  readonly executionTarget?: 'auto' | 'local' | 'remote'
+  readonly targetUserId?: string
+  readonly parentFlowRunId?: string
+  readonly muxBackend?: MuxBackend
+  readonly orgSlug?: string
+  readonly apiUrl?: string
+  readonly token?: string
+}
+
+/** Response returned by `SandboxService.dispatchToQueue`. */
+export type DispatchFlowQueueResult = {
+  readonly job: {
+    readonly id: string
+    readonly status: string
+    readonly assignedTarget: 'local' | 'remote'
+    readonly flowName: string
+  }
+  readonly routing: {
+    readonly target: 'local' | 'remote'
+    readonly reason: string
+    readonly runnerId?: string
+    readonly sandboxId?: string
+  }
+}
+
+/** Local runner status snapshot returned by `SandboxService.status`. */
+export type SandboxStatusSnapshot = {
+  readonly running: boolean
+  readonly pidState: RunnerPidState | null
+  readonly runtimeState: RunnerRuntimeState | null
+  readonly userConfig: UserConfig
+  readonly attachCommand: string
+}
+
+/** Partial updates accepted by `SandboxService.updateConfig`. */
+export type SandboxConfigUpdateInput = {
+  readonly maxConcurrency?: number
+  readonly mux?: MuxBackend
+  readonly session?: string
+  readonly projectsDir?: string
+  readonly agent?: CodingHarnessKind
+  readonly postRun?: HarnessPostRunMode
+  readonly environment?: RunnerEnvironment
+}
+
 // API -------------------------------------------------------------------------
-/** Class-based CLI sandbox service with injected config, logger, home, and auth context. */
+/** Class-based sandbox orchestration service shared by `apps/difflab-cli` and automation callers. */
 export class SandboxService {
   private readonly config?: DifflabConfig
-  private readonly logger: ILogLayer
   private readonly home?: string
   private readonly env: NodeJS.ProcessEnv
-  private readonly fetchImpl?: typeof fetch
+  private readonly fetchImpl: typeof fetch
 
   private constructor(options: SandboxServiceOptions) {
     this.config = options.config
-    this.logger = options.logger ?? createAppLogger('difflab-cli:sandbox')
     this.home = options.home
     this.env = options.env ?? process.env
-    this.fetchImpl = options.fetchImpl
+    this.fetchImpl = options.fetchImpl ?? fetch
   }
 
   /** Construct a `SandboxService` with injected CLI dependencies. */
@@ -106,14 +186,216 @@ export class SandboxService {
     return new SandboxService(options)
   }
 
-  /** Bootstrap the current workstation (`mise.toml`, optional `fnox.toml`, `starship` prompt). */
+  /** Run the outbound `SandboxRunnerDaemon` in the foreground (persistent or `--once` ephemeral). */
+  async up(
+    options: Omit<SandboxRunnerDaemonOptions, 'apiUrl' | 'home' | 'env' | 'fetchImpl'> & {
+      readonly apiUrl?: string
+    } = {},
+  ): Promise<SandboxRunnerDaemonResult> {
+    const apiUrl = await this.resolveDaemonApiUrl(options.apiUrl)
+    const token =
+      options.token ??
+      this.env.DIFFLAB_RUNNER_TOKEN?.trim() ??
+      this.config?.remote?.token ??
+      this.env.DIFFLAB_API_TOKEN?.trim()
+    const orgSlug =
+      options.orgSlug ?? this.config?.remote?.organizationId ?? this.env.DIFFLAB_ORG?.trim()
+
+    const daemon = await SandboxRunnerDaemon.create({
+      ...options,
+      apiUrl,
+      token: token || undefined,
+      orgSlug: orgSlug || undefined,
+      home: this.home,
+      env: this.env,
+      fetchImpl: this.fetchImpl,
+    })
+    return await daemon.run()
+  }
+
+  /** Stop a detached background runner daemon recorded in `$DIFFLAB_HOME/runner.json`, optionally cleaning finished tabs. */
+  async down(options: { readonly clean?: boolean } = {}): Promise<{
+    readonly stopped: boolean
+    readonly pid?: number
+    readonly closedWindows: string[]
+  }> {
+    const paths = resolveDifflabPaths(this.home, this.env)
+    const result = await stopDetachedRunner(paths.root)
+    let closedWindows: string[] = []
+    if (options.clean) {
+      const cleaned = await this.clean({ removeWorktrees: false })
+      closedWindows = cleaned.closedWindows
+    }
+    return { ...result, closedWindows }
+  }
+
+  /** Read local daemon PID state, runtime jobs, user config, and mux attach command. */
+  async status(): Promise<SandboxStatusSnapshot> {
+    const paths = resolveDifflabPaths(this.home, this.env)
+    const userConfig = await readUserConfig(paths.root, { env: this.env }).catch(() =>
+      defaultUserConfig(),
+    )
+    const pidState = await readRunnerPidState(paths.root)
+    const runtimeState = await readRunnerRuntimeState(paths.root)
+    const running = Boolean(pidState && isProcessAlive(pidState.pid))
+    const mux = createMuxAdapter(pidState?.muxBackend ?? userConfig.runner.mux)
+    const attachCommand = mux.attachCommand(pidState?.muxSession ?? userConfig.runner.session)
+    return { running, pidState, runtimeState, userConfig, attachCommand }
+  }
+
+  /** Attach interactively to the local `difflab-flows` session (optionally focusing a specific job window). */
+  async attachLocal(
+    options: {
+      readonly jobOrWindow?: string
+      readonly muxBackend?: MuxBackend
+      readonly session?: string
+    } = {},
+  ): Promise<{ readonly command: string; readonly exitCode: number }> {
+    const paths = resolveDifflabPaths(this.home, this.env)
+    const userConfig = await readUserConfig(paths.root, { env: this.env }).catch(() =>
+      defaultUserConfig(),
+    )
+    const backend = options.muxBackend ?? userConfig.runner.mux
+    const session = options.session ?? userConfig.runner.session
+    const mux = createMuxAdapter(backend)
+    const command = mux.attachCommand(session, options.jobOrWindow)
+    const exitCode = await new Promise<number>((resolveExit, reject) => {
+      const child = spawn('bash', ['-lc', command], { stdio: 'inherit', env: this.env })
+      child.on('error', reject)
+      child.on('exit', (code) => resolveExit(code ?? 0))
+    })
+    return { command, exitCode }
+  }
+
+  /** Read structured logs for a local daemon job (`$DIFFLAB_HOME/runners/jobs/<jobId>/output.log`). */
+  async readJobLogs(jobId: string): Promise<string> {
+    const paths = resolveDifflabPaths(this.home, this.env)
+    const logPath = join(paths.root, 'runners', 'jobs', jobId, 'output.log')
+    return await readFile(logPath, 'utf8')
+  }
+
+  /** Close finished `ok:` / `fail:` mux tabs and optionally remove their Git worktrees. */
+  async clean(options: { readonly removeWorktrees?: boolean } = {}): Promise<{
+    readonly closedWindows: string[]
+  }> {
+    const paths = resolveDifflabPaths(this.home, this.env)
+    const userConfig = await readUserConfig(paths.root, { env: this.env }).catch(() =>
+      defaultUserConfig(),
+    )
+    return await cleanFinishedRunnerWindows({
+      muxBackend: userConfig.runner.mux,
+      session: userConfig.runner.session,
+      homeRoot: paths.root,
+      removeWorktrees: options.removeWorktrees,
+    })
+  }
+
+  /** Read or update `$DIFFLAB_HOME/config.yaml` runner and harness preferences. */
+  async updateConfig(updates: SandboxConfigUpdateInput): Promise<{
+    readonly path: string
+    readonly config: UserConfig
+  }> {
+    const paths = resolveDifflabPaths(this.home, this.env)
+    const current = await readUserConfig(paths.root, { env: this.env }).catch(() =>
+      defaultUserConfig(),
+    )
+    const nextHarnesses = { ...current.harnesses }
+    if (updates.agent) {
+      nextHarnesses.default = updates.agent
+    }
+    if (updates.postRun) {
+      const targetHarness =
+        updates.agent && updates.agent !== 'auto'
+          ? updates.agent
+          : current.harnesses.default !== 'auto'
+            ? current.harnesses.default
+            : 'agy'
+      nextHarnesses[targetHarness] = {
+        ...resolveHarnessEntryConfig(targetHarness, current.harnesses),
+        postRun: updates.postRun,
+      }
+    }
+    const next: UserConfig = {
+      ...current,
+      runner: {
+        ...current.runner,
+        ...(updates.environment ? { environment: updates.environment } : {}),
+        ...(updates.maxConcurrency !== undefined ? { maxConcurrency: updates.maxConcurrency } : {}),
+        ...(updates.mux ? { mux: updates.mux } : {}),
+        ...(updates.session ? { session: updates.session } : {}),
+        ...(updates.projectsDir ? { projectsDir: updates.projectsDir } : {}),
+        ...(updates.agent ? { agent: updates.agent } : {}),
+      },
+      harnesses: nextHarnesses,
+    }
+    const saved = await writeUserConfig(paths.root, next)
+    return { path: userConfigPath(paths.root), config: saved }
+  }
+
+  /** Execute a coding harness through `HarnessOrchestrator` (backing `difflab sandbox run-harness`). */
+  async runHarness(
+    options: Omit<HarnessOrchestratorRunOptions, 'harnessesConfig' | 'env'>,
+  ): Promise<HarnessOrchestratorRunResult> {
+    const paths = resolveDifflabPaths(this.home, this.env)
+    const userConfig = await readUserConfig(paths.root, { env: this.env }).catch(() =>
+      defaultUserConfig(),
+    )
+    return await HarnessOrchestrator.create().run({
+      ...options,
+      harnessesConfig: userConfig.harnesses,
+      env: this.env,
+    })
+  }
+
+  /** Queue a flow via `POST /api/sandboxes/dispatch` (`difflab flow go <flow> --dispatch`). */
+  async dispatchToQueue(options: DispatchFlowQueueOptions): Promise<DispatchFlowQueueResult> {
+    const apiUrl = await this.resolveDaemonApiUrl(options.apiUrl)
+    const token = options.token ?? this.config?.remote?.token ?? this.env.DIFFLAB_API_TOKEN?.trim()
+    const orgSlug =
+      options.orgSlug ?? this.config?.remote?.organizationId ?? this.env.DIFFLAB_ORG?.trim()
+
+    const headers: Record<string, string> = { 'content-type': 'application/json' }
+    if (token) headers.authorization = `Bearer ${token}`
+    if (this.env.DIFFLAB_USER_ID?.trim()) {
+      headers['x-difflab-user'] = this.env.DIFFLAB_USER_ID.trim()
+    }
+    const bypassHeader = this.env.DIFFLAB_E2E_BYPASS_HEADER?.trim()
+    const bypassValue = this.env.DIFFLAB_E2E_BYPASS_VALUE?.trim()
+    if (bypassHeader && bypassValue) {
+      headers[bypassHeader] = bypassValue
+    }
+
+    const res = await this.fetchImpl(`${apiUrl.replace(/\/+$/, '')}/api/sandboxes/dispatch`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        ...(orgSlug ? { orgSlug } : {}),
+        workspaceKey: options.workspaceKey,
+        flowName: options.flowName,
+        ...(options.prompt ? { prompt: options.prompt } : {}),
+        ...(options.command ? { command: options.command } : {}),
+        ...(options.repoUrl ? { repoUrl: options.repoUrl } : {}),
+        ...(options.targetUserId ? { targetUserId: options.targetUserId } : {}),
+        ...(options.parentFlowRunId ? { externalRef: `flow:${options.parentFlowRunId}` } : {}),
+        executionTarget: options.executionTarget ?? 'auto',
+        ...(options.muxBackend ? { muxBackend: options.muxBackend } : {}),
+      }),
+    })
+    if (!res.ok) {
+      const text = await res.text()
+      throw new Error(`Dispatch failed (HTTP ${res.status}): ${text}`)
+    }
+    return (await res.json()) as DispatchFlowQueueResult
+  }
+
+  /** Bootstrap the current workstation (`mise.toml`, optional `fnox.toml`, `starship` prompt, optional systemd runner unit). */
   async bootstrap(
     options: Omit<BootstrapWorkstationOptions, 'instanceName' | 'home'> & {
       readonly instanceName?: string
     } = {},
   ): Promise<BootstrapWorkstationResult> {
     const instanceName = options.instanceName?.trim() || hostname()
-    this.logger.withMetadata({ instanceName }).info('Bootstrapping workstation')
+    logger.info('Bootstrapping workstation', { instanceName })
     return await bootstrapWorkstation({
       ...options,
       instanceName,
@@ -124,9 +406,10 @@ export class SandboxService {
   /** Acquire a remote sandbox using explicit overrides or the signed-in CLI config. */
   async acquire(options: SandboxServiceAcquireOptions) {
     const resolved = this.resolveRemoteCredentials(options)
-    this.logger
-      .withMetadata({ orgSlug: resolved.orgSlug, workspaceKey: resolved.workspaceKey })
-      .info('Acquiring remote sandbox')
+    logger.info('Acquiring remote sandbox', {
+      orgSlug: resolved.orgSlug,
+      workspaceKey: resolved.workspaceKey,
+    })
     return await acquireRemoteSandbox({
       ...resolved,
       muxBackend: options.muxBackend,
@@ -307,6 +590,21 @@ export class SandboxService {
     return { flowDir, flowFile, executionLine, session: localSession, syncEnabled }
   }
 
+  private async resolveDaemonApiUrl(explicit?: string): Promise<string> {
+    if (explicit?.trim()) return explicit.trim()
+    if (this.config?.remote?.apiUrl) return this.config.remote.apiUrl
+    if (this.env.DIFFLAB_API_URL?.trim()) return this.env.DIFFLAB_API_URL.trim()
+    const paths = resolveDifflabPaths(this.home, this.env)
+    try {
+      const raw = await readFile(join(paths.root, 'server.json'), 'utf8')
+      const parsed = JSON.parse(raw) as { url?: string }
+      if (parsed.url?.trim()) return parsed.url.trim()
+    } catch {
+      // No local server.json running.
+    }
+    return 'https://app.difflab.io'
+  }
+
   private resolveRemoteCredentials(options: {
     readonly apiUrl?: string
     readonly token?: string
@@ -349,12 +647,12 @@ export class SandboxService {
 
 /** Format the plain Markdown execution metadata line written into `FLOW.md`. */
 export function formatFlowExecutionLine(input: {
-  mode: 'local' | 'remote'
-  localMode?: 'host' | 'docker'
-  provider?: string
-  instanceName?: string
-  muxBackend: MuxBackend
-  session: string
+  readonly mode: 'local' | 'remote'
+  readonly localMode?: 'host' | 'docker'
+  readonly provider?: string
+  readonly instanceName?: string
+  readonly muxBackend: MuxBackend
+  readonly session: string
 }): string {
   if (input.mode === 'remote') {
     return `- **Execution:** remote (${input.provider ?? 'sandbox'}, instance \`${input.instanceName ?? 'remote'}\`, mux \`${input.muxBackend}\`, session \`${input.session}\`)`
@@ -362,15 +660,13 @@ export function formatFlowExecutionLine(input: {
   return `- **Execution:** local (${input.localMode ?? 'host'}, mux \`${input.muxBackend}\`, session \`${input.session}\`)`
 }
 
-/** Build the autonomous agent CLI command for a flow launch (`auto`, `agy`, `opencode`, `codex`, `claude`, or `cursor`). */
+/** Build the autonomous agent CLI command for a flow launch (`auto`, `agy`, `opencode`, `codex`, `claude`, `pi`, or `cursor`). */
 export function buildFlowCommand(
   flowName: string,
   prompt?: string,
   agent: FlowAgentKind = 'auto',
 ): string {
-  const trimmed = prompt?.trim()
-  const header = `/difflab-flow go ${flowName}`
-  const fullPrompt = trimmed ? `${header}\n\n${trimmed}` : header
+  const fullPrompt = buildFlowPrompt(flowName, prompt)
   const quoted = `'${fullPrompt.replace(/'/g, "'\\''")}'`
 
   const commands: Record<Exclude<FlowAgentKind, 'auto'>, string> = {
@@ -378,6 +674,7 @@ export function buildFlowCommand(
     opencode: `opencode run ${quoted} < /dev/null`,
     codex: `codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check ${quoted}`,
     claude: `claude --dangerously-skip-permissions --print ${quoted}`,
+    pi: `pi --print ${quoted}`,
     cursor: `cursor-agent --print --force ${quoted}`,
   }
 
@@ -388,16 +685,18 @@ export function buildFlowCommand(
   return [
     'if command -v agy >/dev/null 2>&1; then',
     `  ${commands.agy}`,
-    'elif command -v opencode >/dev/null 2>&1; then',
-    `  ${commands.opencode}`,
     'elif command -v claude >/dev/null 2>&1; then',
     `  ${commands.claude}`,
     'elif command -v codex >/dev/null 2>&1; then',
     `  ${commands.codex}`,
+    'elif command -v opencode >/dev/null 2>&1; then',
+    `  ${commands.opencode}`,
+    'elif command -v pi >/dev/null 2>&1; then',
+    `  ${commands.pi}`,
     'elif command -v cursor-agent >/dev/null 2>&1; then',
     `  ${commands.cursor}`,
     'else',
-    '  echo "No supported coding agent CLI found on PATH (expected agy, opencode, claude, codex, or cursor-agent)" >&2',
+    '  echo "No supported coding agent CLI found on PATH (expected agy, claude, codex, opencode, pi, or cursor-agent)" >&2',
     '  exit 127',
     'fi',
   ].join('\n')
