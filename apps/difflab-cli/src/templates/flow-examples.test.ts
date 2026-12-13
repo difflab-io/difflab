@@ -132,6 +132,31 @@ describe('flow example contract fixtures (not an Agent Skill execution)', () => 
     },
   )
 
+  test('autoblame and autofix delegate cleanly and guard remote actions', async () => {
+    // Arrange
+    const autoblame = await readExample('autoblame')
+    const autofix = await readExample('autofix')
+
+    // Act
+    const blameLocal = selectSteps(autoblame, new Set(['--local']))
+    const blameRemote = selectSteps(autoblame, new Set(['--remote-comment']))
+    const fixLocal = selectSteps(autofix, new Set(['--local']))
+    const fixPr = selectSteps(autofix, new Set(['--open-pr']))
+
+    // Assert
+    expect(blameLocal.map((s) => s.handler)).toEqual(['blame new --local'])
+    expect(blameRemote.map((s) => s.handler)).toEqual([
+      'blame new --local',
+      'procedure: post blame summary to issue tracker',
+    ])
+    expect(fixLocal.map((s) => s.handler)).toEqual(['rootcause new', 'plan new', 'plan go'])
+    expect(fixPr.map((s) => s.handler)).toEqual(['rootcause new', 'plan new', 'plan go', 'pr new'])
+    expect(() => selectSteps(autoblame, new Set(['--local', '--remote-comment']))).toThrow(
+      'contradictory',
+    )
+    expect(() => selectSteps(autofix, new Set(['--local', '--open-pr']))).toThrow('contradictory')
+  })
+
   test('rejects unresolved handoffs, invalid names and unknown flags in fixtures', async () => {
     // Arrange
     const definition = await readExample('autospec')
@@ -174,7 +199,11 @@ function selectSteps(definition: string, flags: Set<string>): Step[] {
     [...definition.matchAll(/^\| (--[a-z][a-z-]*)\s*\|/gm)].map((match) => match[1]),
   )
   for (const flag of flags) if (!declared.has(flag)) throw new Error(`Unknown flag: ${flag}`)
-  if (flags.has('--local') && flags.has('--remote-review')) throw new Error('contradictory flags')
+  if (
+    flags.has('--local') &&
+    (flags.has('--remote-review') || flags.has('--remote-comment') || flags.has('--open-pr'))
+  )
+    throw new Error('contradictory flags')
   const sections = [
     ...definition.matchAll(/^### (\d+)\. ([^\n]+)\n([\s\S]*?)(?=^### |^## |$(?![\s\S]))/gm),
   ]

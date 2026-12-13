@@ -59,6 +59,10 @@ describe('TemplateService', () => {
         'poc-readme',
         'hook-definition',
         'task',
+        'blame-report',
+        'root-cause',
+        'imported-flow',
+        'imported-artifact',
       ]),
     )
     expect(await readFile(join(home, '.difflab/templates/poc-readme.md'), 'utf8')).toContain(

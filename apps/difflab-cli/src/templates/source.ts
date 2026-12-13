@@ -36,6 +36,14 @@ import hookDefinition from '../../templates/hook-definition.md' with { type: 'te
 
 import taskTemplate from '../../templates/task.md' with { type: 'text' }
 
+import blameReport from '../../templates/blame-report.md' with { type: 'text' }
+
+import rootCause from '../../templates/root-cause.md' with { type: 'text' }
+
+import importedFlow from '../../templates/imported-flow.md' with { type: 'text' }
+
+import importedArtifact from '../../templates/imported-artifact.md' with { type: 'text' }
+
 import planFeature from '../../templates/examples/plan-feature.md' with { type: 'text' }
 
 import planMigration from '../../templates/examples/plan-migration.md' with { type: 'text' }
@@ -77,6 +85,10 @@ const contents: Record<string, string> = {
   'poc-readme.md': pocReadme,
   'hook-definition.md': hookDefinition,
   'task.md': taskTemplate,
+  'blame-report.md': blameReport,
+  'root-cause.md': rootCause,
+  'imported-flow.md': importedFlow,
+  'imported-artifact.md': importedArtifact,
   'examples/plan-feature.md': planFeature,
   'examples/plan-migration.md': planMigration,
   'examples/design-service.md': designService,
@@ -128,6 +140,20 @@ export const catalog: TemplateInfo[] = [
   { name: 'poc-readme', description: 'Disposable proof-of-concept branch README' },
   { name: 'hook-definition', description: 'Reusable global Agent Skill hook definition' },
   { name: 'task', description: 'Terse task or bug ticket with objective, context, and references' },
+  { name: 'blame-report', description: 'Root-cause regression blame trace for BLAME.md' },
+  {
+    name: 'root-cause',
+    description:
+      'Bug reproduction, root-cause isolation, and minimal fix boundary for ROOTCAUSE.md',
+  },
+  {
+    name: 'imported-flow',
+    description: 'Normalized FLOW.md run imported from an external workflow system',
+  },
+  {
+    name: 'imported-artifact',
+    description: 'Imported PLAN.md, REVIEW.md, BLAME.md, or ROOTCAUSE.md with provenance metadata',
+  },
 ]
 
 export const embeddedSource: TemplateSource = {
