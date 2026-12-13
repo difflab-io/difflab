@@ -134,10 +134,24 @@
     return items
   })
 
+  const PRESERVED_QUERY_KEYS = [
+    'author',
+    'granularity',
+    'from',
+    'to',
+    'mine',
+    'ownerType',
+    'executorType',
+    'harness',
+    'model',
+    'slice',
+    'tab',
+  ] as const
+
   function preservedQueryParams(includeRepo: boolean): string {
     const current = new URLSearchParams(window.location.search)
     const next = new URLSearchParams()
-    for (const key of ['author', 'granularity', 'from', 'to', 'mine', 'executorType', 'tab']) {
+    for (const key of PRESERVED_QUERY_KEYS) {
       const v = current.get(key)
       if (v) next.set(key, v)
     }
@@ -157,11 +171,11 @@
     const qs = preservedQueryParams(false)
     if (nextKey === ALL_WORKSPACES_VALUE) {
       if (!workspaceKey) return
-      window.location.href = `${ownerPath}${targetSuffix}${qs}`
+      void goto(`${ownerPath}${targetSuffix}${qs}`)
       return
     }
     if (nextKey === workspaceKey) return
-    window.location.href = `${ownerPath}/${encodeURIComponent(nextKey)}${targetSuffix}${qs}`
+    void goto(`${ownerPath}/${encodeURIComponent(nextKey)}${targetSuffix}${qs}`)
   }
 
   function handleRepoSelect(details: { value: string[] }) {
@@ -171,7 +185,7 @@
     if (nextSlug === (repoSlug ?? null)) return
     const currentParams = new URLSearchParams(window.location.search)
     const nextParams = new URLSearchParams()
-    for (const key of ['author', 'granularity', 'from', 'to', 'mine', 'executorType', 'tab']) {
+    for (const key of PRESERVED_QUERY_KEYS) {
       const v = currentParams.get(key)
       if (v) nextParams.set(key, v)
     }
