@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { Database } from 'bun:sqlite'
 import { loadDifflabConfig } from 'difflab-config'
-import { DifflabDb, LOCAL_ORGANIZATION_ID, normalizeFlowName } from 'difflab-db'
+import { DifflabDb, FlowRunModel, LOCAL_ORGANIZATION_ID } from 'difflab-db'
 
 // Constants -------------------------------------------------------------------
 const LIVE_DIFFLAB_HOME = resolve(homedir(), '.difflab')
@@ -364,7 +364,7 @@ async function importCodevoyantArtifacts(
 
       const rawSlug = /^slug:\s*(.+)$/m.exec(runMd)?.[1]?.trim()
       const inferredFromDir = flowDirName.split(/[/-]/)[0] || 'autospec'
-      const flowName = normalizeFlowName(rawSlug || inferredFromDir)
+      const flowName = FlowRunModel.normalizeFlowName(rawSlug || inferredFromDir)
 
       const rawStarted = /^started:\s*(\S+)/m.exec(runMd)?.[1]?.trim()
       const runStat = await stat(runMdPath).catch(() => null)

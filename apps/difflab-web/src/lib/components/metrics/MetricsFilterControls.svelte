@@ -13,7 +13,7 @@
     SelectTrigger,
   } from '@cloudvoyant/helical-svelte'
   import { Bot, Check, ChevronDown, Cpu, User, UserCheck, Users } from 'lucide-svelte'
-  import { colorForSeriesKey, formatHarnessLabel } from '$lib/metrics/charts.js'
+  import { colorForSeriesKey, formatHarnessLabel } from '$lib/metrics/view-models.js'
   import { CatalogBadgeIcon } from './charts/index.js'
   import { metricsStyles } from './styles.js'
 

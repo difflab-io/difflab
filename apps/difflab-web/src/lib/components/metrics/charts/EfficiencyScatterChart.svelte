@@ -1,7 +1,7 @@
 <!-- Cross-slice efficiency quadrant scatter comparing spend vs. merged PRs or LOC churn vs. defect rate. -->
 <script lang="ts">
   import { goto } from '$app/navigation'
-  import { fmtCompact, fmtCurrency, fmtInt, SEMANTIC_COLORS } from '$lib/metrics/charts.js'
+  import { fmtCompact, fmtCurrency, fmtInt, SEMANTIC_COLORS } from '$lib/metrics/view-models.js'
   import {
     EFFICIENCY_SCATTER_GEOMETRY,
     type MetricsAnalyticsPresenter,

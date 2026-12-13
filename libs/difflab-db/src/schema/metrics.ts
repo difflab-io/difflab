@@ -143,65 +143,177 @@ export type MetricsCounters = z.infer<typeof metricsCountersSchema>
 /** Persisted `MetricsRollup` row model in PostgreSQL. */
 export type MetricsRollup = z.infer<typeof metricsRollupSchema>
 
+// Constants -------------------------------------------------------------------
+const CANONICAL_FLOW_ALIASES: Readonly<Record<string, string>> = {
+  'auto-plan': 'autoplan',
+  'auto-spec': 'autospec',
+  'auto-review': 'autoreview',
+  'auto-fix': 'autofix',
+  'auto-merge': 'automerge',
+  'auto-blame': 'autoblame',
+}
+
 // API -------------------------------------------------------------------------
-/** Model definition for `FlowRun` records. */
-export const FlowRunModel = defineModel({ schema: flowRunSchema })
+/** Model definition for `FlowRun` records and domain normalization/parsing methods. */
+export const FlowRunModel = defineModel({
+  schema: flowRunSchema,
+  methods: {
+    /** Normalize known hyphenated flow aliases (for example `auto-plan` -> `autoplan`). */
+    normalizeFlowName(raw: string): string {
+      const normalized = raw.trim().toLowerCase()
+      return CANONICAL_FLOW_ALIASES[normalized] ?? normalized
+    },
+    /** Map raw artifact status text (`Completed`, `Blocked`, etc.) to a `FlowRunStatus`. */
+    mapArtifactStatus(raw: string): FlowRunStatus {
+      const normalized = raw.trim().toLowerCase()
+      if (normalized === 'completed' || normalized === 'succeeded' || normalized === 'done') {
+        return 'succeeded'
+      }
+      if (normalized === 'failed' || normalized === 'blocked' || normalized === 'error') {
+        return 'failed'
+      }
+      if (normalized === 'cancelled' || normalized === 'canceled') {
+        return 'cancelled'
+      }
+      return 'running'
+    },
+    /** Safely parse a serialized `flow_runs.metrics_json` string into a plain object. */
+    parseMetricsJson(raw: string | null | undefined): Record<string, unknown> | null {
+      if (!raw) return null
+      try {
+        const parsed: unknown = JSON.parse(raw)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed as Record<string, unknown>
+        }
+        return null
+      } catch {
+        return null
+      }
+    },
+    /** Extract raw harness identifier from `metricsJson` or `attributionJson.contributors`. */
+    extractRawHarness(run: {
+      metricsJson?: string | null
+      attributionJson?: string | null
+    }): string | null {
+      const metrics = FlowRunModel.parseMetricsJson(run.metricsJson)
+      if (typeof metrics?.harness === 'string' && metrics.harness.trim()) {
+        return metrics.harness.trim()
+      }
+      if (typeof metrics?.agent === 'string' && metrics.agent.trim()) {
+        return metrics.agent.trim()
+      }
+      const attribution = FlowRunModel.parseMetricsJson(run.attributionJson)
+      if (Array.isArray(attribution?.contributors)) {
+        for (const entry of attribution.contributors) {
+          if (
+            entry &&
+            typeof entry === 'object' &&
+            typeof (entry as Record<string, unknown>).harness === 'string' &&
+            ((entry as Record<string, unknown>).harness as string).trim()
+          ) {
+            return ((entry as Record<string, unknown>).harness as string).trim()
+          }
+        }
+      }
+      return null
+    },
+    /** Extract deduplicated normalized model names from `metricsJson` and `attributionJson`. */
+    extractModels(run: { metricsJson?: string | null; attributionJson?: string | null }): string[] {
+      const seen = new Set<string>()
+      const result: string[] = []
+      const add = (raw: unknown) => {
+        if (typeof raw !== 'string') return
+        const name = FlowRunModelUsageModel.shortModelName(raw)
+        if (!name || name === 'unrecorded' || seen.has(name)) return
+        seen.add(name)
+        result.push(name)
+      }
 
-/** Model definition for `FlowRunModelUsage` records. */
-export const FlowRunModelUsageModel = defineModel({ schema: flowRunModelUsageSchema })
+      const metrics = FlowRunModel.parseMetricsJson(run.metricsJson)
+      if (Array.isArray(metrics?.models)) {
+        for (const model of metrics.models) add(model)
+      } else if (typeof metrics?.model === 'string') {
+        add(metrics.model)
+      }
 
-/** Model definition for `MetricsRollup` records. */
-export const MetricsRollupModel = defineModel({ schema: metricsRollupSchema })
+      const attribution = FlowRunModel.parseMetricsJson(run.attributionJson)
+      if (Array.isArray(attribution?.contributors)) {
+        for (const entry of attribution.contributors) {
+          if (entry && typeof entry === 'object') {
+            add((entry as Record<string, unknown>).model)
+          }
+        }
+      }
+      return result
+    },
+  },
+})
 
-/** Create an all-zero `MetricsCounters` object. */
-export function emptyMetricsCounters(): MetricsCounters {
-  return {
-    runs: 0,
-    succeeded: 0,
-    failed: 0,
-    cancelled: 0,
-    durationMs: 0,
-    tokensInput: 0,
-    tokensOutput: 0,
-    tokensCached: 0,
-    costUsdMicros: 0,
-    prsMerged: 0,
-    prsAutorun: 0,
-    prsAutomerged: 0,
-    linesAdded: 0,
-    linesDeleted: 0,
-    reviewCyclesSum: 0,
-    reviewCyclesCount: 0,
-    bugsTracked: 0,
-    defectsCaused: 0,
-    custom: {},
-  }
-}
+/** Model definition for `FlowRunModelUsage` records and model-name normalization. */
+export const FlowRunModelUsageModel = defineModel({
+  schema: flowRunModelUsageSchema,
+  methods: {
+    /** Shorten and sanitize provider-prefixed model names for filters, tables, and charts. */
+    shortModelName(model: string): string {
+      const stripped = model
+        .split(/\.\s|\n/)[0]!
+        .replace(/^anthropic\//i, '')
+        .replace(/^google\//i, '')
+        .replace(/^openai\//i, '')
+        .replace(/\s*\((?:low|medium|high|thinking|fast|default)\)\s*$/i, '')
+        .replace(/-(?:low|medium|high)$/i, '')
+        .trim()
+      const slugged = /\s/.test(stripped)
+        ? stripped
+            .toLowerCase()
+            .replace(/[^a-z0-9.]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+        : stripped
+      return slugged
+        .replace(/-20\d{6}$/, '')
+        .replace(/^(claude-(?:opus|sonnet|haiku)-\d+)-(\d+)$/i, '$1.$2')
+    },
+  },
+})
 
-/** Safely parse a serialized `metrics_rollups.counters_json` string. */
-export function parseMetricsCounters(raw: string | null | undefined): MetricsCounters {
-  if (!raw) return emptyMetricsCounters()
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    const result = metricsCountersSchema.safeParse(parsed)
-    return result.success ? result.data : emptyMetricsCounters()
-  } catch {
-    return emptyMetricsCounters()
-  }
-}
-
-/** Safely parse a serialized `flow_runs.metrics_json` string into a plain object. */
-export function parseFlowRunMetrics(
-  raw: string | null | undefined,
-): Record<string, unknown> | null {
-  if (!raw) return null
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>
-    }
-    return null
-  } catch {
-    return null
-  }
-}
+/** Model definition for `MetricsRollup` records and counter bag parsing. */
+export const MetricsRollupModel = defineModel({
+  schema: metricsRollupSchema,
+  methods: {
+    /** Create an all-zero `MetricsCounters` object. */
+    emptyCounters(): MetricsCounters {
+      return {
+        runs: 0,
+        succeeded: 0,
+        failed: 0,
+        cancelled: 0,
+        durationMs: 0,
+        tokensInput: 0,
+        tokensOutput: 0,
+        tokensCached: 0,
+        costUsdMicros: 0,
+        prsMerged: 0,
+        prsAutorun: 0,
+        prsAutomerged: 0,
+        linesAdded: 0,
+        linesDeleted: 0,
+        reviewCyclesSum: 0,
+        reviewCyclesCount: 0,
+        bugsTracked: 0,
+        defectsCaused: 0,
+        custom: {},
+      }
+    },
+    /** Safely parse a serialized `metrics_rollups.counters_json` string. */
+    parseCounters(raw: string | null | undefined): MetricsCounters {
+      if (!raw) return MetricsRollupModel.emptyCounters()
+      try {
+        const parsed: unknown = JSON.parse(raw)
+        const result = metricsCountersSchema.safeParse(parsed)
+        return result.success ? result.data : MetricsRollupModel.emptyCounters()
+      } catch {
+        return MetricsRollupModel.emptyCounters()
+      }
+    },
+  },
+})

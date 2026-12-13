@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDirectory, safeReaddir, safeReadText } from 'utils/fsx'
 import type { DifflabDb } from '../db.js'
 import { LOCAL_ORGANIZATION_ID } from '../schema/common.js'
-import type { FlowRunStatus } from '../schema/metrics.js'
+import { FlowRunModel } from '../schema/metrics.js'
 import type { FlowRunInput } from './metrics-store.js'
 
 // Constants -------------------------------------------------------------------
@@ -35,14 +36,6 @@ const IGNORED_ISSUE_PREFIXES = new Set([
 ])
 const BRANCH_PATTERN = /(?:\*\*Branch:\*\*|\bbranch\s*[:=])\s*["'`]?([a-zA-Z0-9._/-]+)["'`]?/i
 const LOWERCASE_TEAM_ISSUE_PATTERN = /(?:^|[^a-z0-9])((?:diff|clo|hype|read|oh)-\d+)\b/i
-const CANONICAL_FLOW_ALIASES: Readonly<Record<string, string>> = {
-  'auto-plan': 'autoplan',
-  'auto-spec': 'autospec',
-  'auto-review': 'autoreview',
-  'auto-fix': 'autofix',
-  'auto-merge': 'automerge',
-  'auto-blame': 'autoblame',
-}
 
 // Types -----------------------------------------------------------------------
 /** Input to `parseFlowArtifactToRunInput` for converting one historical `FLOW.md` + `logs.txt` pair. */
@@ -67,12 +60,6 @@ export type LocalFlowBackfillResult = {
 }
 
 // API -------------------------------------------------------------------------
-/** Normalize known hyphenated flow aliases (for example `auto-plan` -> `autoplan`). */
-export function normalizeFlowName(raw: string): string {
-  const normalized = raw.trim().toLowerCase()
-  return CANONICAL_FLOW_ALIASES[normalized] ?? normalized
-}
-
 /** Deterministically derive a UUIDv5-shaped ID for a backfilled flow artifact so repeated imports dedupe. */
 export function deterministicBackfillFlowRunId(
   workspaceKey: string,
@@ -91,17 +78,20 @@ export function deterministicBackfillFlowRunId(
   ].join('-')
 }
 
-/** Parse one historical `FLOW.md` (and optional sibling `logs.txt`) into an idempotent `FlowRunInput`. */
+/**
+ * Parse one historical `FLOW.md` (and optional sibling `logs.txt`) into an idempotent `FlowRunInput`.
+ * Note: centralized template/artifact file parsing will move into `libs/difflab-templates` in DIFF-385.
+ */
 export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource): FlowRunInput {
   const id = deterministicBackfillFlowRunId(source.workspaceKey, source.repoSlug, source.slug)
 
   const titleMatch = /^#\s+Flow run:\s*(.+)$/m.exec(source.flowMd)
   const slugFlowName = source.slug.replace(SLUG_DATE_PATTERN, '').split('-')[0] || 'flow'
   const rawFlowName = titleMatch?.[1]?.trim() || slugFlowName
-  const flowName = normalizeFlowName(rawFlowName)
+  const flowName = FlowRunModel.normalizeFlowName(rawFlowName)
 
   const statusMatch = /^-\s+\*\*Status:\*\*\s*(.+)$/m.exec(source.flowMd)
-  const status = mapArtifactStatus(statusMatch?.[1]?.trim() ?? '')
+  const status = FlowRunModel.mapArtifactStatus(statusMatch?.[1]?.trim() ?? '')
 
   const revMatch = /^-\s+\*\*Definition SHA-256:\*\*\s*([0-9a-f]+)/im.exec(source.flowMd)
   const flowRev = revMatch?.[1]?.trim() ?? null
@@ -340,20 +330,6 @@ function extractIssueRef(
   }
   return null
 }
-function mapArtifactStatus(raw: string): FlowRunStatus {
-  const normalized = raw.toLowerCase()
-  if (normalized === 'completed' || normalized === 'succeeded' || normalized === 'done') {
-    return 'succeeded'
-  }
-  if (normalized === 'failed' || normalized === 'blocked' || normalized === 'error') {
-    return 'failed'
-  }
-  if (normalized === 'cancelled' || normalized === 'canceled') {
-    return 'cancelled'
-  }
-  return 'running'
-}
-
 function parseLogTimestamps(logsTxt: string): string[] {
   const result: string[] = []
   for (const line of logsTxt.split(/\r?\n/)) {
@@ -374,29 +350,4 @@ function parseSlugDateIso(slug: string): string | null {
   const [, yy, mm, dd] = match
   const iso = `20${yy}-${mm}-${dd}T12:00:00.000Z`
   return Number.isNaN(Date.parse(iso)) ? null : iso
-}
-
-async function safeReaddir(dirPath: string): Promise<string[]> {
-  try {
-    return await readdir(dirPath)
-  } catch {
-    return []
-  }
-}
-
-async function isDirectory(targetPath: string): Promise<boolean> {
-  try {
-    const s = await stat(targetPath)
-    return s.isDirectory()
-  } catch {
-    return false
-  }
-}
-
-async function safeReadText(filePath: string): Promise<string | null> {
-  try {
-    return await readFile(filePath, 'utf8')
-  } catch {
-    return null
-  }
 }

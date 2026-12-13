@@ -1,5 +1,5 @@
 import { loadDifflabConfig, resolveDifflabPaths } from 'difflab-config'
-import { DifflabDb, estimateModelCostUsdMicros, type ModelPricingCatalogEntry } from 'difflab-db'
+import { DifflabDb, ModelPricingCatalogModel, type ModelPricingCatalogEntry } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
 
 // Constants -------------------------------------------------------------------
@@ -54,7 +54,7 @@ export function parseHarnessUsagePayload(
     const costUsdMicros =
       explicitCostUsdMicros ??
       (model && (tokensInput !== null || tokensOutput !== null)
-        ? estimateModelCostUsdMicros({
+        ? ModelPricingCatalogModel.estimateCostUsdMicros({
             model,
             tokensInput: tokensInput ?? 0,
             tokensOutput: tokensOutput ?? 0,

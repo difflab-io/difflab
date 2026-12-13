@@ -26,6 +26,7 @@
       "import": "./src/logx.ts"
     },
     "./dto": "./src/dto.ts",
+    "./format": "./src/format.ts",
     "./model": "./src/model.ts",
     "./semver": "./src/semver.ts",
     "./fsx": "./src/fsx.ts",

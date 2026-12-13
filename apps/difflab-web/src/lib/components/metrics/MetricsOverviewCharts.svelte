@@ -1,4 +1,4 @@
-<!-- Analytics view composer backed by `MetricsAnalyticsPresenter`, focused per-chart components, and `PaneDrawer`. -->
+<!-- Analytics view composer backed by `MetricsAnalyticsPresenter`, focused per-chart components, and Helical right `Sidebar`. -->
 <script lang="ts">
   import { goto } from '$app/navigation'
   import {
@@ -9,8 +9,9 @@
     SelectItemIndicator,
     SelectItemText,
     SelectTrigger,
+    Sidebar,
+    SidebarProvider,
   } from '@cloudvoyant/helical-svelte'
-  import { PaneDrawer } from '@difflab/ui'
   import {
     Building2,
     Check,
@@ -23,7 +24,7 @@
     UserCheck,
     Workflow,
   } from 'lucide-svelte'
-  import type { SliceDimension } from '$lib/metrics/charts.js'
+  import type { SliceDimension } from '$lib/metrics/view-models.js'
   import { MetricsAnalyticsPresenter } from '$lib/metrics/presenter.svelte.js'
   import type { MetricsApiPayload } from '$lib/server/api/services/metrics/index.js'
   import {
@@ -213,61 +214,72 @@
   </div>
 </div>
 
-<!-- Scrollable Analytics Canvas with non-blocking Linear-style right drawer -->
-<PaneDrawer
-  open={Boolean(presenter.selectedWorkItem)}
-  ariaLabel={presenter.selectedWorkItem
-    ? `Work item ${presenter.selectedWorkItem.displayRef}`
-    : 'Work item detail'}
-  contentClass="p-6"
-  onClose={() => (presenter.selectedWorkItem = null)}
->
-  <div class={metricsStyles.pageContent}>
-    <div class={metricsStyles.chartsGrid}>
-      <FlowsOverTimeChart {presenter} />
-      <PrsMergedChart {presenter} />
-      <SpendTokensChart {presenter} />
-      <LaborSavedChart {presenter} />
-      <LocChangedChart {presenter} />
-      <DefectRateChart {presenter} />
+<!-- Scrollable Analytics Canvas with Helical nested right Sidebar -->
+<div class="relative flex min-h-0 flex-1 overflow-hidden">
+  <div class="min-w-0 flex-1 overflow-y-auto p-6">
+    <div class={metricsStyles.pageContent}>
+      <div class={metricsStyles.chartsGrid}>
+        <FlowsOverTimeChart {presenter} />
+        <PrsMergedChart {presenter} />
+        <SpendTokensChart {presenter} />
+        <LaborSavedChart {presenter} />
+        <LocChangedChart {presenter} />
+        <DefectRateChart {presenter} />
+      </div>
+
+      <WorkItemsCharts
+        summary={presenter.workItemsSummary}
+        sliceBy={presenter.effectiveSliceBy}
+        hoveredSeries={presenter.hoveredSeries}
+        onHoverSeries={(key) => (presenter.hoveredSeries = key)}
+        onSelectItem={(item) => (presenter.selectedWorkItem = item)}
+      />
+
+      <EfficiencyScatterChart {presenter} />
+
+      <ModelSpendPanel
+        runs={presenter.enrichedRuns}
+        sliceBy={presenter.effectiveSliceBy}
+        onSelectSlice={(sliceKey) => {
+          const found = presenter.children.find((c) => c.key === sliceKey)
+          if (found) {
+            const href = presenter.childHref(found)
+            if (href) void goto(href)
+          }
+        }}
+      />
+
+      <SliceBreakdownTable {presenter} />
     </div>
-
-    <WorkItemsCharts
-      summary={presenter.workItemsSummary}
-      sliceBy={presenter.effectiveSliceBy}
-      hoveredSeries={presenter.hoveredSeries}
-      onHoverSeries={(key) => (presenter.hoveredSeries = key)}
-      onSelectItem={(item) => (presenter.selectedWorkItem = item)}
-    />
-
-    <EfficiencyScatterChart {presenter} />
-
-    <ModelSpendPanel
-      runs={presenter.enrichedRuns}
-      sliceBy={presenter.effectiveSliceBy}
-      onSelectSlice={(sliceKey) => {
-        const found = presenter.children.find((c) => c.key === sliceKey)
-        if (found) {
-          const href = presenter.childHref(found)
-          if (href) void goto(href)
-        }
-      }}
-    />
-
-    <SliceBreakdownTable {presenter} />
   </div>
 
-  {#snippet drawer()}
-    <WorkItemDetailDrawer
-      item={presenter.selectedWorkItem}
-      {owner}
-      {fromDate}
-      {toDate}
-      granularity={metrics.granularity}
-      onClose={() => (presenter.selectedWorkItem = null)}
-    />
-  {/snippet}
-</PaneDrawer>
+  <SidebarProvider
+    open={Boolean(presenter.selectedWorkItem)}
+    onOpenChange={(open) => {
+      if (!open) presenter.selectedWorkItem = null
+    }}
+    style="--sidebar-width: 28rem;"
+    class="h-full min-h-0 w-auto"
+  >
+    <Sidebar
+      collapsible="offcanvas"
+      side="right"
+      aria-label={presenter.selectedWorkItem
+        ? `Work item ${presenter.selectedWorkItem.displayRef}`
+        : 'Work item detail'}
+      class="absolute inset-y-0 h-full bg-card"
+    >
+      <WorkItemDetailDrawer
+        item={presenter.selectedWorkItem}
+        {owner}
+        {fromDate}
+        {toDate}
+        granularity={metrics.granularity}
+        onClose={() => (presenter.selectedWorkItem = null)}
+      />
+    </Sidebar>
+  </SidebarProvider>
+</div>
 
 <!-- Docked Bottom Legend Toolbar (stays pinned while scrolling charts) -->
 {#if presenter.effectiveSeriesMode === 'children' && presenter.children.length > 0}

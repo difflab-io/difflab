@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { Kysely, Transaction } from 'kysely'
-import { parseAttributionPayload, type AttributionPayload } from '../schema/attribution.js'
+import { AttributionModel, type AttributionPayload } from '../schema/attribution.js'
 import type { DifflabDatabase } from '../schema/index.js'
 import {
-  emptyMetricsCounters,
-  parseFlowRunMetrics,
-  parseMetricsCounters,
+  FlowRunModel,
+  MetricsRollupModel,
   type FlowRun,
   type MetricsCounters,
   type StoredRollupGranularity,
@@ -113,7 +112,7 @@ export class PostgresMetricsStore implements MetricsStore {
   /** Atomically increment merged-PR delivery counters in `(week, month)` rollups. */
   async recordMergedPr(organizationId: string, event: MergedPrMetricEvent): Promise<void> {
     const now = new Date().toISOString()
-    const delta = emptyMetricsCounters()
+    const delta = MetricsRollupModel.emptyCounters()
     delta.prsMerged = 1
     delta.prsAutorun = event.hadAutorun ? 1 : 0
     delta.prsAutomerged = event.autoMerged ? 1 : 0
@@ -140,7 +139,7 @@ export class PostgresMetricsStore implements MetricsStore {
   /** Atomically increment `bugsTracked` in `(week, month)` rollups. */
   async recordBugEvent(organizationId: string, event: BugMetricEvent): Promise<void> {
     const now = new Date().toISOString()
-    const delta = emptyMetricsCounters()
+    const delta = MetricsRollupModel.emptyCounters()
     delta.bugsTracked = 1
 
     const slices = expandRollupSlices({
@@ -159,7 +158,7 @@ export class PostgresMetricsStore implements MetricsStore {
   /** Apply an atomic `+1` or `-1` `defectsCaused` delta to an originating `(week, month)` bucket. */
   async applyDefectDelta(organizationId: string, input: DefectBucketDelta): Promise<void> {
     const now = new Date().toISOString()
-    const delta = emptyMetricsCounters()
+    const delta = MetricsRollupModel.emptyCounters()
     delta.defectsCaused = input.delta
 
     const slices = expandRollupSlices({
@@ -219,7 +218,7 @@ export class PostgresMetricsStore implements MetricsStore {
       const nextHumanContribution =
         input.humanContribution !== undefined ? input.humanContribution : existing.humanContribution
 
-      const priorPayload: AttributionPayload = parseAttributionPayload(
+      const priorPayload: AttributionPayload = AttributionModel.parseJson(
         existing.attributionJson,
       ) ?? {
         contributors: [],
@@ -295,7 +294,7 @@ export class PostgresMetricsStore implements MetricsStore {
 
       // If dismissing an autoblame defect, decrement defectsCaused on the blamed run's originating bucket.
       if (input.dismissedDefect && !priorPayload.override?.dismissedDefect) {
-        const runMetrics = parseFlowRunMetrics(existing.metricsJson)
+        const runMetrics = FlowRunModel.parseMetricsJson(existing.metricsJson)
         const blamedRunId =
           typeof runMetrics?.blamedFlowRunId === 'string' ? runMetrics.blamedFlowRunId : null
         if (blamedRunId) {
@@ -306,7 +305,7 @@ export class PostgresMetricsStore implements MetricsStore {
             .where('id', '=', blamedRunId)
             .executeTakeFirst()
           if (blamedRun) {
-            const dec = emptyMetricsCounters()
+            const dec = MetricsRollupModel.emptyCounters()
             dec.defectsCaused = -1
             const blamedSlices = expandRollupSlices({
               workspaceId: blamedRun.workspaceId,
@@ -368,10 +367,10 @@ export class PostgresMetricsStore implements MetricsStore {
 
     const bucketMap = new Map<string, MetricsCounters>()
     for (const row of rows) {
-      const counters = parseMetricsCounters(row.countersJson)
+      const counters = MetricsRollupModel.parseCounters(row.countersJson)
       const bucketKey =
         query.granularity === 'year' ? toUtcYearStart(row.bucketStart) : row.bucketStart
-      const existing = bucketMap.get(bucketKey) ?? emptyMetricsCounters()
+      const existing = bucketMap.get(bucketKey) ?? MetricsRollupModel.emptyCounters()
       bucketMap.set(bucketKey, applyMetricsDelta(existing, counters))
     }
 
@@ -409,8 +408,11 @@ export class PostgresMetricsStore implements MetricsStore {
     const flowMap = new Map<string, MetricsCounters>()
     for (const row of flowRows) {
       if (!row.flowName) continue
-      const existing = flowMap.get(row.flowName) ?? emptyMetricsCounters()
-      flowMap.set(row.flowName, applyMetricsDelta(existing, parseMetricsCounters(row.countersJson)))
+      const existing = flowMap.get(row.flowName) ?? MetricsRollupModel.emptyCounters()
+      flowMap.set(
+        row.flowName,
+        applyMetricsDelta(existing, MetricsRollupModel.parseCounters(row.countersJson)),
+      )
     }
     const byFlow: FlowSummaryPoint[] = [...flowMap.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
@@ -581,7 +583,10 @@ async function applyDeltaToBuckets(
         .executeTakeFirst()
 
       if (existing) {
-        const nextCounters = applyMetricsDelta(parseMetricsCounters(existing.countersJson), delta)
+        const nextCounters = applyMetricsDelta(
+          MetricsRollupModel.parseCounters(existing.countersJson),
+          delta,
+        )
         await trx
           .updateTable('metrics_rollups')
           .set({
@@ -591,7 +596,7 @@ async function applyDeltaToBuckets(
           .where('id', '=', existing.id)
           .execute()
       } else {
-        const initialCounters = applyMetricsDelta(emptyMetricsCounters(), delta)
+        const initialCounters = applyMetricsDelta(MetricsRollupModel.emptyCounters(), delta)
         await trx
           .insertInto('metrics_rollups')
           .values({

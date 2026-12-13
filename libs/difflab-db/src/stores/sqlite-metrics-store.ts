@@ -3,7 +3,7 @@ import type { Kysely } from 'kysely'
 import { LOCAL_ORGANIZATION_ID } from '../schema/common.js'
 import type { CoreDatabase, DifflabDatabase } from '../schema/index.js'
 import {
-  parseFlowRunMetrics,
+  FlowRunModel,
   type FlowRun,
   type FlowRunModelUsage,
   type FlowRunModelUsageInput,
@@ -172,7 +172,7 @@ export class SqliteMetricsStore implements MetricsStore {
     const existing = await this.getFlowRunById(LOCAL_ORGANIZATION_ID, input.flowRunId)
     if (!existing) return null
 
-    const currentMetrics = parseFlowRunMetrics(existing.metricsJson) ?? {}
+    const currentMetrics = FlowRunModel.parseMetricsJson(existing.metricsJson) ?? {}
     const phases = Array.isArray(currentMetrics.phases) ? [...currentMetrics.phases] : []
     phases.push({
       phaseName: input.phaseName,
@@ -211,7 +211,7 @@ export class SqliteMetricsStore implements MetricsStore {
     const mergedMetrics: Record<string, unknown> | null =
       input.metricsJson || existing.metricsJson
         ? {
-            ...(parseFlowRunMetrics(existing.metricsJson) ?? {}),
+            ...(FlowRunModel.parseMetricsJson(existing.metricsJson) ?? {}),
             ...(input.metricsJson ?? {}),
           }
         : null

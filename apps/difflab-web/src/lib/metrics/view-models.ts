@@ -1,5 +1,15 @@
 import type { FlowRun, FlowRunModelUsage, MetricsBucketPoint, MetricsGranularity } from 'difflab-db'
 import {
+  fmtCompact,
+  fmtCurrency,
+  fmtInt,
+  formatDurationMs,
+  formatRelativeAge,
+  median,
+  niceMax,
+  quantile,
+} from 'utils/client'
+import {
   extractRunHarness,
   extractRunModels,
   formatHarnessLabel,
@@ -8,7 +18,19 @@ import {
   shortModelName,
 } from '$lib/metrics/identity.js'
 
-export { formatHarnessLabel, normalizeHarnessName, shortModelName }
+export {
+  fmtCompact,
+  fmtCurrency,
+  fmtInt,
+  formatDurationMs,
+  formatHarnessLabel,
+  formatRelativeAge,
+  median,
+  niceMax,
+  normalizeHarnessName,
+  quantile,
+  shortModelName,
+}
 
 // Constants -------------------------------------------------------------------
 /** Stable categorical palette + slate "Other" slot (avoids semantic emerald/rose). */
@@ -342,30 +364,6 @@ export function computeDiffBlocks(added: number, deleted: number, total = 5): Di
   return { green, red, muted: Math.max(0, total - green - red) }
 }
 
-/** Format compact numbers (`1.2k`, `389.2k`, `1.4M`). */
-export function fmtCompact(n: number): string {
-  const abs = Math.abs(n)
-  if (abs >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`
-  if (abs >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (abs >= 1_000) return `${(n / 1_000).toFixed(1)}k`
-  return String(Math.round(n))
-}
-
-/** Format currency cleanly (`$2,198`, `$42.50`, `$0`). */
-export function fmtCurrency(usd: number): string {
-  if (usd >= 1000) {
-    return `$${Math.round(usd).toLocaleString('en-US')}`
-  }
-  if (usd >= 10) return `$${usd.toFixed(0)}`
-  if (usd > 0) return `$${usd.toFixed(2)}`
-  return '$0'
-}
-
-/** Format integer with commas (`389,197`). */
-export function fmtInt(n: number): string {
-  return Math.round(n).toLocaleString('en-US')
-}
-
 /** Format a bucket start date (`2026-11-01`) as a compact axis label (`Nov`, `Nov 02`, `2026`). */
 export function fmtBucketLabel(bucketStart: string, granularity: MetricsGranularity): string {
   const [y, m, d] = bucketStart.split('-')
@@ -389,34 +387,11 @@ export function fmtBucketLabel(bucketStart: string, granularity: MetricsGranular
   return `${mon} ${d ?? ''}`
 }
 
-/** Compute a clean upper bound for an axis domain. */
-export function niceMax(rawMax: number): number {
-  if (rawMax <= 0) return 1
-  const exp = Math.floor(Math.log10(rawMax))
-  const mag = 10 ** exp
-  const norm = rawMax / mag
-  if (norm <= 1) return mag
-  if (norm <= 1.5) return 1.5 * mag
-  if (norm <= 2) return 2 * mag
-  if (norm <= 2.5) return 2.5 * mag
-  if (norm <= 5) return 5 * mag
-  return 10 * mag
-}
-
 /** Generate evenly spaced Y-axis ticks from `0` to `max`. */
 export function buildTicks(max: number, count = 4): number[] {
   const safeMax = niceMax(max)
   const step = safeMax / count
   return Array.from({ length: count + 1 }, (_, i) => i * step)
-}
-
-/** Compute median of a numeric array (used for quadrant crosshairs). */
-export function median(values: readonly number[]): number {
-  if (values.length === 0) return 0
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  if (sorted.length % 2 === 1) return sorted[mid] ?? 0
-  return ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
 }
 
 /** Build a lightweight inline SVG polyline path for a sparkline. */
@@ -834,29 +809,6 @@ export function buildChildSeries(
   return [...top, finalize(other)]
 }
 
-/** Format milliseconds as a compact human duration (`12m`, `1h 04m`, `42s`). */
-export function formatDurationMs(ms: number): string {
-  if (ms <= 0) return '—'
-  const sec = Math.round(ms / 1000)
-  const hr = Math.floor(sec / 3600)
-  const min = Math.floor((sec % 3600) / 60)
-  const rem = sec % 60
-  if (hr > 0) return `${hr}h ${min}m`
-  return min > 0 ? `${min}m ${rem}s` : `${rem}s`
-}
-
-/** Compute quantile `q` (`0..1`) of a numeric array using linear interpolation. */
-export function quantile(values: readonly number[], q: number): number {
-  if (values.length === 0) return 0
-  const sorted = [...values].sort((a, b) => a - b)
-  if (sorted.length === 1) return sorted[0] ?? 0
-  const pos = Math.max(0, Math.min(1, q)) * (sorted.length - 1)
-  const lo = Math.floor(pos)
-  const hi = Math.ceil(pos)
-  const frac = pos - lo
-  return (sorted[lo] ?? 0) * (1 - frac) + (sorted[hi] ?? 0) * frac
-}
-
 /** Parse raw `FlowRun` rows (plus optional `flow_run_model_usage` rows) into UI-ready `EnrichedFlowRun` items. */
 export function enrichFlowRuns(
   runs: readonly FlowRun[],
@@ -1222,20 +1174,6 @@ export function buildModelSpendBreakdown(
       bySlice,
     }
   })
-}
-
-/** Format an ISO timestamp as compact relative age (`3h ago`, `4d ago`, `Nov 12`). */
-export function formatRelativeAge(iso: string): string {
-  const ts = Date.parse(iso)
-  if (Number.isNaN(ts)) return iso.slice(0, 10)
-  const diffMs = Math.max(0, Date.now() - ts)
-  const mins = Math.floor(diffMs / 60_000)
-  if (mins < 60) return `${Math.max(1, mins)}m ago`
-  const hrs = Math.floor(mins / 60)
-  if (hrs < 48) return `${hrs}h ago`
-  const days = Math.floor(hrs / 24)
-  if (days < 30) return `${days}d ago`
-  return iso.slice(0, 10)
 }
 
 /**

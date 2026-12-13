@@ -1,6 +1,11 @@
 <!-- Work-item ROI quadrant scatter plotting total LLM spend against net or churn LOC with P75/P25 crosshairs. -->
 <script lang="ts">
-  import { fmtCompact, fmtCurrency, SEMANTIC_COLORS, type WorkItem } from '$lib/metrics/charts.js'
+  import {
+    fmtCompact,
+    fmtCurrency,
+    SEMANTIC_COLORS,
+    type WorkItem,
+  } from '$lib/metrics/view-models.js'
   import {
     ROI_QUADRANT_GEOMETRY,
     type MetricsWorkChartsPresenter,

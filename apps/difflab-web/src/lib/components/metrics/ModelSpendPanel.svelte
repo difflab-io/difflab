@@ -11,7 +11,7 @@
     fmtCurrency,
     type EnrichedFlowRun,
     type SliceDimension,
-  } from '$lib/metrics/charts.js'
+  } from '$lib/metrics/view-models.js'
   import { metricsStyles } from './styles.js'
 
   type SortCol = 'model' | 'runs' | 'tokens' | 'costUsd' | 'avgCostPerRun' | 'sharePct'

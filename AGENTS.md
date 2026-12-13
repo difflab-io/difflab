@@ -21,7 +21,8 @@
 - Expose browser-safe `libs/utils` entry points under `src/client/` (`utils/client` and `utils/client/gitx`) as pure re-exports of internal runtime-agnostic modules (also re-exported by `utils/gitx`) so client bundles never import `node:*` built-ins without duplicating modules.
 - Keep CLI command handlers (`src/commands/*.ts`) thin by delegating domain workflows (such as auth, sync, and workspace operations) to dedicated service modules with injected dependencies.
 - Split SvelteKit server loaders under `apps/difflab-web/src/lib/server/` by domain (such as `workspace/`, `artifacts/`, and `auth/`) rather than combining unrelated loaders in one module.
-- Place backend API services under `apps/difflab-web/src/lib/server/api/services/` (sliced by domain alongside DTOs and routes), and colocate frontend view-model and presenter services under `apps/difflab-web/src/lib/<domain>/`.
+- Place backend API services under `apps/difflab-web/src/lib/server/api/services/` (sliced by domain alongside DTOs and routes), and colocate frontend `presenter.svelte.ts`, `view-models.ts`, and feature types directly under `apps/difflab-web/src/lib/<domain>/`.
+- Keep DB-backed catalog and table queries in `libs/difflab-db/src/queries/`, persistence stores in `src/stores/`, and domain orchestration in services; avoid standalone store helper modules for catalog data that belongs in DB queries or model methods.
 - [Proposed] Store evolving catalog and metadata registries (such as bot principals, harnesses, model pricing tables, and provider icons) in database-seeded tables rather than hardcoded TypeScript arrays.
 - [Proposed] Avoid pass-through CLI command wrappers when `cli.ts` can invoke a service directly or register Commander subcommands from the command module.
 
@@ -64,7 +65,7 @@
 - Never use dynamic `await import(...)` unless lazy loading is strictly required; use static top-level ES imports.
 - [Proposed] Name each package's base error class after the package (for example `DifflabConfigError`, `DifflabClientError`, `DifflabDbError`) and derive package-specific errors from it.
 - [Proposed] Prefer class-based APIs with static factories such as `withOptions(...)` or `open(...)` over large sets of standalone module functions, and keep transport clients decoupled from daemon or process lifecycle.
-- Define persisted domain models with Zod schemas and `defineModel(...)` (`utils/model`) so Kysely owns table row types directly (via `CamelCasePlugin`) without row-to-entity translation layers; keep wire-to-model mapping exclusively in DTOs. Prefer domain names such as `git-remotes` over `repositories` to avoid confusion with data-access repositories.
+- Define persisted domain models with Zod schemas and `defineModel({ schema, methods })` (`utils/model`) so Kysely owns table row types directly (via `CamelCasePlugin`) without row-to-entity translation layers; uniformly colocate domain transformations, normalization, and serialized-column parsing as methods on models (`defineModel`) or DTO mappers (`defineDTO` from `utils/dto`) rather than scattering standalone helper functions. Prefer domain names such as `git-remotes` over `repositories` to avoid confusion with data-access repositories.
 
 ### Svelte and UI
 
@@ -73,7 +74,7 @@
 - Reserve `shell` naming strictly for `AppShell`; name feature container classes `page` (or compose Helical UI layout primitives).
 - [Proposed] Give each chart its own focused component with a concise explanation and typed view model instead of combining multiple charts into one monolithic component.
 - Use `lucide-svelte` (matching `@cloudvoyant/helical-svelte`) for standard UI icons rather than hand-written inline `<svg>` markup, and extract custom brand or domain SVGs into dedicated icon components.
-- Prefer composable UI primitives in `libs/ui` (`InboxLayout`, `InboxList`, `InboxListToolbar`, `InboxListItem`, `InboxDetail`, `InboxContentToolbar`, `WidgetMenu`, `WidgetContent`, `WidgetService`) and `@cloudvoyant/helical-svelte` layout primitives (`Col`, `Row`, `VStack`, `HStack`), and compose feature-specific components under `apps/difflab-web/src/lib/components/<feature>/` directly in routes rather than monolithic generic wrappers.
+- Prefer `@cloudvoyant/helical-svelte` layout and navigation primitives (including nested `<SidebarProvider>` + `<Sidebar side="right" collapsible="offcanvas">` for right detail panels, plus `Col`, `Row`, `VStack`, `HStack`) and composable UI primitives in `libs/ui` (`InboxLayout`, `InboxList`, `InboxListToolbar`, `InboxListItem`, `InboxDetail`, `InboxContentToolbar`, `WidgetMenu`, `WidgetContent`, `WidgetService`) rather than introducing custom wrapper primitives or monolithic feature wrappers; compose feature-specific components under `apps/difflab-web/src/lib/components/<feature>/`.
 
 ## Testing
 

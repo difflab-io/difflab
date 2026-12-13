@@ -22,7 +22,7 @@ import {
   type WorkItemChurnBand,
   type WorkItemGroupBy,
   type WorkItemsSummary,
-} from './charts.js'
+} from './view-models.js'
 import { hydrateIdentityCatalog } from './identity.js'
 
 // Constants -------------------------------------------------------------------

@@ -7,7 +7,7 @@
     fmtCompact,
     fmtInt,
     SEMANTIC_COLORS,
-  } from '$lib/metrics/charts.js'
+  } from '$lib/metrics/view-models.js'
   import {
     dateAnchor,
     HERO_CHART_GEOMETRY,

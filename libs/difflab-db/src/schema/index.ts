@@ -68,6 +68,7 @@ export {
   type ArtifactRow,
 } from './artifact.js'
 export {
+  AttributionModel,
   attributionContributorSchema,
   attributionOverrideAuditSchema,
   attributionPayloadSchema,
@@ -79,7 +80,6 @@ export {
   externalIdentityProviderSchema,
   humanContributionSchema,
   ownerTypeSchema,
-  parseAttributionPayload,
   UserExternalIdentityModel,
   userExternalIdentitySchema,
   type AttributionContributor,
@@ -107,7 +107,6 @@ export {
   ModelPricingCatalogModel,
   modelPricingCatalogEntrySchema,
   modelPricingCatalogRowSchema,
-  parseCatalogAliases,
   type AgentCatalogEntry,
   type AgentCatalogRow,
   type HarnessCatalogEntry,
@@ -115,9 +114,9 @@ export {
   type MetricsCatalogSnapshot,
   type ModelPricingCatalogEntry,
   type ModelPricingCatalogRow,
+  type ModelPricingRate,
 } from './catalog.js'
 export {
-  emptyMetricsCounters,
   FlowRunModel,
   FlowRunModelUsageModel,
   flowRunModelUsageInputSchema,
@@ -128,8 +127,6 @@ export {
   metricsGranularitySchema,
   MetricsRollupModel,
   metricsRollupSchema,
-  parseFlowRunMetrics,
-  parseMetricsCounters,
   rollupExecutorFilterSchema,
   storedRollupGranularitySchema,
   type FlowRun,

@@ -1,6 +1,6 @@
 <!-- Composes the three work-item scatter/distribution charts backed by `MetricsWorkChartsPresenter`. -->
 <script lang="ts">
-  import type { SliceDimension, WorkItem, WorkItemsSummary } from '$lib/metrics/charts.js'
+  import type { SliceDimension, WorkItem, WorkItemsSummary } from '$lib/metrics/view-models.js'
   import { MetricsWorkChartsPresenter } from '$lib/metrics/presenter.svelte.js'
   import { ChurnCostBandsChart, RoiQuadrantChart, WorkItemSpendStripChart } from './charts/index.js'
 

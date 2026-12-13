@@ -7,10 +7,9 @@ import { loadDifflabConfig } from 'difflab-config'
 import {
   backfillLocalFlowRuns,
   DifflabDb,
-  estimateModelCostUsdMicros,
+  FlowRunModel,
   LOCAL_ORGANIZATION_ID,
-  normalizeFlowName,
-  resolveModelPricing,
+  ModelPricingCatalogModel,
 } from 'difflab-db'
 import { normalizeHarnessName, shortModelName } from '../src/lib/metrics/identity.js'
 
@@ -364,7 +363,7 @@ async function main(): Promise<void> {
         }
       }
 
-      const normalizedFlow = normalizeFlowName(row.flow_name)
+      const normalizedFlow = FlowRunModel.normalizeFlowName(row.flow_name)
       const classified = classifyLocalFlowRun({
         flowName: normalizedFlow,
         workspaceKey: row.workspace_key,
@@ -427,7 +426,7 @@ function addUsage(
   const estCost =
     costOverrideMicros !== undefined && costOverrideMicros !== null
       ? costOverrideMicros
-      : (estimateModelCostUsdMicros({
+      : (ModelPricingCatalogModel.estimateCostUsdMicros({
           model,
           tokensInput,
           tokensOutput,
@@ -1020,7 +1019,7 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
             obj.content,
           )
           const candidate = sel?.[1] ? sanitizeModelName(sel[1]) : null
-          if (candidate && resolveModelPricing(candidate)) {
+          if (candidate && ModelPricingCatalogModel.resolveRate(candidate)) {
             activeModel = candidate
           }
           hints.push(...extractHints(obj.content))

@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { DifflabDb, parseFlowRunMetrics } from 'difflab-db'
+import { DifflabDb, FlowRunModel } from 'difflab-db'
 import { buildHarnessHookDescriptor } from './harness-hooks.js'
 import { parseHarnessUsagePayload, runMetricsHook, SUPPORTED_HARNESSES } from './metrics-hook.js'
 
@@ -65,7 +65,7 @@ describe('given difflab metrics hook and harness hook descriptors', () => {
       expect(row?.tokensOutput).toBe(3400)
       expect(row?.tokensCached).toBe(5000)
       expect(row?.costUsdMicros).toBe(42000)
-      const parsed = parseFlowRunMetrics(row?.metricsJson)
+      const parsed = FlowRunModel.parseMetricsJson(row?.metricsJson)
       expect(parsed?.currentStep).toBe(2)
       expect(parsed?.totalSteps).toBe(4)
     } finally {

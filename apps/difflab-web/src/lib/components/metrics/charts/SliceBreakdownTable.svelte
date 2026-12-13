@@ -5,7 +5,7 @@
     computeDiffBlocks,
     fmtCompact,
     fmtCurrency,
-  } from '$lib/metrics/charts.js'
+  } from '$lib/metrics/view-models.js'
   import type { MetricsAnalyticsPresenter } from '$lib/metrics/presenter.svelte.js'
   import { metricsStyles } from '../styles.js'
   import CatalogBadgeIcon from './CatalogBadgeIcon.svelte'

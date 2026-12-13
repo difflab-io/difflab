@@ -5,8 +5,8 @@ import type {
   OwnerType,
 } from '../schema/attribution.js'
 import {
-  emptyMetricsCounters,
-  parseFlowRunMetrics,
+  FlowRunModel,
+  MetricsRollupModel,
   type FlowRun,
   type FlowRunModelUsage,
   type FlowRunModelUsageInput,
@@ -253,7 +253,7 @@ export function flowRunToDelta(
   >,
   sign: 1 | -1 = 1,
 ): MetricsCounters {
-  const delta = emptyMetricsCounters()
+  const delta = MetricsRollupModel.emptyCounters()
   delta.runs = sign
   if (run.status === 'succeeded') delta.succeeded = sign
   else if (run.status === 'failed') delta.failed = sign
@@ -266,7 +266,9 @@ export function flowRunToDelta(
   delta.costUsdMicros = sign * (run.costUsdMicros ?? 0)
 
   const parsedMetrics =
-    typeof run.metricsJson === 'string' ? parseFlowRunMetrics(run.metricsJson) : run.metricsJson
+    typeof run.metricsJson === 'string'
+      ? FlowRunModel.parseMetricsJson(run.metricsJson)
+      : run.metricsJson
   const custom = extractCustomDeltas(parsedMetrics)
   for (const [key, value] of Object.entries(custom)) {
     if (key === 'prsMerged') delta.prsMerged = sign * value
@@ -324,7 +326,7 @@ export function applyMetricsDelta(
 
 /** Sum multiple `MetricsCounters` bags (used for yearly aggregation and local reduction). */
 export function mergeMetricsCounters(items: readonly MetricsCounters[]): MetricsCounters {
-  let acc = emptyMetricsCounters()
+  let acc = MetricsRollupModel.emptyCounters()
   for (const item of items) {
     acc = applyMetricsDelta(acc, item)
   }
@@ -428,7 +430,7 @@ export function reduceFlowRuns(
 ): MetricsQueryResult {
   const bucketMap = new Map<string, MetricsCounters>()
   const flowMap = new Map<string, MetricsCounters>()
-  let totals = emptyMetricsCounters()
+  let totals = MetricsRollupModel.emptyCounters()
 
   for (const run of runs) {
     const delta = flowRunToDelta(run, 1)
@@ -442,10 +444,10 @@ export function reduceFlowRuns(
           ? toUtcMonthStart(ts)
           : toUtcYearStart(toUtcMonthStart(ts))
 
-    const existingBucket = bucketMap.get(bucketKey) ?? emptyMetricsCounters()
+    const existingBucket = bucketMap.get(bucketKey) ?? MetricsRollupModel.emptyCounters()
     bucketMap.set(bucketKey, applyMetricsDelta(existingBucket, delta))
 
-    const existingFlow = flowMap.get(run.flowName) ?? emptyMetricsCounters()
+    const existingFlow = flowMap.get(run.flowName) ?? MetricsRollupModel.emptyCounters()
     flowMap.set(run.flowName, applyMetricsDelta(existingFlow, delta))
   }
 

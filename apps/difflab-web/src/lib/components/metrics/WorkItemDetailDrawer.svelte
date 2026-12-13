@@ -21,7 +21,7 @@
     formatHarnessLabel,
     shortModelName,
     type WorkItem,
-  } from '$lib/metrics/charts.js'
+  } from '$lib/metrics/view-models.js'
   import {
     buildFlowCostBreakdown,
     buildWorkItemMarkdownSummary,
@@ -43,6 +43,12 @@
 
   let expandedRunIds = $state<Record<string, boolean>>({})
   let copiedSummary = $state(false)
+
+  function handleWindowKeydown(event: KeyboardEvent) {
+    if (item && event.key === 'Escape') {
+      onClose()
+    }
+  }
 
   $effect(() => {
     // Reset inline expansion whenever switching to a different work item
@@ -78,6 +84,8 @@
     URL.revokeObjectURL(url)
   }
 </script>
+
+<svelte:window onkeydown={handleWindowKeydown} />
 
 {#if item}
   {@const diff = computeDiffBlocks(item.linesAdded, item.linesDeleted, 5)}

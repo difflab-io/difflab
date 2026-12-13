@@ -1,4 +1,5 @@
-import type { AgentCatalogEntry, HarnessCatalogEntry } from 'difflab-db'
+import type { AgentCatalogEntry, HarnessCatalogEntry } from 'difflab-db/schema/catalog'
+import { FlowRunModel, FlowRunModelUsageModel } from 'difflab-db/schema/metrics'
 
 // Types -----------------------------------------------------------------------
 /** Minimal flow run shape needed to extract normalized harness and model attribution. */
@@ -114,86 +115,16 @@ export function resolveAgentMeta(slug: string): CatalogBadgeMeta {
   }
 }
 
-/** Shorten and sanitize provider-prefixed model names for compact filters, tables, and badges. */
-export function shortModelName(model: string): string {
-  const stripped = model
-    .split(/\.\s|\n/)[0]!
-    .replace(/^anthropic\//i, '')
-    .replace(/^google\//i, '')
-    .replace(/^openai\//i, '')
-    .replace(/\s*\((?:low|medium|high|thinking|fast|default)\)\s*$/i, '')
-    .replace(/-(?:low|medium|high)$/i, '')
-    .trim()
-  const slugged = /\s/.test(stripped)
-    ? stripped
-        .toLowerCase()
-        .replace(/[^a-z0-9.]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-    : stripped
-  return slugged
-    .replace(/-20\d{6}$/, '')
-    .replace(/^(claude-(?:opus|sonnet|haiku)-\d+)-(\d+)$/i, '$1.$2')
-}
+/** Shorten and sanitize provider-prefixed model names via `FlowRunModelUsageModel.shortModelName`. */
+export const shortModelName = FlowRunModelUsageModel.shortModelName
 
 /** Extract the canonical harness slug from `metricsJson` or `attributionJson.contributors`. */
 export function extractRunHarness(run: RunIdentitySource): string | null {
-  const metrics = parseJsonObject(run.metricsJson)
-  const fromMetrics =
-    typeof metrics.harness === 'string'
-      ? normalizeHarnessName(metrics.harness)
-      : typeof metrics.agent === 'string'
-        ? normalizeHarnessName(metrics.agent)
-        : null
-  if (fromMetrics) return fromMetrics
-
-  const attribution = parseJsonObject(run.attributionJson)
-  if (Array.isArray(attribution.contributors)) {
-    for (const entry of attribution.contributors) {
-      if (
-        entry &&
-        typeof entry === 'object' &&
-        typeof (entry as Record<string, unknown>).harness === 'string'
-      ) {
-        const normalized = normalizeHarnessName(
-          (entry as Record<string, unknown>).harness as string,
-        )
-        if (normalized) return normalized
-      }
-    }
-  }
-  return null
+  return normalizeHarnessName(FlowRunModel.extractRawHarness(run))
 }
 
-/** Extract deduplicated normalized model names from `metricsJson` and `attributionJson.contributors`. */
-export function extractRunModels(run: RunIdentitySource): string[] {
-  const seen = new Set<string>()
-  const result: string[] = []
-  const add = (raw: unknown) => {
-    if (typeof raw !== 'string') return
-    const name = shortModelName(raw)
-    if (!name || name === 'unrecorded' || seen.has(name)) return
-    seen.add(name)
-    result.push(name)
-  }
-
-  const metrics = parseJsonObject(run.metricsJson)
-  if (Array.isArray(metrics.models)) {
-    for (const model of metrics.models) add(model)
-  } else if (typeof metrics.model === 'string') {
-    add(metrics.model)
-  }
-
-  const attribution = parseJsonObject(run.attributionJson)
-  if (Array.isArray(attribution.contributors)) {
-    for (const entry of attribution.contributors) {
-      if (entry && typeof entry === 'object') {
-        add((entry as Record<string, unknown>).model)
-      }
-    }
-  }
-
-  return result
-}
+/** Extract deduplicated normalized model names via `FlowRunModel.extractModels`. */
+export const extractRunModels = FlowRunModel.extractModels
 
 // Helpers ---------------------------------------------------------------------
 function titleCaseSlug(slug: string): string {
@@ -202,16 +133,4 @@ function titleCaseSlug(slug: string): string {
     .filter(Boolean)
     .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
     .join(' ')
-}
-
-function parseJsonObject(raw: string | null | undefined): Record<string, unknown> {
-  if (!raw) return {}
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {}
-  } catch {
-    return {}
-  }
 }

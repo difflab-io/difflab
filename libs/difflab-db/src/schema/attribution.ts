@@ -123,14 +123,20 @@ export const BotPrincipalModel = defineModel({ schema: botPrincipalSchema })
 /** Model definition for `UserExternalIdentity` records. */
 export const UserExternalIdentityModel = defineModel({ schema: userExternalIdentitySchema })
 
-/** Safely parse a serialized `attribution_json` column into a validated `AttributionPayload`. */
-export function parseAttributionPayload(raw: string | null | undefined): AttributionPayload | null {
-  if (!raw) return null
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    const result = attributionPayloadSchema.safeParse(parsed)
-    return result.success ? result.data : null
-  } catch {
-    return null
-  }
-}
+/** Model definition for structured `AttributionPayload` JSON stored on `flow_runs`. */
+export const AttributionModel = defineModel({
+  schema: attributionPayloadSchema,
+  methods: {
+    /** Safely parse a serialized `attribution_json` column into a validated `AttributionPayload`. */
+    parseJson(raw: string | null | undefined): AttributionPayload | null {
+      if (!raw) return null
+      try {
+        const parsed: unknown = JSON.parse(raw)
+        const result = attributionPayloadSchema.safeParse(parsed)
+        return result.success ? result.data : null
+      } catch {
+        return null
+      }
+    },
+  },
+})

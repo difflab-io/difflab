@@ -90,6 +90,15 @@ export type HarnessCatalogEntry = z.infer<typeof harnessCatalogEntrySchema>
 /** Hydrated model pricing catalog record returned by `db.catalog`. */
 export type ModelPricingCatalogEntry = z.infer<typeof modelPricingCatalogEntrySchema>
 
+/** Per-1M-token USD pricing rates for a specific LLM model or family. */
+export type ModelPricingRate = {
+  readonly provider: string
+  readonly family: string
+  readonly inputUsdPerMillion: number
+  readonly cachedInputUsdPerMillion: number
+  readonly outputUsdPerMillion: number
+}
+
 /** Combined catalog snapshot returned by `db.catalog.getSnapshot()`. */
 export type MetricsCatalogSnapshot = {
   agents: AgentCatalogEntry[]
@@ -98,14 +107,138 @@ export type MetricsCatalogSnapshot = {
 }
 
 // API -------------------------------------------------------------------------
-/** Model definition for `agent_catalog` rows. */
-export const AgentCatalogModel = defineModel({ schema: agentCatalogRowSchema })
+/** Model definition for `agent_catalog` rows and entry mapping. */
+export const AgentCatalogModel = defineModel({
+  schema: agentCatalogRowSchema,
+  methods: {
+    /** Parse a serialized `aliasesJson` column into a clean string array. */
+    parseAliases: parseAliasesJson,
+    /** Hydrate a DB `AgentCatalogRow` into an `AgentCatalogEntry`. */
+    toEntry(row: AgentCatalogRow): AgentCatalogEntry {
+      return {
+        slug: row.slug,
+        displayName: row.displayName,
+        kind: row.kind,
+        aliases: parseAliasesJson(row.aliasesJson),
+        color: row.color,
+        iconUrl: row.iconUrl ?? null,
+      }
+    },
+    /** Serialize an `AgentCatalogEntry` into a persistable `AgentCatalogRow`. */
+    toRow(entry: AgentCatalogEntry, updatedAt: string): AgentCatalogRow {
+      return {
+        slug: entry.slug,
+        displayName: entry.displayName,
+        kind: entry.kind,
+        aliasesJson: JSON.stringify(entry.aliases),
+        color: entry.color,
+        iconUrl: entry.iconUrl,
+        updatedAt,
+      }
+    },
+  },
+})
 
-/** Model definition for `harness_catalog` rows. */
-export const HarnessCatalogModel = defineModel({ schema: harnessCatalogRowSchema })
+/** Model definition for `harness_catalog` rows and entry mapping. */
+export const HarnessCatalogModel = defineModel({
+  schema: harnessCatalogRowSchema,
+  methods: {
+    /** Parse a serialized `aliasesJson` column into a clean string array. */
+    parseAliases: parseAliasesJson,
+    /** Hydrate a DB `HarnessCatalogRow` into a `HarnessCatalogEntry`. */
+    toEntry(row: HarnessCatalogRow): HarnessCatalogEntry {
+      return {
+        slug: row.slug,
+        displayName: row.displayName,
+        aliases: parseAliasesJson(row.aliasesJson),
+        color: row.color,
+        iconUrl: row.iconUrl ?? null,
+      }
+    },
+    /** Serialize a `HarnessCatalogEntry` into a persistable `HarnessCatalogRow`. */
+    toRow(entry: HarnessCatalogEntry, updatedAt: string): HarnessCatalogRow {
+      return {
+        slug: entry.slug,
+        displayName: entry.displayName,
+        aliasesJson: JSON.stringify(entry.aliases),
+        color: entry.color,
+        iconUrl: entry.iconUrl,
+        updatedAt,
+      }
+    },
+  },
+})
 
-/** Model definition for `model_pricing_catalog` rows. */
-export const ModelPricingCatalogModel = defineModel({ schema: modelPricingCatalogRowSchema })
+/** Model definition for `model_pricing_catalog` rows, entry mapping, and token cost estimation. */
+export const ModelPricingCatalogModel = defineModel({
+  schema: modelPricingCatalogRowSchema,
+  methods: {
+    /** Hydrate a DB `ModelPricingCatalogRow` into a `ModelPricingCatalogEntry`. */
+    toEntry(row: ModelPricingCatalogRow): ModelPricingCatalogEntry {
+      return {
+        family: row.family,
+        provider: row.provider,
+        matchPattern: row.matchPattern,
+        priority: row.priority,
+        inputUsdPerMillion: row.inputUsdPerMillion,
+        cachedInputUsdPerMillion: row.cachedInputUsdPerMillion,
+        outputUsdPerMillion: row.outputUsdPerMillion,
+        iconUrl: row.iconUrl ?? null,
+      }
+    },
+    /** Serialize a `ModelPricingCatalogEntry` into a persistable `ModelPricingCatalogRow`. */
+    toRow(entry: ModelPricingCatalogEntry, updatedAt: string): ModelPricingCatalogRow {
+      return {
+        family: entry.family,
+        provider: entry.provider,
+        matchPattern: entry.matchPattern,
+        priority: entry.priority,
+        inputUsdPerMillion: entry.inputUsdPerMillion,
+        cachedInputUsdPerMillion: entry.cachedInputUsdPerMillion,
+        outputUsdPerMillion: entry.outputUsdPerMillion,
+        iconUrl: entry.iconUrl,
+        updatedAt,
+      }
+    },
+    /**
+     * Resolve published per-1M-token USD pricing for a model string using DB-seeded
+     * `model_pricing_catalog` entries (falling back to default seeds when called offline).
+     */
+    resolveRate(
+      model: string | null | undefined,
+      catalogEntries?: readonly ModelPricingCatalogEntry[],
+    ): ModelPricingRate | null {
+      if (!model) return null
+      const trimmed = model.trim()
+      if (!trimmed) return null
+      const rules = catalogEntries ? compilePricingRules(catalogEntries) : getDefaultPricingRules()
+      for (const rule of rules) {
+        if (rule.match.test(trimmed)) return rule.rate
+      }
+      return null
+    },
+    /**
+     * Estimate spend in integer USD micros (`1 USD = 1_000_000`) from exact token counts and model ID.
+     * Returns `null` when the model is unrecognized so unknown rates are never silently fabricated.
+     */
+    estimateCostUsdMicros(input: {
+      model: string | null | undefined
+      tokensInput: number
+      tokensOutput: number
+      tokensCached?: number
+      catalogEntries?: readonly ModelPricingCatalogEntry[]
+    }): number | null {
+      const rate = ModelPricingCatalogModel.resolveRate(input.model, input.catalogEntries)
+      if (!rate) return null
+      const cached = input.tokensCached ?? 0
+      const micros =
+        input.tokensInput * rate.inputUsdPerMillion +
+        cached * rate.cachedInputUsdPerMillion +
+        input.tokensOutput * rate.outputUsdPerMillion
+      return Math.max(0, Math.round(micros))
+    },
+  },
+})
 
 /** Default seed rows inserted into `agent_catalog` on migration. */
 export const DEFAULT_AGENT_CATALOG_SEEDS: readonly AgentCatalogRow[] = [
@@ -600,8 +733,43 @@ export const DEFAULT_MODEL_PRICING_SEEDS: readonly ModelPricingCatalogRow[] = [
   },
 ]
 
-/** Parse a serialized `aliasesJson` column into a clean string array. */
-export function parseCatalogAliases(raw: string | null | undefined): string[] {
+// Helpers ---------------------------------------------------------------------
+let defaultPricingRulesCache: Array<{ match: RegExp; rate: ModelPricingRate }> | null = null
+
+function getDefaultPricingRules(): Array<{ match: RegExp; rate: ModelPricingRate }> {
+  if (!defaultPricingRulesCache) {
+    defaultPricingRulesCache = compilePricingRules(
+      DEFAULT_MODEL_PRICING_SEEDS.map((row) => ModelPricingCatalogModel.toEntry(row)),
+    )
+  }
+  return defaultPricingRulesCache
+}
+
+function compilePricingRules(
+  entries: readonly ModelPricingCatalogEntry[],
+): Array<{ match: RegExp; rate: ModelPricingRate }> {
+  const sorted = [...entries].sort((a, b) => a.priority - b.priority)
+  const compiled: Array<{ match: RegExp; rate: ModelPricingRate }> = []
+  for (const entry of sorted) {
+    try {
+      compiled.push({
+        match: new RegExp(entry.matchPattern, 'i'),
+        rate: {
+          provider: entry.provider,
+          family: entry.family,
+          inputUsdPerMillion: entry.inputUsdPerMillion,
+          cachedInputUsdPerMillion: entry.cachedInputUsdPerMillion,
+          outputUsdPerMillion: entry.outputUsdPerMillion,
+        },
+      })
+    } catch {
+      // Skip malformed regex patterns safely.
+    }
+  }
+  return compiled
+}
+
+function parseAliasesJson(raw: string | null | undefined): string[] {
   if (!raw) return []
   try {
     const parsed: unknown = JSON.parse(raw)

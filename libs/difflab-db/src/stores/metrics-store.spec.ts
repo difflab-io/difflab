@@ -4,12 +4,7 @@ import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import {
-  DifflabDb,
-  parseAttributionPayload,
-  type DatabaseConfig,
-  type FlowRunInput,
-} from '../index.js'
+import { AttributionModel, DifflabDb, type DatabaseConfig, type FlowRunInput } from '../index.js'
 
 // Setup -----------------------------------------------------------------------
 let pgDb: DifflabDb
@@ -252,7 +247,7 @@ describe('given PostgresMetricsStore with deterministic write-time buckets', () 
 
     it('then original attribution and override audit persist in attribution_json', async () => {
       const run = await pgDb.metrics.getFlowRunById(orgId, overrideRunId)
-      const payload = parseAttributionPayload(run?.attributionJson)
+      const payload = AttributionModel.parseJson(run?.attributionJson)
       expect(run?.attributedUserId).toBe(bobId)
       expect(run?.humanContribution).toBe('human_led')
       expect(payload?.evidence).toEqual(['plan:PLAN.md'])

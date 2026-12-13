@@ -1,6 +1,6 @@
 <!-- Run-count band plot comparing work-item retry churn and defect diamonds against LLM spend. -->
 <script lang="ts">
-  import { fmtCurrency, SEMANTIC_COLORS, type WorkItem } from '$lib/metrics/charts.js'
+  import { fmtCurrency, SEMANTIC_COLORS, type WorkItem } from '$lib/metrics/view-models.js'
   import {
     CHURN_BAND_GEOMETRY,
     WORK_ITEM_CHURN_BANDS,

@@ -6,8 +6,8 @@ import { resolveDifflabPaths } from 'difflab-config'
 import {
   backfillLocalFlowRuns,
   DifflabDb,
-  parseAttributionPayload,
-  parseFlowRunMetrics,
+  AttributionModel,
+  FlowRunModel,
   type FlowRun,
 } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
@@ -452,7 +452,7 @@ export class ArtifactSyncService {
             attributedUserId: run.attributedUserId,
             externalAuthorRef: run.externalAuthorRef,
             humanContribution: run.humanContribution,
-            attributionJson: parseAttributionPayload(run.attributionJson) as Record<
+            attributionJson: AttributionModel.parseJson(run.attributionJson) as Record<
               string,
               unknown
             > | null,
@@ -469,7 +469,7 @@ export class ArtifactSyncService {
             tokensCached: run.tokensCached,
             costUsdMicros: run.costUsdMicros,
             modelUsage: modelUsageByRunId.get(run.id),
-            metricsJson: parseFlowRunMetrics(run.metricsJson),
+            metricsJson: FlowRunModel.parseMetricsJson(run.metricsJson),
             startedAt: run.startedAt,
             endedAt: run.endedAt,
           }))

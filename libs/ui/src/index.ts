@@ -73,4 +73,3 @@ export {
   type PeriodPickerProps,
   type PeriodSelection,
 } from './period-picker/index.js'
-export { PaneDrawer, paneDrawerStyles, type PaneDrawerProps } from './pane-drawer/index.js'

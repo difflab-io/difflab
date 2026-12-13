@@ -7,7 +7,7 @@
     fmtInt,
     SEMANTIC_COLORS,
     type MetricDelta,
-  } from '$lib/metrics/charts.js'
+  } from '$lib/metrics/view-models.js'
   import {
     dateAnchor,
     deltaGlyph,

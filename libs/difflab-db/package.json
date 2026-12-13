@@ -10,7 +10,10 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./handles": "./src/schema/reserved-handles.ts"
+    "./handles": "./src/schema/reserved-handles.ts",
+    "./schema/attribution": "./src/schema/attribution.ts",
+    "./schema/catalog": "./src/schema/catalog.ts",
+    "./schema/metrics": "./src/schema/metrics.ts"
   },
   "scripts": {
     "build": "echo 'Source-only library: no build required'",

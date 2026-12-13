@@ -1,13 +1,13 @@
 import type { Kysely } from 'kysely'
 import {
-  parseCatalogAliases,
+  AgentCatalogModel,
+  HarnessCatalogModel,
+  ModelPricingCatalogModel,
   type AgentCatalogEntry,
-  type AgentCatalogRow,
   type HarnessCatalogEntry,
-  type HarnessCatalogRow,
   type MetricsCatalogSnapshot,
   type ModelPricingCatalogEntry,
-  type ModelPricingCatalogRow,
+  type ModelPricingRate,
 } from '../schema/catalog.js'
 import type { DifflabDatabase } from '../schema/index.js'
 
@@ -18,7 +18,7 @@ export function createCatalogQueries(db: Kysely<DifflabDatabase>) {
     /** Return all seeded/synced agent catalog entries sorted by slug. */
     async listAgents(): Promise<AgentCatalogEntry[]> {
       const rows = await db.selectFrom('agent_catalog').selectAll().orderBy('slug', 'asc').execute()
-      return rows.map(toAgentEntry)
+      return rows.map((row) => AgentCatalogModel.toEntry(row))
     },
 
     /** Return all seeded/synced harness catalog entries sorted by slug. */
@@ -28,7 +28,7 @@ export function createCatalogQueries(db: Kysely<DifflabDatabase>) {
         .selectAll()
         .orderBy('slug', 'asc')
         .execute()
-      return rows.map(toHarnessEntry)
+      return rows.map((row) => HarnessCatalogModel.toEntry(row))
     },
 
     /** Return all seeded/synced model pricing entries ordered by ascending match priority. */
@@ -39,7 +39,24 @@ export function createCatalogQueries(db: Kysely<DifflabDatabase>) {
         .orderBy('priority', 'asc')
         .orderBy('family', 'asc')
         .execute()
-      return rows.map(toModelPricingEntry)
+      return rows.map((row) => ModelPricingCatalogModel.toEntry(row))
+    },
+
+    /** Resolve published per-1M-token USD pricing for a model string directly from the DB catalog. */
+    async resolveModelPricing(model: string | null | undefined): Promise<ModelPricingRate | null> {
+      const entries = await this.listModelPricing()
+      return ModelPricingCatalogModel.resolveRate(model, entries)
+    },
+
+    /** Estimate token spend in integer USD micros using the current DB `model_pricing_catalog`. */
+    async estimateModelCostUsdMicros(input: {
+      model: string | null | undefined
+      tokensInput: number
+      tokensOutput: number
+      tokensCached?: number
+    }): Promise<number | null> {
+      const entries = await this.listModelPricing()
+      return ModelPricingCatalogModel.estimateCostUsdMicros({ ...input, catalogEntries: entries })
     },
 
     /** Fetch agents, harnesses, and model pricing in one parallel snapshot. */
@@ -56,15 +73,7 @@ export function createCatalogQueries(db: Kysely<DifflabDatabase>) {
     async upsertAgents(entries: readonly AgentCatalogEntry[]): Promise<void> {
       const now = new Date().toISOString()
       for (const entry of entries) {
-        const row: AgentCatalogRow = {
-          slug: entry.slug,
-          displayName: entry.displayName,
-          kind: entry.kind,
-          aliasesJson: JSON.stringify(entry.aliases),
-          color: entry.color,
-          iconUrl: entry.iconUrl,
-          updatedAt: now,
-        }
+        const row = AgentCatalogModel.toRow(entry, now)
         await db
           .insertInto('agent_catalog')
           .values(row)
@@ -86,14 +95,7 @@ export function createCatalogQueries(db: Kysely<DifflabDatabase>) {
     async upsertHarnesses(entries: readonly HarnessCatalogEntry[]): Promise<void> {
       const now = new Date().toISOString()
       for (const entry of entries) {
-        const row: HarnessCatalogRow = {
-          slug: entry.slug,
-          displayName: entry.displayName,
-          aliasesJson: JSON.stringify(entry.aliases),
-          color: entry.color,
-          iconUrl: entry.iconUrl,
-          updatedAt: now,
-        }
+        const row = HarnessCatalogModel.toRow(entry, now)
         await db
           .insertInto('harness_catalog')
           .values(row)
@@ -114,17 +116,7 @@ export function createCatalogQueries(db: Kysely<DifflabDatabase>) {
     async upsertModelPricing(entries: readonly ModelPricingCatalogEntry[]): Promise<void> {
       const now = new Date().toISOString()
       for (const entry of entries) {
-        const row: ModelPricingCatalogRow = {
-          family: entry.family,
-          provider: entry.provider,
-          matchPattern: entry.matchPattern,
-          priority: entry.priority,
-          inputUsdPerMillion: entry.inputUsdPerMillion,
-          cachedInputUsdPerMillion: entry.cachedInputUsdPerMillion,
-          outputUsdPerMillion: entry.outputUsdPerMillion,
-          iconUrl: entry.iconUrl,
-          updatedAt: now,
-        }
+        const row = ModelPricingCatalogModel.toRow(entry, now)
         await db
           .insertInto('model_pricing_catalog')
           .values(row)
@@ -143,40 +135,5 @@ export function createCatalogQueries(db: Kysely<DifflabDatabase>) {
           .execute()
       }
     },
-  }
-}
-
-// Helpers ---------------------------------------------------------------------
-function toAgentEntry(row: AgentCatalogRow): AgentCatalogEntry {
-  return {
-    slug: row.slug,
-    displayName: row.displayName,
-    kind: row.kind,
-    aliases: parseCatalogAliases(row.aliasesJson),
-    color: row.color,
-    iconUrl: row.iconUrl ?? null,
-  }
-}
-
-function toHarnessEntry(row: HarnessCatalogRow): HarnessCatalogEntry {
-  return {
-    slug: row.slug,
-    displayName: row.displayName,
-    aliases: parseCatalogAliases(row.aliasesJson),
-    color: row.color,
-    iconUrl: row.iconUrl ?? null,
-  }
-}
-
-function toModelPricingEntry(row: ModelPricingCatalogRow): ModelPricingCatalogEntry {
-  return {
-    family: row.family,
-    provider: row.provider,
-    matchPattern: row.matchPattern,
-    priority: row.priority,
-    inputUsdPerMillion: row.inputUsdPerMillion,
-    cachedInputUsdPerMillion: row.cachedInputUsdPerMillion,
-    outputUsdPerMillion: row.outputUsdPerMillion,
-    iconUrl: row.iconUrl ?? null,
   }
 }

@@ -1,6 +1,11 @@
 <!-- Log-scaled strip plot showing per-work-item spend distribution with P50, P90, and outlier flags. -->
 <script lang="ts">
-  import { fmtCompact, fmtCurrency, SEMANTIC_COLORS, type WorkItem } from '$lib/metrics/charts.js'
+  import {
+    fmtCompact,
+    fmtCurrency,
+    SEMANTIC_COLORS,
+    type WorkItem,
+  } from '$lib/metrics/view-models.js'
   import {
     STRIP_PLOT_GEOMETRY,
     type MetricsWorkChartsPresenter,
