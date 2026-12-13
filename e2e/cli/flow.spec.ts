@@ -82,7 +82,7 @@ describe('When a user launches a flow', () => {
     it('records local mode, mux backend, and session metadata in FLOW.md', () => {
       expect(flowMarkdown).toContain(`local (host, mux \`${muxBackend}\``)
       if (muxBackend === 'herdr') {
-        expect(flowMarkdown).toContain('session `difflab`')
+        expect(flowMarkdown).toContain('session `difflab-flows`')
       }
     })
 
@@ -146,8 +146,8 @@ describe('When a user launches a flow', () => {
       await ctx?.cleanup()
     })
 
-    it('launches inside the dedicated difflab session', () => {
-      expect(flowMarkdown).toContain('session `difflab`')
+    it('launches inside the dedicated difflab-flows session', () => {
+      expect(flowMarkdown).toContain('session `difflab-flows`')
     })
 
     it('syncs flow artifacts when the flow exits', async () => {
