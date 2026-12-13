@@ -238,7 +238,11 @@ async function connectSqlite(
 function connectPg(connectionString: string): Kysely<DifflabDatabase> {
   // Parse PostgreSQL INT8 / BIGINT (OID 20) as JS numbers instead of strings for metrics counters.
   pg.types.setTypeParser(20, (value) => Number(value))
-  const pool = new pg.Pool({ connectionString })
+  const rawMax = Number(process.env.DIFFLAB_PG_POOL_MAX)
+  const pool = new pg.Pool({
+    connectionString,
+    ...(Number.isInteger(rawMax) && rawMax > 0 ? { max: rawMax } : {}),
+  })
   return new Kysely<DifflabDatabase>({
     dialect: new PostgresDialect({ pool }),
     plugins: [new CamelCasePlugin()],
