@@ -6,8 +6,10 @@ import type { LocalProfile } from './local-profile.js'
 import type { FlowRun, FlowRunModelUsage, MetricsRollup } from './metrics.js'
 import type { Organization, OrganizationMember } from './organization.js'
 import type { Sandbox, SandboxSession, WorkstationConfig } from './sandbox.js'
+import type { FlowDispatchJob, SandboxPolicy, SandboxRunner } from './sandbox-runner.js'
 import type { Team, TeamMember } from './team.js'
 import type { User } from './user.js'
+import type { WebhookDelivery, WebhookIntegration, WebhookTriggerRule } from './webhook.js'
 import type { Workspace } from './workspace.js'
 
 // Types -----------------------------------------------------------------------
@@ -21,6 +23,12 @@ export type CoreDatabase = {
   agent_catalog: AgentCatalogRow
   harness_catalog: HarnessCatalogRow
   model_pricing_catalog: ModelPricingCatalogRow
+  sandbox_runners: SandboxRunner
+  flow_dispatch_jobs: FlowDispatchJob
+  sandbox_policies: SandboxPolicy
+  webhook_integrations: WebhookIntegration
+  webhook_trigger_rules: WebhookTriggerRule
+  webhook_deliveries: WebhookDelivery
 }
 
 /** Kysely table map for cloud-only tenancy tables present on PostgreSQL. */
@@ -212,6 +220,53 @@ export {
   type SandboxStatus,
   type WorkstationConfig,
 } from './sandbox.js'
+export {
+  DEFAULT_LOCAL_JOB_LEASE_MS,
+  DEFAULT_REMOTE_JOB_LEASE_MS,
+  DEFAULT_RUNNER_PRESENCE_LEASE_MS,
+  dispatchAssignedTargetSchema,
+  dispatchExecutionTargetSchema,
+  dispatchSourceKindSchema,
+  FlowDispatchJobModel,
+  flowDispatchJobSchema,
+  flowDispatchJobStatusSchema,
+  sandboxLocalInterruptionPolicySchema,
+  SandboxPolicyModel,
+  sandboxPolicySchema,
+  sandboxRunnerEnvironmentSchema,
+  SandboxRunnerModel,
+  sandboxRunnerSchema,
+  sandboxRunnerStatusSchema,
+  type DispatchAssignedTarget,
+  type DispatchExecutionTarget,
+  type DispatchSourceKind,
+  type FlowDispatchJob,
+  type FlowDispatchJobStatus,
+  type SandboxLocalInterruptionPolicy,
+  type SandboxPolicy,
+  type SandboxRunner,
+  type SandboxRunnerEnvironment,
+  type SandboxRunnerStatus,
+} from './sandbox-runner.js'
+export {
+  WebhookDeliveryModel,
+  webhookDeliverySchema,
+  webhookDeliveryStatusSchema,
+  WebhookIntegrationModel,
+  webhookIntegrationModeSchema,
+  webhookIntegrationSchema,
+  webhookIntegrationStatusSchema,
+  webhookProviderSchema,
+  WebhookTriggerRuleModel,
+  webhookTriggerRuleSchema,
+  type WebhookDelivery,
+  type WebhookDeliveryStatus,
+  type WebhookIntegration,
+  type WebhookIntegrationMode,
+  type WebhookIntegrationStatus,
+  type WebhookProvider,
+  type WebhookTriggerRule,
+} from './webhook.js'
 export {
   WorkspaceModel,
   workspaceSchema,
