@@ -9,6 +9,7 @@
     SelectItemText,
     SelectTrigger,
   } from '@cloudvoyant/helical-svelte'
+  import { PaneDrawer } from '@difflab/ui'
   import {
     AlertTriangle,
     Bug,
@@ -31,18 +32,16 @@
   } from 'lucide-svelte'
   import type { MetricsApiPayload } from '$lib/server/api/services/metrics/index.js'
   import {
-    buildWorkItems,
     colorForSeriesKey,
     computeDiffBlocks,
-    enrichFlowRuns,
     fmtCompact,
     fmtCurrency,
     formatDurationMs,
     formatHarnessLabel,
     formatRelativeAge,
     shortModelName,
-    type WorkItemGroupBy,
-  } from './charts.js'
+  } from '$lib/metrics/charts.js'
+  import { MetricsDataPresenter, WORK_ITEM_GROUP_OPTIONS } from '$lib/metrics/presenter.svelte.js'
   import MetricsFilterControls from './MetricsFilterControls.svelte'
   import { metricsStyles } from './styles.js'
   import WorkItemDetailDrawer from './WorkItemDetailDrawer.svelte'
@@ -77,106 +76,37 @@
     initialWorkKey = null,
   }: Props = $props()
 
-  // Filter, group, sort & selection state
-  let groupBy = $state<WorkItemGroupBy>('issue')
-  let statusFilter = $state<'all' | 'outliers' | 'bugs' | 'failed'>('all')
-  let searchQuery = $state('')
-  let sortCol = $state<'cost' | 'runs' | 'loc' | 'duration' | 'defects' | 'recent'>('cost')
-  let sortDir = $state<'desc' | 'asc'>('desc')
-  let selectedWorkKey = $state<string | null>(null)
-  let expandedGroups = $state<Record<string, boolean>>({})
-
-  function toggleGroup(key: string) {
-    expandedGroups = { ...expandedGroups, [key]: !expandedGroups[key] }
-  }
+  const presenter = new MetricsDataPresenter(() => ({ metrics, initialWorkKey }))
 
   $effect(() => {
     if (initialWorkKey) {
-      selectedWorkKey = initialWorkKey
+      presenter.selectedWorkKey = initialWorkKey
     }
   })
 
-  const enrichedRuns = $derived(enrichFlowRuns(metrics.recentRuns, metrics.modelUsage))
-  const summary = $derived(buildWorkItems(enrichedRuns, groupBy))
-  const workItems = $derived(summary.items)
+  const groupByItems = [...WORK_ITEM_GROUP_OPTIONS]
 
-  const selectedItem = $derived(
-    selectedWorkKey ? (workItems.find((w) => w.key === selectedWorkKey) ?? null) : null,
-  )
+  const groupBy = $derived(presenter.groupBy)
+  const statusFilter = $derived(presenter.statusFilter)
+  const searchQuery = $derived(presenter.searchQuery)
+  const sortCol = $derived(presenter.sortCol)
+  const sortDir = $derived(presenter.sortDir)
+  const expandedGroups = $derived(presenter.expandedGroups)
+  const summary = $derived(presenter.summary)
+  const bugCount = $derived(presenter.bugCount)
+  const failedCount = $derived(presenter.failedCount)
+  const workItems = $derived(presenter.workItems)
+  const selectedItem = $derived(presenter.selectedItem)
+  const statusSelectItems = $derived(presenter.statusSelectItems)
+  const activeGroupLabel = $derived(presenter.activeGroupLabel)
+  const filteredItems = $derived(presenter.filteredItems)
 
-  const bugCount = $derived(workItems.filter((w) => w.isBug).length)
-  const failedCount = $derived(workItems.filter((w) => w.finalStatus !== 'success').length)
-
-  const statusSelectItems = $derived([
-    { value: 'all', label: 'All statuses', count: null as number | null },
-    { value: 'outliers', label: 'Outliers', count: summary.outlierCount },
-    { value: 'bugs', label: 'Bugs', count: bugCount },
-    { value: 'failed', label: 'Failed', count: failedCount },
-  ])
-
-  const groupByItems: Array<{ value: WorkItemGroupBy; label: string; menuLabel: string }> = [
-    { value: 'issue', label: 'Issues', menuLabel: 'Issues' },
-    { value: 'pr', label: 'PRs', menuLabel: 'Pull Requests' },
-    { value: 'branch', label: 'Branches', menuLabel: 'Branches' },
-    { value: 'run', label: 'Runs', menuLabel: 'Runs' },
-  ]
-
-  const activeGroupLabel = $derived(
-    groupByItems.find((i) => i.value === groupBy)?.label ?? 'Issues',
-  )
-
-  const filteredItems = $derived.by(() => {
-    const q = searchQuery.trim().toLowerCase()
-    const list = workItems.filter((item) => {
-      if (statusFilter === 'outliers' && !item.isOutlier) return false
-      if (statusFilter === 'bugs' && !item.isBug) return false
-      if (statusFilter === 'failed' && item.finalStatus === 'success') return false
-      if (q) {
-        const hay = [
-          item.displayRef,
-          item.title ?? '',
-          item.branchName ?? '',
-          item.repoLabel,
-          item.workspaceKey,
-          ...item.flowChain.map((s) => s.flowName),
-        ]
-          .join(' ')
-          .toLowerCase()
-        if (!hay.includes(q)) return false
-      }
-      return true
-    })
-
-    const mul = sortDir === 'desc' ? -1 : 1
-    list.sort((a, b) => {
-      if (sortCol === 'recent') return a.lastRunAt.localeCompare(b.lastRunAt) * mul
-      const av =
-        sortCol === 'cost'
-          ? a.totalCostUsd
-          : sortCol === 'runs'
-            ? a.runCount
-            : sortCol === 'loc'
-              ? a.locChurn
-              : sortCol === 'duration'
-                ? a.totalDurationMs
-                : a.defectsCaused
-      const bv =
-        sortCol === 'cost'
-          ? b.totalCostUsd
-          : sortCol === 'runs'
-            ? b.runCount
-            : sortCol === 'loc'
-              ? b.locChurn
-              : sortCol === 'duration'
-                ? b.totalDurationMs
-                : b.defectsCaused
-      return (av - bv) * mul || b.totalCostUsd - a.totalCostUsd
-    })
-    return list
-  })
+  function toggleGroup(key: string) {
+    presenter.toggleGroup(key)
+  }
 
   function openWorkDrawer(key: string) {
-    selectedWorkKey = key
+    presenter.selectedWorkKey = key
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href)
       url.searchParams.set('tab', 'data')
@@ -186,7 +116,7 @@
   }
 
   function closeWorkDrawer() {
-    selectedWorkKey = null
+    presenter.selectedWorkKey = null
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href)
       url.searchParams.delete('work')
@@ -194,72 +124,17 @@
     }
   }
 
-  function toggleSort(col: typeof sortCol) {
-    if (sortCol === col) {
-      sortDir = sortDir === 'desc' ? 'asc' : 'desc'
-    } else {
-      sortCol = col
-      sortDir = 'desc'
-    }
+  function toggleSort(col: typeof presenter.sortCol) {
+    presenter.toggleSort(col)
   }
 
   function clearAllFilters() {
-    statusFilter = 'all'
-    searchQuery = ''
+    presenter.clearFilters()
   }
 
   function exportFilteredCsv() {
     if (typeof document === 'undefined') return
-    const headers = [
-      'ref',
-      'type',
-      'title',
-      'workspace',
-      'repo',
-      'flow_chain',
-      'runs',
-      'retries',
-      'cost_usd',
-      'lines_added',
-      'lines_deleted',
-      'duration_ms',
-      'defects',
-      'status',
-      'outlier',
-      'pr_url',
-      'issue_ref',
-      'last_run_at',
-    ]
-    const csvRows = [
-      headers.join(','),
-      ...filteredItems.map((w) =>
-        [
-          w.displayRef,
-          w.type,
-          w.title ?? '',
-          w.workspaceKey,
-          w.repoLabel,
-          w.flowChain
-            .map((s) => (s.count > 1 ? `${s.flowName} x${s.count}` : s.flowName))
-            .join(' -> '),
-          w.runCount,
-          w.retryCount,
-          w.totalCostUsd.toFixed(4),
-          w.linesAdded,
-          w.linesDeleted,
-          w.totalDurationMs,
-          w.defectsCaused,
-          w.finalStatus,
-          w.isOutlier ? 'true' : 'false',
-          w.prUrl ?? '',
-          w.issueRef ?? '',
-          w.lastRunAt,
-        ]
-          .map((v) => `"${String(v).replaceAll('"', '""')}"`)
-          .join(','),
-      ),
-    ]
-    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8' })
+    const blob = new Blob([presenter.buildFilteredCsv()], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -268,7 +143,9 @@
     URL.revokeObjectURL(url)
   }
 
-  const hasActiveFilter = $derived(statusFilter !== 'all' || searchQuery.trim() !== '')
+  const hasActiveFilter = $derived(
+    presenter.statusFilter !== 'all' || presenter.searchQuery.trim() !== '',
+  )
 </script>
 
 <!-- Data Secondary Toolbar (icon-driven dropdowns + search + unified Actor filter) -->
@@ -281,7 +158,7 @@
         aria-label="Filter work items"
         placeholder="Search ref, PR, flow…"
         class={`${metricsStyles.searchInput} pl-6`}
-        bind:value={searchQuery}
+        bind:value={presenter.searchQuery}
       />
     </div>
 
@@ -293,8 +170,8 @@
       onValueChange={(d) => {
         const v = d.value[0]
         if (v === 'issue' || v === 'pr' || v === 'branch' || v === 'run') {
-          groupBy = v
-          expandedGroups = {}
+          presenter.groupBy = v
+          presenter.expandedGroups = {}
         }
       }}
       class="w-auto min-w-0"
@@ -348,7 +225,9 @@
       size="sm"
       onValueChange={(d) => {
         const v = d.value[0]
-        if (v === 'all' || v === 'outliers' || v === 'bugs' || v === 'failed') statusFilter = v
+        if (v === 'all' || v === 'outliers' || v === 'bugs' || v === 'failed') {
+          presenter.statusFilter = v
+        }
       }}
       class="w-auto min-w-0"
     >
@@ -447,7 +326,11 @@
       {#if statusFilter !== 'all'}
         <span class={metricsStyles.filterChip}>
           status: {statusFilter}
-          <button type="button" class="cursor-pointer" onclick={() => (statusFilter = 'all')}>
+          <button
+            type="button"
+            class="cursor-pointer"
+            onclick={() => (presenter.statusFilter = 'all')}
+          >
             <X class="size-2.5" />
           </button>
         </span>
@@ -455,7 +338,7 @@
       {#if searchQuery.trim()}
         <span class={metricsStyles.filterChip}>
           search: "{searchQuery.trim()}"
-          <button type="button" class="cursor-pointer" onclick={() => (searchQuery = '')}>
+          <button type="button" class="cursor-pointer" onclick={() => (presenter.searchQuery = '')}>
             <X class="size-2.5" />
           </button>
         </span>
@@ -471,8 +354,13 @@
   </div>
 {/if}
 
-<!-- Full-bleed scrollable Data table with sticky header -->
-<div class="min-h-0 flex-1 overflow-auto bg-background">
+<!-- Full-bleed scrollable Data table with Linear-style pane-overlay right drawer -->
+<PaneDrawer
+  open={Boolean(selectedItem)}
+  ariaLabel={selectedItem ? `Work item ${selectedItem.displayRef}` : 'Work item detail'}
+  contentClass="bg-background"
+  onClose={closeWorkDrawer}
+>
   <table class={metricsStyles.table}>
     <thead class="sticky top-0 z-10 bg-card/95 backdrop-blur-xs">
       <tr>
@@ -784,7 +672,18 @@
       {/each}
     </tbody>
   </table>
-</div>
+
+  {#snippet drawer()}
+    <WorkItemDetailDrawer
+      item={selectedItem}
+      {owner}
+      {fromDate}
+      {toDate}
+      granularity={metrics.granularity}
+      onClose={closeWorkDrawer}
+    />
+  {/snippet}
+</PaneDrawer>
 
 <!-- Docked Bottom Status Bar -->
 <div
@@ -801,12 +700,3 @@
     Total spend: {fmtCurrency(filteredItems.reduce((sum, i) => sum + i.totalCostUsd, 0))}
   </span>
 </div>
-
-<WorkItemDetailDrawer
-  item={selectedItem}
-  {owner}
-  {fromDate}
-  {toDate}
-  granularity={metrics.granularity}
-  onClose={closeWorkDrawer}
-/>

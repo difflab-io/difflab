@@ -383,6 +383,35 @@ describe('given SqliteMetricsStore in local-only mode', () => {
     const after = await store.listUnsyncedFlowRuns({ workspaceKey: 'CORE' })
     expect(after).toEqual([])
   })
+
+  it('then seeded agent, harness, and model pricing catalogs are persisted and updatable on SQLite and PostgreSQL', async () => {
+    const [pgSnap, sqliteSnap] = await Promise.all([
+      pgDb.catalog.getSnapshot(),
+      sqliteDb.catalog.getSnapshot(),
+    ])
+    expect(pgSnap.agents.some((a) => a.slug === 'difflab-io')).toBe(true)
+    expect(pgSnap.harnesses.some((h) => h.slug === 'claude-code')).toBe(true)
+    expect(pgSnap.modelPricing.some((p) => p.family === 'claude-sonnet')).toBe(true)
+    expect(sqliteSnap.harnesses.length).toBeGreaterThan(10)
+
+    await sqliteDb.catalog.upsertHarnesses([
+      {
+        slug: 'custom-harness',
+        displayName: 'Custom Harness',
+        aliases: ['custom-cli'],
+        color: '#22c55e',
+        iconUrl: 'https://example.com/custom.svg',
+      },
+    ])
+    const updated = await sqliteDb.catalog.listHarnesses()
+    expect(updated.find((h) => h.slug === 'custom-harness')).toEqual({
+      slug: 'custom-harness',
+      displayName: 'Custom Harness',
+      aliases: ['custom-cli'],
+      color: '#22c55e',
+      iconUrl: 'https://example.com/custom.svg',
+    })
+  })
 })
 
 // Cleanup ---------------------------------------------------------------------
@@ -407,8 +436,6 @@ function makeFlowRun(
     executorId: `bot_${orgId}`,
     attributedUserId: aliceId,
     status: 'succeeded',
-    executionEnvironment: 'remote_sandbox',
-    triggerSource: 'webhook',
     ...overrides,
   }
 }

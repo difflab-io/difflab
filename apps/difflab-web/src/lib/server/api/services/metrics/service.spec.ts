@@ -101,8 +101,6 @@ beforeAll(async () => {
       humanContribution: 'co_authored',
       flowName: 'autospec',
       status: 'succeeded',
-      executionEnvironment: 'remote_sandbox',
-      triggerSource: 'webhook',
       durationMs: 180_000,
       tokensInput: 20_000,
       tokensOutput: 4_000,

@@ -287,14 +287,10 @@ export class SyncService {
     let acceptedFlowRunIds: string[] = []
     if (input.flowRuns && input.flowRuns.length > 0) {
       const remote = workspace.gitRemotes.find((r) => r.slug === input.repoSlug)
-      const isEventLaunched = (run: (typeof input.flowRuns)[number]) =>
-        run.triggerSource === 'webhook' ||
-        run.triggerSource === 'schedule' ||
-        run.executionEnvironment === 'remote_sandbox'
       const needsDefaultBot = input.flowRuns.some(
         (run) =>
           (run.executorType === 'bot' ||
-            (run.executorType === undefined && isEventLaunched(run))) &&
+            (run.executorType === undefined && run.humanContribution === 'autonomous')) &&
           !run.executorId,
       )
       const defaultBot = needsDefaultBot ? await db.attribution.ensureDefaultBot(org.id) : null
@@ -304,8 +300,8 @@ export class SyncService {
       const drained = await db.metrics.recordFlowRuns(
         org.id,
         input.flowRuns.map((run) => {
-          const eventLaunched = isEventLaunched(run)
-          const executorType = run.executorType ?? (eventLaunched ? 'bot' : 'human')
+          const executorType =
+            run.executorType ?? (run.humanContribution === 'autonomous' ? 'bot' : 'human')
           const executorId =
             run.executorId ?? (executorType === 'bot' ? (defaultBot?.id ?? 'difflab-io') : userId)
           const hasSubstantialHumanSteering =

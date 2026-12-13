@@ -533,8 +533,6 @@ function toFlowRunRow(organizationId: string, run: FlowRunInput, now: string): F
     flowName: run.flowName,
     flowRev: run.flowRev ?? null,
     status: run.status,
-    executionEnvironment: run.executionEnvironment ?? 'local',
-    triggerSource: run.triggerSource ?? 'cli',
     branchName: run.branchName ?? null,
     externalPrRef: run.externalPrRef ?? null,
     externalIssueRef: run.externalIssueRef ?? null,

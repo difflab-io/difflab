@@ -1,15 +1,15 @@
 import {
-  executionEnvironmentSchema,
+  agentCatalogEntrySchema,
   executorTypeSchema,
   flowRunModelUsageInputSchema,
   flowRunModelUsageSchema,
   flowRunSchema,
   flowRunStatusSchema,
+  harnessCatalogEntrySchema,
   humanContributionSchema,
   metricsCountersSchema,
   metricsGranularitySchema,
   ownerTypeSchema,
-  triggerSourceSchema,
 } from 'difflab-db'
 import { z } from 'zod'
 
@@ -30,8 +30,6 @@ export const flowRunSyncInputSchema = z.object({
   flowName: z.string().min(1),
   flowRev: z.string().min(1).nullable().optional(),
   status: flowRunStatusSchema,
-  executionEnvironment: executionEnvironmentSchema.optional(),
-  triggerSource: triggerSourceSchema.optional(),
   branchName: z.string().min(1).nullable().optional(),
   externalPrRef: z.string().min(1).nullable().optional(),
   externalIssueRef: z.string().min(1).nullable().optional(),
@@ -90,6 +88,10 @@ export const metricsResponseSchema = z.object({
   }),
   availableHarnesses: z.array(z.string()),
   availableModels: z.array(z.string()),
+  catalog: z.object({
+    agents: z.array(agentCatalogEntrySchema),
+    harnesses: z.array(harnessCatalogEntrySchema),
+  }),
   totals: metricsCountersSchema,
   buckets: z.array(
     z.object({

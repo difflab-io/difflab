@@ -1,7 +1,6 @@
 import { readRepoConfig, resolveDifflabPaths } from 'difflab-config'
 import {
   DifflabDb,
-  executionEnvironmentSchema,
   flowRunModelUsageInputSchema,
   humanContributionSchema,
   ownerTypeSchema,
@@ -24,7 +23,6 @@ const flowEventInputSchema = z.discriminatedUnion('kind', [
       .describe('Optional git SHA or content hash of flow definition'),
     branchName: z.string().min(1).optional().describe('Git branch name'),
     externalIssueRef: z.string().min(1).optional().describe('External issue key (e.g. DIFF-273)'),
-    executionEnvironment: executionEnvironmentSchema.optional(),
     parentFlowRunId: z.string().min(1).optional(),
   }),
   z.strictObject({
@@ -91,7 +89,6 @@ export const metricsTools = [
             flowRev: input.flowRev ?? null,
             branchName: input.branchName ?? null,
             externalIssueRef: input.externalIssueRef ?? null,
-            executionEnvironment: input.executionEnvironment ?? 'local',
             parentFlowRunId: input.parentFlowRunId ?? null,
           })
         }

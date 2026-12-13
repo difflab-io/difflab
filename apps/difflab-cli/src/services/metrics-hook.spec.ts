@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb, parseFlowRunMetrics } from 'difflab-db'
-import { parseHarnessUsagePayload, runMetricsHook, SUPPORTED_HARNESSES } from './metrics.js'
-import { buildHarnessHookDescriptor } from '../services/harness-hooks.js'
+import { buildHarnessHookDescriptor } from './harness-hooks.js'
+import { parseHarnessUsagePayload, runMetricsHook, SUPPORTED_HARNESSES } from './metrics-hook.js'
 
 // Setup -----------------------------------------------------------------------
 let tempHome = ''

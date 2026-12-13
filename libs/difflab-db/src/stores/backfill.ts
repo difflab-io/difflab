@@ -198,8 +198,6 @@ export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource):
     flowName,
     flowRev,
     status,
-    executionEnvironment: 'local',
-    triggerSource: 'cli',
     branchName,
     externalPrRef,
     externalIssueRef,

@@ -24,8 +24,6 @@ export const migration0011FlowRuns = defineSharedMigration({
       .addColumn('flow_name', 'text', (col) => col.notNull())
       .addColumn('flow_rev', 'text')
       .addColumn('status', 'text', (col) => col.notNull().defaultTo('running'))
-      .addColumn('execution_environment', 'text', (col) => col.notNull().defaultTo('local'))
-      .addColumn('trigger_source', 'text', (col) => col.notNull().defaultTo('cli'))
       .addColumn('branch_name', 'text')
       .addColumn('external_pr_ref', 'text')
       .addColumn('external_issue_ref', 'text')

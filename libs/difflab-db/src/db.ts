@@ -9,6 +9,7 @@ import { DifflabDbError } from './errors.js'
 import { assertSchemaReady, migrateDatabase, MigrationError } from './migrations.js'
 import { createArtifactQueries } from './queries/artifacts.js'
 import { createAttributionQueries } from './queries/attribution.js'
+import { createCatalogQueries } from './queries/catalog.js'
 import { createGitRemoteQueries } from './queries/git-remotes.js'
 import { createLocalProfileQueries } from './queries/local-profile.js'
 import { createOrganizationQueries } from './queries/organizations.js'
@@ -44,6 +45,7 @@ export class DifflabDb {
   readonly localProfile: ReturnType<typeof createLocalProfileQueries>
   readonly artifacts: ReturnType<typeof createArtifactQueries>
   readonly attribution: ReturnType<typeof createAttributionQueries>
+  readonly catalog: ReturnType<typeof createCatalogQueries>
   readonly metrics: MetricsStore
   readonly sqliteMetrics: SqliteMetricsStore | null
   readonly organizations: ReturnType<typeof createOrganizationQueries>
@@ -59,6 +61,7 @@ export class DifflabDb {
     this.localProfile = createLocalProfileQueries(kysely)
     this.artifacts = createArtifactQueries(kysely, dialect)
     this.attribution = createAttributionQueries(kysely, dialect)
+    this.catalog = createCatalogQueries(kysely)
     const sqliteStore = dialect === 'sqlite' ? new SqliteMetricsStore(kysely) : null
     this.sqliteMetrics = sqliteStore
     this.metrics = sqliteStore ?? new PostgresMetricsStore(kysely)

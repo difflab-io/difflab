@@ -1,5 +1,6 @@
 import type { ArtifactRow } from './artifact.js'
 import type { BotPrincipal, UserExternalIdentity } from './attribution.js'
+import type { AgentCatalogRow, HarnessCatalogRow, ModelPricingCatalogRow } from './catalog.js'
 import type { GitRemote } from './git-remote.js'
 import type { LocalProfile } from './local-profile.js'
 import type { FlowRun, FlowRunModelUsage, MetricsRollup } from './metrics.js'
@@ -17,6 +18,9 @@ export type CoreDatabase = {
   local_profile: LocalProfile
   flow_runs: FlowRun
   flow_run_model_usage: FlowRunModelUsage
+  agent_catalog: AgentCatalogRow
+  harness_catalog: HarnessCatalogRow
+  model_pricing_catalog: ModelPricingCatalogRow
 }
 
 /** Kysely table map for cloud-only tenancy tables present on PostgreSQL. */
@@ -74,8 +78,6 @@ export {
   executorTypeSchema,
   externalIdentityProviderSchema,
   humanContributionSchema,
-  KNOWN_AGENTS,
-  KNOWN_HARNESSES,
   ownerTypeSchema,
   parseAttributionPayload,
   UserExternalIdentityModel,
@@ -93,8 +95,29 @@ export {
   type UserExternalIdentity,
 } from './attribution.js'
 export {
+  AgentCatalogModel,
+  agentCatalogEntrySchema,
+  agentCatalogRowSchema,
+  DEFAULT_AGENT_CATALOG_SEEDS,
+  DEFAULT_HARNESS_CATALOG_SEEDS,
+  DEFAULT_MODEL_PRICING_SEEDS,
+  HarnessCatalogModel,
+  harnessCatalogEntrySchema,
+  harnessCatalogRowSchema,
+  ModelPricingCatalogModel,
+  modelPricingCatalogEntrySchema,
+  modelPricingCatalogRowSchema,
+  parseCatalogAliases,
+  type AgentCatalogEntry,
+  type AgentCatalogRow,
+  type HarnessCatalogEntry,
+  type HarnessCatalogRow,
+  type MetricsCatalogSnapshot,
+  type ModelPricingCatalogEntry,
+  type ModelPricingCatalogRow,
+} from './catalog.js'
+export {
   emptyMetricsCounters,
-  executionEnvironmentSchema,
   FlowRunModel,
   FlowRunModelUsageModel,
   flowRunModelUsageInputSchema,
@@ -109,8 +132,6 @@ export {
   parseMetricsCounters,
   rollupExecutorFilterSchema,
   storedRollupGranularitySchema,
-  triggerSourceSchema,
-  type ExecutionEnvironment,
   type FlowRun,
   type FlowRunModelUsage,
   type FlowRunModelUsageInput,
@@ -120,7 +141,6 @@ export {
   type MetricsRollup,
   type RollupExecutorFilter,
   type StoredRollupGranularity,
-  type TriggerSource,
 } from './metrics.js'
 export { GitRemoteModel, gitRemoteSchema, type GitRemote } from './git-remote.js'
 export {

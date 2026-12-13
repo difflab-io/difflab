@@ -18,6 +18,7 @@ import {
 } from './context.js'
 import { ProjectSetupError, RepoStoreError } from './errors.js'
 import { buildFlowCommand, readPromptFromStdin, type FlowAgentKind } from './sandbox/index.js'
+import { runMetricsHook, SUPPORTED_HARNESSES } from './services/metrics-hook.js'
 import type { TemplateService } from './templates/service.js'
 import {
   ensureRepoStore,
@@ -588,7 +589,6 @@ export function createProgram(
       'Explicit flow run UUID to enrich (defaults to most recent local run)',
     )
     .action(async (flags: { harness: string; flowRunId?: string }) => {
-      const { runMetricsHook, SUPPORTED_HARNESSES } = await import('./commands/metrics.js')
       const harness = SUPPORTED_HARNESSES.find((h) => h === flags.harness)
       if (!harness) {
         throw new ProjectSetupError(

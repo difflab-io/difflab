@@ -1,5 +1,5 @@
 import { loadDifflabConfig, resolveDifflabPaths } from 'difflab-config'
-import { DifflabDb, estimateModelCostUsdMicros } from 'difflab-db'
+import { DifflabDb, estimateModelCostUsdMicros, type ModelPricingCatalogEntry } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
 
 // Constants -------------------------------------------------------------------
@@ -23,7 +23,10 @@ export type ParsedHarnessUsage = {
 
 // API -------------------------------------------------------------------------
 /** Parse usage metadata from a harness JSON hook payload (tolerant of common provider shapes). */
-export function parseHarnessUsagePayload(raw: string): ParsedHarnessUsage | null {
+export function parseHarnessUsagePayload(
+  raw: string,
+  catalogEntries?: readonly ModelPricingCatalogEntry[],
+): ParsedHarnessUsage | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
   try {
@@ -56,6 +59,7 @@ export function parseHarnessUsagePayload(raw: string): ParsedHarnessUsage | null
             tokensInput: tokensInput ?? 0,
             tokensOutput: tokensOutput ?? 0,
             tokensCached: tokensCached ?? 0,
+            catalogEntries,
           })
         : null)
 
@@ -84,8 +88,7 @@ export async function runMetricsHook(options: {
   stdinText?: string
 }): Promise<{ attached: boolean; flowRunId: string | null }> {
   const payloadText = options.stdinText !== undefined ? options.stdinText : await readStdinIfPiped()
-  const usage = parseHarnessUsagePayload(payloadText)
-  if (!usage) {
+  if (!payloadText.trim()) {
     return { attached: false, flowRunId: null }
   }
 
@@ -100,6 +103,11 @@ export async function runMetricsHook(options: {
   let db: DifflabDb | null = null
   try {
     db = await DifflabDb.open({ mode: 'local', stateDir: paths.root })
+    const pricingCatalog = await db.catalog.listModelPricing()
+    const usage = parseHarnessUsagePayload(payloadText, pricingCatalog)
+    if (!usage) {
+      return { attached: false, flowRunId: null }
+    }
     const updated = await db.sqliteMetrics?.attachUsage({
       flowRunId: options.flowRunId,
       ...usage,

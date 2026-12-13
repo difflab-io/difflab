@@ -7,7 +7,6 @@ import type {
 import {
   emptyMetricsCounters,
   parseFlowRunMetrics,
-  type ExecutionEnvironment,
   type FlowRun,
   type FlowRunModelUsage,
   type FlowRunModelUsageInput,
@@ -16,7 +15,6 @@ import {
   type MetricsGranularity,
   type RollupExecutorFilter,
   type StoredRollupGranularity,
-  type TriggerSource,
 } from '../schema/metrics.js'
 
 // Constants -------------------------------------------------------------------
@@ -61,8 +59,6 @@ export type FlowRunInput = {
   flowName: string
   flowRev?: string | null
   status: FlowRunStatus
-  executionEnvironment?: ExecutionEnvironment
-  triggerSource?: TriggerSource
   branchName?: string | null
   externalPrRef?: string | null
   externalIssueRef?: string | null

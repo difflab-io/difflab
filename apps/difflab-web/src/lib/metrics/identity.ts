@@ -1,105 +1,4 @@
-// Constants -------------------------------------------------------------------
-/** Canonical metadata for well-known coding agent harnesses and runtimes. */
-export const COMMON_HARNESSES: Readonly<
-  Record<string, { label: string; color: string; aliases: readonly string[] }>
-> = {
-  agy: {
-    label: 'Agy',
-    color: '#38bdf8',
-    aliases: ['antigravity', 'antigravity-cli', 'agy-cli', 'jules'],
-  },
-  'claude-code': {
-    label: 'Claude Code',
-    color: '#f59e0b',
-    aliases: ['claude', 'claude_code', 'claude-remote', 'claudecode'],
-  },
-  codex: {
-    label: 'Codex',
-    color: '#2dd4bf',
-    aliases: ['openai-codex', 'codex-cli', 'gpt'],
-  },
-  cursor: {
-    label: 'Cursor',
-    color: '#a78bfa',
-    aliases: ['cursor-agent', 'cursor-remote', 'cursor-cli'],
-  },
-  opencode: {
-    label: 'OpenCode',
-    color: '#f472b6',
-    aliases: ['open-code'],
-  },
-  pi: {
-    label: 'Pi',
-    color: '#e879f9',
-    aliases: ['diffpi', 'pi-coding-agent'],
-  },
-  copilot: {
-    label: 'Copilot',
-    color: '#818cf8',
-    aliases: ['github-copilot', 'copilot-cli', 'copilot-workspace'],
-  },
-  'gemini-cli': {
-    label: 'Gemini CLI',
-    color: '#22d3ee',
-    aliases: ['gemini', 'gemini_cli'],
-  },
-  'grok-build': {
-    label: 'Grok Build',
-    color: '#fb923c',
-    aliases: ['grokbuild', 'grok'],
-  },
-  aider: {
-    label: 'Aider',
-    color: '#34d399',
-    aliases: [],
-  },
-  windsurf: {
-    label: 'Windsurf',
-    color: '#60a5fa',
-    aliases: ['codeium'],
-  },
-  cline: {
-    label: 'Cline',
-    color: '#c084fc',
-    aliases: [],
-  },
-  roo: {
-    label: 'Roo Code',
-    color: '#fb7185',
-    aliases: ['roo-code', 'roocode'],
-  },
-  amp: {
-    label: 'Amp',
-    color: '#facc15',
-    aliases: ['ampcode'],
-  },
-  goose: {
-    label: 'Goose',
-    color: '#a3e635',
-    aliases: [],
-  },
-  devin: {
-    label: 'Devin',
-    color: '#e879f9',
-    aliases: [],
-  },
-  difflab: {
-    label: 'Difflab',
-    color: '#94a3b8',
-    aliases: ['difflab-io'],
-  },
-}
-
-const HARNESS_ALIAS_MAP: ReadonlyMap<string, string> = (() => {
-  const map = new Map<string, string>()
-  for (const [slug, meta] of Object.entries(COMMON_HARNESSES)) {
-    map.set(slug, slug)
-    for (const alias of meta.aliases) {
-      map.set(alias, slug)
-    }
-  }
-  return map
-})()
+import type { AgentCatalogEntry, HarnessCatalogEntry } from 'difflab-db'
 
 // Types -----------------------------------------------------------------------
 /** Minimal flow run shape needed to extract normalized harness and model attribution. */
@@ -108,7 +7,58 @@ export type RunIdentitySource = {
   attributionJson?: string | null
 }
 
+/** Resolved display metadata (label, color, icon) for a harness or bot principal. */
+export type CatalogBadgeMeta = {
+  slug: string
+  label: string
+  color: string | null
+  iconUrl: string | null
+}
+
+// Constants -------------------------------------------------------------------
+let harnessBySlug = new Map<string, HarnessCatalogEntry>()
+let harnessAliasMap = new Map<string, string>()
+let agentBySlug = new Map<string, AgentCatalogEntry>()
+let agentAliasMap = new Map<string, string>()
+
 // API -------------------------------------------------------------------------
+/**
+ * Hydrate the in-memory harness and agent lookup tables from DB-seeded catalog rows
+ * (returned by `db.catalog.getSnapshot()` or `GET /api/metrics`).
+ */
+export function hydrateIdentityCatalog(catalog: {
+  agents?: readonly AgentCatalogEntry[]
+  harnesses?: readonly HarnessCatalogEntry[]
+}): void {
+  if (catalog.harnesses && catalog.harnesses.length > 0) {
+    const nextBySlug = new Map<string, HarnessCatalogEntry>()
+    const nextAliases = new Map<string, string>()
+    for (const entry of catalog.harnesses) {
+      nextBySlug.set(entry.slug, entry)
+      nextAliases.set(entry.slug, entry.slug)
+      for (const alias of entry.aliases) {
+        nextAliases.set(alias.toLowerCase(), entry.slug)
+      }
+    }
+    harnessBySlug = nextBySlug
+    harnessAliasMap = nextAliases
+  }
+
+  if (catalog.agents && catalog.agents.length > 0) {
+    const nextBySlug = new Map<string, AgentCatalogEntry>()
+    const nextAliases = new Map<string, string>()
+    for (const entry of catalog.agents) {
+      nextBySlug.set(entry.slug, entry)
+      nextAliases.set(entry.slug, entry.slug)
+      for (const alias of entry.aliases) {
+        nextAliases.set(alias.toLowerCase(), entry.slug)
+      }
+    }
+    agentBySlug = nextBySlug
+    agentAliasMap = nextAliases
+  }
+}
+
 /** Normalize a raw harness or agent runtime string into a canonical slug (or `null` if unset). */
 export function normalizeHarnessName(raw: string | null | undefined): string | null {
   if (!raw) return null
@@ -120,28 +70,48 @@ export function normalizeHarnessName(raw: string | null | undefined): string | n
   if (!cleaned || cleaned === 'unknown' || cleaned === 'none' || cleaned === 'unrecorded') {
     return null
   }
-  return HARNESS_ALIAS_MAP.get(cleaned) ?? cleaned
+  return harnessAliasMap.get(cleaned) ?? cleaned
 }
 
-/** Format a canonical harness slug into its human-readable label. */
+/** Format a canonical harness slug into its human-readable label using the DB-seeded catalog. */
 export function formatHarnessLabel(slug: string): string {
   if (slug === 'unrecorded') return 'Unrecorded'
   const canonical = normalizeHarnessName(slug)
-  if (canonical && COMMON_HARNESSES[canonical]) {
-    return COMMON_HARNESSES[canonical].label
-  }
-  return slug
-    .split(/[-_]+/)
-    .filter(Boolean)
-    .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
-    .join(' ')
+  const entry = canonical ? harnessBySlug.get(canonical) : undefined
+  if (entry) return entry.displayName
+  return titleCaseSlug(slug)
 }
 
-/** Return the pinned categorical color for a known harness slug, or `null` if unpinned. */
+/** Return the pinned categorical color for a DB-seeded harness slug, or `null` if unpinned. */
 export function pinnedHarnessColor(slug: string): string | null {
   const canonical = normalizeHarnessName(slug)
   if (!canonical) return null
-  return COMMON_HARNESSES[canonical]?.color ?? null
+  return harnessBySlug.get(canonical)?.color ?? null
+}
+
+/** Return display metadata (label, color, iconUrl) for a harness slug from the DB catalog. */
+export function resolveHarnessMeta(slug: string): CatalogBadgeMeta {
+  const canonical = normalizeHarnessName(slug) ?? slug
+  const entry = harnessBySlug.get(canonical)
+  return {
+    slug: canonical,
+    label: entry?.displayName ?? formatHarnessLabel(slug),
+    color: entry?.color ?? null,
+    iconUrl: entry?.iconUrl ?? null,
+  }
+}
+
+/** Return display metadata (label, color, iconUrl) for an agent/bot principal slug from the DB catalog. */
+export function resolveAgentMeta(slug: string): CatalogBadgeMeta {
+  const cleaned = slug.trim().toLowerCase()
+  const canonical = agentAliasMap.get(cleaned) ?? cleaned
+  const entry = agentBySlug.get(canonical)
+  return {
+    slug: canonical,
+    label: entry?.displayName ?? titleCaseSlug(slug),
+    color: entry?.color ?? null,
+    iconUrl: entry?.iconUrl ?? null,
+  }
 }
 
 /** Shorten and sanitize provider-prefixed model names for compact filters, tables, and badges. */
@@ -224,6 +194,14 @@ export function extractRunModels(run: RunIdentitySource): string[] {
 }
 
 // Helpers ---------------------------------------------------------------------
+function titleCaseSlug(slug: string): string {
+  return slug
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
+    .join(' ')
+}
+
 function parseJsonObject(raw: string | null | undefined): Record<string, unknown> {
   if (!raw) return {}
   try {

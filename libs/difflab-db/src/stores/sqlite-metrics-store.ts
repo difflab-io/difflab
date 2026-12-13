@@ -28,7 +28,6 @@ export type StartLocalFlowRunInput = {
   flowRev?: string | null
   branchName?: string | null
   externalIssueRef?: string | null
-  executionEnvironment?: FlowRun['executionEnvironment']
   parentFlowRunId?: string | null
   executorId?: string
   startedAt?: string
@@ -117,8 +116,6 @@ export class SqliteMetricsStore implements MetricsStore {
           flowName: run.flowName,
           flowRev: run.flowRev ?? null,
           status: run.status,
-          executionEnvironment: run.executionEnvironment ?? 'local',
-          triggerSource: run.triggerSource ?? 'cli',
           branchName: run.branchName ?? null,
           externalPrRef: run.externalPrRef ?? null,
           externalIssueRef: run.externalIssueRef ?? null,
@@ -161,8 +158,6 @@ export class SqliteMetricsStore implements MetricsStore {
         flowName: input.flowName,
         flowRev: input.flowRev ?? null,
         status: 'running',
-        executionEnvironment: input.executionEnvironment ?? 'local',
-        triggerSource: 'cli',
         branchName: input.branchName ?? null,
         externalIssueRef: input.externalIssueRef ?? null,
         parentFlowRunId: input.parentFlowRunId ?? null,

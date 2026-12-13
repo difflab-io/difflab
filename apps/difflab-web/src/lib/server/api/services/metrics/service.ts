@@ -4,12 +4,14 @@ import {
   parseFlowArtifactToRunInput,
   reduceFlowRuns,
   WorkspaceNotFoundError,
+  type AgentCatalogEntry,
   type AttributionOverrideInput,
   type DefectBucketDelta,
   type DifflabDb,
   type FlowRun,
   type FlowRunInput,
   type FlowRunModelUsage,
+  type HarnessCatalogEntry,
   type MetricsCounters,
   type MetricsGranularity,
   type MetricsQueryResult,
@@ -19,6 +21,7 @@ import {
 import {
   extractRunHarness,
   extractRunModels,
+  hydrateIdentityCatalog,
   normalizeHarnessName,
   shortModelName,
 } from '../../../../metrics/identity.js'
@@ -119,6 +122,10 @@ export type MetricsApiPayload = MetricsQueryResult & {
   }
   availableHarnesses: string[]
   availableModels: string[]
+  catalog: {
+    agents: AgentCatalogEntry[]
+    harnesses: HarnessCatalogEntry[]
+  }
   orgCreatedAt: string
   laborSaved: DerivedLaborSaved
   defectRate: number
@@ -225,6 +232,11 @@ export class MetricsService {
       }
     }
 
+    const catalogSnapshot = db.catalog
+      ? await db.catalog.getSnapshot()
+      : { agents: [], harnesses: [], modelPricing: [] }
+    hydrateIdentityCatalog(catalogSnapshot)
+
     const baseResult = await store.queryMetrics({
       organizationId,
       workspaceId,
@@ -302,6 +314,10 @@ export class MetricsService {
       },
       availableHarnesses,
       availableModels,
+      catalog: {
+        agents: catalogSnapshot.agents,
+        harnesses: catalogSnapshot.harnesses,
+      },
       orgCreatedAt,
       laborSaved,
       defectRate,

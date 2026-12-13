@@ -460,8 +460,6 @@ export class ArtifactSyncService {
             flowName: run.flowName,
             flowRev: run.flowRev,
             status: run.status,
-            executionEnvironment: run.executionEnvironment,
-            triggerSource: run.triggerSource,
             branchName: run.branchName,
             externalPrRef: run.externalPrRef,
             externalIssueRef: run.externalIssueRef,

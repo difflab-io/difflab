@@ -7,12 +7,6 @@ import { isoTimestampSchema, organizationIdSchema } from './common.js'
 /** Lifecycle status of a recorded flow run. */
 export const flowRunStatusSchema = z.enum(['running', 'succeeded', 'failed', 'cancelled'])
 
-/** Execution environment where a flow ran (`local` machine or `remote_sandbox`). */
-export const executionEnvironmentSchema = z.enum(['local', 'remote_sandbox'])
-
-/** Trigger mechanism that started a flow run. */
-export const triggerSourceSchema = z.enum(['cli', 'webhook', 'schedule'])
-
 /** Time bucket granularity for metrics queries (`week`, `month`, or `year`). */
 export const metricsGranularitySchema = z.enum(['week', 'month', 'year'])
 
@@ -43,8 +37,6 @@ export const flowRunSchema = z.strictObject({
   flowName: z.string().trim().min(1),
   flowRev: z.string().min(1).nullable().default(null),
   status: flowRunStatusSchema.default('running'),
-  executionEnvironment: executionEnvironmentSchema.default('local'),
-  triggerSource: triggerSourceSchema.default('cli'),
   branchName: z.string().min(1).nullable().default(null),
   externalPrRef: z.string().min(1).nullable().default(null),
   externalIssueRef: z.string().min(1).nullable().default(null),
@@ -126,12 +118,6 @@ export const metricsRollupSchema = z.strictObject({
 // Types -----------------------------------------------------------------------
 /** Lifecycle status of a flow run. */
 export type FlowRunStatus = z.infer<typeof flowRunStatusSchema>
-
-/** Execution environment (`local` or `remote_sandbox`). */
-export type ExecutionEnvironment = z.infer<typeof executionEnvironmentSchema>
-
-/** Trigger source (`cli`, `webhook`, or `schedule`). */
-export type TriggerSource = z.infer<typeof triggerSourceSchema>
 
 /** Query time granularity (`week`, `month`, or `year`). */
 export type MetricsGranularity = z.infer<typeof metricsGranularitySchema>

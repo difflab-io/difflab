@@ -2604,10 +2604,6 @@ export interface operations {
                         flowRev?: string | null;
                         /** @enum {string} */
                         status: "running" | "succeeded" | "failed" | "cancelled";
-                        /** @enum {string} */
-                        executionEnvironment?: "local" | "remote_sandbox";
-                        /** @enum {string} */
-                        triggerSource?: "cli" | "webhook" | "schedule";
                         branchName?: string | null;
                         externalPrRef?: string | null;
                         externalIssueRef?: string | null;
@@ -4058,6 +4054,24 @@ export interface operations {
                         };
                         availableHarnesses: string[];
                         availableModels: string[];
+                        catalog: {
+                            agents: {
+                                slug: string;
+                                displayName: string;
+                                /** @enum {string} */
+                                kind: "system_bot" | "managed_agent" | "custom_agent";
+                                aliases: string[];
+                                color: string;
+                                iconUrl: string | null;
+                            }[];
+                            harnesses: {
+                                slug: string;
+                                displayName: string;
+                                aliases: string[];
+                                color: string;
+                                iconUrl: string | null;
+                            }[];
+                        };
                         totals: {
                             /** @default 0 */
                             runs: number;
@@ -4234,16 +4248,6 @@ export interface operations {
                              * @enum {string}
                              */
                             status: "running" | "succeeded" | "failed" | "cancelled";
-                            /**
-                             * @default local
-                             * @enum {string}
-                             */
-                            executionEnvironment: "local" | "remote_sandbox";
-                            /**
-                             * @default cli
-                             * @enum {string}
-                             */
-                            triggerSource: "cli" | "webhook" | "schedule";
                             /** @default null */
                             branchName: string | null;
                             /** @default null */
@@ -4456,16 +4460,6 @@ export interface operations {
                              * @enum {string}
                              */
                             status: "running" | "succeeded" | "failed" | "cancelled";
-                            /**
-                             * @default local
-                             * @enum {string}
-                             */
-                            executionEnvironment: "local" | "remote_sandbox";
-                            /**
-                             * @default cli
-                             * @enum {string}
-                             */
-                            triggerSource: "cli" | "webhook" | "schedule";
                             /** @default null */
                             branchName: string | null;
                             /** @default null */
