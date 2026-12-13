@@ -736,11 +736,41 @@ export function buildChildSeries(
     return item
   }
 
-  if (all.length <= 7) {
-    return all.map(finalize)
+  const assignDistinctColors = (items: ChildSeriesSummary[]): ChildSeriesSummary[] => {
+    const used = new Set<string>()
+    for (const item of items) {
+      if (item.isOther || item.key === 'unrecorded') continue
+      const pinned = PINNED_SERIES_COLORS[item.key] ?? pinnedHarnessColor(item.key)
+      if (pinned) {
+        item.color = pinned
+        used.add(pinned)
+      }
+    }
+    let paletteIdx = 0
+    for (const item of items) {
+      if (item.isOther || item.key === 'unrecorded') continue
+      const pinned = PINNED_SERIES_COLORS[item.key] ?? pinnedHarnessColor(item.key)
+      if (pinned) continue
+      let chosen = CATEGORICAL_COLORS[paletteIdx % CATEGORICAL_COLORS.length]!
+      for (let tries = 0; tries < CATEGORICAL_COLORS.length; tries += 1) {
+        const candidate = CATEGORICAL_COLORS[(paletteIdx + tries) % CATEGORICAL_COLORS.length]!
+        if (!used.has(candidate)) {
+          chosen = candidate
+          paletteIdx = paletteIdx + tries + 1
+          break
+        }
+      }
+      used.add(chosen)
+      item.color = chosen
+    }
+    return items
   }
 
-  const top = all.slice(0, 6).map(finalize)
+  if (all.length <= 7) {
+    return assignDistinctColors(all.map(finalize))
+  }
+
+  const top = assignDistinctColors(all.slice(0, 6).map(finalize))
   const rest = all.slice(6)
   const other: ChildSeriesSummary = {
     key: '__other__',

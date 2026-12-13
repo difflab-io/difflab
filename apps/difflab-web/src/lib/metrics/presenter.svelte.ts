@@ -466,12 +466,20 @@ export class MetricsAnalyticsPresenter {
     ),
   )
 
-  readonly maxDefectPct = $derived.by(() =>
-    Math.min(
-      100,
-      Math.max(20, ...this.bucketDefectRates, ...this.children.map((c) => c.defectRate * 100)),
-    ),
-  )
+  readonly maxDefectPct = $derived.by(() => {
+    const childBucketRates: number[] = []
+    if (this.effectiveSeriesMode === 'children') {
+      for (const child of this.children) {
+        for (const bucket of this.metrics.buckets) {
+          const cb = child.byBucket[bucket.bucketStart]
+          if (cb && cb.prsMerged > 0) {
+            childBucketRates.push(Math.min(100, (cb.defectsCaused / cb.prsMerged) * 100))
+          }
+        }
+      }
+    }
+    return Math.min(100, Math.max(20, ...this.bucketDefectRates, ...childBucketRates))
+  })
 
   readonly maxPrs = $derived.by(() =>
     Math.max(
@@ -611,6 +619,59 @@ export class MetricsAnalyticsPresenter {
   /** Compute bubble radius scaled to LOC churn on the efficiency scatter chart. */
   bubbleR(locChurn: number): number {
     return 6 + Math.sqrt(Math.max(0, locChurn) / this.maxScatterLoc) * 14
+  }
+
+  /**
+   * Split a child slice's defect-rate timeline into contiguous segments across buckets
+   * that actually had merged PRs, avoiding fake 0% drops across inactive periods.
+   */
+  defectChildSegments(
+    child: ChildSeriesSummary,
+  ): Array<
+    Array<{ x: number; y: number; rate: number; bucketStart: string; prs: number; defects: number }>
+  > {
+    const segments: Array<
+      Array<{
+        x: number
+        y: number
+        rate: number
+        bucketStart: string
+        prs: number
+        defects: number
+      }>
+    > = []
+    let current: Array<{
+      x: number
+      y: number
+      rate: number
+      bucketStart: string
+      prs: number
+      defects: number
+    }> = []
+
+    const total = this.metrics.buckets.length
+    for (let i = 0; i < total; i += 1) {
+      const bucket = this.metrics.buckets[i]!
+      const cb = child.byBucket[bucket.bucketStart]
+      if (cb && cb.prsMerged > 0) {
+        const rate = Math.min(100, (cb.defectsCaused / cb.prsMerged) * 100)
+        current.push({
+          x: heroPointX(i, total),
+          y: scaleHeroY(rate, this.maxDefectPct),
+          rate,
+          bucketStart: bucket.bucketStart,
+          prs: cb.prsMerged,
+          defects: cb.defectsCaused,
+        })
+      } else if (current.length > 0) {
+        segments.push(current)
+        current = []
+      }
+    }
+    if (current.length > 0) {
+      segments.push(current)
+    }
+    return segments
   }
 
   /** Compute series opacity with cross-chart legend hover dimming. */
@@ -1037,13 +1098,14 @@ export function heroPointX(index: number, count: number): number {
   return HERO_CHART_GEOMETRY.margin.l + (index / (count - 1)) * HERO_CHART_GEOMETRY.plotWidth
 }
 
-/** Scale a non-negative Y value inside `HERO_CHART_GEOMETRY`. */
+/** Scale a non-negative Y value inside `HERO_CHART_GEOMETRY` (clamped within plot bounds). */
 export function scaleHeroY(val: number, maxVal: number): number {
   const safeMax = Math.max(1e-6, maxVal * 1.08)
+  const clamped = Math.min(safeMax, Math.max(0, val))
   return (
     HERO_CHART_GEOMETRY.margin.t +
     HERO_CHART_GEOMETRY.plotHeight -
-    (Math.max(0, val) / safeMax) * HERO_CHART_GEOMETRY.plotHeight
+    (clamped / safeMax) * HERO_CHART_GEOMETRY.plotHeight
   )
 }
 

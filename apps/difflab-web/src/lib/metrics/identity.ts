@@ -124,13 +124,15 @@ export function shortModelName(model: string): string {
     .replace(/\s*\((?:low|medium|high|thinking|fast|default)\)\s*$/i, '')
     .replace(/-(?:low|medium|high)$/i, '')
     .trim()
-  if (/\s/.test(stripped)) {
-    return stripped
-      .toLowerCase()
-      .replace(/[^a-z0-9.]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-  }
-  return stripped
+  const slugged = /\s/.test(stripped)
+    ? stripped
+        .toLowerCase()
+        .replace(/[^a-z0-9.]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+    : stripped
+  return slugged
+    .replace(/-20\d{6}$/, '')
+    .replace(/^(claude-(?:opus|sonnet|haiku)-\d+)-(\d+)$/i, '$1.$2')
 }
 
 /** Extract the canonical harness slug from `metricsJson` or `attributionJson.contributors`. */
