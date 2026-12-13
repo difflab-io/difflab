@@ -22,7 +22,7 @@
     UserCheck,
     Workflow,
   } from 'lucide-svelte'
-  import type { MetricsApiPayload } from '$lib/server/metrics/service.js'
+  import type { MetricsApiPayload } from '$lib/server/api/services/metrics/index.js'
   import {
     bucketLaborSaved,
     buildChildSeries,
@@ -241,19 +241,6 @@
             : childGroupBy === 'repo'
               ? 'Repository'
               : 'Workspace',
-  )
-  const childGroupPluralLabel = $derived(
-    childGroupBy === 'flow'
-      ? 'Flows'
-      : childGroupBy === 'ownership'
-        ? 'Ownership'
-        : childGroupBy === 'harness'
-          ? 'Harnesses'
-          : childGroupBy === 'model'
-            ? 'Models'
-            : childGroupBy === 'repo'
-              ? 'Repositories'
-              : 'Workspaces',
   )
   const children = $derived(
     childGroupBy === 'flow'
@@ -748,7 +735,7 @@
 
 <!-- Scrollable Analytics Canvas -->
 <div class={metricsStyles.scrollCanvas}>
-  <div class={metricsStyles.page}>
+  <div class={metricsStyles.pageContent}>
     <!-- 2. Primary 2×3 Linear-Style Hero Chart Grid (KPIs embedded in headers) - -->
     <div class={metricsStyles.chartsGrid}>
       <!-- Card 1: Flows -->
@@ -2346,11 +2333,8 @@
 
 <!-- Docked Bottom Legend Toolbar (stays pinned while scrolling charts) -->
 {#if effectiveSeriesMode === 'children' && children.length > 0}
-  <div class={metricsStyles.bottomToolbar} aria-label="Series legend">
-    <span class="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-      {childGroupPluralLabel}:
-    </span>
-    <div class="flex flex-wrap items-center gap-1 font-mono text-[10px]">
+  <div class={`${metricsStyles.bottomToolbar} justify-end`} aria-label="Series legend">
+    <div class="flex flex-wrap items-center justify-end gap-1 font-mono text-[10px]">
       {#each children as child (child.key)}
         <button
           type="button"

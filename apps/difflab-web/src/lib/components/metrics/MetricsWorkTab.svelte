@@ -29,7 +29,7 @@
     X,
     XCircle,
   } from 'lucide-svelte'
-  import type { MetricsApiPayload } from '$lib/server/metrics/service.js'
+  import type { MetricsApiPayload } from '$lib/server/api/services/metrics/index.js'
   import {
     buildWorkItems,
     colorForSeriesKey,

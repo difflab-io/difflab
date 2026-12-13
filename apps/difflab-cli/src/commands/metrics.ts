@@ -3,6 +3,9 @@ import { DifflabDb, estimateModelCostUsdMicros } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
 
 // Constants -------------------------------------------------------------------
+/** Microdollars per US dollar (`$1.00 = 1,000,000` micros); integer storage avoids floating-point drift on sub-cent LLM token costs. */
+const USD_MICROS_PER_DOLLAR = 1_000_000
+
 /** Harnesses supported by `difflab metrics hook --harness <name>`. */
 export const SUPPORTED_HARNESSES = ['agy', 'claude', 'codex', 'opencode', 'pi', 'cursor'] as const
 
@@ -119,9 +122,10 @@ function readNonNegativeInt(value: unknown): number | null {
   return null
 }
 
+/** Convert a non-negative USD amount into integer microdollars (`1 USD = 1,000,000` micros). */
 function readUsdToMicros(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
-    return Math.round(value * 1_000_000)
+    return Math.round(value * USD_MICROS_PER_DOLLAR)
   }
   return null
 }

@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { describeRoute, validator } from 'hono-openapi'
 import { annotateWideEvent } from 'utils/logx'
-import { MetricsService } from '../../metrics/service.js'
+import { MetricsService } from '../services/metrics/index.js'
 import { apiErrorResponseSchema } from '../dtos/error.js'
 import {
   metricsQueryParamsSchema,

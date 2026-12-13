@@ -83,7 +83,7 @@ export const metricsTools = [
         }
 
         if (input.kind === 'start') {
-          const { workspaceKey, repoSlug } = await resolveRepoScope(input.cwd)
+          const { workspaceKey, repoSlug } = await resolveWorkspaceAndRepoForCwd(input.cwd)
           return await store.startFlowRun({
             workspaceKey,
             repoSlug,
@@ -137,7 +137,12 @@ export const metricsTools = [
 ]
 
 // Helpers ---------------------------------------------------------------------
-async function resolveRepoScope(
+/**
+ * Resolve the Difflab workspace key (from `.difflab` repo config) and canonical Git
+ * repository slug (from `origin`) for a checkout directory. Fails open with nulls
+ * when `cwd` is outside an initialized Difflab repository.
+ */
+async function resolveWorkspaceAndRepoForCwd(
   cwd: string,
 ): Promise<{ workspaceKey: string | null; repoSlug: string | null }> {
   let workspaceKey: string | null = null

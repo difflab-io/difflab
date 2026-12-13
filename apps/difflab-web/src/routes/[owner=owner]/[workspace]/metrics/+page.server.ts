@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit'
 import { createAppLogger } from 'utils/logx'
-import { MetricsService } from '$lib/server/metrics/service.js'
+import { MetricsService } from '$lib/server/api/services/metrics/index.js'
 import { resolveUiWorkspace } from '$lib/server/workspace/loader.js'
 import type { PageServerLoad } from './$types.js'
 

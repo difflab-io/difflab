@@ -1,5 +1,7 @@
 import {
   backfillLocalFlowRuns,
+  deterministicBackfillFlowRunId,
+  parseFlowArtifactToRunInput,
   reduceFlowRuns,
   WorkspaceNotFoundError,
   type AttributionOverrideInput,
@@ -19,10 +21,12 @@ import {
   extractRunModels,
   normalizeHarnessName,
   shortModelName,
-} from '../../metrics/identity.js'
-import type { AuthenticatedSession } from '../auth/index.js'
-import { getWebRuntime } from '../runtime.js'
-import { backfillCloudFlowRunsFromArtifacts } from './backfill.js'
+} from '../../../../metrics/identity.js'
+import type { AuthenticatedSession } from '../../../auth/index.js'
+import { getWebRuntime } from '../../../runtime.js'
+import type { ObjectStorageAdapter } from '../../../storage/adapter.js'
+import { buildArtifactObjectKey } from '../../../storage/keys.js'
+import { resolveStorageOwner } from '../artifacts.js'
 
 // Constants -------------------------------------------------------------------
 /** Default per-flow baseline human minutes saved (never derived from CI runtime). */
@@ -91,6 +95,13 @@ export type DerivedLaborSaved = {
     flowMinutes: Record<string, number>
     minutesPer100Loc: number
   }
+}
+
+/** Summary returned by `MetricsService.backfillFromCloudArtifacts`. */
+export type CloudFlowBackfillResult = {
+  scanned: number
+  inserted: number
+  skipped: number
 }
 
 /** Unified response returned by `MetricsService.queryMetrics` and `GET /api/metrics`. */
@@ -198,7 +209,7 @@ export class MetricsService {
         await backfillLocalFlowRuns(db, getWebRuntime().config.paths.workspaces)
       } else if (!this.overrides?.db) {
         const storage = await getWebRuntime().getStorage()
-        await backfillCloudFlowRunsFromArtifacts(db, storage, organizationId)
+        await this.backfillFromCloudArtifacts(db, storage, organizationId)
       }
     }
 
@@ -346,6 +357,114 @@ export class MetricsService {
     const db = await this.getDb()
     const store = this.overrides?.store ?? db.metrics
     await store.applyDefectDelta(organizationId, delta)
+  }
+
+  /**
+   * Idempotently backfill pre-existing cloud `artifacts` (`kind = 'flow'`) into PostgreSQL
+   * `flow_runs` and `metrics_rollups` so orgs with synced flow docs see historical metrics
+   * immediately without a separate CLI migration. Already-backfilled orgs perform zero storage reads.
+   */
+  async backfillFromCloudArtifacts(
+    db: DifflabDb,
+    storage: ObjectStorageAdapter | null,
+    organizationId: string,
+  ): Promise<CloudFlowBackfillResult> {
+    const org = await db.organizations.getOrganizationById(organizationId)
+    if (!org) return { scanned: 0, inserted: 0, skipped: 0 }
+
+    const workspaces = await db.workspaces.listWorkspaces({
+      organizationId,
+      userId: null,
+    })
+    const wsByKey = new Map(workspaces.map((ws) => [ws.key, ws]))
+
+    const flowArtifacts = (
+      await Promise.all(
+        workspaces.map((ws) =>
+          db.artifacts.listArtifacts({
+            organizationId,
+            workspaceKey: ws.key,
+            kind: 'flow',
+          }),
+        ),
+      )
+    ).flat()
+    if (flowArtifacts.length === 0) {
+      return { scanned: 0, inserted: 0, skipped: 0 }
+    }
+
+    const missing: Array<{ record: (typeof flowArtifacts)[number]; id: string }> = []
+    for (const record of flowArtifacts) {
+      const id = deterministicBackfillFlowRunId(record.workspaceKey, record.repoSlug, record.slug)
+      const existing = await db.metrics.getFlowRunById(organizationId, id)
+      if (!existing) {
+        missing.push({ record, id })
+      }
+    }
+
+    if (missing.length === 0) {
+      return { scanned: flowArtifacts.length, inserted: 0, skipped: flowArtifacts.length }
+    }
+
+    const toInsert: FlowRunInput[] = []
+    for (const { record } of missing) {
+      const owner = resolveStorageOwner(org, record.createdByUserId)
+      const wsRecord = wsByKey.get(record.workspaceKey)
+      const remote = wsRecord?.gitRemotes.find((r) => r.slug === record.repoSlug)
+
+      let flowMd = `# Flow run: ${record.title || record.slug}\n- **Status:** ${record.status}\n`
+      let logsTxt: string | null = null
+
+      if (storage) {
+        const flowFile = record.files.find((f) => f.relativePath === 'FLOW.md')
+        if (flowFile) {
+          const key = buildArtifactObjectKey({
+            owner,
+            workspaceKey: record.workspaceKey,
+            repoSlug: record.repoSlug,
+            kind: record.kind,
+            slug: record.slug,
+            relativePath: flowFile.relativePath,
+          })
+          const content = await storage.getObjectText(key).catch(() => null)
+          if (content) flowMd = content
+        }
+        const logsFile = record.files.find((f) => f.relativePath === 'logs.txt')
+        if (logsFile) {
+          const key = buildArtifactObjectKey({
+            owner,
+            workspaceKey: record.workspaceKey,
+            repoSlug: record.repoSlug,
+            kind: record.kind,
+            slug: record.slug,
+            relativePath: logsFile.relativePath,
+          })
+          logsTxt = await storage.getObjectText(key).catch(() => null)
+        }
+      }
+
+      toInsert.push(
+        parseFlowArtifactToRunInput({
+          workspaceKey: record.workspaceKey,
+          repoSlug: record.repoSlug,
+          slug: record.slug,
+          flowMd,
+          logsTxt,
+          workspaceId: record.workspaceId,
+          gitRemoteId: remote?.id ?? null,
+          fallbackDateIso: record.updatedAt,
+          executorId: record.createdByUserId,
+          attributedUserId: record.createdByUserId,
+        }),
+      )
+    }
+
+    const result = await db.metrics.recordFlowRuns(organizationId, toInsert)
+    return {
+      scanned: flowArtifacts.length,
+      inserted: result.acceptedIds.length,
+      skipped: flowArtifacts.length - result.acceptedIds.length,
+    }
   }
 
   /** Format a `MetricsApiPayload` into RFC 4180 CSV rows for `format=csv`. */

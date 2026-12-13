@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { MetricsApiPayload } from '$lib/server/metrics/service.js'
+  import { VStack } from '@cloudvoyant/helical-svelte'
+  import type { MetricsApiPayload } from '$lib/server/api/services/metrics/index.js'
   import type { SliceDimension } from './charts.js'
   import MetricsOverviewCharts from './MetricsOverviewCharts.svelte'
   import MetricsWorkTab from './MetricsWorkTab.svelte'
@@ -40,7 +41,7 @@
   }: Props = $props()
 </script>
 
-<div class={metricsStyles.shell}>
+<VStack class={metricsStyles.page}>
   {#if !metrics}
     <div class="p-6">
       <div class={metricsStyles.emptyState}>
@@ -81,4 +82,4 @@
       {initialWorkKey}
     />
   {/if}
-</div>
+</VStack>

@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb, type DatabaseConfig } from 'difflab-db'
-import type { AuthenticatedSession } from '../auth/index.js'
+import type { AuthenticatedSession } from '../../../auth/index.js'
 import { matchDeterministicDefectLink, routeDefectEvent } from './defect-router.js'
 import { MetricsForbiddenError, MetricsNotFoundError, MetricsService } from './service.js'
 
