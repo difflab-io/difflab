@@ -528,6 +528,9 @@ export class SandboxRunnerDaemon {
         code: frame.code,
         message: frame.message,
       })
+      if (!this.runnerId && this.ws?.readyState === WebSocket.OPEN) {
+        this.ws.close(1011, 'registration_error_retry')
+      }
     }
   }
 

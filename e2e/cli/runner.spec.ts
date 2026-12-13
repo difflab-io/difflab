@@ -685,6 +685,7 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
       mode: 'cloud',
       env: {
         DATABASE_URL: pg.connectionString,
+        DIFFLAB_PG_POOL_MAX: '1',
         DIFFLAB_AUTH_PROVIDER: 'token',
         DIFFLAB_API_TOKEN: apiToken,
         DIFFLAB_ORG: orgId,
