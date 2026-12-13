@@ -6,7 +6,7 @@ import {
   type ProviderAcquireInput,
   type ProviderAcquireResult,
   type SandboxProvider,
-} from 'difflab-sandbox'
+} from 'difflab-sandbox/provider'
 
 // API -------------------------------------------------------------------------
 export {

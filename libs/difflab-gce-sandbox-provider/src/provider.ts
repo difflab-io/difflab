@@ -1,9 +1,9 @@
-import {
-  buildMuxAttachCommand,
-  type ProviderAcquireInput,
-  type ProviderAcquireResult,
-  type SandboxProvider,
-} from 'difflab-sandbox'
+import type {
+  ProviderAcquireInput,
+  ProviderAcquireResult,
+  SandboxProvider,
+} from 'difflab-sandbox/provider'
+import { buildMuxAttachCommand } from 'difflab-sandbox/workstation'
 import { createLibLogger } from 'utils/logx'
 import { GceComputeClient, type GceComputeClientOptions } from './client.js'
 import { GceProviderConfigError } from './errors.js'

@@ -4,12 +4,16 @@
   "private": true,
   "description": "Shared Difflab sandbox daemon, mux adapters, coding harness orchestrator, and compute provider contracts",
   "type": "module",
+  "sideEffects": false,
   "packageManager": "bun@1.4.2",
   "engines": {
     "bun": ">=1.4.2"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./errors": "./src/errors.ts",
+    "./provider": "./src/provider/index.ts",
+    "./workstation": "./src/workstation.ts"
   },
   "scripts": {
     "build": "echo 'Source-only library: no build required'",

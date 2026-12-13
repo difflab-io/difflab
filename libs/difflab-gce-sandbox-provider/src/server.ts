@@ -1,4 +1,4 @@
-import { createSandboxProviderHandler } from 'difflab-sandbox'
+import { createSandboxProviderHandler } from 'difflab-sandbox/provider'
 import { GceProviderConfigError } from './errors.js'
 import { GceSandboxProvider, type GceSandboxProviderOptions } from './provider.js'
 
