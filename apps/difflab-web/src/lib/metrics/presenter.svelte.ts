@@ -124,6 +124,20 @@ export type FlowCostShareRow = {
   pct: number
 }
 
+/** Positioned bar geometry for one slice in a grouped Defect Rate bucket. */
+export type DefectBarItem = {
+  readonly key: string
+  readonly label: string
+  readonly color: string
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+  readonly rate: number
+  readonly defects: number
+  readonly prs: number
+}
+
 /** Reactive props source supplied to `MetricsWorkChartsPresenter`. */
 export type WorkChartsSource = {
   readonly summary: WorkItemsSummary
@@ -145,6 +159,7 @@ export type MetricsDataSource = {
  */
 export class MetricsAnalyticsPresenter {
   private readonly getSource: () => MetricsAnalyticsSource
+  private lastInitialSlice: SliceDimension
 
   showFormula = $state(false)
   sliceBy = $state<SliceDimension>('off')
@@ -161,8 +176,9 @@ export class MetricsAnalyticsPresenter {
     this.getSource = getSource
     const initial = getSource()
     hydrateIdentityCatalog(initial.metrics.catalog)
-    if (initial.initialSlice && initial.initialSlice !== 'off') {
-      this.sliceBy = initial.initialSlice
+    this.lastInitialSlice = initial.initialSlice ?? 'off'
+    if (this.lastInitialSlice !== 'off') {
+      this.sliceBy = this.lastInitialSlice
     }
   }
 
@@ -581,8 +597,11 @@ export class MetricsAnalyticsPresenter {
 
   /** Reset `sliceBy` to `'off'` if scope changes invalidate the current dimension. */
   syncSliceValidity(): void {
-    if (this.source.initialSlice && this.source.initialSlice !== 'off' && this.sliceBy === 'off') {
-      this.sliceBy = this.source.initialSlice
+    const nextInitial = this.source.initialSlice ?? 'off'
+    if (nextInitial !== this.lastInitialSlice) {
+      this.lastInitialSlice = nextInitial
+      this.sliceBy = nextInitial
+      this.hoveredSeries = null
     }
     if (this.sliceBy !== 'off' && this.effectiveSliceBy === 'off') {
       this.sliceBy = 'off'
@@ -622,56 +641,55 @@ export class MetricsAnalyticsPresenter {
   }
 
   /**
-   * Split a child slice's defect-rate timeline into contiguous segments across buckets
-   * that actually had merged PRs, avoiding fake 0% drops across inactive periods.
+   * Compute side-by-side grouped defect-rate bars for all active slices in a time bucket.
+   * Uses grouped bars rather than stacked bars because defect percentages are not additive.
    */
-  defectChildSegments(
-    child: ChildSeriesSummary,
-  ): Array<
-    Array<{ x: number; y: number; rate: number; bucketStart: string; prs: number; defects: number }>
-  > {
-    const segments: Array<
-      Array<{
-        x: number
-        y: number
-        rate: number
-        bucketStart: string
-        prs: number
-        defects: number
-      }>
-    > = []
-    let current: Array<{
-      x: number
-      y: number
+  defectBucketBars(bucketStart: string, bucketIdx: number): DefectBarItem[] {
+    const active: Array<{
+      key: string
+      label: string
+      color: string
       rate: number
-      bucketStart: string
-      prs: number
       defects: number
+      prs: number
     }> = []
 
-    const total = this.metrics.buckets.length
-    for (let i = 0; i < total; i += 1) {
-      const bucket = this.metrics.buckets[i]!
-      const cb = child.byBucket[bucket.bucketStart]
-      if (cb && cb.prsMerged > 0) {
-        const rate = Math.min(100, (cb.defectsCaused / cb.prsMerged) * 100)
-        current.push({
-          x: heroPointX(i, total),
-          y: scaleHeroY(rate, this.maxDefectPct),
-          rate,
-          bucketStart: bucket.bucketStart,
-          prs: cb.prsMerged,
+    for (const child of this.children) {
+      const cb = child.byBucket[bucketStart]
+      if (cb && cb.prsMerged > 0 && cb.defectsCaused > 0) {
+        active.push({
+          key: child.key,
+          label: child.label,
+          color: child.color,
+          rate: Math.min(100, (cb.defectsCaused / cb.prsMerged) * 100),
           defects: cb.defectsCaused,
+          prs: cb.prsMerged,
         })
-      } else if (current.length > 0) {
-        segments.push(current)
-        current = []
       }
     }
-    if (current.length > 0) {
-      segments.push(current)
-    }
-    return segments
+
+    if (active.length === 0) return []
+
+    const safeCount = Math.max(1, this.metrics.buckets.length)
+    const step = HERO_CHART_GEOMETRY.plotWidth / safeCount
+    const cx = HERO_CHART_GEOMETRY.margin.l + step * bucketIdx + step / 2
+    const groupMaxW = Math.min(48, Math.max(12, step * 0.72))
+    const gap = active.length > 1 ? 2 : 0
+    const barW = Math.min(16, Math.max(4, (groupMaxW - gap * (active.length - 1)) / active.length))
+    const totalW = barW * active.length + gap * (active.length - 1)
+    const startX = cx - totalW / 2
+    const baseY = HERO_CHART_GEOMETRY.margin.t + HERO_CHART_GEOMETRY.plotHeight
+
+    return active.map((item, idx) => {
+      const y = scaleHeroY(item.rate, this.maxDefectPct)
+      return {
+        ...item,
+        x: startX + idx * (barW + gap),
+        y,
+        w: barW,
+        h: Math.max(2, baseY - y),
+      }
+    })
   }
 
   /** Compute series opacity with cross-chart legend hover dimming. */

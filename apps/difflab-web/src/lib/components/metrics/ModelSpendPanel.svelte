@@ -209,6 +209,110 @@
   })
 </script>
 
+{#snippet modelTable()}
+  <div class="flex min-w-0 flex-col gap-2">
+    <div class={metricsStyles.tableWrap}>
+      <table class={metricsStyles.table}>
+        <thead>
+          <tr>
+            <th class={metricsStyles.thSortable} onclick={() => toggleSort('model')}>
+              Model{sortGlyph('model')}
+            </th>
+            <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('runs')}>
+              Runs{sortGlyph('runs')}
+            </th>
+            <th
+              class={`${metricsStyles.thSortable} text-right`}
+              onclick={() => toggleSort('tokens')}
+            >
+              Tokens{sortGlyph('tokens')}
+            </th>
+            <th
+              class={`${metricsStyles.thSortable} text-right`}
+              onclick={() => toggleSort('costUsd')}
+            >
+              Spend{sortGlyph('costUsd')}
+            </th>
+            <th
+              class={`${metricsStyles.thSortable} text-right`}
+              onclick={() => toggleSort('avgCostPerRun')}
+            >
+              $/Run{sortGlyph('avgCostPerRun')}
+            </th>
+            <th
+              class={`${metricsStyles.thSortable} text-right`}
+              onclick={() => toggleSort('sharePct')}
+            >
+              Share{sortGlyph('sharePct')}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each pagedRows as m (m.model)}
+            {@const dimmed = hoveredModel !== null && hoveredModel !== m.model}
+            <tr
+              class="transition-opacity hover:bg-muted/30"
+              style={`opacity: ${dimmed ? 0.35 : 1}`}
+              onmouseenter={() => (hoveredModel = m.model)}
+              onmouseleave={() => (hoveredModel = null)}
+            >
+              <td class={metricsStyles.td}>
+                <span class="inline-flex items-center gap-1.5">
+                  <span
+                    class="inline-block size-2 shrink-0 rounded-full"
+                    style={`background: ${m.color}`}
+                  ></span>
+                  <span class="truncate">{m.model}</span>
+                </span>
+              </td>
+              <td class={`${metricsStyles.td} text-right`}>{m.runs}</td>
+              <td class={`${metricsStyles.td} text-right`}>
+                {m.tokens > 0 ? fmtCompact(m.tokens) : '—'}
+              </td>
+              <td class={`${metricsStyles.td} text-right text-sky-600 dark:text-sky-400`}>
+                {m.costUsd > 0 ? fmtCurrency(m.costUsd) : '—'}
+              </td>
+              <td class={`${metricsStyles.tdMuted} text-right`}>
+                {m.avgCostPerRun !== null ? fmtCurrency(m.avgCostPerRun) : '—'}
+              </td>
+              <td class={`${metricsStyles.tdMuted} text-right`}>
+                {m.costUsd > 0 ? `${m.sharePct.toFixed(1)}%` : '—'}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-1 font-mono text-[10px]">
+      <span class="text-muted-foreground tabular-nums">
+        {#if totalPages > 1}
+          Showing {pageStart + 1}–{Math.min(pageStart + PAGE_SIZE, sortedRows.length)} of {sortedRows.length}
+          models
+        {:else}
+          {sortedRows.length} model{sortedRows.length === 1 ? '' : 's'}
+        {/if}
+      </span>
+      {#if totalPages > 1}
+        <Pagination
+          count={sortedRows.length}
+          page={safePage}
+          pageSize={PAGE_SIZE}
+          siblingCount={1}
+          onPageChange={(details) => {
+            page = details.page
+          }}
+          class="mx-0 w-auto justify-end gap-0.5 [&_button]:h-6 [&_button]:min-w-6 [&_button]:px-1.5 [&_button]:font-mono [&_button]:text-[10px] [&_svg]:size-3"
+        >
+          <PaginationPrevious aria-label="Previous models page">Prev</PaginationPrevious>
+          <PaginationItems />
+          <PaginationNext aria-label="Next models page">Next</PaginationNext>
+        </Pagination>
+      {/if}
+    </div>
+  </div>
+{/snippet}
+
 {#if rows.length > 0}
   <div class={metricsStyles.chartCardPadded}>
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -308,111 +412,10 @@
           </div>
         </div>
 
-        <div class="flex min-w-0 flex-col gap-2">
-          <div class={metricsStyles.tableWrap}>
-            <table class={metricsStyles.table}>
-              <thead>
-                <tr>
-                  <th class={metricsStyles.thSortable} onclick={() => toggleSort('model')}>
-                    Model{sortGlyph('model')}
-                  </th>
-                  <th
-                    class={`${metricsStyles.thSortable} text-right`}
-                    onclick={() => toggleSort('runs')}
-                  >
-                    Runs{sortGlyph('runs')}
-                  </th>
-                  <th
-                    class={`${metricsStyles.thSortable} text-right`}
-                    onclick={() => toggleSort('tokens')}
-                  >
-                    Tokens{sortGlyph('tokens')}
-                  </th>
-                  <th
-                    class={`${metricsStyles.thSortable} text-right`}
-                    onclick={() => toggleSort('costUsd')}
-                  >
-                    Spend{sortGlyph('costUsd')}
-                  </th>
-                  <th
-                    class={`${metricsStyles.thSortable} text-right`}
-                    onclick={() => toggleSort('avgCostPerRun')}
-                  >
-                    $/Run{sortGlyph('avgCostPerRun')}
-                  </th>
-                  <th
-                    class={`${metricsStyles.thSortable} text-right`}
-                    onclick={() => toggleSort('sharePct')}
-                  >
-                    Share{sortGlyph('sharePct')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each pagedRows as m (m.model)}
-                  {@const dimmed = hoveredModel !== null && hoveredModel !== m.model}
-                  <tr
-                    class="transition-opacity hover:bg-muted/30"
-                    style={`opacity: ${dimmed ? 0.35 : 1}`}
-                    onmouseenter={() => (hoveredModel = m.model)}
-                    onmouseleave={() => (hoveredModel = null)}
-                  >
-                    <td class={metricsStyles.td}>
-                      <span class="inline-flex items-center gap-1.5">
-                        <span
-                          class="inline-block size-2 shrink-0 rounded-full"
-                          style={`background: ${m.color}`}
-                        ></span>
-                        <span class="truncate">{m.model}</span>
-                      </span>
-                    </td>
-                    <td class={`${metricsStyles.td} text-right`}>{m.runs}</td>
-                    <td class={`${metricsStyles.td} text-right`}>
-                      {m.tokens > 0 ? fmtCompact(m.tokens) : '—'}
-                    </td>
-                    <td class={`${metricsStyles.td} text-right text-sky-600 dark:text-sky-400`}>
-                      {m.costUsd > 0 ? fmtCurrency(m.costUsd) : '—'}
-                    </td>
-                    <td class={`${metricsStyles.tdMuted} text-right`}>
-                      {m.avgCostPerRun !== null ? fmtCurrency(m.avgCostPerRun) : '—'}
-                    </td>
-                    <td class={`${metricsStyles.tdMuted} text-right`}>
-                      {m.costUsd > 0 ? `${m.sharePct.toFixed(1)}%` : '—'}
-                    </td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-
-          {#if totalPages > 1}
-            <div
-              class="flex flex-wrap items-center justify-between gap-2 pt-1 font-mono text-[10px]"
-            >
-              <span class="text-muted-foreground tabular-nums">
-                Showing {pageStart + 1}–{Math.min(pageStart + PAGE_SIZE, sortedRows.length)} of {sortedRows.length}
-                models
-              </span>
-              <Pagination
-                count={sortedRows.length}
-                page={safePage}
-                pageSize={PAGE_SIZE}
-                siblingCount={1}
-                onPageChange={(details) => {
-                  page = details.page
-                }}
-                class="mx-0 w-auto justify-end gap-0.5 [&_button]:h-6 [&_button]:min-w-6 [&_button]:px-1.5 [&_button]:font-mono [&_button]:text-[10px] [&_svg]:size-3"
-              >
-                <PaginationPrevious aria-label="Previous models page">Prev</PaginationPrevious>
-                <PaginationItems />
-                <PaginationNext aria-label="Next models page">Next</PaginationNext>
-              </Pagination>
-            </div>
-          {/if}
-        </div>
+        {@render modelTable()}
       </div>
     {:else}
-      <!-- Sliced view: Small-multiples donut/pie chart per slice -->
+      <!-- Sliced view: Small-multiples donut/pie chart per slice + sortable paginated model table -->
       <div class="flex flex-col gap-4">
         <div
           class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
@@ -537,28 +540,8 @@
           {/each}
         </div>
 
-        <!-- Shared interactive model legend -->
-        <div
-          class="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2.5 font-mono text-[10px]"
-        >
-          <span class="mr-1 uppercase tracking-wider text-muted-foreground">Models:</span>
-          {#each rows.filter((r) => r.costUsd > 0) as m (m.model)}
-            {@const dimmed = hoveredModel !== null && hoveredModel !== m.model}
-            <button
-              type="button"
-              class={metricsStyles.legendChip}
-              style={`opacity: ${dimmed ? 0.3 : 1}`}
-              onmouseenter={() => (hoveredModel = m.model)}
-              onmouseleave={() => (hoveredModel = null)}
-            >
-              <span
-                class="inline-block size-2 shrink-0 rounded-full"
-                style={`background: ${m.color}`}
-              ></span>
-              <span class="text-foreground">{m.model}</span>
-              <span class="text-muted-foreground">{fmtCurrency(m.costUsd)}</span>
-            </button>
-          {/each}
+        <div class="border-t border-border/60 pt-3">
+          {@render modelTable()}
         </div>
       </div>
     {/if}

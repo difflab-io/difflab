@@ -1,4 +1,4 @@
-<!-- Hero defect-rate chart with a >10% diagonal danger hatch band, bug ticks, and sliced multi-line overlays. -->
+<!-- Hero defect-rate chart with a >10% diagonal danger hatch band, unsliced trend + bug ticks, and sliced grouped bars. -->
 <script lang="ts">
   import {
     buildMonotoneLinePath,
@@ -10,9 +10,11 @@
     dateAnchor,
     deltaGlyph,
     HERO_CHART_GEOMETRY,
+    heroBandX,
     heroPointX,
     scaleHeroY,
     shouldShowDateLabel,
+    stackedBarPath,
     type MetricsAnalyticsPresenter,
   } from '$lib/metrics/presenter.svelte.js'
   import { metricsStyles } from '../styles.js'
@@ -24,6 +26,23 @@
   let { presenter }: Props = $props()
 
   const { width: CW, height: CH, margin: M, plotWidth: PW, plotHeight: PH } = HERO_CHART_GEOMETRY
+
+  const hoveredSliceBar = $derived.by(() => {
+    if (
+      presenter.effectiveSeriesMode !== 'children' ||
+      presenter.hoveredBucketIdx === null ||
+      !presenter.hoveredSeries
+    ) {
+      return null
+    }
+    const bucket = presenter.metrics.buckets[presenter.hoveredBucketIdx]
+    if (!bucket) return null
+    return (
+      presenter
+        .defectBucketBars(bucket.bucketStart, presenter.hoveredBucketIdx)
+        .find((b) => b.key === presenter.hoveredSeries) ?? null
+    )
+  })
 
   function deltaClass(delta: MetricDelta): string {
     if (delta.tone === 'pos') return metricsStyles.deltaPos
@@ -73,9 +92,16 @@
     >
       {#if presenter.hoveredBucketIdx !== null && presenter.metrics.buckets[presenter.hoveredBucketIdx]}
         {@const hb = presenter.metrics.buckets[presenter.hoveredBucketIdx]!}
-        {fmtBucketLabel(hb.bucketStart, presenter.metrics.granularity)} · {(
-          presenter.bucketDefectRates[presenter.hoveredBucketIdx] ?? 0
-        ).toFixed(1)}% ({hb.counters.defectsCaused} attr)
+        {#if hoveredSliceBar}
+          {fmtBucketLabel(hb.bucketStart, presenter.metrics.granularity)} · {hoveredSliceBar.label}
+          {hoveredSliceBar.rate.toFixed(1)}% ({hoveredSliceBar.defects.toFixed(
+            1,
+          )}/{hoveredSliceBar.prs.toFixed(1)} PRs)
+        {:else}
+          {fmtBucketLabel(hb.bucketStart, presenter.metrics.granularity)} · {(
+            presenter.bucketDefectRates[presenter.hoveredBucketIdx] ?? 0
+          ).toFixed(1)}% ({hb.counters.defectsCaused} attr)
+        {/if}
       {:else}
         10% target band
       {/if}
@@ -116,68 +142,44 @@
       shape-rendering="crispEdges"
     />
 
-    {#if presenter.metrics.buckets.length > 0}
-      {@const stepW = PW / Math.max(1, presenter.metrics.buckets.length)}
-      {#each presenter.metrics.buckets as bucket, i (bucket.bucketStart)}
-        {@const px = heroPointX(i, presenter.metrics.buckets.length)}
-        <rect
-          x={Math.max(M.l, px - stepW / 2)}
-          y={M.t}
-          width={stepW}
-          height={PH}
-          fill="transparent"
-          role="img"
-          onmouseenter={() => (presenter.hoveredBucketIdx = i)}
-          onmouseleave={() => (presenter.hoveredBucketIdx = null)}
-        />
-      {/each}
-    {/if}
-
     {#if presenter.effectiveSeriesMode === 'children'}
-      {#each presenter.children as child (child.key)}
-        {@const segments = presenter.defectChildSegments(child)}
-        {@const isHighlighted = presenter.hoveredSeries === child.key}
-        {@const seriesOpacity = presenter.hoveredSeries ? (isHighlighted ? 1 : 0.14) : 0.78}
-        <g
-          role="img"
-          opacity={seriesOpacity}
-          onmouseenter={() => (presenter.hoveredSeries = child.key)}
-          onmouseleave={() => (presenter.hoveredSeries = null)}
-        >
-          {#each segments as seg, segIdx (`${child.key}-${segIdx}`)}
-            {#if seg.length > 1}
-              <path
-                d={buildMonotoneLinePath(seg)}
-                fill="none"
-                stroke={child.color}
-                stroke-width={isHighlighted ? 2 : 1.4}
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            {/if}
-            {#each seg as pt (`${child.key}-${pt.bucketStart}`)}
-              <circle
-                cx={pt.x}
-                cy={pt.y}
-                r={isHighlighted ? 3.25 : 2.25}
-                fill={child.color}
-                stroke="currentColor"
-                class="text-card"
-                stroke-width="1"
-              >
-                <title>
-                  {child.label} · {fmtBucketLabel(pt.bucketStart, presenter.metrics.granularity)}: {pt.rate.toFixed(
-                    1,
-                  )}% ({pt.defects.toFixed(1)} / {pt.prs.toFixed(1)} PRs)
-                </title>
-              </circle>
-            {/each}
-          {/each}
-        </g>
+      {#each presenter.metrics.buckets as bucket, idx (bucket.bucketStart)}
+        {@const bx = heroBandX(idx, presenter.metrics.buckets.length)}
+        {@const bars = presenter.defectBucketBars(bucket.bucketStart, idx)}
+        {#each bars as bar (bar.key)}
+          <path
+            d={stackedBarPath(bar.x, bar.y, bar.w, bar.h, true)}
+            fill={bar.color}
+            opacity={presenter.seriesOpacity(bar.key)}
+            role="img"
+            onmouseenter={() => {
+              presenter.hoveredSeries = bar.key
+              presenter.hoveredBucketIdx = idx
+            }}
+            onmouseleave={() => {
+              presenter.hoveredSeries = null
+              presenter.hoveredBucketIdx = null
+            }}
+          >
+            <title>
+              {bar.label} · {fmtBucketLabel(bucket.bucketStart, presenter.metrics.granularity)}: {bar.rate.toFixed(
+                1,
+              )}% ({bar.defects.toFixed(1)} / {bar.prs.toFixed(1)} PRs)
+            </title>
+          </path>
+        {/each}
+        {#if shouldShowDateLabel(idx, presenter.metrics.buckets.length)}
+          <text
+            x={bx.cx}
+            y={CH - 5}
+            text-anchor="middle"
+            class="fill-muted-foreground/75 font-mono text-[10px]"
+          >
+            {fmtBucketLabel(bucket.bucketStart, presenter.metrics.granularity)}
+          </text>
+        {/if}
       {/each}
-    {/if}
-
-    {#if presenter.metrics.buckets.length > 0}
+    {:else if presenter.metrics.buckets.length > 0}
       {@const baseY = M.t + PH}
       {@const aggPts = presenter.bucketDefectRates.map((rate, i) => ({
         x: heroPointX(i, presenter.metrics.buckets.length),
@@ -190,15 +192,11 @@
         d={aggD}
         fill="none"
         stroke={SEMANTIC_COLORS.neg}
-        stroke-width={presenter.effectiveSeriesMode === 'children' ? 1.15 : 1.5}
-        stroke-dasharray={presenter.effectiveSeriesMode === 'children' ? '3 3' : undefined}
-        stroke-opacity={presenter.effectiveSeriesMode === 'children' ? 0.45 : 1}
+        stroke-width="1.5"
         stroke-linecap="round"
         stroke-linejoin="round"
       />
-      {#if presenter.effectiveSeriesMode !== 'children'}
-        <circle cx={lastPt.x} cy={lastPt.y} r="3" fill={SEMANTIC_COLORS.neg} />
-      {/if}
+      <circle cx={lastPt.x} cy={lastPt.y} r="3" fill={SEMANTIC_COLORS.neg} />
 
       {#if presenter.hoveredBucketIdx !== null && aggPts[presenter.hoveredBucketIdx]}
         {@const hp = aggPts[presenter.hoveredBucketIdx]!}
@@ -227,6 +225,7 @@
 
       {#each presenter.metrics.buckets as bucket, i (bucket.bucketStart)}
         {@const pt = aggPts[i]!}
+        {@const stepW = PW / Math.max(1, presenter.metrics.buckets.length)}
         {#if bucket.counters.bugsTracked > 0}
           <rect
             x={pt.x - 1.5}
@@ -238,6 +237,16 @@
             opacity="0.55"
           />
         {/if}
+        <rect
+          x={Math.max(M.l, pt.x - stepW / 2)}
+          y={M.t}
+          width={stepW}
+          height={PH}
+          fill="transparent"
+          role="img"
+          onmouseenter={() => (presenter.hoveredBucketIdx = i)}
+          onmouseleave={() => (presenter.hoveredBucketIdx = null)}
+        />
         {#if shouldShowDateLabel(i, presenter.metrics.buckets.length)}
           <text
             x={pt.x}

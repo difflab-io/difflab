@@ -103,7 +103,10 @@
         size="sm"
         onValueChange={(details) => {
           const next = details.value[0] as SliceDimension | undefined
-          if (next) presenter.sliceBy = next
+          if (next) {
+            presenter.sliceBy = next
+            presenter.hoveredSeries = null
+          }
         }}
         class="w-auto min-w-0"
       >
