@@ -23,7 +23,7 @@ import {
   buildSandboxInstanceName,
   mergeWorkstationMiseToml,
   sanitizeMuxSessionName,
-} from 'difflab-sandbox'
+} from 'difflab-sandbox/workstation'
 
 // Types -----------------------------------------------------------------------
 /** Request payload for `POST /api/sandboxes/acquire`. */

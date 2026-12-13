@@ -39,7 +39,7 @@ import {
 } from './providers.js'
 import { DbDispatchQueueProvider, type DispatchQueueProvider } from './queue.js'
 import { SandboxForbiddenError } from './service.js'
-import { buildSandboxInstanceName, mergeWorkstationMiseToml } from 'difflab-sandbox'
+import { buildSandboxInstanceName, mergeWorkstationMiseToml } from 'difflab-sandbox/workstation'
 
 // Constants -------------------------------------------------------------------
 const RUNNER_WS_HUB_SYMBOL = Symbol.for('difflab.sandboxRunnerWsHub')
