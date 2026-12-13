@@ -105,6 +105,8 @@ type ConnectedRunnerEntry = {
   activeJobs: number
   isAlive: boolean
   cleanDisconnect: boolean
+  draining: boolean
+  drainRequested: boolean
 }
 
 /** Injectable dependencies for `SandboxRunnerWsHub`. */
@@ -224,6 +226,8 @@ export class SandboxRunnerWsHub implements RunnerWsNotifier {
       activeJobs: 0,
       isAlive: true,
       cleanDisconnect: false,
+      draining: false,
+      drainRequested: false,
     }
     this.connections.add(entry)
 
@@ -410,20 +414,32 @@ export class SandboxRunnerWsHub implements RunnerWsNotifier {
   }
 
   private async drainQueuedJobs(entry: ConnectedRunnerEntry): Promise<void> {
-    if (!entry.runner || entry.socket.readyState !== entry.socket.OPEN) return
-    while (entry.runner && entry.activeJobs < entry.runner.maxConcurrency) {
-      const claimed = await this.runnerService
-        .claimNextJob(entry.session, entry.runner.id)
-        .catch(() => null)
-      if (!claimed) break
-      entry.activeJobs += 1
-      this.sendFrame(entry.socket, {
-        type: 'job.assign',
-        job: claimed.job,
-        leaseToken: claimed.leaseToken,
-        leaseExpiresAt: claimed.leaseExpiresAt,
-        ...(claimed.syncToken ? { syncToken: claimed.syncToken } : {}),
-      })
+    if (entry.draining) {
+      entry.drainRequested = true
+      return
+    }
+    entry.draining = true
+    try {
+      do {
+        entry.drainRequested = false
+        if (!entry.runner || entry.socket.readyState !== entry.socket.OPEN) break
+        while (entry.runner && entry.activeJobs < entry.runner.maxConcurrency) {
+          const claimed = await this.runnerService
+            .claimNextJob(entry.session, entry.runner.id)
+            .catch(() => null)
+          if (!claimed) break
+          entry.activeJobs += 1
+          this.sendFrame(entry.socket, {
+            type: 'job.assign',
+            job: claimed.job,
+            leaseToken: claimed.leaseToken,
+            leaseExpiresAt: claimed.leaseExpiresAt,
+            ...(claimed.syncToken ? { syncToken: claimed.syncToken } : {}),
+          })
+        }
+      } while (entry.drainRequested)
+    } finally {
+      entry.draining = false
     }
   }
 

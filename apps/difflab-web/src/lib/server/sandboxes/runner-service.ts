@@ -769,6 +769,9 @@ export class SandboxRunnerService {
     session: AuthenticatedSession,
     input: { readonly orgSlug?: string; readonly sandboxId: string; readonly ttlSeconds?: number },
   ): Promise<{ token: string; expiresAt: string; sandboxId: string }> {
+    if (session.runnerScope) {
+      throw new SandboxForbiddenError('Sandbox runner tokens cannot mint new runner tokens')
+    }
     const db = await this.getDb()
     const org = await this.resolveTargetOrganization(db, session, input.orgSlug, {
       requireAdmin: true,
@@ -791,6 +794,9 @@ export class SandboxRunnerService {
 
   /** List runners for an organization after sweeping expired leases. */
   async listRunners(session: AuthenticatedSession, orgSlug?: string): Promise<SandboxRunner[]> {
+    if (session.runnerScope) {
+      throw new SandboxForbiddenError('Sandbox runner tokens cannot list organization runners')
+    }
     const db = await this.getDb()
     const queue = this.getQueue(db)
     const org = await this.resolveTargetOrganization(db, session, orgSlug)
@@ -1115,6 +1121,9 @@ export class SandboxRunnerService {
       }
     }
     if (session.runnerScope) {
+      if (options.requireAdmin) {
+        throw new SandboxForbiddenError('Organization owner or admin role is required')
+      }
       return {
         id: session.runnerScope.organizationId,
         slug: orgSlug ?? session.runnerScope.organizationId,

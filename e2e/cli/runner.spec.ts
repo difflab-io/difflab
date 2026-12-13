@@ -779,7 +779,7 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
   })
 
   it('enforces 403 scoped runner boundary, routes local-first with capacity/offline remote fallback, and records bot_principals + resolved GitHub author attribution', async () => {
-    // 1. Scoped runner JWT must get 403 outside /api/sandboxes/runners/*
+    // 1. Scoped runner JWT must get 403 outside runtime /api/sandboxes/runners/* routes (including /token and list)
     const wsRes = await fetch(`${server.serverUrl}/api/workspaces`, {
       headers: { authorization: `Bearer ${runnerToken}` },
     })
@@ -788,12 +788,25 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
       headers: { authorization: `Bearer ${runnerToken}`, 'content-type': 'application/json' },
       body: JSON.stringify({ orgSlug, workspaceKey: 'DIFFLAB', flowName: 'autoreview' }),
     })
+    const mintRes = await fetch(`${server.serverUrl}/api/sandboxes/runners/token`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${runnerToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ orgSlug, sandboxId: 'sandbox-lateral-attempt' }),
+    })
+    const listRunnersRes = await fetch(
+      `${server.serverUrl}/api/sandboxes/runners?orgSlug=${encodeURIComponent(orgSlug)}`,
+      { headers: { authorization: `Bearer ${runnerToken}` } },
+    )
     await writeJsonArtifact(join(apiOutDir, 'scoped-token-403.json'), {
       workspacesStatus: wsRes.status,
       dispatchStatus: dispRes.status,
+      mintRunnerTokenStatus: mintRes.status,
+      listRunnersStatus: listRunnersRes.status,
     })
     expect(wsRes.status).toBe(403)
     expect(dispRes.status).toBe(403)
+    expect(mintRes.status).toBe(403)
+    expect(listRunnersRes.status).toBe(403)
 
     // 2. Local-first dispatch holds 1/1 slot, then job 2 overflows to remote (local_at_capacity)
     const job1 = await fetchJson<{
