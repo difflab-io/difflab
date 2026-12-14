@@ -21,13 +21,13 @@
     formatHarnessLabel,
     shortModelName,
     type WorkItem,
-  } from '$lib/metrics/view-models.js'
+  } from './view-models/index.js'
   import {
     buildFlowCostBreakdown,
     buildWorkItemMarkdownSummary,
     buildWorkItemModelRows,
     buildWorkItemRunsCsv,
-  } from '$lib/metrics/presenter.svelte.js'
+  } from './presenter.svelte.js'
   import { metricsStyles } from './styles.js'
 
   type Props = {
@@ -188,7 +188,7 @@
         {/if}
         <span class="text-muted-foreground">·</span>
         <a
-          href={`/${encodeURIComponent(owner)}/${encodeURIComponent(item.workspaceKey)}/metrics?granularity=${granularity}&from=${fromDate}&to=${toDate}`}
+          href={`/${encodeURIComponent(owner)}/${encodeURIComponent(item.workspaceKey)}/metrics/analytics?granularity=${granularity}&from=${fromDate}&to=${toDate}`}
           class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
         >
           <span

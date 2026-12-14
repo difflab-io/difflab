@@ -1,7 +1,7 @@
 <script lang="ts">
   import { VStack } from '@cloudvoyant/helical-svelte'
   import type { MetricsApiPayload } from '$lib/server/api/services/metrics/index.js'
-  import type { SliceDimension } from '$lib/metrics/view-models.js'
+  import type { SliceDimension } from './view-models/index.js'
   import MetricsOverviewCharts from './MetricsOverviewCharts.svelte'
   import MetricsWorkTab from './MetricsWorkTab.svelte'
   import { metricsStyles } from './styles.js'

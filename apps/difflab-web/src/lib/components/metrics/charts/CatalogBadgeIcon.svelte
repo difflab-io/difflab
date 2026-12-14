@@ -2,12 +2,8 @@
 <script lang="ts">
   import { Bot, Terminal } from 'lucide-svelte'
   import { BrandIcon, DifflabLogo, resolveBrandSvgSpec } from '$lib/components/icons/index.js'
-  import {
-    resolveAgentMeta,
-    resolveHarnessMeta,
-    resolveModelBrandColor,
-  } from '$lib/metrics/identity.js'
-  import { colorForSeriesKey } from '$lib/metrics/view-models.js'
+  import { resolveAgentMeta, resolveHarnessMeta, resolveModelBrandColor } from '../identity.js'
+  import { colorForSeriesKey } from '../view-models/index.js'
 
   type Props = {
     kind: 'harness' | 'agent' | 'model'

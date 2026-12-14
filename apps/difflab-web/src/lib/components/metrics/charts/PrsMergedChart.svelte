@@ -12,8 +12,8 @@
     fmtInt,
     SEMANTIC_COLORS,
     type MetricDelta,
-  } from '$lib/metrics/view-models.js'
-  import { deltaGlyph, type MetricsAnalyticsPresenter } from '$lib/metrics/presenter.svelte.js'
+  } from '../view-models/index.js'
+  import { deltaGlyph, type MetricsAnalyticsPresenter } from '../presenter.svelte.js'
   import { metricsStyles } from '../styles.js'
   import {
     buildHeroXAxis,

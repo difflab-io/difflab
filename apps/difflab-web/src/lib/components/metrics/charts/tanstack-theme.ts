@@ -6,7 +6,7 @@ import {
 } from '@tanstack/charts'
 import { curveMonotoneX } from 'd3-shape'
 import type { MetricsGranularity } from 'difflab-db'
-import { CATEGORICAL_COLORS, fmtBucketLabel } from '$lib/metrics/view-models.js'
+import { CATEGORICAL_COLORS, fmtBucketLabel } from '../view-models/index.js'
 
 // Constants -------------------------------------------------------------------
 /** Shared Difflab TanStack Charts theme backed by CSS custom properties for instant light/dark parity. */

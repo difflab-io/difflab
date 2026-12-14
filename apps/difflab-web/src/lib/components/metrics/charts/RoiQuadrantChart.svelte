@@ -5,13 +5,8 @@
   import { scaleLinear } from '@tanstack/charts/scales/linear'
   import { scaleOrdinal } from '@tanstack/charts/scales/ordinal'
   import { Chart } from '@tanstack/charts/svelte'
-  import {
-    fmtCompact,
-    fmtCurrency,
-    SEMANTIC_COLORS,
-    type WorkItem,
-  } from '$lib/metrics/view-models.js'
-  import type { MetricsWorkChartsPresenter } from '$lib/metrics/presenter.svelte.js'
+  import { fmtCompact, fmtCurrency, SEMANTIC_COLORS, type WorkItem } from '../view-models/index.js'
+  import type { MetricsWorkChartsPresenter } from '../presenter.svelte.js'
   import { metricsStyles } from '../styles.js'
   import { DIFFLAB_CHART_THEME, toCostLog } from './tanstack-theme.js'
 

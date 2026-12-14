@@ -1,18 +1,20 @@
 import {
   backfillLocalFlowRuns,
+  DEFAULT_CUSTOM_FLOW_MINUTES,
+  DEFAULT_FLOW_BASELINE_MINUTES,
+  DEFAULT_HOURLY_RATE_USD,
   deterministicBackfillFlowRunId,
-  parseFlowArtifactToRunInput,
   FlowRunModel,
+  parseFlowArtifactToRunInput,
   WorkspaceNotFoundError,
-  type AgentCatalogEntry,
   type AttributionOverrideInput,
   type DefectBucketDelta,
+  type DerivedLaborSaved,
   type DifflabDb,
   type FlowRun,
   type FlowRunInput,
   type FlowRunModelUsage,
-  type HarnessCatalogEntry,
-  type MetricsCounters,
+  type LaborSavedFormulaConfig,
   type MetricsGranularity,
   type MetricsQueryResult,
   type MetricsStore,
@@ -24,28 +26,20 @@ import {
   hydrateIdentityCatalog,
   normalizeHarnessName,
   shortModelName,
-} from '../../../../metrics/identity.js'
+} from '../../../../components/metrics/identity.js'
 import type { AuthenticatedSession } from '../../../auth/index.js'
 import { getWebRuntime } from '../../../runtime.js'
-import type { ObjectStorageAdapter } from '../../../storage/adapter.js'
-import { buildArtifactObjectKey } from '../../../storage/keys.js'
+import { buildArtifactObjectKey, type ObjectStorageAdapter } from 'difflab-storage'
+import { metricsResponseDTO, type MetricsResponseDto } from '../../dtos/metrics.js'
 import { resolveStorageOwner } from '../artifacts.js'
 
-// Constants -------------------------------------------------------------------
-/** Default per-flow baseline human minutes saved (never derived from CI runtime). */
-export const DEFAULT_FLOW_BASELINE_MINUTES: Readonly<Record<string, number>> = {
-  autospec: 45,
-  autofix: 35,
-  autoreview: 20,
-  automerge: 10,
-  autoblame: 25,
+export {
+  DEFAULT_CUSTOM_FLOW_MINUTES,
+  DEFAULT_FLOW_BASELINE_MINUTES,
+  DEFAULT_HOURLY_RATE_USD,
+  type DerivedLaborSaved,
+  type LaborSavedFormulaConfig,
 }
-
-/** Fallback baseline minutes for custom flows without an explicit org override. */
-export const DEFAULT_CUSTOM_FLOW_MINUTES = 15
-
-/** Default blended hourly rate in USD for formulaic labor-saved display. */
-export const DEFAULT_HOURLY_RATE_USD = 100
 
 // Types -----------------------------------------------------------------------
 /** Error thrown when a caller lacks organization membership or admin rights for a metrics operation. */
@@ -62,13 +56,6 @@ export class MetricsNotFoundError extends Error {
     super(message)
     this.name = 'MetricsNotFoundError'
   }
-}
-
-/** Org-configurable formulaic labor-saved baseline settings. */
-export type LaborSavedFormulaConfig = {
-  hourlyRateUsd: number
-  flowMinutes: Record<string, number>
-  minutesPer100Loc: number
 }
 
 /** Query parameters accepted by `MetricsService.queryMetrics`. */
@@ -89,17 +76,6 @@ export type MetricsServiceQuery = {
   hourlyRateUsd?: number
 }
 
-/** Enriched labor-saved estimate derived formulaically at query time. */
-export type DerivedLaborSaved = {
-  hours: number
-  usd: number
-  formula: {
-    hourlyRateUsd: number
-    flowMinutes: Record<string, number>
-    minutesPer100Loc: number
-  }
-}
-
 /** Summary returned by `MetricsService.backfillFromCloudArtifacts`. */
 export type CloudFlowBackfillResult = {
   scanned: number
@@ -108,30 +84,7 @@ export type CloudFlowBackfillResult = {
 }
 
 /** Unified response returned by `MetricsService.queryMetrics` and `GET /api/metrics`. */
-export type MetricsApiPayload = MetricsQueryResult & {
-  scope: {
-    organizationId: string
-    workspaceKey: string | null
-    repoFilter: string | null
-    userId: string | null
-    ownerType: OwnerType | null
-    executorType: 'human' | 'bot' | null
-    flowName: string | null
-    harness: string | null
-    model: string | null
-  }
-  availableHarnesses: string[]
-  availableModels: string[]
-  catalog: {
-    agents: AgentCatalogEntry[]
-    harnesses: HarnessCatalogEntry[]
-  }
-  orgCreatedAt: string
-  laborSaved: DerivedLaborSaved
-  defectRate: number
-  autorunRate: number
-  avgReviewCycles: number
-}
+export type MetricsApiPayload = MetricsResponseDto
 
 // API -------------------------------------------------------------------------
 /** Domain service fronting `MetricsStore` with scope checks, labor-saved derivation, CSV export, and admin overrides. */
@@ -287,20 +240,8 @@ export class MetricsService {
         : baseResult
 
     const formula = this.resolveFormula(query.hourlyRateUsd)
-    const laborSaved = computeLaborSaved(result.totals, result.byFlow, formula)
-    const defectRate =
-      result.totals.prsMerged > 0
-        ? Math.min(1, result.totals.defectsCaused / result.totals.prsMerged)
-        : 0
-    const autorunRate =
-      result.totals.prsMerged > 0 ? result.totals.prsAutorun / result.totals.prsMerged : 0
-    const avgReviewCycles =
-      result.totals.reviewCyclesCount > 0
-        ? result.totals.reviewCyclesSum / result.totals.reviewCyclesCount
-        : 0
-
-    return {
-      ...result,
+    return metricsResponseDTO.toDTO({
+      result,
       scope: {
         organizationId,
         workspaceKey: query.workspaceKey ?? null,
@@ -319,11 +260,8 @@ export class MetricsService {
         harnesses: catalogSnapshot.harnesses,
       },
       orgCreatedAt,
-      laborSaved,
-      defectRate,
-      autorunRate,
-      avgReviewCycles,
-    }
+      formula,
+    })
   }
 
   /** Override human attribution or dismiss a false-positive defect (org owners/admins only). */
@@ -546,33 +484,6 @@ export class MetricsService {
 }
 
 // Helpers ---------------------------------------------------------------------
-/** Formulaically derive human labor saved from completed flow counts and PR LOC (never from CI runtime). */
-export function computeLaborSaved(
-  totals: MetricsCounters,
-  byFlow: ReadonlyArray<{ flowName: string; counters: MetricsCounters }>,
-  formula: LaborSavedFormulaConfig,
-): DerivedLaborSaved {
-  let totalMinutes = 0
-  if (byFlow.length > 0) {
-    for (const entry of byFlow) {
-      const perRun = formula.flowMinutes[entry.flowName] ?? DEFAULT_CUSTOM_FLOW_MINUTES
-      totalMinutes += entry.counters.succeeded * perRun
-    }
-  } else {
-    totalMinutes += totals.succeeded * DEFAULT_CUSTOM_FLOW_MINUTES
-  }
-
-  const totalLoc = totals.linesAdded + totals.linesDeleted
-  if (totalLoc > 0 && totals.prsAutorun > 0 && totals.prsMerged > 0) {
-    const autorunShare = Math.min(1, totals.prsAutorun / totals.prsMerged)
-    totalMinutes += ((totalLoc * autorunShare) / 100) * formula.minutesPer100Loc
-  }
-
-  const hours = Math.round((totalMinutes / 60) * 10) / 10
-  const usd = Math.round(hours * formula.hourlyRateUsd * 100) / 100
-  return { hours, usd, formula }
-}
-
 function collectUsedIdentities(
   runs: readonly FlowRun[],
   modelUsage: readonly FlowRunModelUsage[],

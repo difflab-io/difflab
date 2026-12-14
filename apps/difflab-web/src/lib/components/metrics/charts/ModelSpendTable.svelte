@@ -6,7 +6,7 @@
     PaginationNext,
     PaginationPrevious,
   } from '@cloudvoyant/helical-svelte'
-  import { fmtCompact, fmtCurrency, type ModelSpendRow } from '$lib/metrics/view-models.js'
+  import { fmtCompact, fmtCurrency, type ModelSpendRow } from '../view-models/index.js'
   import { metricsStyles } from '../styles.js'
   import CatalogBadgeIcon from './CatalogBadgeIcon.svelte'
 

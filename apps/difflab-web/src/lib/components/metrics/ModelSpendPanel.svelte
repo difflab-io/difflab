@@ -9,7 +9,7 @@
     fmtCurrency,
     type EnrichedFlowRun,
     type SliceDimension,
-  } from '$lib/metrics/view-models.js'
+  } from './view-models/index.js'
   import { CatalogBadgeIcon, ModelSpendTable } from './charts/index.js'
   import { DIFFLAB_CHART_THEME } from './charts/tanstack-theme.js'
   import { metricsStyles } from './styles.js'

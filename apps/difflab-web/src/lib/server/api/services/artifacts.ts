@@ -8,8 +8,12 @@ import {
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 import type { AuthenticatedSession } from '../../auth/index.js'
 import { getWebRuntime } from '../../runtime.js'
-import { buildArtifactObjectKey, type StorageOwnerScope } from '../../storage/keys.js'
-import { listLocalWorkspaceArtifacts, readLocalArtifactDetail } from '../../storage/local-fs.js'
+import {
+  buildArtifactObjectKey,
+  listLocalWorkspaceArtifacts,
+  readLocalArtifactDetail,
+  type StorageOwnerScope,
+} from 'difflab-storage'
 import type { ApiArtifactDetail, ApiArtifactSummary } from '../dtos/artifacts.js'
 
 // Types -----------------------------------------------------------------------

@@ -1,4 +1,4 @@
-<!-- Composable analytics page layout built on Helical Col/Row/HStack/VStack/Container and right offcanvas Sidebar. -->
+<!-- Composable metrics tab layout built on Helical Col/Row/HStack/VStack/Container and right offcanvas Sidebar. -->
 <script lang="ts">
   import {
     Col,
@@ -15,25 +15,31 @@
   type Props = {
     toolbarLeft?: Snippet
     toolbarRight?: Snippet
+    subToolbar?: Snippet
     children: Snippet
+    flushBody?: boolean
     sidebar?: Snippet
     sidebarOpen?: boolean
     sidebarLabel?: string
     onSidebarOpenChange?: (open: boolean) => void
     footer?: Snippet
     footerLabel?: string
+    footerClass?: string
   }
 
   let {
     toolbarLeft,
     toolbarRight,
+    subToolbar,
     children,
+    flushBody = false,
     sidebar,
     sidebarOpen = false,
     sidebarLabel = 'Detail panel',
     onSidebarOpenChange,
     footer,
-    footerLabel = 'Series legend',
+    footerLabel = 'Status bar',
+    footerClass = 'justify-end',
   }: Props = $props()
 </script>
 
@@ -49,14 +55,24 @@
     </Row>
   {/if}
 
+  {#if subToolbar}
+    {@render subToolbar()}
+  {/if}
+
   <Row class="relative min-h-0 flex-1 overflow-hidden">
-    <div class="min-w-0 flex-1 overflow-y-auto p-6">
-      <Container class="max-w-none px-0">
-        <VStack class={`${metricsStyles.pageContent} items-stretch`}>
-          {@render children()}
-        </VStack>
-      </Container>
-    </div>
+    {#if flushBody}
+      <div class="min-w-0 flex-1 overflow-auto bg-background">
+        {@render children()}
+      </div>
+    {:else}
+      <div class="min-w-0 flex-1 overflow-y-auto p-6">
+        <Container class="max-w-none px-0">
+          <VStack class={`${metricsStyles.pageContent} items-stretch`}>
+            {@render children()}
+          </VStack>
+        </Container>
+      </div>
+    {/if}
 
     {#if sidebar}
       <SidebarProvider
@@ -78,7 +94,7 @@
   </Row>
 
   {#if footer}
-    <Row class={`${metricsStyles.bottomToolbar} justify-end`} aria-label={footerLabel}>
+    <Row class={`${metricsStyles.bottomToolbar} ${footerClass}`} aria-label={footerLabel}>
       {@render footer()}
     </Row>
   {/if}

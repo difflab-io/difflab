@@ -7,8 +7,8 @@
   import { scaleLinear } from '@tanstack/charts/scales/linear'
   import { scalePoint } from '@tanstack/charts/scales/point'
   import { Chart } from '@tanstack/charts/svelte'
-  import { fmtBucketLabel, SEMANTIC_COLORS, type MetricDelta } from '$lib/metrics/view-models.js'
-  import { deltaGlyph, type MetricsAnalyticsPresenter } from '$lib/metrics/presenter.svelte.js'
+  import { fmtBucketLabel, SEMANTIC_COLORS, type MetricDelta } from '../view-models/index.js'
+  import { deltaGlyph, type MetricsAnalyticsPresenter } from '../presenter.svelte.js'
   import { metricsStyles } from '../styles.js'
   import {
     buildHeroXAxis,

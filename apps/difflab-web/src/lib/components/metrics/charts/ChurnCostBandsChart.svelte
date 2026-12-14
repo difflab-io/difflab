@@ -10,11 +10,8 @@
     SEMANTIC_COLORS,
     type WorkItem,
     type WorkItemChurnBand,
-  } from '$lib/metrics/view-models.js'
-  import {
-    WORK_ITEM_CHURN_BANDS,
-    type MetricsWorkChartsPresenter,
-  } from '$lib/metrics/presenter.svelte.js'
+  } from '../view-models/index.js'
+  import { WORK_ITEM_CHURN_BANDS, type MetricsWorkChartsPresenter } from '../presenter.svelte.js'
   import { metricsStyles } from '../styles.js'
   import { DIFFLAB_CHART_THEME, toCostLog } from './tanstack-theme.js'
 

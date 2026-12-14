@@ -3,7 +3,7 @@ import { loadDifflabConfig, type DifflabConfig } from 'difflab-config'
 import { DifflabDb } from 'difflab-db'
 import { configureAppLogger, createAppLogger, resolveLogLevel } from 'utils/logx'
 import { createAuthProvider, type AuthProvider } from './auth/index.js'
-import { createObjectStorageAdapter, type ObjectStorageAdapter } from './storage/adapter.js'
+import { createObjectStorageAdapter, type ObjectStorageAdapter } from 'difflab-storage'
 
 // Constants -------------------------------------------------------------------
 export const API_VERSION = '0.18.0'

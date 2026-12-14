@@ -7,10 +7,18 @@ import {
   flowRunStatusSchema,
   harnessCatalogEntrySchema,
   humanContributionSchema,
+  MetricsRollupModel,
   metricsCountersSchema,
   metricsGranularitySchema,
   ownerTypeSchema,
+  type AgentCatalogEntry,
+  type FlowRun,
+  type HarnessCatalogEntry,
+  type LaborSavedFormulaConfig,
+  type MetricsQueryResult,
+  type OwnerType,
 } from 'difflab-db'
+import { defineDTO } from 'utils/dto'
 import { z } from 'zod'
 
 // Constants -------------------------------------------------------------------
@@ -143,3 +151,73 @@ export type MetricsQueryParams = z.infer<typeof metricsQueryParamsSchema>
 export type MetricsResponseDto = z.infer<typeof metricsResponseSchema>
 export type PatchMetricsAttributionRequest = z.infer<typeof patchMetricsAttributionRequestSchema>
 export type PatchMetricsAttributionResponse = z.infer<typeof patchMetricsAttributionResponseSchema>
+
+/** Domain input mapped into `MetricsResponseDto` via `metricsResponseDTO.toDTO`. */
+export type MetricsResponseDomainInput = {
+  readonly result: MetricsQueryResult
+  readonly scope: {
+    organizationId: string
+    workspaceKey: string | null
+    repoFilter: string | null
+    userId: string | null
+    ownerType: OwnerType | null
+    executorType: 'human' | 'bot' | null
+    flowName: string | null
+    harness: string | null
+    model: string | null
+  }
+  readonly availableHarnesses: string[]
+  readonly availableModels: string[]
+  readonly catalog: {
+    agents: AgentCatalogEntry[]
+    harnesses: HarnessCatalogEntry[]
+  }
+  readonly orgCreatedAt: string
+  readonly formula: LaborSavedFormulaConfig
+}
+
+// API -------------------------------------------------------------------------
+/** Contract mapper projecting a scoped `MetricsQueryResult` + formula into `MetricsResponseDto`. */
+export const metricsResponseDTO = defineDTO<
+  MetricsResponseDomainInput,
+  typeof metricsResponseSchema
+>({
+  schema: metricsResponseSchema,
+  toDTO(input): MetricsResponseDto {
+    const { result, scope, availableHarnesses, availableModels, catalog, orgCreatedAt, formula } =
+      input
+    const laborSaved = MetricsRollupModel.computeLaborSaved(result.totals, result.byFlow, formula)
+    const defectRate =
+      result.totals.prsMerged > 0
+        ? Math.min(1, result.totals.defectsCaused / result.totals.prsMerged)
+        : 0
+    const autorunRate =
+      result.totals.prsMerged > 0 ? result.totals.prsAutorun / result.totals.prsMerged : 0
+    const avgReviewCycles =
+      result.totals.reviewCyclesCount > 0
+        ? result.totals.reviewCyclesSum / result.totals.reviewCyclesCount
+        : 0
+
+    return {
+      ...result,
+      scope,
+      availableHarnesses,
+      availableModels,
+      catalog,
+      orgCreatedAt,
+      laborSaved,
+      defectRate,
+      autorunRate,
+      avgReviewCycles,
+    }
+  },
+})
+
+/** Contract mapper wrapping an updated `FlowRun` for `PATCH /api/metrics/:flowRunId`. */
+export const patchMetricsAttributionResponseDTO = defineDTO<
+  FlowRun,
+  typeof patchMetricsAttributionResponseSchema
+>({
+  schema: patchMetricsAttributionResponseSchema,
+  toDTO: (flowRun) => ({ flowRun }),
+})

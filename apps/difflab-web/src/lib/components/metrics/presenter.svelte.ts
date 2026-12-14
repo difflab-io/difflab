@@ -22,7 +22,7 @@ import {
   type WorkItemChurnBand,
   type WorkItemGroupBy,
   type WorkItemsSummary,
-} from './view-models.js'
+} from './view-models/index.js'
 import { hydrateIdentityCatalog } from './identity.js'
 
 // Constants -------------------------------------------------------------------
@@ -614,9 +614,8 @@ export class MetricsAnalyticsPresenter {
     if (s.mine) params.set('mine', 'true')
     if (s.harness) params.set('harness', s.harness)
     if (s.model) params.set('model', s.model)
-    params.set('tab', 'analytics')
     if (this.effectiveSliceBy !== 'off') params.set('slice', this.effectiveSliceBy)
-    return `${basePath}?${params.toString()}`
+    return `${basePath}/analytics?${params.toString()}`
   }
 
   /** Build the aggregate CSV export URL for the active scope and date range. */
@@ -646,8 +645,8 @@ export class MetricsAnalyticsPresenter {
     if (s.fromDate) params.set('from', s.fromDate)
     if (s.toDate) params.set('to', s.toDate)
     const base = s.workspaceKey
-      ? `/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.workspaceKey)}/metrics`
-      : `/${encodeURIComponent(s.owner)}/metrics`
+      ? `/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.workspaceKey)}/metrics/analytics`
+      : `/${encodeURIComponent(s.owner)}/metrics/analytics`
     if (this.childGroupBy === 'ownership') {
       params.set('ownerType', child.key)
       return `${base}?${params.toString()}`
@@ -663,7 +662,7 @@ export class MetricsAnalyticsPresenter {
       return `${base}?${params.toString()}`
     }
     if (this.childGroupBy === 'workspace' && !s.workspaceKey) {
-      return `/${encodeURIComponent(s.owner)}/${encodeURIComponent(child.key)}/metrics?${params.toString()}`
+      return `/${encodeURIComponent(s.owner)}/${encodeURIComponent(child.key)}/metrics/analytics?${params.toString()}`
     }
     params.set('repoFilter', child.key)
     return `${base}?${params.toString()}`

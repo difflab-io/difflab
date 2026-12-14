@@ -1,10 +1,15 @@
 <script lang="ts">
-  import { AppShell, MetricsDashboard, MetricsTopbarControls } from '$lib/components/index.js'
-  import type { PageData } from './$types.js'
+  import { page } from '$app/state'
+  import { AppShell, MetricsTopbarControls } from '$lib/components/index.js'
+  import type { Snippet } from 'svelte'
+  import type { LayoutData } from './$types.js'
 
-  let { data }: { data: PageData } = $props()
+  let { data, children }: { data: LayoutData; children: Snippet } = $props()
 
   const basePath = $derived(`/${encodeURIComponent(data.owner)}/metrics`)
+  const activeTab = $derived<'analytics' | 'data'>(
+    page.url.pathname.endsWith('/data') ? 'data' : 'analytics',
+  )
 </script>
 
 <svelte:head>
@@ -25,7 +30,7 @@
     <MetricsTopbarControls
       {basePath}
       repoFilter={data.repoFilter}
-      tab={data.tab}
+      tab={activeTab}
       granularity={data.granularity}
       from={data.from}
       to={data.to}
@@ -37,19 +42,5 @@
     />
   {/snippet}
 
-  <MetricsDashboard
-    metrics={data.metrics}
-    owner={data.owner}
-    repoFilter={data.repoFilter}
-    activeTab={data.tab}
-    fromDate={data.from}
-    toDate={data.to}
-    ownerType={data.ownerType}
-    executorType={data.executorType}
-    mine={data.mine}
-    harness={data.harness}
-    model={data.model}
-    initialSlice={data.initialSlice}
-    initialWorkKey={data.initialWorkKey}
-  />
+  {@render children()}
 </AppShell>

@@ -7,7 +7,7 @@ import {
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 import type { AuthenticatedSession } from '../../auth/index.js'
 import { getWebRuntime } from '../../runtime.js'
-import { buildArtifactObjectKey } from '../../storage/keys.js'
+import { buildArtifactObjectKey } from 'difflab-storage'
 import type { ApiArtifactSummary } from '../dtos/artifacts.js'
 import type {
   SyncCommitRequest,

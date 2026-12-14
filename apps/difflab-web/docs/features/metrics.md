@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Metrics feature renders Difflab's engineering and flow-automation analytics dashboard at `/[owner]/metrics` and `/[owner]/[workspace]/metrics`. It combines an `Analytics` tab (six TanStack Charts hero trend cards, work-item cost/ROI/churn charts, cross-slice efficiency quadrant, model spend donuts + paginated table, and slice breakdown table) with a `Data` tab (searchable, sortable work-item ledger and slide-out detail drawer).
+The Metrics feature renders Difflab's engineering and flow-automation analytics dashboard at `/[owner]/metrics/{analytics,data}` and `/[owner]/[workspace]/metrics/{analytics,data}` (with `/metrics` redirecting to `/metrics/analytics`, or `/metrics/data` when legacy `?tab=data` is passed). It combines an `Analytics` subroute (six TanStack Charts hero trend cards, work-item cost/ROI/churn charts, cross-slice efficiency quadrant, model spend donuts + paginated table, and slice breakdown table) with a `Data` subroute (searchable, sortable work-item ledger and slide-out detail drawer).
 
 ## Design
 
@@ -26,7 +26,7 @@ The Metrics feature renders Difflab's engineering and flow-automation analytics 
 
 ### Behavior
 
-- **Default:** Loads the active date window and granularity (`week | month | year`), defaulting to the `Analytics` tab (`?tab=analytics`) with `slice=off` unless specified in the URL.
+- **Default:** Loads the active date window and granularity (`week | month | year`) once in `+layout.server.ts`, redirecting `/metrics` to `/metrics/analytics` (or `/metrics/data` for legacy `?tab=data|history|work`) with `slice=off` unless specified in the URL.
 - **Interaction:** Hovering any bucket, chart series, legend chip, or breakdown row cross-highlights linked charts; clicking a slice drills down via URL navigation; clicking a work item opens the right offcanvas detail drawer.
 - **Loading, empty, and error:** Renders an explicit empty state when `metrics` is `null` or contains zero matching runs; missing PR/token telemetry renders `—` without fabricating values.
 - **Accessibility:** All charts render via `@tanstack/charts/svelte` with ARIA labels, pointer and keyboard focus, and tabular equivalents (`ModelSpendTable`, `SliceBreakdownTable`, and the `Data` tab).
@@ -47,7 +47,8 @@ The Metrics feature renders Difflab's engineering and flow-automation analytics 
 
 | Component | Props |
 | :-- | :-- |
-| `AnalyticsLayout` | `{ toolbarLeft?, toolbarRight?, children, sidebar?, sidebarOpen?, sidebarLabel?, onSidebarOpenChange?, footer?, footerLabel? }` |
+| `MetricsTabLayout` | `{ toolbarLeft?, toolbarRight?, subToolbar?, flushBody?, children, sidebar?, sidebarOpen?, sidebarLabel?, onSidebarOpenChange?, footer?, footerLabel?, footerClass? }` |
+| `AnalyticSliceSelect` | `{ items: ReadonlyArray<{ value: SliceDimension; label: string }>, value: SliceDimension, onChange: (value: SliceDimension) => void }` |
 | `FlowsOverTimeChart`, `PrsMergedChart`, `SpendTokensChart`, `LaborSavedChart`, `LocChangedChart`, `DefectRateChart`, `EfficiencyScatterChart`, `SliceBreakdownTable` | `{ presenter: MetricsAnalyticsPresenter }` |
 | `WorkItemsCharts` | `{ summary: WorkItemsSummary, sliceBy?: SliceDimension, hoveredSeries?: string \| null, onHoverSeries?: (key: string \| null) => void, onSelectItem: (item: WorkItem) => void }` |
 | `WorkItemSpendStripChart`, `RoiQuadrantChart`, `ChurnCostBandsChart` | `{ presenter: MetricsWorkChartsPresenter, onSelectItem: (item: WorkItem) => void }` |
@@ -56,7 +57,7 @@ The Metrics feature renders Difflab's engineering and flow-automation analytics 
 | `WorkItemDetailDrawer` | `{ item: WorkItem \| null, owner, fromDate, toDate, granularity, onClose: () => void }` |
 | `CatalogBadgeIcon` | `{ kind: 'harness' \| 'agent' \| 'model', slug: string, size?: number, color?: string \| null }` |
 
-#### Presenter Public API (`src/lib/metrics/presenter.svelte.ts`)
+#### Presenter Public API (`src/lib/components/metrics/presenter.svelte.ts`)
 
 ```ts
 export class MetricsAnalyticsPresenter {
@@ -109,20 +110,23 @@ export class MetricsDataPresenter {
   selectedWorkKey: string | null
 
   constructor(getSource: () => MetricsDataSource)
+  toggleGroup(key: string): void
   toggleSort(col: WorkTabSortColumn): void
-  buildCsvContent(): string
+  clearFilters(): void
+  buildFilteredCsv(): string
 }
 ```
 
-#### Public View Models & Identity Helpers (`src/lib/metrics/index.ts`)
+#### Public View Models & Identity Helpers (`src/lib/components/metrics/view-models/index.ts` & `identity.ts`)
 
+- **View Model Contracts (`defineViewModel`):** `EnrichedFlowRunViewModel`, `FlowYieldViewModel`, `StepDropoffViewModel`, `ChildSeriesViewModel`, `ModelSpendViewModel`, `WorkItemViewModel`.
 - **Core Types:** `SliceDimension`, `MetricDelta`, `DiffBlocks`, `ChildBucketCounters`, `ChildSeriesSummary`, `FormulaInputs`, `RunOutcomeKind`, `EnrichedFlowRun`, `FlowYieldSummary`, `StepSurvivalPoint`, `FlowStepDropoffSeries`, `ModelSpendRow`, `WorkItemChainStep`, `WorkItemGroupBy`, `WorkItemChurnBand`, `WorkItem`, `WorkItemsSummary`, `FlowCostShareRow`, `DefectBarItem`, `CatalogBadgeMeta`, `RunIdentitySource`.
 - **Builders:** `enrichFlowRuns`, `buildChildSeries`, `buildFlowYieldSummaries`, `buildStepDropoffSeries`, `buildModelSpendBreakdown`, `buildWorkItems`, `bucketLaborSaved`, `computePeriodDelta`, `computeDiffBlocks`, `buildFlowCostBreakdown`, `buildWorkItemModelRows`, `buildWorkItemMarkdownSummary`, `buildWorkItemRunsCsv`.
 - **Identity & Palette:** `hydrateIdentityCatalog`, `normalizeHarnessName`, `formatHarnessLabel`, `pinnedHarnessColor`, `resolveHarnessMeta`, `resolveAgentMeta`, `resolveModelBrandColor`, `extractRunHarness`, `extractRunModels`, `shortModelName`, `colorForSeriesKey`, `CATEGORICAL_COLORS`, `SEMANTIC_COLORS`, `OTHER_SERIES_COLOR`.
 
 ### State and Data Flow
 
-Server loaders return a `MetricsApiPayload` (buckets, totals, enriched runs, catalog snapshot, labor-saved formula). `MetricsAnalyticsPresenter`, `MetricsWorkChartsPresenter`, and `MetricsDataPresenter` derive all filtered series, quadrant bounds, model spend rows, and work items reactively via Svelte 5 runes (`$state` / `$derived`), while URL query parameters own persistent filter state (`tab`, `granularity`, `from`, `to`, `slice`, `ownerType`, `executorType`, `mine`, `harness`, `model`, `repo`).
+Shared `+layout.server.ts` loaders invoke `loadScopedMetricsPayload` (`src/lib/server/metrics/loader.ts`) and return a `MetricsApiPayload` (buckets, totals, enriched runs, catalog snapshot, labor-saved formula) across `/metrics/analytics` and `/metrics/data` subroutes without remounting `AppShell`. `MetricsAnalyticsPresenter`, `MetricsWorkChartsPresenter`, and `MetricsDataPresenter` derive all filtered series, quadrant bounds, model spend rows, and work items reactively via Svelte 5 runes (`$state` / `$derived`), while route paths own the active tab (`analytics` vs `data`) and URL query parameters own filter state (`granularity`, `from`, `to`, `slice`, `ownerType`, `executorType`, `mine`, `harness`, `model`, `repoFilter`, `work`).
 
 ### Styling and Responsiveness
 

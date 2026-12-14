@@ -12,8 +12,8 @@
     fmtInt,
     SEMANTIC_COLORS,
     type ChildSeriesSummary,
-  } from '$lib/metrics/view-models.js'
-  import type { MetricsAnalyticsPresenter } from '$lib/metrics/presenter.svelte.js'
+  } from '../view-models/index.js'
+  import type { MetricsAnalyticsPresenter } from '../presenter.svelte.js'
   import { metricsStyles } from '../styles.js'
   import { DIFFLAB_CHART_THEME, HERO_BASELINE_STYLE } from './tanstack-theme.js'
 

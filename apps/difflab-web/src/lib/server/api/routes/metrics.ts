@@ -7,6 +7,7 @@ import {
   metricsQueryParamsSchema,
   metricsResponseSchema,
   patchMetricsAttributionRequestSchema,
+  patchMetricsAttributionResponseDTO,
   patchMetricsAttributionResponseSchema,
 } from '../dtos/metrics.js'
 import { createRequireAuthMiddleware, handleValidationFailure } from '../middleware/index.js'
@@ -86,7 +87,7 @@ export function createMetricsRoutes(
       const body = c.req.valid('json')
       annotateWideEvent({ flow_run_id: flowRunId })
       const flowRun = await metricsService.overrideAttribution(session, flowRunId, body)
-      return c.json({ flowRun })
+      return c.json(patchMetricsAttributionResponseDTO.toDTO(flowRun))
     },
   )
 

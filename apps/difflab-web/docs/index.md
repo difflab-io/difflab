@@ -9,7 +9,7 @@
 ### Functional
 
 - Render organization- and workspace-scoped views for Plans, Reviews, Flows, Metrics, Sandboxes, Workspace Settings, and Profile across local and cloud modes.
-- Keep route pages thin by delegating data loading to domain server modules (`src/lib/server/`) and client state/transformations to feature presenters and view-model modules (`src/lib/<feature>/`).
+- Keep route pages thin by delegating data loading to domain server modules (`src/lib/server/`) and client state/transformations to colocated feature presenters and view-model modules (`src/lib/components/<feature>/`).
 - Expose a versioned OpenAPI-documented `/api/*` JSON surface shared with `apps/difflab-cli` via `libs/difflab-client-ts`.
 
 ### Non-Functional
@@ -26,16 +26,16 @@ flowchart LR
   Routes["SvelteKit Routes<br/>(src/routes/)"] --> Loaders["Server Loaders & API Services<br/>(src/lib/server/)"]
   Routes --> Shell["AppShell<br/>(components/app-shell/)"]
   Routes --> Features["Feature Views<br/>(components/<feature>/)"]
-  Features --> Presenters["Presenters & View Models<br/>(src/lib/<feature>/)"]
+  Features --> Presenters["Presenters & View Models<br/>(components/<feature>/view-models/)"]
   Features --> UI["@difflab/ui + @cloudvoyant/helical-svelte"]
   Features --> Charts["@tanstack/charts/svelte"]
   Loaders --> DB["libs/difflab-db"]
+  Loaders --> Storage["libs/difflab-storage"]
 ```
 
 - `src/routes/` defines SSR pages and `/api/*` HTTP endpoints.
 - `src/lib/server/` owns domain server loaders (`workspace/`, `artifacts/`, `auth/`, `metrics/`) and API services (`api/services/`).
-- `src/lib/<feature>/` owns client-side reactive presenters (`presenter.svelte.ts`) and pure view-model builders (`view-models.ts`).
-- `src/lib/components/<feature>/` owns presentation-focused Svelte 5 feature components.
+- `src/lib/components/<feature>/` owns presentation-focused Svelte 5 feature components along with colocated reactive presenters (`presenter.svelte.ts`) and `defineViewModel` builders (`view-models/`).
 
 ### Data and Control Flow
 
@@ -54,7 +54,7 @@ flowchart LR
 | Plans | `/[owner]/plans`, `/[owner]/[workspace]/plans`, `/[owner]/plans/[slug]` | [features/plans.md](./features/plans.md) |
 | Reviews | `/[owner]/reviews`, `/[owner]/[workspace]/reviews`, `/[owner]/reviews/[slug]` | [features/reviews.md](./features/reviews.md) |
 | Flows | `/[owner]/flows`, `/[owner]/[workspace]/flows`, `/[owner]/flows/[slug]` | [features/flows.md](./features/flows.md) |
-| Metrics | `/[owner]/metrics`, `/[owner]/[workspace]/metrics` | [features/metrics.md](./features/metrics.md) |
+| Metrics | `/[owner]/metrics/{analytics,data}`, `/[owner]/[workspace]/metrics/{analytics,data}` | [features/metrics.md](./features/metrics.md) |
 | Workspace Settings | Triggered from workspace views and `AppShell` | [features/workspace-settings.md](./features/workspace-settings.md) |
 | Landing | `/` | [features/landing.md](./features/landing.md) |
 
@@ -62,7 +62,7 @@ flowchart LR
 
 ### Feature Organization
 
-Every feature owns a component folder under `src/lib/components/<feature>/` with an `index.ts` barrel re-exporting its public surface, optional colocated `styles.ts` and `types.ts`, and a matching domain module under `src/lib/<feature>/` when it requires presenters or view-model transformations.
+Every feature owns a component folder under `src/lib/components/<feature>/` with an `index.ts` barrel re-exporting its public surface, optional colocated `styles.ts`, `types.ts`, `presenter.svelte.ts`, and `view-models/` (using `defineViewModel` from `utils/view-model`).
 
 ### Public API Documentation Rule
 

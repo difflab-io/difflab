@@ -43,8 +43,7 @@
     if (mine) params.set('mine', 'true')
     if (harness) params.set('harness', harness)
     if (model) params.set('model', model)
-    params.set('tab', nextTab)
-    return `${basePath}?${params.toString()}`
+    return `${basePath}/${nextTab}?${params.toString()}`
   }
 </script>
 

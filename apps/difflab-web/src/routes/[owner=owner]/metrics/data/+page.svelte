@@ -5,16 +5,11 @@
   let { data }: { data: PageData } = $props()
 </script>
 
-<svelte:head>
-  <title>Metrics · {data.owner}/{data.workspaceKey} · Difflab</title>
-</svelte:head>
-
 <MetricsDashboard
   metrics={data.metrics}
   owner={data.owner}
-  workspaceKey={data.workspaceKey}
   repoFilter={data.repoFilter}
-  activeTab={data.tab}
+  activeTab="data"
   fromDate={data.from}
   toDate={data.to}
   ownerType={data.ownerType}

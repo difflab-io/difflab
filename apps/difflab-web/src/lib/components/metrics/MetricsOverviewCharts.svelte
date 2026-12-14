@@ -1,32 +1,10 @@
-<!-- Analytics view composer backed by `MetricsAnalyticsPresenter`, `AnalyticsLayout`, and focused chart components. -->
+<!-- Analytics view composer backed by `MetricsAnalyticsPresenter`, `MetricsTabLayout`, `AnalyticSliceSelect`, and focused chart components. -->
 <script lang="ts">
   import { goto } from '$app/navigation'
-  import {
-    HStack,
-    Select,
-    SelectContent,
-    SelectIndicator,
-    SelectItem,
-    SelectItemIndicator,
-    SelectItemText,
-    SelectTrigger,
-  } from '@cloudvoyant/helical-svelte'
-  import {
-    Building2,
-    Check,
-    ChevronDown,
-    Cpu,
-    Download,
-    FolderGit2,
-    Layers,
-    Terminal,
-    UserCheck,
-    Workflow,
-  } from 'lucide-svelte'
-  import type { SliceDimension } from '$lib/metrics/view-models.js'
-  import { MetricsAnalyticsPresenter } from '$lib/metrics/presenter.svelte.js'
+  import { HStack } from '@cloudvoyant/helical-svelte'
+  import { Download } from 'lucide-svelte'
   import type { MetricsApiPayload } from '$lib/server/api/services/metrics/index.js'
-  import AnalyticsLayout from './AnalyticsLayout.svelte'
+  import AnalyticSliceSelect from './AnalyticSliceSelect.svelte'
   import {
     CatalogBadgeIcon,
     DefectRateChart,
@@ -39,8 +17,11 @@
     SpendTokensChart,
   } from './charts/index.js'
   import MetricsFilterControls from './MetricsFilterControls.svelte'
+  import MetricsTabLayout from './MetricsTabLayout.svelte'
   import ModelSpendPanel from './ModelSpendPanel.svelte'
+  import { MetricsAnalyticsPresenter } from './presenter.svelte.js'
   import { metricsStyles } from './styles.js'
+  import type { SliceDimension } from './view-models/index.js'
   import WorkItemDetailDrawer from './WorkItemDetailDrawer.svelte'
   import WorkItemsCharts from './WorkItemsCharts.svelte'
 
@@ -127,7 +108,7 @@
   </HStack>
 {/snippet}
 
-<AnalyticsLayout
+<MetricsTabLayout
   sidebarOpen={Boolean(presenter.selectedWorkItem)}
   sidebarLabel={presenter.selectedWorkItem
     ? `Work item ${presenter.selectedWorkItem.displayRef}`
@@ -139,77 +120,14 @@
   footerLabel="Series legend"
 >
   {#snippet toolbarLeft()}
-    {#if presenter.sliceSelectItems.length > 1}
-      <Select
-        items={presenter.sliceSelectItems}
-        value={[presenter.effectiveSliceBy]}
-        size="sm"
-        onValueChange={(details) => {
-          const next = details.value[0] as SliceDimension | undefined
-          if (next) {
-            presenter.sliceBy = next
-            presenter.hoveredSeries = null
-          }
-        }}
-        class="w-auto min-w-0"
-      >
-        <SelectTrigger
-          aria-label="Slice charts by dimension"
-          title="Slice charts"
-          class={metricsStyles.selectTrigger}
-        >
-          {#if presenter.effectiveSliceBy === 'workspace'}
-            <Building2 class="size-3 text-muted-foreground" aria-hidden="true" />
-          {:else if presenter.effectiveSliceBy === 'repo'}
-            <FolderGit2 class="size-3 text-muted-foreground" aria-hidden="true" />
-          {:else if presenter.effectiveSliceBy === 'flow'}
-            <Workflow class="size-3 text-muted-foreground" aria-hidden="true" />
-          {:else if presenter.effectiveSliceBy === 'ownership'}
-            <UserCheck class="size-3 text-muted-foreground" aria-hidden="true" />
-          {:else if presenter.effectiveSliceBy === 'harness'}
-            <Terminal class="size-3 text-muted-foreground" aria-hidden="true" />
-          {:else if presenter.effectiveSliceBy === 'model'}
-            <Cpu class="size-3 text-muted-foreground" aria-hidden="true" />
-          {:else}
-            <Layers class="size-3 text-muted-foreground" aria-hidden="true" />
-          {/if}
-          <span>
-            {presenter.sliceSelectItems.find((i) => i.value === presenter.effectiveSliceBy)
-              ?.label ?? 'All'}
-          </span>
-          <SelectIndicator>
-            <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
-          </SelectIndicator>
-        </SelectTrigger>
-        <SelectContent class="min-w-36">
-          {#each presenter.sliceSelectItems as item (item.value)}
-            <SelectItem {item} class="justify-between gap-2">
-              <span class="inline-flex items-center gap-1.5">
-                {#if item.value === 'workspace'}
-                  <Building2 class="size-3 text-muted-foreground" aria-hidden="true" />
-                {:else if item.value === 'repo'}
-                  <FolderGit2 class="size-3 text-muted-foreground" aria-hidden="true" />
-                {:else if item.value === 'flow'}
-                  <Workflow class="size-3 text-muted-foreground" aria-hidden="true" />
-                {:else if item.value === 'ownership'}
-                  <UserCheck class="size-3 text-muted-foreground" aria-hidden="true" />
-                {:else if item.value === 'harness'}
-                  <Terminal class="size-3 text-muted-foreground" aria-hidden="true" />
-                {:else if item.value === 'model'}
-                  <Cpu class="size-3 text-muted-foreground" aria-hidden="true" />
-                {:else}
-                  <Layers class="size-3 text-muted-foreground" aria-hidden="true" />
-                {/if}
-                <SelectItemText>{item.label}</SelectItemText>
-              </span>
-              <SelectItemIndicator>
-                <Check class="size-3" aria-hidden="true" />
-              </SelectItemIndicator>
-            </SelectItem>
-          {/each}
-        </SelectContent>
-      </Select>
-    {/if}
+    <AnalyticSliceSelect
+      items={presenter.sliceSelectItems}
+      value={presenter.effectiveSliceBy}
+      onChange={(next) => {
+        presenter.sliceBy = next
+        presenter.hoveredSeries = null
+      }}
+    />
 
     <div class={metricsStyles.segmented} role="group" aria-label="Time granularity">
       {#each ['week', 'month', 'year'] as const as g (g)}
@@ -298,4 +216,4 @@
       onClose={() => (presenter.selectedWorkItem = null)}
     />
   {/snippet}
-</AnalyticsLayout>
+</MetricsTabLayout>

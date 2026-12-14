@@ -13,7 +13,7 @@
     SelectTrigger,
   } from '@cloudvoyant/helical-svelte'
   import { Bot, Check, ChevronDown, User, UserCheck, Users } from 'lucide-svelte'
-  import { colorForSeriesKey, formatHarnessLabel } from '$lib/metrics/view-models.js'
+  import { colorForSeriesKey, formatHarnessLabel } from './view-models/index.js'
   import { CatalogBadgeIcon } from './charts/index.js'
   import { metricsStyles } from './styles.js'
 
@@ -127,15 +127,15 @@
       mine: mine ? 'true' : undefined,
       harness: harness ?? undefined,
       model: model ?? undefined,
-      tab,
       slice: slice && slice !== 'off' ? slice : undefined,
       ...overrides,
     }
     for (const [k, v] of Object.entries(merged)) {
       if (v) params.set(k, v)
     }
+    const targetPath = `${basePath}/${tab}`
     const qs = params.toString()
-    return qs ? `${basePath}?${qs}` : basePath
+    return qs ? `${targetPath}?${qs}` : targetPath
   }
 
   function handleFilterChange(next: string | undefined) {
