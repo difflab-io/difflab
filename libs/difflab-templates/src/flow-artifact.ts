@@ -1,3 +1,5 @@
+import { defineArtifact } from './artifact.js'
+
 // Constants -------------------------------------------------------------------
 const LOG_TIMESTAMP_PATTERN = /^\[(\d{2})(\d{2})(\d{2})\s+(\d{2}):(\d{2}):(\d{2})\]:/
 const SLUG_DATE_PATTERN = /^(\d{2})(\d{2})(\d{2})-/
@@ -205,3 +207,24 @@ export function parseSlugDateIso(slug: string): string | null {
   const iso = `20${yy}-${mm}-${dd}T12:00:00.000Z`
   return Number.isNaN(Date.parse(iso)) ? null : iso
 }
+
+/**
+ * First-class `FLOW.md` + `logs.txt` artifact contract built with `defineArtifact`.
+ * Parses once into a queryable document exposing `data` plus semantic helper methods.
+ */
+export const FlowArtifact = defineArtifact({
+  name: 'flow',
+  parse: parseFlowArtifact,
+  methods: {
+    /** Return true when the artifact status indicates an active/running flow. */
+    isRunning: (parsed: ParsedFlowArtifact): boolean =>
+      /running|in[_ -]?progress|active/i.test(parsed.rawStatus),
+    /** Return true when the artifact was imported from a legacy workflow system. */
+    isImported: (parsed: ParsedFlowArtifact): boolean => parsed.importedFrom !== null,
+    /** Return true when the flow handoff links an external pull or merge request. */
+    hasPr: (parsed: ParsedFlowArtifact): boolean => parsed.externalPrRef !== null,
+    /** Return the fraction of checklist steps completed (`0..1`), or `null` when no steps exist. */
+    completionRatio: (parsed: ParsedFlowArtifact): number | null =>
+      parsed.stepsTotal > 0 ? parsed.stepsCompleted / parsed.stepsTotal : null,
+  },
+})

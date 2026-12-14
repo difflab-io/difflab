@@ -2,10 +2,11 @@ import { describe, expect, it } from 'bun:test'
 import {
   extractHandoffPrUrl,
   extractIssueRef,
+  FlowArtifact,
   parseFlowArtifact,
   parseLogTimestamps,
   parseSlugDateIso,
-} from './flow-artifact.js'
+} from './index.js'
 
 // Tests -----------------------------------------------------------------------
 describe('parseFlowArtifact', () => {
@@ -102,5 +103,23 @@ describe('artifact parsing helpers', () => {
   it('parses YYMMDD slug dates into noon UTC ISO strings', () => {
     expect(parseSlugDateIso('260419-autospec-test')).toBe('2026-04-19T12:00:00.000Z')
     expect(parseSlugDateIso('no-date-slug')).toBeNull()
+  })
+
+  it('exposes bound query methods on FlowArtifact.parse documents', () => {
+    const doc = FlowArtifact.parse({
+      slug: '261213-autospec-demo',
+      flowMd: [
+        '# Flow run: autospec',
+        '- **Status:** running',
+        '- **Imported from:** codevoyant',
+        '- [x] 1. plan',
+        '- [ ] 2. implement',
+      ].join('\n'),
+    })
+    expect(doc.data.rawFlowName).toBe('autospec')
+    expect(doc.isRunning()).toBe(true)
+    expect(doc.isImported()).toBe(true)
+    expect(doc.hasPr()).toBe(false)
+    expect(doc.completionRatio()).toBe(0.5)
   })
 })

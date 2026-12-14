@@ -20,6 +20,9 @@
     "clean": "rm -rf dist coverage",
     "test": "bun test"
   },
+  "dependencies": {
+    "zod": "4.6.5"
+  },
   "devDependencies": {
     "@types/bun": "1.4.2",
     "prettier": "3.9.8",

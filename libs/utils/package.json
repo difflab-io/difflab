@@ -38,6 +38,7 @@
     "./processx": "./src/processx.ts",
     "./sshx": "./src/sshx.ts",
     "./testx": "./src/testx.ts",
+    "./view-model": "./src/view-model.ts",
     "./zodx": "./src/zodx.ts"
   },
   "dependencies": {

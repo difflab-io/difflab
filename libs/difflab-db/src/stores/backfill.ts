@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { parseFlowArtifact } from 'difflab-templates'
+import { FlowArtifact } from 'difflab-templates'
 import { isDirectory, readdirOrEmpty, readTextOrNull, statOrNull } from 'utils/fsx'
 import type { DifflabDb } from '../db.js'
 import { LOCAL_ORGANIZATION_ID } from '../schema/common.js'
@@ -50,12 +50,13 @@ export function deterministicBackfillFlowRunId(
 /** Convert one parsed `FLOW.md` + optional `logs.txt` artifact into an idempotent `FlowRunInput`. */
 export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource): FlowRunInput {
   const id = deterministicBackfillFlowRunId(source.workspaceKey, source.repoSlug, source.slug)
-  const parsed = parseFlowArtifact({
+  const artifact = FlowArtifact.parse({
     slug: source.slug,
     flowMd: source.flowMd,
     logsTxt: source.logsTxt,
     fallbackDateIso: source.fallbackDateIso,
   })
+  const parsed = artifact.data
   const flowName = FlowRunModel.normalizeFlowName(parsed.rawFlowName)
   const status = FlowRunModel.mapArtifactStatus(parsed.rawStatus)
 
