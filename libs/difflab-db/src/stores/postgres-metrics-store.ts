@@ -1,37 +1,30 @@
 import { randomUUID } from 'node:crypto'
 import type { Kysely, Transaction } from 'kysely'
-import { AttributionModel, type AttributionPayload } from '../schema/attribution.js'
+import { toUtcYearStart } from 'utils/datex'
+import {
+  AttributionModel,
+  type AttributionOverrideInput,
+  type AttributionPayload,
+} from '../schema/attribution.js'
 import type { DifflabDatabase } from '../schema/index.js'
 import {
   FlowRunModel,
+  FlowRunModelUsageModel,
   MetricsRollupModel,
-  type FlowRun,
-  type MetricsCounters,
-  type StoredRollupGranularity,
-} from '../schema/metrics.js'
-import {
-  applyMetricsDelta,
-  buildScopeKey,
-  expandRollupSlices,
-  flowRunToDelta,
-  getAffectedBuckets,
-  mergeMetricsCounters,
-  reduceFlowRuns,
-  resolveFlowOwnership,
-  summarizeModelUsage,
-  toUtcYearStart,
-  type AttributionOverrideInput,
   type BugMetricEvent,
   type DefectBucketDelta,
+  type FlowRun,
   type FlowRunInput,
   type FlowSummaryPoint,
   type MergedPrMetricEvent,
   type MetricsBucketPoint,
+  type MetricsCounters,
   type MetricsQuery,
   type MetricsQueryResult,
-  type MetricsStore,
   type RollupSlice,
-} from './metrics-store.js'
+  type StoredRollupGranularity,
+} from '../schema/metrics.js'
+import type { MetricsStore } from './metrics-store.js'
 
 // API -------------------------------------------------------------------------
 /** PostgreSQL `MetricsStore` using deterministic write-time buckets and atomic `FOR UPDATE` deltas. */
@@ -87,8 +80,8 @@ export class PostgresMetricsStore implements MetricsStore {
           continue
         }
 
-        const delta = flowRunToDelta(row, 1)
-        const slices = expandRollupSlices({
+        const delta = FlowRunModel.toDelta(row, 1)
+        const slices = MetricsRollupModel.expandSlices({
           workspaceId: row.workspaceId,
           gitRemoteId: row.gitRemoteId,
           userId: row.attributedUserId,
@@ -123,7 +116,7 @@ export class PostgresMetricsStore implements MetricsStore {
       delta.reviewCyclesCount = 1
     }
 
-    const slices = expandRollupSlices({
+    const slices = MetricsRollupModel.expandSlices({
       workspaceId: event.workspaceId ?? null,
       gitRemoteId: event.gitRemoteId ?? null,
       userId: event.authorUserId ?? null,
@@ -142,7 +135,7 @@ export class PostgresMetricsStore implements MetricsStore {
     const delta = MetricsRollupModel.emptyCounters()
     delta.bugsTracked = 1
 
-    const slices = expandRollupSlices({
+    const slices = MetricsRollupModel.expandSlices({
       workspaceId: event.workspaceId ?? null,
       gitRemoteId: event.gitRemoteId ?? null,
       userId: event.reporterUserId ?? null,
@@ -161,7 +154,7 @@ export class PostgresMetricsStore implements MetricsStore {
     const delta = MetricsRollupModel.emptyCounters()
     delta.defectsCaused = input.delta
 
-    const slices = expandRollupSlices({
+    const slices = MetricsRollupModel.expandSlices({
       workspaceId: input.workspaceId ?? null,
       gitRemoteId: input.gitRemoteId ?? null,
       userId: input.userId ?? null,
@@ -202,7 +195,7 @@ export class PostgresMetricsStore implements MetricsStore {
           : input.attributedUserId !== undefined
             ? input.attributedUserId
             : (existing.ownerUserId ?? existing.attributedUserId)
-      const ownership = resolveFlowOwnership({
+      const ownership = FlowRunModel.resolveOwnership({
         ownerType:
           input.ownerType ??
           (input.ownerUserId !== undefined || input.attributedUserId !== undefined
@@ -269,7 +262,7 @@ export class PostgresMetricsStore implements MetricsStore {
             organizationId,
             eventTs,
             decSlices,
-            flowRunToDelta(existing, -1),
+            FlowRunModel.toDelta(existing, -1),
             now,
           )
         }
@@ -286,7 +279,7 @@ export class PostgresMetricsStore implements MetricsStore {
             organizationId,
             eventTs,
             incSlices,
-            flowRunToDelta(existing, 1),
+            FlowRunModel.toDelta(existing, 1),
             now,
           )
         }
@@ -307,7 +300,7 @@ export class PostgresMetricsStore implements MetricsStore {
           if (blamedRun) {
             const dec = MetricsRollupModel.emptyCounters()
             dec.defectsCaused = -1
-            const blamedSlices = expandRollupSlices({
+            const blamedSlices = MetricsRollupModel.expandSlices({
               workspaceId: blamedRun.workspaceId,
               gitRemoteId: blamedRun.gitRemoteId,
               userId: blamedRun.attributedUserId,
@@ -346,7 +339,7 @@ export class PostgresMetricsStore implements MetricsStore {
     const storedGranularity: StoredRollupGranularity =
       query.granularity === 'week' ? 'week' : 'month'
 
-    const targetScopeKey = buildScopeKey({
+    const targetScopeKey = MetricsRollupModel.buildScopeKey({
       workspaceId: query.workspaceId ?? null,
       gitRemoteId: query.gitRemoteId ?? null,
       userId: query.userId ?? null,
@@ -371,14 +364,14 @@ export class PostgresMetricsStore implements MetricsStore {
       const bucketKey =
         query.granularity === 'year' ? toUtcYearStart(row.bucketStart) : row.bucketStart
       const existing = bucketMap.get(bucketKey) ?? MetricsRollupModel.emptyCounters()
-      bucketMap.set(bucketKey, applyMetricsDelta(existing, counters))
+      bucketMap.set(bucketKey, MetricsRollupModel.applyDelta(existing, counters))
     }
 
     const buckets: MetricsBucketPoint[] = [...bucketMap.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([bucketStart, counters]) => ({ bucketStart, counters }))
 
-    const totals = mergeMetricsCounters(buckets.map((b) => b.counters))
+    const totals = MetricsRollupModel.mergeCounters(buckets.map((b) => b.counters))
 
     // Query per-flow rollups for the same scope.
     let flowQuery = this.db
@@ -411,7 +404,7 @@ export class PostgresMetricsStore implements MetricsStore {
       const existing = flowMap.get(row.flowName) ?? MetricsRollupModel.emptyCounters()
       flowMap.set(
         row.flowName,
-        applyMetricsDelta(existing, MetricsRollupModel.parseCounters(row.countersJson)),
+        MetricsRollupModel.applyDelta(existing, MetricsRollupModel.parseCounters(row.countersJson)),
       )
     }
     const byFlow: FlowSummaryPoint[] = [...flowMap.entries()]
@@ -447,7 +440,7 @@ export class PostgresMetricsStore implements MetricsStore {
 
     // When filtering by ownerType ('user' | 'team'), reduce from filtered flow_runs directly.
     if (query.ownerType) {
-      return reduceFlowRuns(
+      return FlowRunModel.reduceRuns(
         recentRuns.filter((r) => r.status !== 'running'),
         query.granularity,
         modelUsage,
@@ -485,8 +478,8 @@ export class PostgresMetricsStore implements MetricsStore {
         .execute()
 
       for (const run of runs) {
-        const delta = flowRunToDelta(run, 1)
-        const slices = expandRollupSlices({
+        const delta = FlowRunModel.toDelta(run, 1)
+        const slices = MetricsRollupModel.expandSlices({
           workspaceId: run.workspaceId,
           gitRemoteId: run.gitRemoteId,
           userId: run.attributedUserId,
@@ -508,13 +501,13 @@ export class PostgresMetricsStore implements MetricsStore {
 
 // Helpers ---------------------------------------------------------------------
 function toFlowRunRow(organizationId: string, run: FlowRunInput, now: string): FlowRun {
-  const ownership = resolveFlowOwnership({
+  const ownership = FlowRunModel.resolveOwnership({
     ownerType: run.ownerType,
     ownerUserId: run.ownerUserId,
     ownerTeamId: run.ownerTeamId,
     attributedUserId: run.attributedUserId,
   })
-  const usageTotals = summarizeModelUsage(run.modelUsage)
+  const usageTotals = FlowRunModelUsageModel.summarize(run.modelUsage)
   return {
     id: run.id,
     organizationId,
@@ -557,7 +550,7 @@ function expandUserOnlySlices(input: {
   executorType: FlowRun['executorType']
   flowName: string
 }): RollupSlice[] {
-  return expandRollupSlices(input).filter((slice) => slice.userId === input.userId)
+  return MetricsRollupModel.expandSlices(input).filter((slice) => slice.userId === input.userId)
 }
 
 async function applyDeltaToBuckets(
@@ -568,7 +561,7 @@ async function applyDeltaToBuckets(
   delta: MetricsCounters,
   now: string,
 ): Promise<void> {
-  const buckets = getAffectedBuckets(isoTimestamp)
+  const buckets = MetricsRollupModel.affectedBuckets(isoTimestamp)
 
   for (const { granularity, bucketStart } of buckets) {
     for (const slice of slices) {
@@ -583,7 +576,7 @@ async function applyDeltaToBuckets(
         .executeTakeFirst()
 
       if (existing) {
-        const nextCounters = applyMetricsDelta(
+        const nextCounters = MetricsRollupModel.applyDelta(
           MetricsRollupModel.parseCounters(existing.countersJson),
           delta,
         )
@@ -596,7 +589,10 @@ async function applyDeltaToBuckets(
           .where('id', '=', existing.id)
           .execute()
       } else {
-        const initialCounters = applyMetricsDelta(MetricsRollupModel.emptyCounters(), delta)
+        const initialCounters = MetricsRollupModel.applyDelta(
+          MetricsRollupModel.emptyCounters(),
+          delta,
+        )
         await trx
           .insertInto('metrics_rollups')
           .values({

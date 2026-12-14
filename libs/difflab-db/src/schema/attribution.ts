@@ -116,6 +116,19 @@ export type AttributionOverrideAudit = z.infer<typeof attributionOverrideAuditSc
 /** Structured attribution payload serialized in `flow_runs.attribution_json`. */
 export type AttributionPayload = z.infer<typeof attributionPayloadSchema>
 
+/** Input payload for an admin attribution override or false-positive defect dismissal. */
+export type AttributionOverrideInput = {
+  ownerType?: OwnerType
+  ownerUserId?: string | null
+  ownerTeamId?: string | null
+  attributedUserId?: string | null
+  humanContribution?: HumanContribution | null
+  dismissedDefect?: boolean
+  reason: string
+  overriddenByUserId: string
+  overriddenAt?: string
+}
+
 // API -------------------------------------------------------------------------
 /** Model definition for `BotPrincipal` records. */
 export const BotPrincipalModel = defineModel({ schema: botPrincipalSchema })

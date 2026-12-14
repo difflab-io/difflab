@@ -4,19 +4,15 @@ import { LOCAL_ORGANIZATION_ID } from '../schema/common.js'
 import type { CoreDatabase, DifflabDatabase } from '../schema/index.js'
 import {
   FlowRunModel,
+  FlowRunModelUsageModel,
   type FlowRun,
+  type FlowRunInput,
   type FlowRunModelUsage,
   type FlowRunModelUsageInput,
-} from '../schema/metrics.js'
-import {
-  reduceFlowRuns,
-  resolveFlowOwnership,
-  summarizeModelUsage,
-  type FlowRunInput,
   type MetricsQuery,
   type MetricsQueryResult,
-  type MetricsStore,
-} from './metrics-store.js'
+} from '../schema/metrics.js'
+import type { MetricsStore } from './metrics-store.js'
 
 // Types -----------------------------------------------------------------------
 /** Input for starting a local flow run via MCP `flow_event(kind: 'start')`. */
@@ -87,13 +83,13 @@ export class SqliteMetricsStore implements MetricsStore {
     const acceptedIds: string[] = []
     const orgId = organizationId || LOCAL_ORGANIZATION_ID
     for (const run of runs) {
-      const ownership = resolveFlowOwnership({
+      const ownership = FlowRunModel.resolveOwnership({
         ownerType: run.ownerType,
         ownerUserId: run.ownerUserId,
         ownerTeamId: run.ownerTeamId,
         attributedUserId: run.attributedUserId,
       })
-      const usageTotals = summarizeModelUsage(run.modelUsage)
+      const usageTotals = FlowRunModelUsageModel.summarize(run.modelUsage)
       const inserted = await this.db
         .insertInto('flow_runs')
         .values({
@@ -220,14 +216,14 @@ export class SqliteMetricsStore implements MetricsStore {
       input.ownerType !== undefined ||
       input.ownerUserId !== undefined ||
       input.ownerTeamId !== undefined
-        ? resolveFlowOwnership({
+        ? FlowRunModel.resolveOwnership({
             ownerType: input.ownerType,
             ownerUserId: input.ownerUserId !== undefined ? input.ownerUserId : existing.ownerUserId,
             ownerTeamId: input.ownerTeamId !== undefined ? input.ownerTeamId : existing.ownerTeamId,
             attributedUserId: existing.attributedUserId,
           })
         : null
-    const usageTotals = summarizeModelUsage(input.modelUsage)
+    const usageTotals = FlowRunModelUsageModel.summarize(input.modelUsage)
 
     await this.db
       .updateTable('flow_runs')
@@ -323,7 +319,7 @@ export class SqliteMetricsStore implements MetricsStore {
 
     if (!target) return null
 
-    const usageTotals = summarizeModelUsage(input.modelUsage)
+    const usageTotals = FlowRunModelUsageModel.summarize(input.modelUsage)
     if (input.modelUsage && input.modelUsage.length > 0) {
       await this.replaceModelUsage(target.id, target.organizationId, input.modelUsage)
     }
@@ -445,7 +441,7 @@ export class SqliteMetricsStore implements MetricsStore {
 
     const runs = await q.orderBy('startedAt', 'asc').execute()
     const modelUsage = await this.listModelUsageForRuns(runs.map((r) => r.id))
-    return reduceFlowRuns(runs, query.granularity, modelUsage)
+    return FlowRunModel.reduceRuns(runs, query.granularity, modelUsage)
   }
 
   /** No-op in local-only SQLite mode (no rollup table stored in SQLite). */

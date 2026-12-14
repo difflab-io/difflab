@@ -9,7 +9,7 @@
 
 ### Repository layout
 
-- Put reusable filesystem, network, process, OS, and other generic utilities in `src/extensions` or `libs/utils`. Reserve `*x` module names (`fsx`, `gitx`, `logx`, `netx`, `osx`, `pathx`, `processx`, `testx`, `zodx`) strictly for extensions—composite wrapper functions built on top of libraries, runtimes, or CLIs; name plain shared types and contract helpers without the `x` suffix (such as `utils/model`).
+- Put reusable filesystem, date/time, network, process, OS, and other generic utilities in `src/extensions` or `libs/utils`. Reserve `*x` module names (`datex`, `fsx`, `gitx`, `logx`, `netx`, `osx`, `pathx`, `processx`, `testx`, `zodx`) strictly for extensions—composite wrapper functions built on top of libraries, runtimes, or CLIs; name plain shared types and contract helpers without the `x` suffix (such as `utils/model`, `utils/dto`, `utils/format`). Keep runtime-agnostic extensions like `zodx` and `datex` free of `node:*` built-ins so browser bundles import them directly without splitting separate `*-shared.ts` files.
 - Put persistence abstractions in `src/stores`. Keep store-specific error classes in the store's module.
 - Define application-level exceptions in `src/errors.ts` and module-specific exceptions in their module. Throw standard JavaScript error types (`Error`, `TypeError`, `RangeError`) from generic `libs/utils` modules rather than defining custom exception subclasses there.
 - Put general package-wide types in `src/types.ts` rather than mixing non-database types into database schema modules.
@@ -72,7 +72,8 @@
 - Group component base class strings and `cva` variants in `styles.ts` under a single component-scoped object (for example `appShellStyles`) instead of exporting flat class constants.
 - Build view models and data transformations in domain services (with clearly defined types in `types.ts` or colocated with the service) so UI components stay presentation- and interaction-focused.
 - Reserve `shell` naming strictly for `AppShell`; name feature container classes `page` (or compose Helical UI layout primitives).
-- [Proposed] Give each chart its own focused component with a concise explanation and typed view model instead of combining multiple charts into one monolithic component.
+- [Proposed] Give each chart its own focused component backed by `@tanstack/charts` (`@tanstack/charts/svelte`) with a concise explanation and typed view model instead of hand-rolling bespoke SVG chart markup or combining multiple charts into one monolithic component.
+- [Proposed] Use sourced brand SVGs for agent and harness icons and brand-colored dots for models; avoid generic fallback glyphs when a brand SVG is available.
 - Use `lucide-svelte` (matching `@cloudvoyant/helical-svelte`) for standard UI icons rather than hand-written inline `<svg>` markup, and extract custom brand or domain SVGs into dedicated icon components.
 - Prefer `@cloudvoyant/helical-svelte` layout and navigation primitives (including nested `<SidebarProvider>` + `<Sidebar side="right" collapsible="offcanvas">` for right detail panels, plus `Col`, `Row`, `VStack`, `HStack`) and composable UI primitives in `libs/ui` (`InboxLayout`, `InboxList`, `InboxListToolbar`, `InboxListItem`, `InboxDetail`, `InboxContentToolbar`, `WidgetMenu`, `WidgetContent`, `WidgetService`) rather than introducing custom wrapper primitives or monolithic feature wrappers; compose feature-specific components under `apps/difflab-web/src/lib/components/<feature>/`.
 

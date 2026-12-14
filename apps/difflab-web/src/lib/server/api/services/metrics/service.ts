@@ -2,7 +2,7 @@ import {
   backfillLocalFlowRuns,
   deterministicBackfillFlowRunId,
   parseFlowArtifactToRunInput,
-  reduceFlowRuns,
+  FlowRunModel,
   WorkspaceNotFoundError,
   type AgentCatalogEntry,
   type AttributionOverrideInput,
@@ -655,5 +655,5 @@ function filterMetricsByHarnessOrModel(
     matchedRuns.push(run)
   }
 
-  return reduceFlowRuns(matchedRuns, granularity, matchedUsage)
+  return FlowRunModel.reduceRuns(matchedRuns, granularity, matchedUsage)
 }

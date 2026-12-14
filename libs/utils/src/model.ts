@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { tryValidate, type ValidationResult } from './zodx-shared.js'
+import { tryValidate, type ValidationResult } from './zodx.js'
 
 // Types -----------------------------------------------------------------------
 /** Base contract shared by Zod-backed domain models with generic `parse` and `validate` helpers. */

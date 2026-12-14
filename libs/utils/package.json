@@ -25,6 +25,7 @@
       "types": "./src/logx.ts",
       "import": "./src/logx.ts"
     },
+    "./datex": "./src/datex.ts",
     "./dto": "./src/dto.ts",
     "./format": "./src/format.ts",
     "./model": "./src/model.ts",
