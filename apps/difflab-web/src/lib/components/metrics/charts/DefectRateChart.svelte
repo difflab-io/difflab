@@ -1,31 +1,93 @@
-<!-- Hero defect-rate chart with a >10% diagonal danger hatch band, unsliced trend + bug ticks, and sliced grouped bars. -->
+<!-- Hero defect-rate chart with >10% target danger zone, unsliced trend + bug ticks, and sliced grouped bars via TanStack Charts. -->
 <script lang="ts">
-  import {
-    buildMonotoneLinePath,
-    fmtBucketLabel,
-    SEMANTIC_COLORS,
-    type MetricDelta,
-  } from '$lib/metrics/view-models.js'
-  import {
-    dateAnchor,
-    deltaGlyph,
-    HERO_CHART_GEOMETRY,
-    heroBandX,
-    heroPointX,
-    scaleHeroY,
-    shouldShowDateLabel,
-    stackedBarPath,
-    type MetricsAnalyticsPresenter,
-  } from '$lib/metrics/presenter.svelte.js'
+  import { areaY, barY, defineChart, dot, lineY, ruleX, ruleY } from '@tanstack/charts'
+  import { group } from '@tanstack/charts/group'
+  import { decorative } from '@tanstack/charts/mark/decorative'
+  import { scaleBand } from '@tanstack/charts/scales/band'
+  import { scaleLinear } from '@tanstack/charts/scales/linear'
+  import { scalePoint } from '@tanstack/charts/scales/point'
+  import { Chart } from '@tanstack/charts/svelte'
+  import { fmtBucketLabel, SEMANTIC_COLORS, type MetricDelta } from '$lib/metrics/view-models.js'
+  import { deltaGlyph, type MetricsAnalyticsPresenter } from '$lib/metrics/presenter.svelte.js'
   import { metricsStyles } from '../styles.js'
+  import {
+    buildHeroXAxis,
+    DIFFLAB_CHART_THEME,
+    HERO_CHART_MARGIN,
+    HERO_CROSSHAIR_STYLE,
+    MONOTONE_CURVE,
+  } from './tanstack-theme.js'
 
   type Props = {
     presenter: MetricsAnalyticsPresenter
   }
 
+  type DefectPointRow = {
+    bucket: string
+    idx: number
+    rate: number
+    bugsTracked: number
+    bugBarVal: number
+  }
+
+  type DefectSliceRow = {
+    bucket: string
+    idx: number
+    seriesKey: string
+    label: string
+    color: string
+    rate: number
+    defects: number
+    prs: number
+  }
+
   let { presenter }: Props = $props()
 
-  const { width: CW, height: CH, margin: M, plotWidth: PW, plotHeight: PH } = HERO_CHART_GEOMETRY
+  function deltaClass(delta: MetricDelta): string {
+    if (delta.tone === 'pos') return metricsStyles.deltaPos
+    if (delta.tone === 'neg') return metricsStyles.deltaNeg
+    return metricsStyles.deltaNeutral
+  }
+
+  const bucketKeys = $derived(presenter.metrics.buckets.map((b) => b.bucketStart))
+
+  const aggRows = $derived<DefectPointRow[]>(
+    presenter.metrics.buckets.map((b, idx) => ({
+      bucket: b.bucketStart,
+      idx,
+      rate: presenter.bucketDefectRates[idx] ?? 0,
+      bugsTracked: b.counters.bugsTracked,
+      bugBarVal:
+        b.counters.bugsTracked > 0
+          ? Math.min(
+              presenter.maxDefectPct * 0.14,
+              (0.03 + b.counters.bugsTracked * 0.025) * presenter.maxDefectPct,
+            )
+          : 0,
+    })),
+  )
+
+  const sliceRows = $derived.by<DefectSliceRow[]>(() => {
+    if (presenter.effectiveSeriesMode !== 'children') return []
+    const rows: DefectSliceRow[] = []
+    for (let idx = 0; idx < presenter.metrics.buckets.length; idx++) {
+      const bucket = presenter.metrics.buckets[idx]!
+      const bars = presenter.defectBucketBars(bucket.bucketStart)
+      for (const bar of bars) {
+        rows.push({
+          bucket: bucket.bucketStart,
+          idx,
+          seriesKey: bar.key,
+          label: bar.label,
+          color: bar.color,
+          rate: bar.rate,
+          defects: bar.defects,
+          prs: bar.prs,
+        })
+      }
+    }
+    return rows
+  })
 
   const hoveredSliceBar = $derived.by(() => {
     if (
@@ -35,20 +97,180 @@
     ) {
       return null
     }
-    const bucket = presenter.metrics.buckets[presenter.hoveredBucketIdx]
-    if (!bucket) return null
     return (
-      presenter
-        .defectBucketBars(bucket.bucketStart, presenter.hoveredBucketIdx)
-        .find((b) => b.key === presenter.hoveredSeries) ?? null
+      sliceRows.find(
+        (r) => r.idx === presenter.hoveredBucketIdx && r.seriesKey === presenter.hoveredSeries,
+      ) ?? null
     )
   })
 
-  function deltaClass(delta: MetricDelta): string {
-    if (delta.tone === 'pos') return metricsStyles.deltaPos
-    if (delta.tone === 'neg') return metricsStyles.deltaNeg
-    return metricsStyles.deltaNeutral
-  }
+  const hoveredRow = $derived(
+    presenter.hoveredBucketIdx !== null ? (aggRows[presenter.hoveredBucketIdx] ?? null) : null,
+  )
+
+  const dangerBandRows = $derived.by(() => {
+    const maxY = Math.max(20, presenter.maxDefectPct)
+    return bucketKeys.map((bucket) => ({ bucket, lo: 10, hi: maxY }))
+  })
+
+  const slicedDefinition = $derived.by(() => {
+    const maxY = Math.max(20, presenter.maxDefectPct)
+    const seriesHovered = presenter.hoveredSeries
+    return defineChart({
+      theme: DIFFLAB_CHART_THEME,
+      margin: HERO_CHART_MARGIN,
+      marks: [
+        decorative(
+          areaY(dangerBandRows, {
+            id: 'defect-danger-band',
+            x: 'bucket',
+            y1: 'lo',
+            y2: 'hi',
+            fill: SEMANTIC_COLORS.neg,
+            fillOpacity: 0.075,
+          }),
+        ),
+        ruleY([10], {
+          id: 'defect-threshold-rule',
+          stroke: SEMANTIC_COLORS.warn,
+          strokeDasharray: '3 3',
+          strokeOpacity: 0.6,
+          strokeWidth: 1,
+        }),
+        barY(sliceRows, {
+          id: 'defect-sliced-bars',
+          x: 'bucket',
+          y: 'rate',
+          z: 'seriesKey',
+          key: (d) => `${d.bucket}:${d.seriesKey}`,
+          layout: group({ padding: 0.14 }),
+          fill: (d) =>
+            !seriesHovered || d.seriesKey === seriesHovered
+              ? d.color
+              : `color-mix(in srgb, ${d.color} 18%, transparent)`,
+          maxThickness: 14,
+          radius: { end: 3 },
+        }),
+      ],
+      scales: {
+        x: {
+          scale: scaleBand<string>().domain(bucketKeys).padding(0.28),
+          axis: buildHeroXAxis(bucketKeys, presenter.metrics.granularity, true),
+        },
+        y: {
+          scale: scaleLinear().domain([0, maxY]),
+          axis: false,
+          grid: false,
+        },
+      },
+      focus: 'nearest',
+      maxFocusDistance: 48,
+    })
+  })
+
+  const aggregateDefinition = $derived.by(() => {
+    const maxY = Math.max(20, presenter.maxDefectPct)
+    const lastRow = aggRows.at(-1)
+    const bugRows = aggRows.filter((r) => r.bugBarVal > 0)
+
+    return defineChart({
+      theme: DIFFLAB_CHART_THEME,
+      margin: HERO_CHART_MARGIN,
+      marks: [
+        decorative(
+          areaY(dangerBandRows, {
+            id: 'defect-danger-band',
+            x: 'bucket',
+            y1: 'lo',
+            y2: 'hi',
+            fill: SEMANTIC_COLORS.neg,
+            fillOpacity: 0.075,
+          }),
+        ),
+        ruleY([10], {
+          id: 'defect-threshold-rule',
+          stroke: SEMANTIC_COLORS.warn,
+          strokeDasharray: '3 3',
+          strokeOpacity: 0.6,
+          strokeWidth: 1,
+        }),
+        decorative(
+          barY(bugRows, {
+            id: 'defect-bug-ticks',
+            x: 'bucket',
+            y: 'bugBarVal',
+            fill: SEMANTIC_COLORS.warn,
+            fillOpacity: 0.55,
+            maxThickness: 3,
+            radius: 1.5,
+          }),
+        ),
+        lineY(aggRows, {
+          id: 'defect-rate-line',
+          x: 'bucket',
+          y: 'rate',
+          key: 'bucket',
+          stroke: SEMANTIC_COLORS.neg,
+          strokeWidth: 1.5,
+          lineCap: 'round',
+          lineJoin: 'round',
+          curve: MONOTONE_CURVE,
+        }),
+        ...(lastRow
+          ? [
+              decorative(
+                dot([lastRow], {
+                  id: 'defect-last-dot',
+                  x: 'bucket',
+                  y: 'rate',
+                  r: 3,
+                  fill: SEMANTIC_COLORS.neg,
+                }),
+              ),
+            ]
+          : []),
+        ...(hoveredRow
+          ? [
+              ruleX([hoveredRow.bucket], { id: 'defect-hover-rule', ...HERO_CROSSHAIR_STYLE }),
+              decorative(
+                dot([hoveredRow], {
+                  id: 'defect-hover-halo',
+                  x: 'bucket',
+                  y: 'rate',
+                  r: 6.5,
+                  fill: SEMANTIC_COLORS.neg,
+                  fillOpacity: 0.2,
+                }),
+              ),
+              decorative(
+                dot([hoveredRow], {
+                  id: 'defect-hover-dot',
+                  x: 'bucket',
+                  y: 'rate',
+                  r: 3,
+                  fill: SEMANTIC_COLORS.neg,
+                  stroke: 'var(--card)',
+                  strokeWidth: 1.5,
+                }),
+              ),
+            ]
+          : []),
+      ],
+      scales: {
+        x: {
+          scale: scalePoint<string>().domain(bucketKeys),
+          axis: buildHeroXAxis(bucketKeys, presenter.metrics.granularity, false),
+        },
+        y: {
+          scale: scaleLinear().domain([0, maxY]),
+          axis: false,
+          grid: false,
+        },
+      },
+      focus: 'nearest-x',
+      maxFocusDistance: Number.POSITIVE_INFINITY,
+    })
+  })
 </script>
 
 <div class={metricsStyles.chartCardPadded}>
@@ -108,156 +330,33 @@
     </span>
   </div>
 
-  <svg viewBox={`0 0 ${CW} ${CH}`} class="h-44 w-full">
-    <defs>
-      <pattern id="dl-defect-hatch" patternUnits="userSpaceOnUse" width="6" height="6">
-        <path d="M0,6 L6,0" stroke={SEMANTIC_COLORS.neg} stroke-width="0.6" stroke-opacity="0.28" />
-      </pattern>
-    </defs>
-
-    <rect
-      x={M.l}
-      y={M.t}
-      width={PW}
-      height={Math.max(0, presenter.defectThreshY - M.t)}
-      fill="url(#dl-defect-hatch)"
-    />
-    <line
-      x1={M.l}
-      x2={CW - M.r}
-      y1={presenter.defectThreshY}
-      y2={presenter.defectThreshY}
-      stroke={SEMANTIC_COLORS.warn}
-      stroke-dasharray="3 3"
-      stroke-opacity="0.55"
-    />
-    <line
-      x1={M.l}
-      x2={CW - M.r}
-      y1={M.t + PH}
-      y2={M.t + PH}
-      stroke="currentColor"
-      class="text-border"
-      stroke-opacity="0.45"
-      shape-rendering="crispEdges"
-    />
-
+  <div class="h-44 w-full min-w-0 font-mono">
     {#if presenter.effectiveSeriesMode === 'children'}
-      {#each presenter.metrics.buckets as bucket, idx (bucket.bucketStart)}
-        {@const bx = heroBandX(idx, presenter.metrics.buckets.length)}
-        {@const bars = presenter.defectBucketBars(bucket.bucketStart, idx)}
-        {#each bars as bar (bar.key)}
-          <path
-            d={stackedBarPath(bar.x, bar.y, bar.w, bar.h, true)}
-            fill={bar.color}
-            opacity={presenter.seriesOpacity(bar.key)}
-            role="img"
-            onmouseenter={() => {
-              presenter.hoveredSeries = bar.key
-              presenter.hoveredBucketIdx = idx
-            }}
-            onmouseleave={() => {
-              presenter.hoveredSeries = null
-              presenter.hoveredBucketIdx = null
-            }}
-          >
-            <title>
-              {bar.label} · {fmtBucketLabel(bucket.bucketStart, presenter.metrics.granularity)}: {bar.rate.toFixed(
-                1,
-              )}% ({bar.defects.toFixed(1)} / {bar.prs.toFixed(1)} PRs)
-            </title>
-          </path>
-        {/each}
-        {#if shouldShowDateLabel(idx, presenter.metrics.buckets.length)}
-          <text
-            x={bx.cx}
-            y={CH - 5}
-            text-anchor="middle"
-            class="fill-muted-foreground/75 font-mono text-[10px]"
-          >
-            {fmtBucketLabel(bucket.bucketStart, presenter.metrics.granularity)}
-          </text>
-        {/if}
-      {/each}
-    {:else if presenter.metrics.buckets.length > 0}
-      {@const baseY = M.t + PH}
-      {@const aggPts = presenter.bucketDefectRates.map((rate, i) => ({
-        x: heroPointX(i, presenter.metrics.buckets.length),
-        y: scaleHeroY(rate, presenter.maxDefectPct),
-      }))}
-      {@const aggD = buildMonotoneLinePath(aggPts)}
-      {@const lastPt = aggPts.at(-1)!}
-
-      <path
-        d={aggD}
-        fill="none"
-        stroke={SEMANTIC_COLORS.neg}
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+      <Chart
+        definition={slicedDefinition}
+        height={176}
+        initialWidth={440}
+        ariaLabel="Defect rate percentage over time by slice"
+        onFocusChange={(point) => {
+          if (!point) {
+            presenter.hoveredBucketIdx = null
+            presenter.hoveredSeries = null
+            return
+          }
+          presenter.hoveredBucketIdx = point.datum.idx
+          presenter.hoveredSeries = point.datum.seriesKey
+        }}
       />
-      <circle cx={lastPt.x} cy={lastPt.y} r="3" fill={SEMANTIC_COLORS.neg} />
-
-      {#if presenter.hoveredBucketIdx !== null && aggPts[presenter.hoveredBucketIdx]}
-        {@const hp = aggPts[presenter.hoveredBucketIdx]!}
-        <line
-          x1={hp.x}
-          x2={hp.x}
-          y1={M.t}
-          y2={baseY}
-          stroke="currentColor"
-          class="text-muted-foreground"
-          stroke-width="1"
-          stroke-dasharray="2 3"
-          stroke-opacity="0.5"
-        />
-        <circle cx={hp.x} cy={hp.y} r="6.5" fill={SEMANTIC_COLORS.neg} opacity="0.2" />
-        <circle
-          cx={hp.x}
-          cy={hp.y}
-          r="3"
-          fill={SEMANTIC_COLORS.neg}
-          stroke="currentColor"
-          class="text-card"
-          stroke-width="1.5"
-        />
-      {/if}
-
-      {#each presenter.metrics.buckets as bucket, i (bucket.bucketStart)}
-        {@const pt = aggPts[i]!}
-        {@const stepW = PW / Math.max(1, presenter.metrics.buckets.length)}
-        {#if bucket.counters.bugsTracked > 0}
-          <rect
-            x={pt.x - 1.5}
-            y={baseY - Math.min(20, 4 + bucket.counters.bugsTracked * 3.5)}
-            width="3"
-            height={Math.min(20, 4 + bucket.counters.bugsTracked * 3.5)}
-            rx="1.5"
-            fill={SEMANTIC_COLORS.warn}
-            opacity="0.55"
-          />
-        {/if}
-        <rect
-          x={Math.max(M.l, pt.x - stepW / 2)}
-          y={M.t}
-          width={stepW}
-          height={PH}
-          fill="transparent"
-          role="img"
-          onmouseenter={() => (presenter.hoveredBucketIdx = i)}
-          onmouseleave={() => (presenter.hoveredBucketIdx = null)}
-        />
-        {#if shouldShowDateLabel(i, presenter.metrics.buckets.length)}
-          <text
-            x={pt.x}
-            y={CH - 5}
-            text-anchor={dateAnchor(i, presenter.metrics.buckets.length)}
-            class="fill-muted-foreground/75 font-mono text-[10px]"
-          >
-            {fmtBucketLabel(bucket.bucketStart, presenter.metrics.granularity)}
-          </text>
-        {/if}
-      {/each}
+    {:else}
+      <Chart
+        definition={aggregateDefinition}
+        height={176}
+        initialWidth={440}
+        ariaLabel="Defect rate percentage over time"
+        onFocusChange={(point) => {
+          presenter.hoveredBucketIdx = point ? point.datum.idx : null
+        }}
+      />
     {/if}
-  </svg>
+  </div>
 </div>

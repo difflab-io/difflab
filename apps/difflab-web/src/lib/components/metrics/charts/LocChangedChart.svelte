@@ -1,29 +1,213 @@
-<!-- Mirrored diverging LOC chart (+added above, -deleted below, dashed net delta) with GitHub-style diff blocks. -->
+<!-- Mirrored diverging LOC chart (+added above, -deleted below, dashed net delta) via TanStack Charts. -->
 <script lang="ts">
-  import {
-    buildMonotoneAreaPath,
-    buildMonotoneLinePath,
-    fmtBucketLabel,
-    fmtCompact,
-    fmtInt,
-    SEMANTIC_COLORS,
-  } from '$lib/metrics/view-models.js'
-  import {
-    dateAnchor,
-    HERO_CHART_GEOMETRY,
-    heroPointX,
-    shouldShowDateLabel,
-    type MetricsAnalyticsPresenter,
-  } from '$lib/metrics/presenter.svelte.js'
+  import { areaY, defineChart, dot, lineY, ruleX, ruleY } from '@tanstack/charts'
+  import { decorative } from '@tanstack/charts/mark/decorative'
+  import { scaleLinear } from '@tanstack/charts/scales/linear'
+  import { scalePoint } from '@tanstack/charts/scales/point'
+  import { Chart } from '@tanstack/charts/svelte'
+  import { fmtBucketLabel, fmtCompact, fmtInt, SEMANTIC_COLORS } from '$lib/metrics/view-models.js'
+  import type { MetricsAnalyticsPresenter } from '$lib/metrics/presenter.svelte.js'
   import { metricsStyles } from '../styles.js'
+  import {
+    buildHeroXAxis,
+    buildVerticalAreaGradient,
+    DIFFLAB_CHART_THEME,
+    HERO_CHART_MARGIN,
+    HERO_CROSSHAIR_STYLE,
+    MONOTONE_CURVE,
+  } from './tanstack-theme.js'
 
   type Props = {
     presenter: MetricsAnalyticsPresenter
   }
 
+  type LocPointRow = {
+    bucket: string
+    idx: number
+    added: number
+    deletedNeg: number
+    net: number
+  }
+
   let { presenter }: Props = $props()
 
-  const { width: CW, height: CH, margin: M, plotWidth: PW, plotHeight: PH } = HERO_CHART_GEOMETRY
+  const bucketKeys = $derived(presenter.metrics.buckets.map((b) => b.bucketStart))
+
+  const rows = $derived<LocPointRow[]>(
+    presenter.metrics.buckets.map((b, idx) => ({
+      bucket: b.bucketStart,
+      idx,
+      added: b.counters.linesAdded,
+      deletedNeg: -b.counters.linesDeleted,
+      net: b.counters.linesAdded - b.counters.linesDeleted,
+    })),
+  )
+
+  const hoveredRow = $derived(
+    presenter.hoveredBucketIdx !== null ? (rows[presenter.hoveredBucketIdx] ?? null) : null,
+  )
+
+  const definition = $derived.by(() => {
+    const domain = Math.max(1, presenter.locDomain)
+    const lastRow = rows.at(-1)
+
+    return defineChart({
+      theme: DIFFLAB_CHART_THEME,
+      margin: HERO_CHART_MARGIN,
+      gradients: [
+        buildVerticalAreaGradient('area-loc-add', SEMANTIC_COLORS.pos, 0.2, 0.01),
+        buildVerticalAreaGradient('area-loc-del', SEMANTIC_COLORS.neg, 0.01, 0.2),
+      ],
+      marks: [
+        ruleY([0], {
+          id: 'loc-zero-rule',
+          stroke: 'var(--border)',
+          strokeOpacity: 0.55,
+          strokeWidth: 1,
+        }),
+        decorative(
+          areaY(rows, {
+            id: 'loc-add-area',
+            x: 'bucket',
+            y1: 0,
+            y2: 'added',
+            fill: 'url(#area-loc-add)',
+            fillOpacity: 1,
+            curve: MONOTONE_CURVE,
+          }),
+        ),
+        decorative(
+          areaY(rows, {
+            id: 'loc-del-area',
+            x: 'bucket',
+            y1: 'deletedNeg',
+            y2: 0,
+            fill: 'url(#area-loc-del)',
+            fillOpacity: 1,
+            curve: MONOTONE_CURVE,
+          }),
+        ),
+        decorative(
+          lineY(rows, {
+            id: 'loc-net-line',
+            x: 'bucket',
+            y: 'net',
+            stroke: 'var(--foreground)',
+            strokeOpacity: 0.4,
+            strokeWidth: 1,
+            strokeDasharray: '3 3',
+            curve: MONOTONE_CURVE,
+          }),
+        ),
+        decorative(
+          lineY(rows, {
+            id: 'loc-del-line',
+            x: 'bucket',
+            y: 'deletedNeg',
+            stroke: SEMANTIC_COLORS.neg,
+            strokeWidth: 1.5,
+            lineCap: 'round',
+            curve: MONOTONE_CURVE,
+          }),
+        ),
+        lineY(rows, {
+          id: 'loc-add-line',
+          x: 'bucket',
+          y: 'added',
+          key: 'bucket',
+          stroke: SEMANTIC_COLORS.pos,
+          strokeWidth: 1.5,
+          lineCap: 'round',
+          curve: MONOTONE_CURVE,
+        }),
+        ...(lastRow
+          ? [
+              decorative(
+                dot([lastRow], {
+                  id: 'loc-last-add',
+                  x: 'bucket',
+                  y: 'added',
+                  r: 2.75,
+                  fill: SEMANTIC_COLORS.pos,
+                }),
+              ),
+              decorative(
+                dot([lastRow], {
+                  id: 'loc-last-del',
+                  x: 'bucket',
+                  y: 'deletedNeg',
+                  r: 2.75,
+                  fill: SEMANTIC_COLORS.neg,
+                }),
+              ),
+            ]
+          : []),
+        ...(hoveredRow
+          ? [
+              ruleX([hoveredRow.bucket], { id: 'loc-hover-rule', ...HERO_CROSSHAIR_STYLE }),
+              decorative(
+                dot([hoveredRow], {
+                  id: 'loc-hover-add-halo',
+                  x: 'bucket',
+                  y: 'added',
+                  r: 6,
+                  fill: SEMANTIC_COLORS.pos,
+                  fillOpacity: 0.2,
+                }),
+              ),
+              decorative(
+                dot([hoveredRow], {
+                  id: 'loc-hover-add',
+                  x: 'bucket',
+                  y: 'added',
+                  r: 3,
+                  fill: SEMANTIC_COLORS.pos,
+                  stroke: 'var(--card)',
+                  strokeWidth: 1.4,
+                }),
+              ),
+              decorative(
+                dot([hoveredRow], {
+                  id: 'loc-hover-del-halo',
+                  x: 'bucket',
+                  y: 'deletedNeg',
+                  r: 6,
+                  fill: SEMANTIC_COLORS.neg,
+                  fillOpacity: 0.2,
+                }),
+              ),
+              decorative(
+                dot([hoveredRow], {
+                  id: 'loc-hover-del',
+                  x: 'bucket',
+                  y: 'deletedNeg',
+                  r: 3,
+                  fill: SEMANTIC_COLORS.neg,
+                  stroke: 'var(--card)',
+                  strokeWidth: 1.4,
+                }),
+              ),
+            ]
+          : []),
+      ],
+      scales: {
+        x: {
+          scale: scalePoint<string>().domain(bucketKeys),
+          axis: {
+            ...buildHeroXAxis(bucketKeys, presenter.metrics.granularity, false),
+            line: false,
+          },
+        },
+        y: {
+          scale: scaleLinear().domain([-domain, domain]),
+          axis: false,
+          grid: false,
+        },
+      },
+      focus: 'nearest-x',
+      maxFocusDistance: Number.POSITIVE_INFINITY,
+    })
+  })
 </script>
 
 <div class={metricsStyles.chartCardPadded}>
@@ -86,136 +270,19 @@
     </span>
   </div>
 
-  <svg viewBox={`0 0 ${CW} ${CH}`} class="h-44 w-full">
-    <defs>
-      <linearGradient id="dl-area-loc-add" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color={SEMANTIC_COLORS.pos} stop-opacity="0.2" />
-        <stop offset="100%" stop-color={SEMANTIC_COLORS.pos} stop-opacity="0.01" />
-      </linearGradient>
-      <linearGradient id="dl-area-loc-del" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color={SEMANTIC_COLORS.neg} stop-opacity="0.01" />
-        <stop offset="100%" stop-color={SEMANTIC_COLORS.neg} stop-opacity="0.2" />
-      </linearGradient>
-    </defs>
-
-    <line
-      x1={M.l}
-      x2={CW - M.r}
-      y1={presenter.locZeroY}
-      y2={presenter.locZeroY}
-      stroke="currentColor"
-      class="text-border"
-      stroke-opacity="0.55"
-      shape-rendering="crispEdges"
+  <div class="h-44 w-full min-w-0 font-mono">
+    <Chart
+      {definition}
+      height={176}
+      initialWidth={440}
+      ariaLabel="Lines of code added and deleted over time"
+      onFocusChange={(point) => {
+        if (!point) {
+          presenter.hoveredBucketIdx = null
+          return
+        }
+        presenter.hoveredBucketIdx = (point.datum as LocPointRow).idx
+      }}
     />
-
-    {#if presenter.metrics.buckets.length > 0}
-      {@const addPts = presenter.metrics.buckets.map((b, i) => ({
-        x: heroPointX(i, presenter.metrics.buckets.length),
-        y: presenter.locZeroY - (b.counters.linesAdded / presenter.locDomain) * (PH / 2),
-      }))}
-      {@const delPts = presenter.metrics.buckets.map((b, i) => ({
-        x: heroPointX(i, presenter.metrics.buckets.length),
-        y: presenter.locZeroY + (b.counters.linesDeleted / presenter.locDomain) * (PH / 2),
-      }))}
-      {@const netPts = presenter.metrics.buckets.map((b, i) => ({
-        x: heroPointX(i, presenter.metrics.buckets.length),
-        y:
-          presenter.locZeroY -
-          ((b.counters.linesAdded - b.counters.linesDeleted) / presenter.locDomain) * (PH / 2),
-      }))}
-      {@const lastAdd = addPts.at(-1)!}
-      {@const lastDel = delPts.at(-1)!}
-
-      <path d={buildMonotoneAreaPath(addPts, presenter.locZeroY)} fill="url(#dl-area-loc-add)" />
-      <path
-        d={buildMonotoneLinePath(addPts)}
-        fill="none"
-        stroke={SEMANTIC_COLORS.pos}
-        stroke-width="1.5"
-        stroke-linecap="round"
-      />
-      <path d={buildMonotoneAreaPath(delPts, presenter.locZeroY)} fill="url(#dl-area-loc-del)" />
-      <path
-        d={buildMonotoneLinePath(delPts)}
-        fill="none"
-        stroke={SEMANTIC_COLORS.neg}
-        stroke-width="1.5"
-        stroke-linecap="round"
-      />
-      <path
-        d={buildMonotoneLinePath(netPts)}
-        fill="none"
-        stroke="currentColor"
-        class="text-foreground"
-        stroke-opacity="0.4"
-        stroke-width="1"
-        stroke-dasharray="3 3"
-      />
-
-      <circle cx={lastAdd.x} cy={lastAdd.y} r="2.75" fill={SEMANTIC_COLORS.pos} />
-      <circle cx={lastDel.x} cy={lastDel.y} r="2.75" fill={SEMANTIC_COLORS.neg} />
-
-      {#if presenter.hoveredBucketIdx !== null && addPts[presenter.hoveredBucketIdx] && delPts[presenter.hoveredBucketIdx]}
-        {@const ha = addPts[presenter.hoveredBucketIdx]!}
-        {@const hd = delPts[presenter.hoveredBucketIdx]!}
-        <line
-          x1={ha.x}
-          x2={ha.x}
-          y1={M.t}
-          y2={M.t + PH}
-          stroke="currentColor"
-          class="text-muted-foreground"
-          stroke-width="1"
-          stroke-dasharray="2 3"
-          stroke-opacity="0.5"
-        />
-        <circle cx={ha.x} cy={ha.y} r="6" fill={SEMANTIC_COLORS.pos} opacity="0.2" />
-        <circle
-          cx={ha.x}
-          cy={ha.y}
-          r="3"
-          fill={SEMANTIC_COLORS.pos}
-          stroke="currentColor"
-          class="text-card"
-          stroke-width="1.4"
-        />
-        <circle cx={hd.x} cy={hd.y} r="6" fill={SEMANTIC_COLORS.neg} opacity="0.2" />
-        <circle
-          cx={hd.x}
-          cy={hd.y}
-          r="3"
-          fill={SEMANTIC_COLORS.neg}
-          stroke="currentColor"
-          class="text-card"
-          stroke-width="1.4"
-        />
-      {/if}
-
-      {#each presenter.metrics.buckets as bucket, idx (bucket.bucketStart)}
-        {@const pt = addPts[idx]!}
-        {@const stepW = PW / Math.max(1, presenter.metrics.buckets.length)}
-        <rect
-          x={Math.max(M.l, pt.x - stepW / 2)}
-          y={M.t}
-          width={stepW}
-          height={PH}
-          fill="transparent"
-          role="img"
-          onmouseenter={() => (presenter.hoveredBucketIdx = idx)}
-          onmouseleave={() => (presenter.hoveredBucketIdx = null)}
-        />
-        {#if shouldShowDateLabel(idx, presenter.metrics.buckets.length)}
-          <text
-            x={pt.x}
-            y={CH - 5}
-            text-anchor={dateAnchor(idx, presenter.metrics.buckets.length)}
-            class="fill-muted-foreground/75 font-mono text-[10px]"
-          >
-            {fmtBucketLabel(bucket.bucketStart, presenter.metrics.granularity)}
-          </text>
-        {/if}
-      {/each}
-    {/if}
-  </svg>
+  </div>
 </div>

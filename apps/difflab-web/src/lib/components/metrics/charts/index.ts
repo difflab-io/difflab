@@ -5,6 +5,7 @@ export { default as EfficiencyScatterChart } from './EfficiencyScatterChart.svel
 export { default as FlowsOverTimeChart } from './FlowsOverTimeChart.svelte'
 export { default as LaborSavedChart } from './LaborSavedChart.svelte'
 export { default as LocChangedChart } from './LocChangedChart.svelte'
+export { default as ModelSpendTable } from './ModelSpendTable.svelte'
 export { default as PrsMergedChart } from './PrsMergedChart.svelte'
 export { default as RoiQuadrantChart } from './RoiQuadrantChart.svelte'
 export { default as SliceBreakdownTable } from './SliceBreakdownTable.svelte'

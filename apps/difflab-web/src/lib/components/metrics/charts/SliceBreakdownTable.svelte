@@ -1,20 +1,50 @@
-<!-- Sortable breakdown table summarizing runs, success rate, spend, $/PR, labor saved, defects, and LOC per slice. -->
+<!-- Sortable breakdown table summarizing runs, success rate, spend, $/PR, labor saved, defects, and LOC per slice with TanStack sparklines. -->
 <script lang="ts">
-  import {
-    buildSparklinePath,
-    computeDiffBlocks,
-    fmtCompact,
-    fmtCurrency,
-  } from '$lib/metrics/view-models.js'
+  import { defineChart, lineY } from '@tanstack/charts'
+  import { scaleLinear } from '@tanstack/charts/scales/linear'
+  import { Chart } from '@tanstack/charts/svelte'
+  import { computeDiffBlocks, fmtCompact, fmtCurrency } from '$lib/metrics/view-models.js'
   import type { MetricsAnalyticsPresenter } from '$lib/metrics/presenter.svelte.js'
   import { metricsStyles } from '../styles.js'
   import CatalogBadgeIcon from './CatalogBadgeIcon.svelte'
+  import { DIFFLAB_CHART_THEME } from './tanstack-theme.js'
 
   type Props = {
     presenter: MetricsAnalyticsPresenter
   }
 
   let { presenter }: Props = $props()
+
+  function buildSparklineDefinition(values: readonly number[], color: string) {
+    const maxVal = Math.max(1, ...values)
+    const rows = values.map((v, i) => ({ x: i, y: v }))
+    return defineChart({
+      theme: DIFFLAB_CHART_THEME,
+      guides: false,
+      margin: 1,
+      pointer: false,
+      keyboard: false,
+      marks: [
+        lineY(rows, {
+          id: 'sparkline',
+          x: 'x',
+          y: 'y',
+          stroke: color,
+          strokeWidth: 1.25,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }),
+      ],
+      scales: {
+        x: {
+          scale: scaleLinear().domain([0, Math.max(1, rows.length - 1)]),
+          axis: false,
+          grid: false,
+        },
+        y: { scale: scaleLinear().domain([0, maxVal]), axis: false, grid: false },
+      },
+    })
+  }
 </script>
 
 {#if presenter.hasMultipleChildren}
@@ -100,6 +130,8 @@
                 <div class="flex items-center gap-2">
                   {#if presenter.childGroupBy === 'harness' && !child.isOther && child.key !== 'unrecorded'}
                     <CatalogBadgeIcon kind="harness" slug={child.key} size={15} />
+                  {:else if presenter.childGroupBy === 'model' && !child.isOther && child.key !== 'unrecorded'}
+                    <CatalogBadgeIcon kind="model" slug={child.key} color={child.color} size={15} />
                   {:else}
                     <span
                       class="inline-block size-2 shrink-0 rounded-full"
@@ -118,14 +150,14 @@
               <td class={`${metricsStyles.td} text-right`}>
                 <div class="inline-flex items-center gap-2">
                   {#if child.sparkRuns.length > 1}
-                    <svg width="42" height="14" aria-hidden="true">
-                      <path
-                        d={buildSparklinePath(child.sparkRuns, 42, 14)}
-                        fill="none"
-                        stroke={child.color}
-                        stroke-width="1.25"
+                    <div class="h-3.5 w-[42px] shrink-0" aria-hidden="true">
+                      <Chart
+                        definition={buildSparklineDefinition(child.sparkRuns, child.color)}
+                        width={42}
+                        height={14}
+                        ariaLabel={`${child.label} runs trend`}
                       />
-                    </svg>
+                    </div>
                   {/if}
                   <span>{child.runs}</span>
                 </div>

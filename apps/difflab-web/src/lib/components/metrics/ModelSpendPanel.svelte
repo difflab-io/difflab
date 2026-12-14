@@ -1,10 +1,8 @@
+<!-- Model spend donut breakdown (aggregate or small-multiples per slice) powered by TanStack Charts polar marks + extracted `ModelSpendTable`. -->
 <script lang="ts">
-  import {
-    Pagination,
-    PaginationItems,
-    PaginationNext,
-    PaginationPrevious,
-  } from '@cloudvoyant/helical-svelte'
+  import { defineChart } from '@tanstack/charts'
+  import { pie, polar, radialArc } from '@tanstack/charts/polar'
+  import { Chart } from '@tanstack/charts/svelte'
   import {
     buildModelSpendBreakdown,
     fmtCompact,
@@ -12,9 +10,9 @@
     type EnrichedFlowRun,
     type SliceDimension,
   } from '$lib/metrics/view-models.js'
+  import { CatalogBadgeIcon, ModelSpendTable } from './charts/index.js'
+  import { DIFFLAB_CHART_THEME } from './charts/tanstack-theme.js'
   import { metricsStyles } from './styles.js'
-
-  type SortCol = 'model' | 'runs' | 'tokens' | 'costUsd' | 'avgCostPerRun' | 'sharePct'
 
   type Props = {
     runs: readonly EnrichedFlowRun[]
@@ -22,14 +20,16 @@
     onSelectSlice?: (sliceKey: string) => void
   }
 
-  const PAGE_SIZE = 7
+  type DonutSegment = {
+    model: string
+    color: string
+    costUsd: number
+    sharePct: number
+  }
 
   let { runs, sliceBy = 'off', onSelectSlice }: Props = $props()
 
   let hoveredModel = $state<string | null>(null)
-  let sortCol = $state<SortCol>('costUsd')
-  let sortDir = $state<'asc' | 'desc'>('desc')
-  let page = $state(1)
 
   const rows = $derived(buildModelSpendBreakdown(runs, sliceBy))
   const totalSpendUsd = $derived(rows.reduce((sum, r) => sum + r.costUsd, 0))
@@ -38,62 +38,6 @@
   const hoveredRow = $derived(
     hoveredModel ? (rows.find((r) => r.model === hoveredModel) ?? null) : null,
   )
-
-  const sortedRows = $derived.by(() => {
-    const list = [...rows]
-    const mul = sortDir === 'desc' ? -1 : 1
-    list.sort((a, b) => {
-      if (sortCol === 'model') return a.model.localeCompare(b.model) * mul
-      const av =
-        sortCol === 'runs'
-          ? a.runs
-          : sortCol === 'tokens'
-            ? a.tokens
-            : sortCol === 'costUsd'
-              ? a.costUsd
-              : sortCol === 'avgCostPerRun'
-                ? (a.avgCostPerRun ?? -1)
-                : a.sharePct
-      const bv =
-        sortCol === 'runs'
-          ? b.runs
-          : sortCol === 'tokens'
-            ? b.tokens
-            : sortCol === 'costUsd'
-              ? b.costUsd
-              : sortCol === 'avgCostPerRun'
-                ? (b.avgCostPerRun ?? -1)
-                : b.sharePct
-      return (av - bv) * mul || b.costUsd - a.costUsd
-    })
-    return list
-  })
-
-  const totalPages = $derived(Math.max(1, Math.ceil(sortedRows.length / PAGE_SIZE)))
-  const safePage = $derived(Math.min(Math.max(1, page), totalPages))
-  const pageStart = $derived((safePage - 1) * PAGE_SIZE)
-  const pagedRows = $derived(sortedRows.slice(pageStart, pageStart + PAGE_SIZE))
-
-  $effect(() => {
-    if (page > totalPages) {
-      page = 1
-    }
-  })
-
-  function toggleSort(col: SortCol) {
-    if (sortCol === col) {
-      sortDir = sortDir === 'desc' ? 'asc' : 'desc'
-    } else {
-      sortCol = col
-      sortDir = col === 'model' ? 'asc' : 'desc'
-    }
-    page = 1
-  }
-
-  function sortGlyph(col: SortCol): string {
-    if (sortCol !== col) return ''
-    return sortDir === 'desc' ? ' ↓' : ' ↑'
-  }
 
   const sliceLabel = $derived(
     sliceBy === 'workspace'
@@ -109,40 +53,56 @@
               : null,
   )
 
-  // Donut/Pie geometry (aggregate — generous 200×200 canvas)
-  const PIE_R = 78
-  const PIE_CX = 100
-  const PIE_CY = 100
-  const PIE_CIRC = 2 * Math.PI * PIE_R
+  const pricedRows = $derived<DonutSegment[]>(
+    rows
+      .filter((r) => r.costUsd > 0)
+      .map((r) => ({
+        model: r.model,
+        color: r.color,
+        costUsd: r.costUsd,
+        sharePct: r.sharePct,
+      })),
+  )
 
-  // Small-multiple donut/pie geometry (per slice)
-  const MINI_R = 36
-  const MINI_CX = 48
-  const MINI_CY = 48
-  const MINI_CIRC = 2 * Math.PI * MINI_R
-
-  const pieSegments = $derived.by(() => {
-    const priced = rows.filter((r) => r.costUsd > 0)
-    const total = Math.max(
-      0.0001,
-      priced.reduce((sum, r) => sum + r.costUsd, 0),
-    )
-    let accFrac = 0
-    return priced.map((row) => {
-      const frac = row.costUsd / total
-      const dashLen = frac * PIE_CIRC
-      const dashOffset = -accFrac * PIE_CIRC
-      accFrac += frac
-      return {
-        model: row.model,
-        color: row.color,
-        costUsd: row.costUsd,
-        sharePct: row.sharePct,
-        dashLen,
-        dashOffset,
-      }
+  function buildDonutDefinition(
+    segments: readonly DonutSegment[],
+    activeModel: string | null,
+    innerRatio: number,
+  ) {
+    const slices = pie(segments, {
+      value: 'costUsd',
+      gapAngle: segments.length > 1 ? 0.018 : 0,
     })
-  })
+    return defineChart({
+      theme: DIFFLAB_CHART_THEME,
+      margin: 4,
+      marks: [
+        polar({
+          scales: { angle: null, radius: null },
+          marks: [
+            radialArc(slices, {
+              id: 'model-donut-arcs',
+              startAngle: 'startAngle',
+              endAngle: 'endAngle',
+              key: 'model',
+              innerRadius: ({ radius }) => radius * innerRatio,
+              outerRadius: ({ radius }) => radius * 0.96,
+              fill: (d) =>
+                !activeModel || d.model === activeModel
+                  ? d.color
+                  : `color-mix(in srgb, ${d.color} 26%, transparent)`,
+              fillOpacity: 0.95,
+            }),
+          ],
+        }),
+      ],
+      scales: { x: null, y: null },
+      focus: 'nearest',
+      maxFocusDistance: 40,
+    })
+  }
+
+  const aggregateDonutDefinition = $derived(buildDonutDefinition(pricedRows, hoveredModel, 0.72))
 
   // Per-slice donut pies (each slice shows its own model-spend distribution)
   const slicePies = $derived.by(() => {
@@ -183,135 +143,23 @@
       .map((slice) => {
         const sortedModels = [...slice.models].sort((a, b) => b.costUsd - a.costUsd)
         const total = Math.max(0.0001, slice.totalCostUsd)
-        let accFrac = 0
-        const segments = sortedModels.map((m) => {
-          const frac = m.costUsd / total
-          const dashLen = frac * MINI_CIRC
-          const dashOffset = -accFrac * MINI_CIRC
-          accFrac += frac
-          return {
-            model: m.model,
-            color: m.color,
-            costUsd: m.costUsd,
-            sharePct: Math.min(100, frac * 100),
-            dashLen,
-            dashOffset,
-          }
-        })
+        const segments: DonutSegment[] = sortedModels.map((m) => ({
+          model: m.model,
+          color: m.color,
+          costUsd: m.costUsd,
+          sharePct: Math.min(100, (m.costUsd / total) * 100),
+        }))
         return {
           key: slice.key,
           label: slice.label,
           color: slice.color,
           totalCostUsd: slice.totalCostUsd,
           segments,
+          definition: buildDonutDefinition(segments, hoveredModel, 0.68),
         }
       })
   })
 </script>
-
-{#snippet modelTable()}
-  <div class="flex min-w-0 flex-col gap-2">
-    <div class={metricsStyles.tableWrap}>
-      <table class={metricsStyles.table}>
-        <thead>
-          <tr>
-            <th class={metricsStyles.thSortable} onclick={() => toggleSort('model')}>
-              Model{sortGlyph('model')}
-            </th>
-            <th class={`${metricsStyles.thSortable} text-right`} onclick={() => toggleSort('runs')}>
-              Runs{sortGlyph('runs')}
-            </th>
-            <th
-              class={`${metricsStyles.thSortable} text-right`}
-              onclick={() => toggleSort('tokens')}
-            >
-              Tokens{sortGlyph('tokens')}
-            </th>
-            <th
-              class={`${metricsStyles.thSortable} text-right`}
-              onclick={() => toggleSort('costUsd')}
-            >
-              Spend{sortGlyph('costUsd')}
-            </th>
-            <th
-              class={`${metricsStyles.thSortable} text-right`}
-              onclick={() => toggleSort('avgCostPerRun')}
-            >
-              $/Run{sortGlyph('avgCostPerRun')}
-            </th>
-            <th
-              class={`${metricsStyles.thSortable} text-right`}
-              onclick={() => toggleSort('sharePct')}
-            >
-              Share{sortGlyph('sharePct')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each pagedRows as m (m.model)}
-            {@const dimmed = hoveredModel !== null && hoveredModel !== m.model}
-            <tr
-              class="transition-opacity hover:bg-muted/30"
-              style={`opacity: ${dimmed ? 0.35 : 1}`}
-              onmouseenter={() => (hoveredModel = m.model)}
-              onmouseleave={() => (hoveredModel = null)}
-            >
-              <td class={metricsStyles.td}>
-                <span class="inline-flex items-center gap-1.5">
-                  <span
-                    class="inline-block size-2 shrink-0 rounded-full"
-                    style={`background: ${m.color}`}
-                  ></span>
-                  <span class="truncate">{m.model}</span>
-                </span>
-              </td>
-              <td class={`${metricsStyles.td} text-right`}>{m.runs}</td>
-              <td class={`${metricsStyles.td} text-right`}>
-                {m.tokens > 0 ? fmtCompact(m.tokens) : '—'}
-              </td>
-              <td class={`${metricsStyles.td} text-right text-sky-600 dark:text-sky-400`}>
-                {m.costUsd > 0 ? fmtCurrency(m.costUsd) : '—'}
-              </td>
-              <td class={`${metricsStyles.tdMuted} text-right`}>
-                {m.avgCostPerRun !== null ? fmtCurrency(m.avgCostPerRun) : '—'}
-              </td>
-              <td class={`${metricsStyles.tdMuted} text-right`}>
-                {m.costUsd > 0 ? `${m.sharePct.toFixed(1)}%` : '—'}
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-
-    <div class="flex flex-wrap items-center justify-between gap-2 pt-1 font-mono text-[10px]">
-      <span class="text-muted-foreground tabular-nums">
-        {#if totalPages > 1}
-          Showing {pageStart + 1}–{Math.min(pageStart + PAGE_SIZE, sortedRows.length)} of {sortedRows.length}
-          models
-        {:else}
-          {sortedRows.length} model{sortedRows.length === 1 ? '' : 's'}
-        {/if}
-      </span>
-      {#if totalPages > 1}
-        <Pagination
-          count={sortedRows.length}
-          page={safePage}
-          pageSize={PAGE_SIZE}
-          siblingCount={1}
-          onPageChange={(details) => {
-            page = details.page
-          }}
-          class="mx-0 w-auto justify-end gap-0.5 [&_button]:h-6 [&_button]:min-w-6 [&_button]:px-1.5 [&_button]:font-mono [&_button]:text-[10px] [&_svg]:size-3"
-        >
-          <PaginationPrevious aria-label="Previous models page">Prev</PaginationPrevious>
-          <PaginationItems />
-          <PaginationNext aria-label="Next models page">Next</PaginationNext>
-        </Pagination>
-      {/if}
-    </div>
-  </div>
-{/snippet}
 
 {#if rows.length > 0}
   <div class={metricsStyles.chartCardPadded}>
@@ -329,64 +177,32 @@
     </div>
 
     {#if sliceBy === 'off' || sliceBy === 'model' || slicePies.length === 0}
-      <!-- Aggregate view: Generous 200px donut + sortable paginated model table -->
+      <!-- Aggregate view: Generous 200px TanStack polar donut + sortable paginated model table -->
       <div class="grid grid-cols-1 items-center gap-6 md:grid-cols-[260px_1fr]">
         <div class="flex flex-col items-center gap-3">
-          <svg
-            viewBox="0 0 200 200"
-            class="size-50 shrink-0"
-            role="img"
-            aria-label="Model spend share pie chart"
-          >
-            <circle
-              cx={PIE_CX}
-              cy={PIE_CY}
-              r={PIE_R}
-              fill="none"
-              stroke="currentColor"
-              class="text-muted"
-              stroke-width="22"
+          <div class="relative size-50 shrink-0 cursor-pointer">
+            <Chart
+              definition={aggregateDonutDefinition}
+              width={200}
+              height={200}
+              ariaLabel="Model spend share donut chart"
+              onFocusChange={(point) => {
+                hoveredModel = point ? (point.datum as DonutSegment).model : null
+              }}
             />
-            {#each pieSegments as seg (seg.model)}
-              {@const dimmed = hoveredModel !== null && hoveredModel !== seg.model}
-              <circle
-                cx={PIE_CX}
-                cy={PIE_CY}
-                r={PIE_R}
-                fill="none"
-                stroke={seg.color}
-                stroke-width={hoveredModel === seg.model ? 26 : 22}
-                stroke-dasharray={`${Math.max(0.5, seg.dashLen - 1.2)} ${PIE_CIRC}`}
-                stroke-dashoffset={seg.dashOffset}
-                transform={`rotate(-90 ${PIE_CX} ${PIE_CY})`}
-                opacity={dimmed ? 0.28 : 0.95}
-                class="cursor-pointer transition-all"
-                role="img"
-                onmouseenter={() => (hoveredModel = seg.model)}
-                onmouseleave={() => (hoveredModel = null)}
-              >
-                <title>{seg.model}: {fmtCurrency(seg.costUsd)} ({seg.sharePct.toFixed(1)}%)</title>
-              </circle>
-            {/each}
-            <text
-              x={PIE_CX}
-              y={PIE_CY - 4}
-              text-anchor="middle"
-              class="fill-foreground font-mono text-[18px] font-semibold"
+            <div
+              class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center font-mono"
             >
-              {hoveredRow ? fmtCurrency(hoveredRow.costUsd) : fmtCurrency(totalSpendUsd)}
-            </text>
-            <text
-              x={PIE_CX}
-              y={PIE_CY + 14}
-              text-anchor="middle"
-              class="fill-muted-foreground font-mono text-[10px]"
-            >
-              {hoveredRow
-                ? `${hoveredRow.sharePct.toFixed(1)}% share`
-                : `${rows.length} model${rows.length === 1 ? '' : 's'}`}
-            </text>
-          </svg>
+              <span class="text-[18px] font-semibold leading-tight text-foreground tabular-nums">
+                {hoveredRow ? fmtCurrency(hoveredRow.costUsd) : fmtCurrency(totalSpendUsd)}
+              </span>
+              <span class="text-[10px] text-muted-foreground tabular-nums">
+                {hoveredRow
+                  ? `${hoveredRow.sharePct.toFixed(1)}% share`
+                  : `${rows.length} model${rows.length === 1 ? '' : 's'}`}
+              </span>
+            </div>
+          </div>
 
           <div
             class="grid w-full grid-cols-3 divide-x divide-border/60 rounded-lg border border-border/50 bg-muted/20 py-1.5 text-center font-mono"
@@ -412,10 +228,10 @@
           </div>
         </div>
 
-        {@render modelTable()}
+        <ModelSpendTable {rows} {hoveredModel} onHoverModel={(model) => (hoveredModel = model)} />
       </div>
     {:else}
-      <!-- Sliced view: Small-multiples donut/pie chart per slice + sortable paginated model table -->
+      <!-- Sliced view: Small-multiples TanStack polar donut per slice + sortable paginated model table -->
       <div class="flex flex-col gap-4">
         <div
           class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
@@ -435,10 +251,14 @@
                   class:cursor-pointer={Boolean(onSelectSlice)}
                   onclick={() => onSelectSlice?.(slice.key)}
                 >
-                  <span
-                    class="inline-block size-2 shrink-0 rounded-full"
-                    style={`background: ${slice.color}`}
-                  ></span>
+                  {#if sliceBy === 'harness' && slice.key !== 'unrecorded'}
+                    <CatalogBadgeIcon kind="harness" slug={slice.key} size={13} />
+                  {:else}
+                    <span
+                      class="inline-block size-2 shrink-0 rounded-full"
+                      style={`background: ${slice.color}`}
+                    ></span>
+                  {/if}
                   <span class="truncate">{slice.label}</span>
                 </button>
                 <span class="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
@@ -447,65 +267,33 @@
               </div>
 
               <div class="flex items-center gap-3">
-                <svg
-                  viewBox="0 0 96 96"
-                  class="size-24 shrink-0"
-                  role="img"
-                  aria-label={`${slice.label} model spend pie chart`}
-                >
-                  <circle
-                    cx={MINI_CX}
-                    cy={MINI_CY}
-                    r={MINI_R}
-                    fill="none"
-                    stroke="currentColor"
-                    class="text-muted"
-                    stroke-width="13"
+                <div class="relative size-24 shrink-0 cursor-pointer">
+                  <Chart
+                    definition={slice.definition}
+                    width={96}
+                    height={96}
+                    ariaLabel={`${slice.label} model spend donut chart`}
+                    onFocusChange={(point) => {
+                      hoveredModel = point ? (point.datum as DonutSegment).model : null
+                    }}
                   />
-                  {#each slice.segments as seg (seg.model)}
-                    {@const dimmed = hoveredModel !== null && hoveredModel !== seg.model}
-                    <circle
-                      cx={MINI_CX}
-                      cy={MINI_CY}
-                      r={MINI_R}
-                      fill="none"
-                      stroke={seg.color}
-                      stroke-width={hoveredModel === seg.model ? 15.5 : 13}
-                      stroke-dasharray={`${Math.max(0.5, seg.dashLen - (slice.segments.length > 1 ? 0.8 : 0))} ${MINI_CIRC}`}
-                      stroke-dashoffset={seg.dashOffset}
-                      transform={`rotate(-90 ${MINI_CX} ${MINI_CY})`}
-                      opacity={dimmed ? 0.22 : 0.95}
-                      class="cursor-pointer transition-all"
-                      role="img"
-                      onmouseenter={() => (hoveredModel = seg.model)}
-                      onmouseleave={() => (hoveredModel = null)}
+                  <div
+                    class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center font-mono"
+                  >
+                    <span
+                      class="text-[11px] font-semibold leading-tight text-foreground tabular-nums"
                     >
-                      <title
-                        >{slice.label} · {seg.model}: {fmtCurrency(seg.costUsd)} ({seg.sharePct.toFixed(
-                          1,
-                        )}%)</title
-                      >
-                    </circle>
-                  {/each}
-                  <text
-                    x={MINI_CX}
-                    y={MINI_CY - 1}
-                    text-anchor="middle"
-                    class="fill-foreground font-mono text-[11px] font-semibold"
-                  >
-                    {hoveredSeg ? fmtCurrency(hoveredSeg.costUsd) : fmtCurrency(slice.totalCostUsd)}
-                  </text>
-                  <text
-                    x={MINI_CX}
-                    y={MINI_CY + 10}
-                    text-anchor="middle"
-                    class="fill-muted-foreground font-mono text-[8px]"
-                  >
-                    {hoveredSeg
-                      ? `${hoveredSeg.sharePct.toFixed(0)}%`
-                      : `${slice.segments.length} model${slice.segments.length === 1 ? '' : 's'}`}
-                  </text>
-                </svg>
+                      {hoveredSeg
+                        ? fmtCurrency(hoveredSeg.costUsd)
+                        : fmtCurrency(slice.totalCostUsd)}
+                    </span>
+                    <span class="text-[8px] text-muted-foreground tabular-nums">
+                      {hoveredSeg
+                        ? `${hoveredSeg.sharePct.toFixed(0)}%`
+                        : `${slice.segments.length} model${slice.segments.length === 1 ? '' : 's'}`}
+                    </span>
+                  </div>
+                </div>
 
                 <div class="flex min-w-0 flex-1 flex-col gap-1 font-mono text-[10px]">
                   {#each slice.segments.slice(0, 4) as seg (seg.model)}
@@ -518,10 +306,12 @@
                       onmouseleave={() => (hoveredModel = null)}
                     >
                       <span class="inline-flex min-w-0 items-center gap-1">
-                        <span
-                          class="inline-block size-1.5 shrink-0 rounded-full"
-                          style={`background: ${seg.color}`}
-                        ></span>
+                        <CatalogBadgeIcon
+                          kind="model"
+                          slug={seg.model}
+                          color={seg.color}
+                          size={11}
+                        />
                         <span class="truncate text-foreground">{seg.model}</span>
                       </span>
                       <span class="shrink-0 text-muted-foreground tabular-nums">
@@ -541,7 +331,7 @@
         </div>
 
         <div class="border-t border-border/60 pt-3">
-          {@render modelTable()}
+          <ModelSpendTable {rows} {hoveredModel} onHoverModel={(model) => (hoveredModel = model)} />
         </div>
       </div>
     {/if}

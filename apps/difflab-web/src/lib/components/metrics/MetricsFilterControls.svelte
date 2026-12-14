@@ -12,7 +12,7 @@
     SelectItemText,
     SelectTrigger,
   } from '@cloudvoyant/helical-svelte'
-  import { Bot, Check, ChevronDown, Cpu, User, UserCheck, Users } from 'lucide-svelte'
+  import { Bot, Check, ChevronDown, User, UserCheck, Users } from 'lucide-svelte'
   import { colorForSeriesKey, formatHarnessLabel } from '$lib/metrics/view-models.js'
   import { CatalogBadgeIcon } from './charts/index.js'
   import { metricsStyles } from './styles.js'
@@ -209,7 +209,7 @@
           size={14}
         />
       {:else if activeItem.kind === 'model'}
-        <Cpu class="size-3 text-muted-foreground" aria-hidden="true" />
+        <CatalogBadgeIcon kind="model" slug={activeItem.value.slice('model:'.length)} size={14} />
       {:else if activeFilter === 'mine'}
         <User class="size-3 text-muted-foreground" aria-hidden="true" />
       {:else if activeFilter === 'owner:user'}
@@ -287,12 +287,7 @@
           {#each modelItems as item (item.value)}
             <SelectItem {item}>
               <span class="inline-flex items-center gap-1.5">
-                <span
-                  class="inline-block size-2 shrink-0 rounded-full"
-                  style={`background: ${item.color}`}
-                  aria-hidden="true"
-                ></span>
-                <Cpu class="size-3 text-muted-foreground" aria-hidden="true" />
+                <CatalogBadgeIcon kind="model" slug={item.value.slice('model:'.length)} size={14} />
                 <SelectItemText>{item.label}</SelectItemText>
               </span>
               <SelectItemIndicator>

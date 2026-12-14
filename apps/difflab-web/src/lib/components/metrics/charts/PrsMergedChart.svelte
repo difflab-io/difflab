@@ -1,39 +1,232 @@
-<!-- Hero trend chart showing merged pull requests, autorun coverage, and average review cycles over time. -->
+<!-- Hero trend chart showing merged pull requests, autorun coverage, and review cycles via TanStack Charts. -->
 <script lang="ts">
+  import { areaY, barY, defineChart, dot, lineY, ruleX } from '@tanstack/charts'
+  import { decorative } from '@tanstack/charts/mark/decorative'
+  import { scaleBand } from '@tanstack/charts/scales/band'
+  import { scaleLinear } from '@tanstack/charts/scales/linear'
+  import { scalePoint } from '@tanstack/charts/scales/point'
+  import { stack } from '@tanstack/charts/stack'
+  import { Chart } from '@tanstack/charts/svelte'
   import {
-    buildMonotoneAreaPath,
-    buildMonotoneLinePath,
     fmtBucketLabel,
     fmtInt,
     SEMANTIC_COLORS,
     type MetricDelta,
   } from '$lib/metrics/view-models.js'
-  import {
-    dateAnchor,
-    deltaGlyph,
-    HERO_CHART_GEOMETRY,
-    heroBandX,
-    heroPointX,
-    scaleHeroY,
-    shouldShowDateLabel,
-    stackedBarPath,
-    type MetricsAnalyticsPresenter,
-  } from '$lib/metrics/presenter.svelte.js'
+  import { deltaGlyph, type MetricsAnalyticsPresenter } from '$lib/metrics/presenter.svelte.js'
   import { metricsStyles } from '../styles.js'
+  import {
+    buildHeroXAxis,
+    buildVerticalAreaGradient,
+    DIFFLAB_CHART_THEME,
+    HERO_CHART_MARGIN,
+    HERO_CROSSHAIR_STYLE,
+    MONOTONE_CURVE,
+  } from './tanstack-theme.js'
 
   type Props = {
     presenter: MetricsAnalyticsPresenter
   }
 
-  let { presenter }: Props = $props()
+  type PrPointRow = {
+    bucket: string
+    idx: number
+    autorun: number
+    merged: number
+  }
 
-  const { width: CW, height: CH, margin: M, plotWidth: PW, plotHeight: PH } = HERO_CHART_GEOMETRY
+  type PrSliceRow = {
+    bucket: string
+    idx: number
+    seriesKey: string
+    color: string
+    prsMerged: number
+  }
+
+  let { presenter }: Props = $props()
 
   function deltaClass(delta: MetricDelta): string {
     if (delta.tone === 'pos') return metricsStyles.deltaPos
     if (delta.tone === 'neg') return metricsStyles.deltaNeg
     return metricsStyles.deltaNeutral
   }
+
+  const bucketKeys = $derived(presenter.metrics.buckets.map((b) => b.bucketStart))
+
+  const aggRows = $derived<PrPointRow[]>(
+    presenter.metrics.buckets.map((b, idx) => ({
+      bucket: b.bucketStart,
+      idx,
+      autorun: b.counters.prsAutorun,
+      merged: b.counters.prsMerged,
+    })),
+  )
+
+  const sliceRows = $derived.by<PrSliceRow[]>(() => {
+    if (presenter.effectiveSeriesMode !== 'children') return []
+    const rows: PrSliceRow[] = []
+    for (let idx = 0; idx < presenter.metrics.buckets.length; idx++) {
+      const bucket = presenter.metrics.buckets[idx]!
+      for (const child of presenter.children) {
+        const prsMerged = child.byBucket[bucket.bucketStart]?.prsMerged ?? 0
+        if (prsMerged > 0) {
+          rows.push({
+            bucket: bucket.bucketStart,
+            idx,
+            seriesKey: child.key,
+            color: child.color,
+            prsMerged,
+          })
+        }
+      }
+    }
+    return rows
+  })
+
+  const hoveredRow = $derived(
+    presenter.hoveredBucketIdx !== null ? (aggRows[presenter.hoveredBucketIdx] ?? null) : null,
+  )
+
+  const slicedDefinition = $derived.by(() => {
+    const maxY = Math.max(1, presenter.maxPrs)
+    const seriesHovered = presenter.hoveredSeries
+    return defineChart({
+      theme: DIFFLAB_CHART_THEME,
+      margin: HERO_CHART_MARGIN,
+      marks: [
+        barY(sliceRows, {
+          id: 'prs-sliced',
+          x: 'bucket',
+          y: 'prsMerged',
+          z: 'seriesKey',
+          key: (d) => `${d.bucket}:${d.seriesKey}`,
+          layout: stack(),
+          fill: (d) =>
+            !seriesHovered || d.seriesKey === seriesHovered
+              ? d.color
+              : `color-mix(in srgb, ${d.color} 18%, transparent)`,
+          maxThickness: 20,
+          radius: { end: 3, stack: 'outer' },
+        }),
+      ],
+      scales: {
+        x: {
+          scale: scaleBand<string>().domain(bucketKeys).padding(0.32),
+          axis: buildHeroXAxis(bucketKeys, presenter.metrics.granularity, true),
+        },
+        y: {
+          scale: scaleLinear().domain([0, maxY]),
+          axis: false,
+          grid: false,
+        },
+      },
+      focus: 'nearest',
+      maxFocusDistance: 48,
+    })
+  })
+
+  const aggregateDefinition = $derived.by(() => {
+    const maxY = Math.max(1, presenter.maxPrs)
+    const hasManual = aggRows.some((r) => r.merged > r.autorun)
+    const lastRow = aggRows.at(-1)
+
+    return defineChart({
+      theme: DIFFLAB_CHART_THEME,
+      margin: HERO_CHART_MARGIN,
+      gradients: [buildVerticalAreaGradient('area-prs', SEMANTIC_COLORS.violet, 0.18, 0)],
+      marks: [
+        decorative(
+          areaY(aggRows, {
+            id: 'prs-area',
+            x: 'bucket',
+            y: 'autorun',
+            fill: 'url(#area-prs)',
+            fillOpacity: 1,
+            curve: MONOTONE_CURVE,
+          }),
+        ),
+        ...(hasManual
+          ? [
+              decorative(
+                lineY(aggRows, {
+                  id: 'prs-total-line',
+                  x: 'bucket',
+                  y: 'merged',
+                  stroke: SEMANTIC_COLORS.muted,
+                  strokeWidth: 1.25,
+                  strokeDasharray: '3 3',
+                  lineCap: 'round',
+                  curve: MONOTONE_CURVE,
+                }),
+              ),
+            ]
+          : []),
+        lineY(aggRows, {
+          id: 'prs-autorun-line',
+          x: 'bucket',
+          y: 'autorun',
+          key: 'bucket',
+          stroke: SEMANTIC_COLORS.violet,
+          strokeWidth: 1.5,
+          lineCap: 'round',
+          lineJoin: 'round',
+          curve: MONOTONE_CURVE,
+        }),
+        ...(lastRow
+          ? [
+              decorative(
+                dot([lastRow], {
+                  id: 'prs-last-dot',
+                  x: 'bucket',
+                  y: 'autorun',
+                  r: 3,
+                  fill: SEMANTIC_COLORS.violet,
+                }),
+              ),
+            ]
+          : []),
+        ...(hoveredRow
+          ? [
+              ruleX([hoveredRow.bucket], { id: 'prs-hover-rule', ...HERO_CROSSHAIR_STYLE }),
+              decorative(
+                dot([hoveredRow], {
+                  id: 'prs-hover-halo',
+                  x: 'bucket',
+                  y: 'autorun',
+                  r: 6.5,
+                  fill: SEMANTIC_COLORS.violet,
+                  fillOpacity: 0.2,
+                }),
+              ),
+              decorative(
+                dot([hoveredRow], {
+                  id: 'prs-hover-dot',
+                  x: 'bucket',
+                  y: 'autorun',
+                  r: 3,
+                  fill: SEMANTIC_COLORS.violet,
+                  stroke: 'var(--card)',
+                  strokeWidth: 1.5,
+                }),
+              ),
+            ]
+          : []),
+      ],
+      scales: {
+        x: {
+          scale: scalePoint<string>().domain(bucketKeys),
+          axis: buildHeroXAxis(bucketKeys, presenter.metrics.granularity, false),
+        },
+        y: {
+          scale: scaleLinear().domain([0, maxY]),
+          axis: false,
+          grid: false,
+        },
+      },
+      focus: 'nearest-x',
+      maxFocusDistance: Number.POSITIVE_INFINITY,
+    })
+  })
 </script>
 
 <div class={metricsStyles.chartCardPadded}>
@@ -79,158 +272,33 @@
     </span>
   </div>
 
-  <svg viewBox={`0 0 ${CW} ${CH}`} class="h-44 w-full">
-    <defs>
-      <linearGradient id="dl-area-prs" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color={SEMANTIC_COLORS.violet} stop-opacity="0.18" />
-        <stop offset="100%" stop-color={SEMANTIC_COLORS.violet} stop-opacity="0" />
-      </linearGradient>
-    </defs>
-
-    <line
-      x1={M.l}
-      x2={CW - M.r}
-      y1={M.t + PH}
-      y2={M.t + PH}
-      stroke="currentColor"
-      class="text-border"
-      stroke-opacity="0.45"
-      shape-rendering="crispEdges"
-    />
-
+  <div class="h-44 w-full min-w-0 font-mono">
     {#if presenter.effectiveSeriesMode === 'children'}
-      {#each presenter.metrics.buckets as bucket, idx (bucket.bucketStart)}
-        {@const bx = heroBandX(idx, presenter.metrics.buckets.length)}
-        {@const stacked = presenter.children.reduce(
-          (acc, child) => {
-            const v = child.byBucket[bucket.bucketStart]?.prsMerged ?? 0
-            const prevSum = acc.sum
-            acc.sum += v
-            acc.segs.push({ key: child.key, color: child.color, y0: prevSum, y1: acc.sum, v })
-            return acc
-          },
-          {
-            sum: 0,
-            segs: [] as Array<{ key: string; color: string; y0: number; y1: number; v: number }>,
-          },
-        )}
-        {@const nonZeroSegs = stacked.segs.filter((s) => s.v > 0)}
-        {#each nonZeroSegs as seg, sIdx (seg.key)}
-          {@const top = scaleHeroY(seg.y1, presenter.maxPrs)}
-          {@const bot = scaleHeroY(seg.y0, presenter.maxPrs)}
-          {@const isTop = sIdx === nonZeroSegs.length - 1}
-          <path
-            d={stackedBarPath(bx.x, top, bx.w, Math.max(1, bot - top), isTop)}
-            fill={seg.color}
-            opacity={presenter.seriesOpacity(seg.key)}
-            role="img"
-            onmouseenter={() => {
-              presenter.hoveredSeries = seg.key
-              presenter.hoveredBucketIdx = idx
-            }}
-            onmouseleave={() => {
-              presenter.hoveredSeries = null
-              presenter.hoveredBucketIdx = null
-            }}
-          />
-        {/each}
-        {#if shouldShowDateLabel(idx, presenter.metrics.buckets.length)}
-          <text
-            x={bx.cx}
-            y={CH - 5}
-            text-anchor="middle"
-            class="fill-muted-foreground/75 font-mono text-[10px]"
-          >
-            {fmtBucketLabel(bucket.bucketStart, presenter.metrics.granularity)}
-          </text>
-        {/if}
-      {/each}
-    {:else if presenter.metrics.buckets.length > 0}
-      {@const baseY = M.t + PH}
-      {@const autoPts = presenter.metrics.buckets.map((b, i) => ({
-        x: heroPointX(i, presenter.metrics.buckets.length),
-        y: scaleHeroY(b.counters.prsAutorun, presenter.maxPrs),
-      }))}
-      {@const totalPrPts = presenter.metrics.buckets.map((b, i) => ({
-        x: heroPointX(i, presenter.metrics.buckets.length),
-        y: scaleHeroY(b.counters.prsMerged, presenter.maxPrs),
-      }))}
-      {@const hasManual = presenter.metrics.buckets.some(
-        (b) => b.counters.prsMerged > b.counters.prsAutorun,
-      )}
-      {@const lastPt = autoPts.at(-1)!}
-
-      <path d={buildMonotoneAreaPath(autoPts, baseY)} fill="url(#dl-area-prs)" />
-      <path
-        d={buildMonotoneLinePath(autoPts)}
-        fill="none"
-        stroke={SEMANTIC_COLORS.violet}
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+      <Chart
+        definition={slicedDefinition}
+        height={176}
+        initialWidth={440}
+        ariaLabel="Pull requests merged over time by slice"
+        onFocusChange={(point) => {
+          if (!point) {
+            presenter.hoveredBucketIdx = null
+            presenter.hoveredSeries = null
+            return
+          }
+          presenter.hoveredBucketIdx = point.datum.idx
+          presenter.hoveredSeries = point.datum.seriesKey
+        }}
       />
-      {#if hasManual}
-        <path
-          d={buildMonotoneLinePath(totalPrPts)}
-          fill="none"
-          stroke={SEMANTIC_COLORS.muted}
-          stroke-width="1.25"
-          stroke-dasharray="3 3"
-          stroke-linecap="round"
-        />
-      {/if}
-
-      <circle cx={lastPt.x} cy={lastPt.y} r="3" fill={SEMANTIC_COLORS.violet} />
-
-      {#if presenter.hoveredBucketIdx !== null && autoPts[presenter.hoveredBucketIdx]}
-        {@const hp = autoPts[presenter.hoveredBucketIdx]!}
-        <line
-          x1={hp.x}
-          x2={hp.x}
-          y1={M.t}
-          y2={baseY}
-          stroke="currentColor"
-          class="text-muted-foreground"
-          stroke-width="1"
-          stroke-dasharray="2 3"
-          stroke-opacity="0.5"
-        />
-        <circle cx={hp.x} cy={hp.y} r="6.5" fill={SEMANTIC_COLORS.violet} opacity="0.2" />
-        <circle
-          cx={hp.x}
-          cy={hp.y}
-          r="3"
-          fill={SEMANTIC_COLORS.violet}
-          stroke="currentColor"
-          class="text-card"
-          stroke-width="1.5"
-        />
-      {/if}
-
-      {#each presenter.metrics.buckets as bucket, idx (bucket.bucketStart)}
-        {@const pt = autoPts[idx]!}
-        {@const stepW = PW / Math.max(1, presenter.metrics.buckets.length)}
-        <rect
-          x={Math.max(M.l, pt.x - stepW / 2)}
-          y={M.t}
-          width={stepW}
-          height={PH}
-          fill="transparent"
-          role="img"
-          onmouseenter={() => (presenter.hoveredBucketIdx = idx)}
-          onmouseleave={() => (presenter.hoveredBucketIdx = null)}
-        />
-        {#if shouldShowDateLabel(idx, presenter.metrics.buckets.length)}
-          <text
-            x={pt.x}
-            y={CH - 5}
-            text-anchor={dateAnchor(idx, presenter.metrics.buckets.length)}
-            class="fill-muted-foreground/75 font-mono text-[10px]"
-          >
-            {fmtBucketLabel(bucket.bucketStart, presenter.metrics.granularity)}
-          </text>
-        {/if}
-      {/each}
+    {:else}
+      <Chart
+        definition={aggregateDefinition}
+        height={176}
+        initialWidth={440}
+        ariaLabel="Pull requests merged over time"
+        onFocusChange={(point) => {
+          presenter.hoveredBucketIdx = point ? point.datum.idx : null
+        }}
+      />
     {/if}
-  </svg>
+  </div>
 </div>

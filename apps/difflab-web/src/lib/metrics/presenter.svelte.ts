@@ -26,50 +26,6 @@ import {
 import { hydrateIdentityCatalog } from './identity.js'
 
 // Constants -------------------------------------------------------------------
-/** Shared SVG geometry for the 2×3 hero trend charts. */
-export const HERO_CHART_GEOMETRY = {
-  width: 440,
-  height: 176,
-  margin: { t: 12, r: 14, b: 24, l: 14 },
-  plotWidth: 440 - 14 - 14,
-  plotHeight: 176 - 12 - 24,
-} as const
-
-/** Shared SVG geometry for the cross-slice efficiency quadrant scatter. */
-export const EFFICIENCY_SCATTER_GEOMETRY = {
-  width: 760,
-  height: 290,
-  margin: { t: 22, r: 28, b: 32, l: 54 },
-  plotWidth: 760 - 54 - 28,
-  plotHeight: 290 - 22 - 32,
-} as const
-
-/** Shared SVG geometry for the work-item spend strip plot. */
-export const STRIP_PLOT_GEOMETRY = {
-  width: 720,
-  height: 96,
-  margin: { t: 18, r: 22, b: 24, l: 22 },
-  plotWidth: 720 - 22 - 22,
-} as const
-
-/** Shared SVG geometry for the work-item ROI quadrant chart. */
-export const ROI_QUADRANT_GEOMETRY = {
-  width: 440,
-  height: 216,
-  margin: { t: 14, r: 18, b: 28, l: 48 },
-  plotWidth: 440 - 48 - 18,
-  plotHeight: 216 - 14 - 28,
-} as const
-
-/** Shared SVG geometry for the work-item churn-vs-cost run-band chart. */
-export const CHURN_BAND_GEOMETRY = {
-  width: 440,
-  height: 216,
-  margin: { t: 14, r: 18, b: 28, l: 64 },
-  plotWidth: 440 - 64 - 18,
-  plotHeight: 216 - 14 - 28,
-} as const
-
 /** Ordered churn bands rendered on the Y-axis of the churn-vs-cost chart. */
 export const WORK_ITEM_CHURN_BANDS: ReadonlyArray<{ id: WorkItemChurnBand; label: string }> = [
   { id: '6+', label: '6+ runs' },
@@ -124,15 +80,11 @@ export type FlowCostShareRow = {
   pct: number
 }
 
-/** Positioned bar geometry for one slice in a grouped Defect Rate bucket. */
+/** Per-slice defect-rate datum for a grouped Defect Rate bucket. */
 export type DefectBarItem = {
   readonly key: string
   readonly label: string
   readonly color: string
-  readonly x: number
-  readonly y: number
-  readonly w: number
-  readonly h: number
   readonly rate: number
   readonly defects: number
   readonly prs: number
@@ -513,8 +465,6 @@ export class MetricsAnalyticsPresenter {
     ),
   )
 
-  readonly defectThreshY = $derived.by(() => scaleHeroY(10, this.maxDefectPct))
-  readonly locZeroY = HERO_CHART_GEOMETRY.margin.t + HERO_CHART_GEOMETRY.plotHeight / 2
   readonly locDomain = $derived.by(() => Math.max(1, this.maxLocHalf * 1.1))
 
   readonly scatterItems = $derived.by(() => this.children.filter((c) => !c.isOther))
@@ -558,9 +508,6 @@ export class MetricsAnalyticsPresenter {
   readonly maxScatterLoc = $derived.by(() =>
     Math.max(1, ...this.scatterItems.map((c) => c.locChurn)),
   )
-
-  readonly scatterMedPx = $derived.by(() => this.scatterX(this.scatterMedX))
-  readonly scatterMedPy = $derived.by(() => this.scatterY(this.scatterMedY))
 
   readonly sortedChildren = $derived.by(() => {
     const list = [...this.children]
@@ -618,42 +565,17 @@ export class MetricsAnalyticsPresenter {
     }
   }
 
-  /** Map an X value to SVG coordinates on the efficiency scatter chart. */
-  scatterX(val: number): number {
-    return (
-      EFFICIENCY_SCATTER_GEOMETRY.margin.l +
-      (Math.max(0, val) / Math.max(1e-6, this.scatterXMax)) * EFFICIENCY_SCATTER_GEOMETRY.plotWidth
-    )
-  }
-
-  /** Map a Y value to SVG coordinates on the efficiency scatter chart. */
-  scatterY(val: number): number {
-    return (
-      EFFICIENCY_SCATTER_GEOMETRY.margin.t +
-      EFFICIENCY_SCATTER_GEOMETRY.plotHeight -
-      (Math.max(0, val) / Math.max(1e-6, this.scatterYMax)) * EFFICIENCY_SCATTER_GEOMETRY.plotHeight
-    )
-  }
-
   /** Compute bubble radius scaled to LOC churn on the efficiency scatter chart. */
   bubbleR(locChurn: number): number {
     return 6 + Math.sqrt(Math.max(0, locChurn) / this.maxScatterLoc) * 14
   }
 
   /**
-   * Compute side-by-side grouped defect-rate bars for all active slices in a time bucket.
+   * Compute per-slice defect-rate bars for all active slices in a time bucket.
    * Uses grouped bars rather than stacked bars because defect percentages are not additive.
    */
-  defectBucketBars(bucketStart: string, bucketIdx: number): DefectBarItem[] {
-    const active: Array<{
-      key: string
-      label: string
-      color: string
-      rate: number
-      defects: number
-      prs: number
-    }> = []
-
+  defectBucketBars(bucketStart: string): DefectBarItem[] {
+    const active: DefectBarItem[] = []
     for (const child of this.children) {
       const cb = child.byBucket[bucketStart]
       if (cb && cb.prsMerged > 0 && cb.defectsCaused > 0) {
@@ -667,29 +589,7 @@ export class MetricsAnalyticsPresenter {
         })
       }
     }
-
-    if (active.length === 0) return []
-
-    const safeCount = Math.max(1, this.metrics.buckets.length)
-    const step = HERO_CHART_GEOMETRY.plotWidth / safeCount
-    const cx = HERO_CHART_GEOMETRY.margin.l + step * bucketIdx + step / 2
-    const groupMaxW = Math.min(48, Math.max(12, step * 0.72))
-    const gap = active.length > 1 ? 2 : 0
-    const barW = Math.min(16, Math.max(4, (groupMaxW - gap * (active.length - 1)) / active.length))
-    const totalW = barW * active.length + gap * (active.length - 1)
-    const startX = cx - totalW / 2
-    const baseY = HERO_CHART_GEOMETRY.margin.t + HERO_CHART_GEOMETRY.plotHeight
-
-    return active.map((item, idx) => {
-      const y = scaleHeroY(item.rate, this.maxDefectPct)
-      return {
-        ...item,
-        x: startX + idx * (barW + gap),
-        y,
-        w: barW,
-        h: Math.max(2, baseY - y),
-      }
-    })
+    return active
   }
 
   /** Compute series opacity with cross-chart legend hover dimming. */
@@ -813,9 +713,6 @@ export class MetricsWorkChartsPresenter {
     return { min: rawMin < 0 ? -niceMax(Math.abs(rawMin)) : 0, max: maxV }
   })
 
-  readonly roiP75X = $derived.by(() => this.roiX(this.summary.p75CostUsd))
-  readonly roiP25Y = $derived.by(() => this.roiY(this.summary.p25Loc))
-
   sliceKeyForItem(item: WorkItem): string | null {
     if (this.sliceBy === 'workspace') return item.workspaceKey
     if (this.sliceBy === 'repo') return item.runs[0]?.repoSlug ?? 'unscoped'
@@ -864,45 +761,12 @@ export class MetricsWorkChartsPresenter {
     if (this.sliceBy !== 'off') this.getSource().onHoverSeries?.(null)
   }
 
-  logCostNorm(costUsd: number): number {
-    return Math.log1p(Math.max(0, costUsd)) / Math.max(1e-6, Math.log1p(this.maxCost))
-  }
-
-  costStripX(costUsd: number): number {
-    return STRIP_PLOT_GEOMETRY.margin.l + this.logCostNorm(costUsd) * STRIP_PLOT_GEOMETRY.plotWidth
-  }
-
   roiLocVal(w: WorkItem): number {
     return this.roiLocMode === 'net' ? w.netLoc : w.locChurn
   }
 
-  roiX(costUsd: number): number {
-    return (
-      ROI_QUADRANT_GEOMETRY.margin.l + this.logCostNorm(costUsd) * ROI_QUADRANT_GEOMETRY.plotWidth
-    )
-  }
-
-  roiY(loc: number): number {
-    const span = Math.max(1e-6, this.roiLocBounds.max - this.roiLocBounds.min)
-    return (
-      ROI_QUADRANT_GEOMETRY.margin.t +
-      ROI_QUADRANT_GEOMETRY.plotHeight -
-      ((loc - this.roiLocBounds.min) / span) * ROI_QUADRANT_GEOMETRY.plotHeight
-    )
-  }
-
   roiRadius(runCount: number): number {
     return Math.min(11, 3.6 + Math.sqrt(Math.max(1, runCount)) * 2.2)
-  }
-
-  churnX(costUsd: number): number {
-    return CHURN_BAND_GEOMETRY.margin.l + this.logCostNorm(costUsd) * CHURN_BAND_GEOMETRY.plotWidth
-  }
-
-  churnBandY(band: WorkItemChurnBand): number {
-    const idx = WORK_ITEM_CHURN_BANDS.findIndex((b) => b.id === band)
-    const bandH = CHURN_BAND_GEOMETRY.plotHeight / WORK_ITEM_CHURN_BANDS.length
-    return CHURN_BAND_GEOMETRY.margin.t + (idx < 0 ? 3 : idx) * bandH + bandH / 2
   }
 
   churnRadius(locChurn: number): number {
@@ -1099,57 +963,6 @@ export class MetricsDataPresenter {
     ]
     return rows.join('\n')
   }
-}
-
-/** Compute per-bucket bar geometry inside `HERO_CHART_GEOMETRY`. */
-export function heroBandX(index: number, count: number): { x: number; w: number; cx: number } {
-  const safeCount = Math.max(1, count)
-  const step = HERO_CHART_GEOMETRY.plotWidth / safeCount
-  const barW = Math.min(48, Math.max(10, step * 0.42))
-  const cx = HERO_CHART_GEOMETRY.margin.l + step * index + step / 2
-  return { x: cx - barW / 2, w: barW, cx }
-}
-
-/** Compute line/area X coordinate inside `HERO_CHART_GEOMETRY`. */
-export function heroPointX(index: number, count: number): number {
-  if (count <= 1) return HERO_CHART_GEOMETRY.margin.l + HERO_CHART_GEOMETRY.plotWidth / 2
-  return HERO_CHART_GEOMETRY.margin.l + (index / (count - 1)) * HERO_CHART_GEOMETRY.plotWidth
-}
-
-/** Scale a non-negative Y value inside `HERO_CHART_GEOMETRY` (clamped within plot bounds). */
-export function scaleHeroY(val: number, maxVal: number): number {
-  const safeMax = Math.max(1e-6, maxVal * 1.08)
-  const clamped = Math.min(safeMax, Math.max(0, val))
-  return (
-    HERO_CHART_GEOMETRY.margin.t +
-    HERO_CHART_GEOMETRY.plotHeight -
-    (clamped / safeMax) * HERO_CHART_GEOMETRY.plotHeight
-  )
-}
-
-/** Return true when an X-axis tick label should be shown (sparse start / mid / end labels). */
-export function shouldShowDateLabel(idx: number, total: number): boolean {
-  if (total <= 4) return true
-  if (idx === 0 || idx === total - 1) return true
-  return idx === Math.floor((total - 1) / 2)
-}
-
-/** Return SVG `text-anchor` for a sparse X-axis tick index. */
-export function dateAnchor(idx: number, total: number): 'start' | 'middle' | 'end' {
-  if (total <= 1) return 'middle'
-  if (idx === 0) return 'start'
-  if (idx === total - 1) return 'end'
-  return 'middle'
-}
-
-/** Build an SVG path for a stacked bar segment: flat seams, rounded top corners only on the cap. */
-export function stackedBarPath(x: number, y: number, w: number, h: number, isTop: boolean): string {
-  const safeH = Math.max(1, h)
-  if (!isTop) {
-    return `M${x},${y} H${x + w} V${y + safeH} H${x} Z`
-  }
-  const r = Math.min(2.5, w / 2, safeH)
-  return `M${x},${y + safeH} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + safeH} Z`
 }
 
 /** Return direction arrow glyph for a period delta badge. */

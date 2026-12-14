@@ -115,6 +115,21 @@ export function resolveAgentMeta(slug: string): CatalogBadgeMeta {
   }
 }
 
+/** Return a provider brand hex color for a model identifier, or `null` when unrecognized. */
+export function resolveModelBrandColor(model: string): string | null {
+  const lower = model.trim().toLowerCase()
+  if (/claude|anthropic|sonnet|opus|haiku/.test(lower)) return '#D97757'
+  if (/gpt|openai|^o[134](?:$|-)|codex/.test(lower)) return '#10A37F'
+  if (/gemini|google|palm|gemma/.test(lower)) return '#4285F4'
+  if (/deepseek/.test(lower)) return '#4D6BFE'
+  if (/qwen|qwq/.test(lower)) return '#615CED'
+  if (/grok|xai/.test(lower)) return '#FB923C'
+  if (/llama|meta/.test(lower)) return '#0668E1'
+  if (/mistral|mixtral|codestral/.test(lower)) return '#F97316'
+  if (/kimi|moonshot/.test(lower)) return '#38BDF8'
+  return null
+}
+
 /** Shorten and sanitize provider-prefixed model names via `FlowRunModelUsageModel.shortModelName`. */
 export const shortModelName = FlowRunModelUsageModel.shortModelName
 
