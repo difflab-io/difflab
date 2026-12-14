@@ -17,6 +17,9 @@ export {
   type ModelUsageTotals,
 } from './flow-run-model-usage.js'
 export {
+  DEFAULT_CUSTOM_FLOW_MINUTES,
+  DEFAULT_FLOW_BASELINE_MINUTES,
+  DEFAULT_HOURLY_RATE_USD,
   MetricsRollupModel,
   metricsCountersSchema,
   metricsGranularitySchema,
@@ -25,7 +28,9 @@ export {
   storedRollupGranularitySchema,
   type BugMetricEvent,
   type DefectBucketDelta,
+  type DerivedLaborSaved,
   type FlowSummaryPoint,
+  type LaborSavedFormulaConfig,
   type MergedPrMetricEvent,
   type MetricsBucketPoint,
   type MetricsCounters,

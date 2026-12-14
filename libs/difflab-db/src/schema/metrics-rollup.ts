@@ -5,6 +5,21 @@ import type { ExecutorType, OwnerType } from './attribution.js'
 import { isoTimestampSchema, organizationIdSchema } from './common.js'
 
 // Constants -------------------------------------------------------------------
+/** Default per-flow baseline human minutes saved (never derived from CI runtime). */
+export const DEFAULT_FLOW_BASELINE_MINUTES: Readonly<Record<string, number>> = {
+  autospec: 45,
+  autofix: 35,
+  autoreview: 20,
+  automerge: 10,
+  autoblame: 25,
+}
+
+/** Fallback baseline minutes for custom flows without an explicit org override. */
+export const DEFAULT_CUSTOM_FLOW_MINUTES = 15
+
+/** Default blended hourly rate in USD for formulaic labor-saved display. */
+export const DEFAULT_HOURLY_RATE_USD = 100
+
 /** Time bucket granularity for metrics queries (`week`, `month`, or `year`). */
 export const metricsGranularitySchema = z.enum(['week', 'month', 'year'])
 
@@ -148,6 +163,20 @@ export type RollupSlice = {
   scopeKey: string
 }
 
+/** Org-configurable formulaic labor-saved baseline settings. */
+export type LaborSavedFormulaConfig = {
+  hourlyRateUsd: number
+  flowMinutes: Record<string, number>
+  minutesPer100Loc: number
+}
+
+/** Derived formulaic labor-saved estimate returned by `MetricsRollupModel.computeLaborSaved`. */
+export type DerivedLaborSaved = {
+  hours: number
+  usd: number
+  formula: LaborSavedFormulaConfig
+}
+
 // API -------------------------------------------------------------------------
 /** Model definition for `MetricsRollup` records, counter arithmetic, and rollup slice expansion. */
 export const MetricsRollupModel = defineModel({
@@ -286,6 +315,50 @@ export const MetricsRollupModel = defineModel({
         }
       }
       return slices
+    },
+    /** Formulaically derive human labor saved from completed flow counts and PR LOC (never from CI runtime). */
+    computeLaborSaved(
+      totals: MetricsCounters,
+      byFlow: ReadonlyArray<{ flowName: string; counters: MetricsCounters }>,
+      formula: LaborSavedFormulaConfig,
+    ): DerivedLaborSaved {
+      let totalMinutes = 0
+      if (byFlow.length > 0) {
+        for (const entry of byFlow) {
+          const perRun = formula.flowMinutes[entry.flowName] ?? DEFAULT_CUSTOM_FLOW_MINUTES
+          totalMinutes += entry.counters.succeeded * perRun
+        }
+      } else {
+        totalMinutes += totals.succeeded * DEFAULT_CUSTOM_FLOW_MINUTES
+      }
+
+      const totalLoc = totals.linesAdded + totals.linesDeleted
+      if (totalLoc > 0 && totals.prsAutorun > 0 && totals.prsMerged > 0) {
+        const autorunShare = Math.min(1, totals.prsAutorun / totals.prsMerged)
+        totalMinutes += ((totalLoc * autorunShare) / 100) * formula.minutesPer100Loc
+      }
+
+      const hours = Math.round((totalMinutes / 60) * 10) / 10
+      const usd = Math.round(hours * formula.hourlyRateUsd * 100) / 100
+      return { hours, usd, formula }
+    },
+    /** Derive estimated human labor saved (hours & USD) for a single `MetricsBucketPoint`. */
+    computeBucketLaborSaved(
+      bucket: MetricsBucketPoint,
+      formula: LaborSavedFormulaConfig,
+    ): { hours: number; usd: number } {
+      const c = bucket.counters
+      const flowMin = c.succeeded * (formula.flowMinutes.autospec ?? 45)
+      const loc = c.linesAdded + c.linesDeleted
+      const locMin =
+        loc > 0 && c.prsMerged > 0
+          ? ((loc * (c.prsAutorun / Math.max(1, c.prsMerged))) / 100) * formula.minutesPer100Loc
+          : 0
+      const hours = Math.round(((flowMin + locMin) / 60) * 10) / 10
+      return {
+        hours,
+        usd: Math.round(hours * formula.hourlyRateUsd * 100) / 100,
+      }
     },
   },
 })
