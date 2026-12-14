@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'bun:test'
+import {
+  extractHandoffPrUrl,
+  extractIssueRef,
+  parseFlowArtifact,
+  parseLogTimestamps,
+  parseSlugDateIso,
+} from './flow-artifact.js'
+
+// Tests -----------------------------------------------------------------------
+describe('parseFlowArtifact', () => {
+  describe('given a complete FLOW.md and logs.txt pair', () => {
+    const flowMd = [
+      '# Flow run: autospec',
+      '- **Status:** completed',
+      '- **Definition SHA-256:** deadbeef01234567',
+      '- **Branch:** feature/diff-368-flow-metrics',
+      '- [x] 1. plan — Result/handoff: plan written for DIFF-368',
+      '- [x] 2. implement — Result/handoff: pr_url=https://github.com/difflab-io/difflab/pull/28',
+      '- [ ] 3. merge',
+    ].join('\n')
+    const logsTxt = ['[261213 10:00:00]: started flow', '[261213 10:15:30]: finished step 2'].join(
+      '\n',
+    )
+
+    describe('when parsed', () => {
+      const parsed = parseFlowArtifact({
+        slug: '261213-autospec-flow-metrics',
+        flowMd,
+        logsTxt,
+      })
+
+      it('then extracts flow metadata, links, and step counts', () => {
+        expect(parsed.rawFlowName).toBe('autospec')
+        expect(parsed.rawStatus).toBe('completed')
+        expect(parsed.flowRev).toBe('deadbeef01234567')
+        expect(parsed.branchName).toBe('feature/diff-368-flow-metrics')
+        expect(parsed.externalPrRef).toBe('https://github.com/difflab-io/difflab/pull/28')
+        expect(parsed.externalIssueRef).toBe('DIFF-368')
+        expect(parsed.stepsTotal).toBe(3)
+        expect(parsed.stepsCompleted).toBe(2)
+        expect(parsed.implementChecked).toBe(true)
+      })
+
+      it('then derives timestamps and duration from logs.txt', () => {
+        expect(parsed.startedAt).toBe('2026-12-13T10:00:00.000Z')
+        expect(parsed.endedAt).toBe('2026-12-13T10:15:30.000Z')
+        expect(parsed.durationMs).toBe(930_000)
+      })
+    })
+  })
+
+  describe('given an imported FLOW.md without logs.txt', () => {
+    const flowMd = [
+      '# Flow run: autoblame',
+      '- **Status:** succeeded',
+      '- **Started:** 2026-06-05T14:00:00Z',
+      '- **Ended:** 2026-06-05T14:20:00Z',
+      '- **Imported from:** codevoyant',
+      '- **Legacy source:** ~/.codevoyant/plans/260605-bug.md',
+      '- **Compatibility notes:** missing token log; estimated timestamps',
+      '- **PR:** https://gitlab.com/acme/repo/-/merge_requests/42',
+    ].join('\n')
+
+    describe('when parsed', () => {
+      const parsed = parseFlowArtifact({
+        slug: '260605-autoblame-clo-12',
+        flowMd,
+      })
+
+      it('then captures import metadata and fallback issue/PR links', () => {
+        expect(parsed.importedFrom).toBe('codevoyant')
+        expect(parsed.legacySourcePath).toBe('~/.codevoyant/plans/260605-bug.md')
+        expect(parsed.compatibilityNotes).toEqual(['missing token log', 'estimated timestamps'])
+        expect(parsed.externalPrRef).toBe('https://gitlab.com/acme/repo/-/merge_requests/42')
+        expect(parsed.externalIssueRef).toBe('CLO-12')
+        expect(parsed.durationMs).toBe(1_200_000)
+      })
+    })
+  })
+})
+
+describe('artifact parsing helpers', () => {
+  it('ignores technical prefixes when extracting issue references', () => {
+    expect(extractIssueRef('Uses SHA-256 and UTF-8 for HTTP-2 with DIFF-386')).toBe('DIFF-386')
+  })
+
+  it('extracts handoff PR URLs only from handoff or PR metadata lines', () => {
+    expect(
+      extractHandoffPrUrl(
+        'See https://github.com/org/repo/pull/1\n- **PR:** https://github.com/org/repo/pull/2',
+      ),
+    ).toBe('https://github.com/org/repo/pull/2')
+  })
+
+  it('parses valid log timestamps and skips malformed lines', () => {
+    expect(parseLogTimestamps('[261213 08:05:01]: ok\nnoise\n[999999 99:99:99]: bad')).toEqual([
+      '2026-12-13T08:05:01.000Z',
+    ])
+  })
+
+  it('parses YYMMDD slug dates into noon UTC ISO strings', () => {
+    expect(parseSlugDateIso('260419-autospec-test')).toBe('2026-04-19T12:00:00.000Z')
+    expect(parseSlugDateIso('no-date-slug')).toBeNull()
+  })
+})

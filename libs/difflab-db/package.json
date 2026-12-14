@@ -28,6 +28,7 @@
   "dependencies": {
     "difflab-config": "workspace:*",
     "difflab-db-legacy": "workspace:*",
+    "difflab-templates": "workspace:*",
     "kysely": "0.29.0",
     "kysely-bun-worker": "2.0.1",
     "pg": "^8.16.0",

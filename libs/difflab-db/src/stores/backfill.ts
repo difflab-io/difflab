@@ -1,40 +1,10 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+import { parseFlowArtifact } from 'difflab-templates'
 import { isDirectory, readdirOrEmpty, readTextOrNull, statOrNull } from 'utils/fsx'
 import type { DifflabDb } from '../db.js'
 import { LOCAL_ORGANIZATION_ID } from '../schema/common.js'
-import { FlowRunModel } from '../schema/metrics.js'
-import type { FlowRunInput } from './metrics-store.js'
-
-// Constants -------------------------------------------------------------------
-const LOG_TIMESTAMP_PATTERN = /^\[(\d{2})(\d{2})(\d{2})\s+(\d{2}):(\d{2}):(\d{2})\]:/
-const SLUG_DATE_PATTERN = /^(\d{2})(\d{2})(\d{2})-/
-const PR_URL_PATTERN =
-  /https:\/\/(?:github\.com\/[^\s"'`)>,]+\/pull\/\d+|gitlab\.com\/[^\s"'`)>,]+\/-\/merge_requests\/\d+)/i
-const PR_HANDOFF_PATTERN =
-  /pr_url\s*[:=]\s*["']?(https:\/\/(?:github\.com\/[^\s"'`)>,]+\/pull\/\d+|gitlab\.com\/[^\s"'`)>,]+\/-\/merge_requests\/\d+))["']?/i
-const ISSUE_REF_PATTERN = /\b([A-Z]{2,10}-\d+)\b/g
-const IGNORED_ISSUE_PREFIXES = new Set([
-  'SHA',
-  'UTF',
-  'ISO',
-  'RFC',
-  'HTTP',
-  'TLS',
-  'SSL',
-  'AES',
-  'RSA',
-  'OIDC',
-  'HTML',
-  'CSS',
-  'JSON',
-  'YAML',
-  'UUID',
-  'POSIX',
-  'ASCII',
-])
-const BRANCH_PATTERN = /(?:\*\*Branch:\*\*|\bbranch\s*[:=])\s*["'`]?([a-zA-Z0-9._/-]+)["'`]?/i
-const LOWERCASE_TEAM_ISSUE_PATTERN = /(?:^|[^a-z0-9])((?:diff|clo|hype|read|oh)-\d+)\b/i
+import { FlowRunModel, type FlowRunInput } from '../schema/metrics.js'
 
 // Types -----------------------------------------------------------------------
 /** Input to `parseFlowArtifactToRunInput` for converting one historical `FLOW.md` + `logs.txt` pair. */
@@ -77,97 +47,41 @@ export function deterministicBackfillFlowRunId(
   ].join('-')
 }
 
-/**
- * Parse one historical `FLOW.md` (and optional sibling `logs.txt`) into an idempotent `FlowRunInput`.
- * Note: centralized template/artifact file parsing will move into `libs/difflab-templates` in DIFF-385.
- */
+/** Convert one parsed `FLOW.md` + optional `logs.txt` artifact into an idempotent `FlowRunInput`. */
 export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource): FlowRunInput {
   const id = deterministicBackfillFlowRunId(source.workspaceKey, source.repoSlug, source.slug)
-
-  const titleMatch = /^#\s+Flow run:\s*(.+)$/m.exec(source.flowMd)
-  const slugFlowName = source.slug.replace(SLUG_DATE_PATTERN, '').split('-')[0] || 'flow'
-  const rawFlowName = titleMatch?.[1]?.trim() || slugFlowName
-  const flowName = FlowRunModel.normalizeFlowName(rawFlowName)
-
-  const statusMatch = /^-\s+\*\*Status:\*\*\s*(.+)$/m.exec(source.flowMd)
-  const status = FlowRunModel.mapArtifactStatus(statusMatch?.[1]?.trim() ?? '')
-
-  const revMatch = /^-\s+\*\*Definition SHA-256:\*\*\s*([0-9a-f]+)/im.exec(source.flowMd)
-  const flowRev = revMatch?.[1]?.trim() ?? null
-
-  const startedMatch = /^-\s+\*\*Started:\*\*\s*(\S+)/im.exec(source.flowMd)
-  const endedMatch = /^-\s+\*\*Ended:\*\*\s*(\S+)/im.exec(source.flowMd)
-  const importedFromMatch = /^-\s+\*\*Imported from:\*\*\s*(.+)$/im.exec(source.flowMd)
-  const legacySourceMatch = /^-\s+\*\*Legacy source:\*\*\s*(.+)$/im.exec(source.flowMd)
-  const compatNotesMatch = /^-\s+\*\*Compatibility notes:\*\*\s*(.+)$/im.exec(source.flowMd)
-
-  const branchMatch = BRANCH_PATTERN.exec(source.flowMd)
-  const rawBranch = branchMatch?.[1]?.trim() ?? null
-  const branchName = rawBranch && rawBranch !== 'auto' ? rawBranch : null
-
-  const externalPrRef = extractHandoffPrUrl(source.flowMd)
-
-  const externalIssueRef = extractIssueRef(source.flowMd, branchName, source.slug)
-
-  const stepMatches = [...source.flowMd.matchAll(/^- \[([ xX])\] \d+\./gm)]
-  const stepsTotal = stepMatches.length
-  const stepsCompleted = stepMatches.filter((m) => m[1]?.toLowerCase() === 'x').length
-  const implementChecked = /^- \[[xX]\] \d+\.\s+(?:implement\b|\/spec\s+go\b)/m.test(source.flowMd)
-
-  const logTimestamps = parseLogTimestamps(source.logsTxt ?? '')
-  const explicitStarted =
-    startedMatch?.[1] && !Number.isNaN(Date.parse(startedMatch[1]))
-      ? new Date(startedMatch[1]).toISOString()
-      : null
-  const explicitEnded =
-    endedMatch?.[1] && !Number.isNaN(Date.parse(endedMatch[1]))
-      ? new Date(endedMatch[1]).toISOString()
-      : null
-  const fallbackIso =
-    explicitStarted ??
-    parseSlugDateIso(source.slug) ??
-    source.fallbackDateIso ??
-    new Date().toISOString()
-
-  const startedAt = logTimestamps[0] ?? fallbackIso
-  const endedAt =
-    status === 'running'
-      ? null
-      : (logTimestamps[logTimestamps.length - 1] ??
-        explicitEnded ??
-        source.fallbackDateIso ??
-        startedAt)
-  const durationMs =
-    endedAt !== null
-      ? Math.max(0, new Date(endedAt).getTime() - new Date(startedAt).getTime())
-      : null
+  const parsed = parseFlowArtifact({
+    slug: source.slug,
+    flowMd: source.flowMd,
+    logsTxt: source.logsTxt,
+    fallbackDateIso: source.fallbackDateIso,
+  })
+  const flowName = FlowRunModel.normalizeFlowName(parsed.rawFlowName)
+  const status = FlowRunModel.mapArtifactStatus(parsed.rawStatus)
 
   const metricsJson: Record<string, unknown> = {
     backfilled: true,
     backfillVersion: 4,
     flowSlug: source.slug,
   }
-  if (importedFromMatch?.[1]?.trim()) {
+  if (parsed.importedFrom) {
     metricsJson.imported = true
-    metricsJson.importedFrom = importedFromMatch[1].trim()
+    metricsJson.importedFrom = parsed.importedFrom
   }
-  if (legacySourceMatch?.[1]?.trim()) {
-    metricsJson.legacySourcePath = legacySourceMatch[1].trim()
+  if (parsed.legacySourcePath) {
+    metricsJson.legacySourcePath = parsed.legacySourcePath
   }
-  if (compatNotesMatch?.[1]?.trim()) {
-    metricsJson.compatibilityNotes = compatNotesMatch[1]
-      .trim()
-      .split(/\s*;\s*/)
-      .filter(Boolean)
+  if (parsed.compatibilityNotes.length > 0) {
+    metricsJson.compatibilityNotes = parsed.compatibilityNotes
   }
-  if (stepsTotal > 0) {
-    metricsJson.stepsTotal = stepsTotal
-    metricsJson.stepsCompleted = stepsCompleted
+  if (parsed.stepsTotal > 0) {
+    metricsJson.stepsTotal = parsed.stepsTotal
+    metricsJson.stepsCompleted = parsed.stepsCompleted
   }
-  if (status === 'succeeded' || implementChecked) {
+  if (status === 'succeeded' || parsed.implementChecked) {
     metricsJson.executed = 1
   }
-  if (externalPrRef) {
+  if (parsed.externalPrRef) {
     metricsJson.prsLinked = 1
   }
 
@@ -185,19 +99,19 @@ export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource):
     attributedUserId:
       source.attributedUserId === null ? null : (source.attributedUserId ?? 'local'),
     flowName,
-    flowRev,
+    flowRev: parsed.flowRev,
     status,
-    branchName,
-    externalPrRef,
-    externalIssueRef,
-    durationMs,
+    branchName: parsed.branchName,
+    externalPrRef: parsed.externalPrRef,
+    externalIssueRef: parsed.externalIssueRef,
+    durationMs: status === 'running' ? null : parsed.durationMs,
     tokensInput: null,
     tokensOutput: null,
     tokensCached: null,
     costUsdMicros: null,
     metricsJson,
-    startedAt,
-    endedAt,
+    startedAt: parsed.startedAt,
+    endedAt: status === 'running' ? null : parsed.endedAt,
   }
 }
 
@@ -292,61 +206,4 @@ export async function backfillLocalFlowRuns(
     inserted: result.acceptedIds.length,
     skipped: runs.length - result.acceptedIds.length,
   }
-}
-
-// Helpers ---------------------------------------------------------------------
-function extractHandoffPrUrl(flowMd: string): string | null {
-  const handoffLines = flowMd
-    .split(/\r?\n/)
-    .filter((line) => /Result\/handoff|\*\*PR:\*\*/i.test(line))
-  for (const line of handoffLines) {
-    const explicit = PR_HANDOFF_PATTERN.exec(line)
-    if (explicit?.[1]) return explicit[1]
-  }
-  for (const line of handoffLines) {
-    const fallback = PR_URL_PATTERN.exec(line)
-    if (fallback?.[0]) return fallback[0]
-  }
-  return null
-}
-
-function extractIssueRef(
-  flowMd: string,
-  branchName: string | null = null,
-  slug: string | null = null,
-): string | null {
-  for (const match of flowMd.matchAll(ISSUE_REF_PATTERN)) {
-    const token = match[1]
-    if (!token) continue
-    const prefix = token.split('-')[0] ?? ''
-    if (IGNORED_ISSUE_PREFIXES.has(prefix)) continue
-    return token
-  }
-  for (const candidate of [branchName, slug, flowMd]) {
-    if (!candidate) continue
-    const m = LOWERCASE_TEAM_ISSUE_PATTERN.exec(candidate)
-    if (m?.[1]) return m[1].toUpperCase()
-  }
-  return null
-}
-function parseLogTimestamps(logsTxt: string): string[] {
-  const result: string[] = []
-  for (const line of logsTxt.split(/\r?\n/)) {
-    const match = LOG_TIMESTAMP_PATTERN.exec(line.trim())
-    if (!match) continue
-    const [, yy, mm, dd, hh, mi, ss] = match
-    const iso = `20${yy}-${mm}-${dd}T${hh}:${mi}:${ss}.000Z`
-    if (!Number.isNaN(Date.parse(iso))) {
-      result.push(iso)
-    }
-  }
-  return result
-}
-
-function parseSlugDateIso(slug: string): string | null {
-  const match = SLUG_DATE_PATTERN.exec(slug)
-  if (!match) return null
-  const [, yy, mm, dd] = match
-  const iso = `20${yy}-${mm}-${dd}T12:00:00.000Z`
-  return Number.isNaN(Date.parse(iso)) ? null : iso
 }
