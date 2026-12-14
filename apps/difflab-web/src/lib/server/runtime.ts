@@ -3,7 +3,7 @@ import { loadDifflabConfig, type DifflabConfig } from 'difflab-config'
 import { DifflabDb } from 'difflab-db'
 import { configureAppLogger, createAppLogger, resolveLogLevel } from 'utils/logx'
 import { createAuthProvider, type AuthProvider } from './auth/index.js'
-import { createObjectStorageAdapter, type ObjectStorageAdapter } from 'difflab-storage'
+import { remoteStore, type RemoteStore } from 'difflab-storage/remote'
 
 // Constants -------------------------------------------------------------------
 export const API_VERSION = '0.18.0'
@@ -33,7 +33,7 @@ export type WebRuntime = {
   readonly minClientVersion: string
   readonly latestClientVersion: string
   getDb(): Promise<DifflabDb>
-  getStorage(): Promise<ObjectStorageAdapter | null>
+  getStorage(): Promise<RemoteStore | null>
   close(): Promise<void>
 }
 
@@ -57,7 +57,7 @@ export function getWebRuntime(env: NodeJS.ProcessEnv = process.env): WebRuntime 
     const latestClientVersion = config.latestClientVersion ?? DEFAULT_LATEST_CLIENT_VERSION
     let dbPromise: Promise<DifflabDb> | null = null
     let dbInode: number | null = null
-    let storagePromise: Promise<ObjectStorageAdapter | null> | null = null
+    let storagePromise: Promise<RemoteStore | null> | null = null
 
     const readLocalDbInode = (): number | null => {
       if (config.mode !== 'local') return null
@@ -101,9 +101,9 @@ export function getWebRuntime(env: NodeJS.ProcessEnv = process.env): WebRuntime 
         }
         return dbPromise
       },
-      getStorage(): Promise<ObjectStorageAdapter | null> {
+      getStorage(): Promise<RemoteStore | null> {
         if (!storagePromise) {
-          storagePromise = createObjectStorageAdapter(config.storage).catch((error) => {
+          storagePromise = remoteStore.open(config.storage).catch((error) => {
             storagePromise = null
             throw error
           })

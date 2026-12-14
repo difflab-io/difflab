@@ -29,7 +29,7 @@ import {
 } from '../../../../components/metrics/identity.js'
 import type { AuthenticatedSession } from '../../../auth/index.js'
 import { getWebRuntime } from '../../../runtime.js'
-import { buildArtifactObjectKey, type ObjectStorageAdapter } from 'difflab-storage'
+import { remoteStore, type RemoteStore } from 'difflab-storage/remote'
 import { metricsResponseDTO, type MetricsResponseDto } from '../../dtos/metrics.js'
 import { resolveStorageOwner } from '../artifacts.js'
 
@@ -320,7 +320,7 @@ export class MetricsService {
    */
   async backfillFromCloudArtifacts(
     db: DifflabDb,
-    storage: ObjectStorageAdapter | null,
+    storage: RemoteStore | null,
     organizationId: string,
   ): Promise<CloudFlowBackfillResult> {
     const org = await db.organizations.getOrganizationById(organizationId)
@@ -372,7 +372,7 @@ export class MetricsService {
       if (storage) {
         const flowFile = record.files.find((f) => f.relativePath === 'FLOW.md')
         if (flowFile) {
-          const key = buildArtifactObjectKey({
+          const key = remoteStore.buildKey({
             owner,
             workspaceKey: record.workspaceKey,
             repoSlug: record.repoSlug,
@@ -385,7 +385,7 @@ export class MetricsService {
         }
         const logsFile = record.files.find((f) => f.relativePath === 'logs.txt')
         if (logsFile) {
-          const key = buildArtifactObjectKey({
+          const key = remoteStore.buildKey({
             owner,
             workspaceKey: record.workspaceKey,
             repoSlug: record.repoSlug,

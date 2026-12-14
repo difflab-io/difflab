@@ -7,7 +7,7 @@ import {
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 import type { AuthenticatedSession } from '../../auth/index.js'
 import { getWebRuntime } from '../../runtime.js'
-import { buildArtifactObjectKey } from 'difflab-storage'
+import { remoteStore } from 'difflab-storage/remote'
 import type { ApiArtifactSummary } from '../dtos/artifacts.js'
 import type {
   SyncCommitRequest,
@@ -101,7 +101,7 @@ export class SyncService {
       const remoteFile = remoteFileMap.get(id)
 
       if (!remoteFile) {
-        const key = buildArtifactObjectKey({
+        const key = remoteStore.buildKey({
           owner,
           workspaceKey: workspace.key,
           repoSlug: input.repoSlug,
@@ -145,7 +145,7 @@ export class SyncService {
         continue
       }
 
-      const key = buildArtifactObjectKey({
+      const key = remoteStore.buildKey({
         owner,
         workspaceKey: workspace.key,
         repoSlug: input.repoSlug,
@@ -187,7 +187,7 @@ export class SyncService {
 
     for (const [id, remoteFile] of remoteFileMap.entries()) {
       if (seenIds.has(id)) continue
-      const key = buildArtifactObjectKey({
+      const key = remoteStore.buildKey({
         owner,
         workspaceKey: workspace.key,
         repoSlug: input.repoSlug,
@@ -237,7 +237,7 @@ export class SyncService {
     // Verify all uploaded objects exist in storage before mutating PostgreSQL index.
     for (const artifact of input.artifacts) {
       for (const file of artifact.files) {
-        const key = buildArtifactObjectKey({
+        const key = remoteStore.buildKey({
           owner,
           workspaceKey: workspace.key,
           repoSlug: input.repoSlug,
@@ -372,7 +372,7 @@ export class SyncService {
         const sourceOwner = resolveStorageOwner(input.sourceOrg, artifact.createdByUserId)
         const targetOwner = resolveStorageOwner(input.targetOrg, artifact.createdByUserId)
         for (const file of artifact.files) {
-          const sourceKey = buildArtifactObjectKey({
+          const sourceKey = remoteStore.buildKey({
             owner: sourceOwner,
             workspaceKey: input.workspaceKey,
             repoSlug: artifact.repoSlug,
@@ -380,7 +380,7 @@ export class SyncService {
             slug: artifact.slug,
             relativePath: file.relativePath,
           })
-          const targetKey = buildArtifactObjectKey({
+          const targetKey = remoteStore.buildKey({
             owner: targetOwner,
             workspaceKey: input.workspaceKey,
             repoSlug: artifact.repoSlug,

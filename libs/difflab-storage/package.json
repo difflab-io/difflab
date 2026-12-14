@@ -13,7 +13,10 @@
     "README.md"
   ],
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./local": "./src/local-store.ts",
+    "./remote": "./src/remote-store.ts",
+    "./keys": "./src/keys.ts"
   },
   "scripts": {
     "build": "echo 'Source-only library: no build required'",

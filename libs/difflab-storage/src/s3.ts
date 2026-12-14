@@ -8,14 +8,14 @@ import {
 } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import type { S3StorageConfig } from 'difflab-config'
-import type { ObjectStorageAdapter, PresignedUrlResult } from './adapter.js'
+import type { PresignedUrlResult, RemoteStore } from './remote-store.js'
 
 // Constants -------------------------------------------------------------------
 const DEFAULT_TTL_SECONDS = 300
 
 // API -------------------------------------------------------------------------
-/** Create an S3-compatible `ObjectStorageAdapter` supporting AWS S3, MinIO, RustFS, R2, and local emulation. */
-export function createS3StorageAdapter(config: S3StorageConfig): ObjectStorageAdapter {
+/** Create an S3-compatible `RemoteStore` supporting AWS S3, MinIO, RustFS, R2, and local emulation. */
+export function createS3RemoteStore(config: S3StorageConfig): RemoteStore {
   const client = new S3Client({
     region: config.region,
     endpoint: config.endpoint,

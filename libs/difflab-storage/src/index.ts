@@ -1,10 +1,4 @@
 export {
-  createObjectStorageAdapter,
-  type ObjectStorageAdapter,
-  type PresignedUrlResult,
-} from './adapter.js'
-export { createGcsStorageAdapter } from './gcs.js'
-export {
   artifactKindToDir,
   assertSafeRelativePath,
   assertUuid,
@@ -13,9 +7,16 @@ export {
   type StorageOwnerScope,
 } from './keys.js'
 export {
-  listLocalWorkspaceArtifacts,
-  readLocalArtifactDetail,
+  LocalStore,
+  localStore,
+  parseArtifactMarkdownMeta,
   type LocalArtifactDetail,
+  type LocalArtifactFilter,
   type LocalArtifactSummary,
-} from './local-fs.js'
-export { createS3StorageAdapter } from './s3.js'
+} from './local-store.js'
+export {
+  openRemoteStore,
+  remoteStore,
+  type PresignedUrlResult,
+  type RemoteStore,
+} from './remote-store.js'

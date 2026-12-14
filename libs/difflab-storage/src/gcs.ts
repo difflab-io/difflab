@@ -1,13 +1,13 @@
 import { Storage } from '@google-cloud/storage'
 import type { GcsStorageConfig } from 'difflab-config'
-import type { ObjectStorageAdapter, PresignedUrlResult } from './adapter.js'
+import type { PresignedUrlResult, RemoteStore } from './remote-store.js'
 
 // Constants -------------------------------------------------------------------
 const DEFAULT_TTL_SECONDS = 300
 
 // API -------------------------------------------------------------------------
-/** Create a Google Cloud Storage `ObjectStorageAdapter` using V4 signed URLs for SaaS `difflab.io`. */
-export function createGcsStorageAdapter(config: GcsStorageConfig): ObjectStorageAdapter {
+/** Create a Google Cloud Storage `RemoteStore` using V4 signed URLs for SaaS `difflab.io`. */
+export function createGcsRemoteStore(config: GcsStorageConfig): RemoteStore {
   const storage = new Storage({
     projectId: config.projectId,
     ...(config.clientEmail && config.privateKey

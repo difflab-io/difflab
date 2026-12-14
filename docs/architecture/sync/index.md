@@ -21,7 +21,7 @@ bucket/
 
 - Personal accounts (`organizations.kind = 'personal'`) store files under `users/<userUuid>/`.
 - Team organizations (`organizations.kind = 'org'`) isolate each member under `orgs/<orgUuid>/.../users/<userUuid>/`.
-- `difflab-web` validates every segment and asserts UUID syntax in `apps/difflab-web/src/lib/server/storage/keys.ts`.
+- `difflab-storage/keys` (`libs/difflab-storage/src/keys.ts`) validates every segment and asserts UUID syntax via `remoteStore.buildKey(...)` (`buildArtifactObjectKey`).
 
 ## Brokered two-way sync
 
