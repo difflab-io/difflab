@@ -164,6 +164,8 @@ This repository stays vendor-neutral and ships no cloud infrastructure code. The
 - Environment variables and state layout: [../environment.md](../environment.md)
 - Core product concepts PRD: [../../prd/0001-core-concepts/README.md](../../prd/0001-core-concepts/README.md)
 - CLI architecture: [./difflab-cli/index.md](./difflab-cli/index.md)
+- Web app architecture and feature public APIs: [../../apps/difflab-web/docs/index.md](../../apps/difflab-web/docs/index.md)
+- Artifact template parsers architecture: [./difflab-templates/index.md](./difflab-templates/index.md)
 - Client SDK architecture: [./difflab-client-ts/index.md](./difflab-client-ts/index.md)
 - Flow metrics and bot attribution architecture: [./metrics.md](./metrics.md)
 - OpenBase Vercel provider architecture: `github.com/cloudvoyant/openbase/docs/architecture/providers/vercel/index.md`
