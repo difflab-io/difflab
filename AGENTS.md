@@ -61,7 +61,7 @@
 - Keep module APIs thin. Expose only the operations callers need.
 - Document every public class, function, type, and exported object with a concise JSDoc docstring.
 - Make section divider comments 80 columns wide, using `//`, the section name, and trailing hyphens. Use the same format in test files.
-- Use semantic exceptions for failures that callers need to catch and handle.
+- Use semantic exceptions for failures that callers need to catch and handle. Never swallow all exceptions blindly; narrow expected failures at the boundary (for example `ENOENT`/`ENOTDIR` via `hasErrorCode` in `utils/fsx` `*OrNull`/`*OrEmpty` helpers, or `Result` via `tryValidate`) and rethrow unexpected errors.
 - Never use dynamic `await import(...)` unless lazy loading is strictly required; use static top-level ES imports.
 - [Proposed] Name each package's base error class after the package (for example `DifflabConfigError`, `DifflabClientError`, `DifflabDbError`) and derive package-specific errors from it.
 - [Proposed] Prefer class-based APIs with static factories such as `withOptions(...)` or `open(...)` over large sets of standalone module functions, and keep transport clients decoupled from daemon or process lifecycle.

@@ -17,6 +17,16 @@ export async function lstatOrNull(file: string) {
   }
 }
 
+/** Stat a path (following symlinks), returning `null` only on `ENOENT` or `ENOTDIR`. */
+export async function statOrNull(file: string) {
+  try {
+    return await stat(file)
+  } catch (error) {
+    if (isNotFoundError(error)) return null
+    throw error
+  }
+}
+
 /** Ensure directories exist for a relative file path inside an existing root. */
 export async function ensurePathDirsExist(path: string, cwd = process.cwd()): Promise<string> {
   const file = await resolvePath(cwd, path)
@@ -56,30 +66,33 @@ export async function patchJsonToFile(
   }
 }
 
-/** Read directory entries, returning an empty array when the directory does not exist or cannot be read. */
-export async function safeReaddir(dirPath: string): Promise<string[]> {
+/** Read directory entries, returning `[]` only on `ENOENT` or `ENOTDIR` and rethrowing other errors. */
+export async function readdirOrEmpty(dirPath: string): Promise<string[]> {
   try {
     return await readdir(dirPath)
-  } catch {
-    return []
+  } catch (error) {
+    if (isNotFoundError(error)) return []
+    throw error
   }
 }
 
-/** Return `true` when `targetPath` exists and resolves to a directory. */
+/** Return `true` when `targetPath` exists and resolves to a directory, `false` on `ENOENT`/`ENOTDIR`. */
 export async function isDirectory(targetPath: string): Promise<boolean> {
-  try {
-    const info = await stat(targetPath)
-    return info.isDirectory()
-  } catch {
-    return false
-  }
+  const info = await statOrNull(targetPath)
+  return info?.isDirectory() ?? false
 }
 
-/** Read a UTF-8 text file, returning `null` when missing or unreadable. */
-export async function safeReadText(filePath: string): Promise<string | null> {
+/** Read a UTF-8 text file, returning `null` only on `ENOENT` or `ENOTDIR` and rethrowing other errors. */
+export async function readTextOrNull(filePath: string): Promise<string | null> {
   try {
     return await readFile(filePath, 'utf8')
-  } catch {
-    return null
+  } catch (error) {
+    if (isNotFoundError(error)) return null
+    throw error
   }
+}
+
+// Helpers ---------------------------------------------------------------------
+function isNotFoundError(error: unknown): boolean {
+  return hasErrorCode(error, 'ENOENT') || hasErrorCode(error, 'ENOTDIR')
 }

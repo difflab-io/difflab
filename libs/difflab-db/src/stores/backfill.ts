@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
-import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDirectory, safeReaddir, safeReadText } from 'utils/fsx'
+import { isDirectory, readdirOrEmpty, readTextOrNull, statOrNull } from 'utils/fsx'
 import type { DifflabDb } from '../db.js'
 import { LOCAL_ORGANIZATION_ID } from '../schema/common.js'
 import { FlowRunModel } from '../schema/metrics.js'
@@ -210,7 +209,7 @@ export async function backfillLocalFlowRuns(
   db: DifflabDb,
   workspacesDir: string,
 ): Promise<LocalFlowBackfillResult> {
-  const workspaceDirs = await safeReaddir(workspacesDir)
+  const workspaceDirs = await readdirOrEmpty(workspacesDir)
   if (workspaceDirs.length === 0) {
     return { scanned: 0, inserted: 0, skipped: 0 }
   }
@@ -228,19 +227,19 @@ export async function backfillLocalFlowRuns(
     const wsRecord = wsByKey.get(wsKey)
     const remoteBySlug = new Map((wsRecord?.gitRemotes ?? []).map((r) => [r.slug, r.id]))
 
-    const repoDirs = await safeReaddir(wsPath)
+    const repoDirs = await readdirOrEmpty(wsPath)
     for (const repoSlug of repoDirs) {
       const flowsPath = join(wsPath, repoSlug, 'flows')
       if (!(await isDirectory(flowsPath))) continue
 
-      const runSlugs = await safeReaddir(flowsPath)
+      const runSlugs = await readdirOrEmpty(flowsPath)
       for (const slug of runSlugs) {
         const flowMdPath = join(flowsPath, slug, 'FLOW.md')
-        const flowMd = await safeReadText(flowMdPath)
+        const flowMd = await readTextOrNull(flowMdPath)
         if (!flowMd) continue
 
-        const logsTxt = await safeReadText(join(flowsPath, slug, 'logs.txt'))
-        const fileStat = await stat(flowMdPath).catch(() => null)
+        const logsTxt = await readTextOrNull(join(flowsPath, slug, 'logs.txt'))
+        const fileStat = await statOrNull(flowMdPath)
         runs.push(
           parseFlowArtifactToRunInput({
             workspaceKey: wsKey,

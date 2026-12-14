@@ -6,9 +6,10 @@ import {
   ensurePathDirsExist,
   isDirectory,
   patchJsonToFile,
+  readdirOrEmpty,
   readJsonFile,
-  safeReaddir,
-  safeReadText,
+  readTextOrNull,
+  statOrNull,
 } from './fsx.js'
 
 // Tests -----------------------------------------------------------------------
@@ -140,8 +141,8 @@ describe('JSON file utilities', () => {
   })
 })
 
-describe('safe filesystem read helpers', () => {
-  test('returns entries, directory checks, and text or fallbacks when missing', async () => {
+describe('optional filesystem read helpers', () => {
+  test('returns entries, stats, directory checks, and text or empty/null on ENOENT', async () => {
     const home = await mkdtemp(join(tmpdir(), 'difflab-fsx-'))
     try {
       // Arrange
@@ -154,10 +155,21 @@ describe('safe filesystem read helpers', () => {
       expect(await isDirectory(subDir)).toBe(true)
       expect(await isDirectory(file)).toBe(false)
       expect(await isDirectory(join(home, 'missing'))).toBe(false)
-      expect(await safeReaddir(subDir)).toEqual(['hello.txt'])
-      expect(await safeReaddir(join(home, 'missing'))).toEqual([])
-      expect(await safeReadText(file)).toBe('hello world')
-      expect(await safeReadText(join(home, 'missing.txt'))).toBeNull()
+      expect(await statOrNull(file)).not.toBeNull()
+      expect(await statOrNull(join(home, 'missing'))).toBeNull()
+      expect(await readdirOrEmpty(subDir)).toEqual(['hello.txt'])
+      expect(await readdirOrEmpty(join(home, 'missing'))).toEqual([])
+      expect(await readTextOrNull(file)).toBe('hello world')
+      expect(await readTextOrNull(join(home, 'missing.txt'))).toBeNull()
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  test('rethrows unexpected errors such as reading a directory as text', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'difflab-fsx-'))
+    try {
+      await expect(readTextOrNull(home)).rejects.toThrow()
     } finally {
       await rm(home, { recursive: true, force: true })
     }
