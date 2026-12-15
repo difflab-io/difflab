@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Kysely, Transaction } from 'kysely'
-import { toUtcYearStart } from 'utils/datex'
+import { toUtcMonthStart, toUtcWeekStart, toUtcYearStart } from 'utils/datex'
 import {
   AttributionModel,
   type AttributionOverrideInput,
@@ -333,10 +333,29 @@ export class PostgresMetricsStore implements MetricsStore {
     return row ?? null
   }
 
+  /** Return the earliest recorded `flow_runs.started_at` timestamp for an organization, if any. */
+  async getEarliestFlowRunStartedAt(organizationId: string): Promise<string | null> {
+    const row = await this.db
+      .selectFrom('flow_runs')
+      .select('startedAt')
+      .where('organizationId', '=', organizationId)
+      .where('status', '!=', 'running')
+      .orderBy('startedAt', 'asc')
+      .limit(1)
+      .executeTakeFirst()
+    return row?.startedAt ?? null
+  }
+
   /** Query scoped rollups (`week`, `month`, or `year` summed from 12 `month` rows) and per-flow summaries. */
   async queryMetrics(query: MetricsQuery): Promise<MetricsQueryResult> {
     const storedGranularity: StoredRollupGranularity =
       query.granularity === 'week' ? 'week' : 'month'
+    const fromDate = query.from.slice(0, 10)
+    const toDate = query.to.slice(0, 10)
+    const fromBucketStart =
+      storedGranularity === 'week'
+        ? toUtcWeekStart(`${fromDate}T00:00:00.000Z`)
+        : toUtcMonthStart(`${fromDate}T00:00:00.000Z`)
 
     const targetScopeKey = MetricsRollupModel.buildScopeKey({
       workspaceId: query.workspaceId ?? null,
@@ -352,8 +371,8 @@ export class PostgresMetricsStore implements MetricsStore {
       .where('organizationId', '=', query.organizationId)
       .where('scopeKey', '=', targetScopeKey)
       .where('granularity', '=', storedGranularity)
-      .where('bucketStart', '>=', query.from.slice(0, 10))
-      .where('bucketStart', '<=', query.to.slice(0, 10))
+      .where('bucketStart', '>=', fromBucketStart)
+      .where('bucketStart', '<=', toDate)
       .orderBy('bucketStart', 'asc')
       .execute()
 
@@ -378,8 +397,8 @@ export class PostgresMetricsStore implements MetricsStore {
       .select(['flowName', 'countersJson'])
       .where('organizationId', '=', query.organizationId)
       .where('granularity', '=', storedGranularity)
-      .where('bucketStart', '>=', query.from.slice(0, 10))
-      .where('bucketStart', '<=', query.to.slice(0, 10))
+      .where('bucketStart', '>=', fromBucketStart)
+      .where('bucketStart', '<=', toDate)
       .where('flowName', 'is not', null)
       .where('executorType', '=', query.executorType ?? 'all')
 

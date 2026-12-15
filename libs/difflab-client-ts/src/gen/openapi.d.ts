@@ -4010,6 +4010,8 @@ export interface operations {
     getMetrics: {
         parameters: {
             query?: {
+                owner?: string;
+                organizationId?: string;
                 workspaceKey?: string;
                 repoFilter?: string;
                 userId?: string;
@@ -4397,6 +4399,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    owner?: string;
+                    organizationId?: string;
                     /** @enum {string} */
                     ownerType?: "user" | "team";
                     ownerUserId?: string | null;

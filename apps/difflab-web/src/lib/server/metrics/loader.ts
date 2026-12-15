@@ -86,6 +86,7 @@ export function redirectMetricsIndexToSubroute(url: URL): never {
 /** Query scoped metrics for a SvelteKit metrics layout loader, returning `null` on missing session or query failure. */
 export async function loadScopedMetricsPayload(input: {
   session: AuthenticatedSession | null
+  organizationId?: string
   owner: string
   workspaceKey?: string | null
   params: MetricsRouteParams
@@ -94,7 +95,7 @@ export async function loadScopedMetricsPayload(input: {
   harness: string | null
   model: string | null
 }> {
-  const { session, owner, workspaceKey = null, params } = input
+  const { session, organizationId, owner, workspaceKey = null, params } = input
   if (!session) {
     return { metrics: null, harness: params.harness, model: params.model }
   }
@@ -102,6 +103,8 @@ export async function loadScopedMetricsPayload(input: {
   try {
     const service = new MetricsService()
     const metrics = await service.queryMetrics(session, {
+      organizationId,
+      owner,
       workspaceKey: workspaceKey ?? undefined,
       repoFilter: params.repoFilter ?? undefined,
       ownerType: params.ownerType ?? undefined,

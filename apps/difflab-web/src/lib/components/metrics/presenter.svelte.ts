@@ -622,6 +622,7 @@ export class MetricsAnalyticsPresenter {
   buildAggregateCsvHref(): string {
     const s = this.source
     const params = new URLSearchParams()
+    if (s.owner && s.owner !== 'local') params.set('owner', s.owner)
     if (s.workspaceKey) params.set('workspaceKey', s.workspaceKey)
     if (s.repoFilter) params.set('repoFilter', s.repoFilter)
     if (s.ownerType) params.set('ownerType', s.ownerType)

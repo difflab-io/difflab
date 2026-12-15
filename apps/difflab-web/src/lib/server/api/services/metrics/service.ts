@@ -60,6 +60,7 @@ export class MetricsNotFoundError extends Error {
 
 /** Query parameters accepted by `MetricsService.queryMetrics`. */
 export type MetricsServiceQuery = {
+  owner?: string
   organizationId?: string
   workspaceKey?: string
   repoFilter?: string
@@ -104,7 +105,10 @@ export class MetricsService {
   ): Promise<MetricsApiPayload> {
     const db = await this.getDb()
     const store = this.overrides?.store ?? db.metrics
-    const organizationId = query.organizationId ?? session.organizationId
+    const organizationId = await this.resolveOrganizationId(db, session, {
+      organizationId: query.organizationId,
+      owner: query.owner,
+    })
 
     if (session.via !== 'loopback') {
       if (!session.userId) {
@@ -113,23 +117,6 @@ export class MetricsService {
       const role = await db.organizations.getMemberRole(organizationId, session.userId)
       if (!role) {
         throw new MetricsForbiddenError('Not a member of this organization')
-      }
-    }
-
-    let orgCreatedAt = '2026-01-01T00:00:00.000Z'
-    if (session.via !== 'loopback') {
-      const org = await db.organizations.getOrganizationById(organizationId)
-      if (org) orgCreatedAt = org.createdAt
-    } else if (db.sqliteMetrics) {
-      const earliest = await db.sqliteMetrics.queryMetrics({
-        organizationId,
-        granularity: 'year',
-        from: '2020-01-01',
-        to: new Date().toISOString().slice(0, 10),
-      })
-      const oldestRun = earliest.recentRuns.at(-1)
-      if (oldestRun?.startedAt) {
-        orgCreatedAt = oldestRun.startedAt
       }
     }
 
@@ -161,9 +148,6 @@ export class MetricsService {
       }
     }
 
-    const from = query.from ?? orgCreatedAt.slice(0, 10)
-    const to = query.to ?? new Date().toISOString().slice(0, 10)
-
     if (!this.overrides?.store) {
       if (session.via === 'loopback') {
         await backfillLocalFlowRuns(db, getWebRuntime().config.paths.workspaces)
@@ -172,6 +156,21 @@ export class MetricsService {
         await this.backfillFromCloudArtifacts(db, storage, organizationId)
       }
     }
+
+    let orgCreatedAt = '2026-01-01T00:00:00.000Z'
+    if (session.via !== 'loopback') {
+      const org = await db.organizations.getOrganizationById(organizationId)
+      if (org) orgCreatedAt = org.createdAt
+    }
+    const earliestStartedAt = await store.getEarliestFlowRunStartedAt(organizationId)
+    if (earliestStartedAt) {
+      if (session.via === 'loopback' || earliestStartedAt < orgCreatedAt) {
+        orgCreatedAt = earliestStartedAt
+      }
+    }
+
+    const from = query.from ?? orgCreatedAt.slice(0, 10)
+    const to = query.to ?? new Date().toISOString().slice(0, 10)
 
     let effectiveUserId: string | null = query.userId ?? null
     if (query.mine) {
@@ -268,11 +267,17 @@ export class MetricsService {
   async overrideAttribution(
     session: AuthenticatedSession,
     flowRunId: string,
-    input: Omit<AttributionOverrideInput, 'overriddenByUserId'>,
+    input: Omit<AttributionOverrideInput, 'overriddenByUserId'> & {
+      organizationId?: string
+      owner?: string
+    },
   ): Promise<FlowRun> {
     const db = await this.getDb()
     const store = this.overrides?.store ?? db.metrics
-    const organizationId = session.organizationId
+    const organizationId = await this.resolveOrganizationId(db, session, {
+      organizationId: input.organizationId,
+      owner: input.owner,
+    })
 
     if (session.via !== 'loopback') {
       if (!session.userId) {
@@ -287,7 +292,13 @@ export class MetricsService {
     }
 
     const updated = await store.overrideAttribution(organizationId, flowRunId, {
-      ...input,
+      ownerType: input.ownerType,
+      ownerUserId: input.ownerUserId,
+      ownerTeamId: input.ownerTeamId,
+      attributedUserId: input.attributedUserId,
+      humanContribution: input.humanContribution,
+      dismissedDefect: input.dismissedDefect,
+      reason: input.reason,
       overriddenByUserId: session.userId ?? 'local',
     })
     if (!updated) {
@@ -474,6 +485,38 @@ export class MetricsService {
       },
       minutesPer100Loc: this.overrides?.formula?.minutesPer100Loc ?? 5,
     }
+  }
+
+  private async resolveOrganizationId(
+    db: DifflabDb,
+    session: AuthenticatedSession,
+    scope?: { organizationId?: string; owner?: string },
+  ): Promise<string> {
+    if (session.via === 'loopback') {
+      return scope?.organizationId ?? session.organizationId
+    }
+    const explicitRef = scope?.organizationId?.trim() || scope?.owner?.trim()
+    if (explicitRef) {
+      const org =
+        (await db.organizations.getOrganizationById(explicitRef)) ??
+        (await db.organizations.getOrganizationBySlug(explicitRef))
+      if (!org) {
+        throw new MetricsForbiddenError('Not a member of this organization')
+      }
+      return org.id
+    }
+    if (session.organizationId && session.organizationId !== 'default') {
+      return session.organizationId
+    }
+    if (session.via === 'session' && session.userId) {
+      const orgs = await db.organizations.listOrganizationsForUser(session.userId)
+      const primary = orgs.find((o) => o.kind === 'personal') ?? orgs[0]
+      if (!primary) {
+        throw new MetricsForbiddenError('Not a member of this organization')
+      }
+      return primary.id
+    }
+    return session.organizationId
   }
 
   private async getDb(): Promise<DifflabDb> {

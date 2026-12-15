@@ -20,6 +20,7 @@ export interface MetricsStore {
     input: AttributionOverrideInput,
   ): Promise<FlowRun | null>
   getFlowRunById(organizationId: string, flowRunId: string): Promise<FlowRun | null>
+  getEarliestFlowRunStartedAt(organizationId: string): Promise<string | null>
   queryMetrics(query: MetricsQuery): Promise<MetricsQueryResult>
   rebuildRollupsForRange(organizationId: string, from: string, to: string): Promise<void>
 }

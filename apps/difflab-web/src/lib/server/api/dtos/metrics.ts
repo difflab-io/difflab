@@ -54,6 +54,8 @@ export const flowRunSyncInputSchema = z.object({
 
 /** Query string schema for unified `GET /api/metrics`. */
 export const metricsQueryParamsSchema = z.object({
+  owner: z.string().min(1).optional(),
+  organizationId: z.string().min(1).optional(),
   workspaceKey: z.string().min(1).optional(),
   repoFilter: z.string().min(1).optional(),
   userId: z.string().min(1).optional(),
@@ -131,6 +133,8 @@ export const metricsResponseSchema = z.object({
 
 /** Request DTO for `PATCH /api/metrics/:flowRunId` (admin attribution override or defect dismissal). */
 export const patchMetricsAttributionRequestSchema = z.object({
+  owner: z.string().min(1).optional(),
+  organizationId: z.string().min(1).optional(),
   ownerType: ownerTypeSchema.optional(),
   ownerUserId: z.string().min(1).nullable().optional(),
   ownerTeamId: z.string().min(1).nullable().optional(),

@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb } from 'difflab-db'
-import { createE2EContext } from '../common/test-harness.js'
+import { signInWithMockOidc, startMockOidcServer } from '../common/mock-oidc.js'
+import { createE2EContext, reserveFreePort } from '../common/test-harness.js'
 
 // Setup -----------------------------------------------------------------------
 const TOKEN = 'metrics-attribution-e2e-token'
@@ -430,10 +431,259 @@ describe('given a cloud Difflab server with an organization workspace and two me
   })
 })
 
+describe('given a cloud OIDC Difflab server navigated with only a browser session cookie', () => {
+  let ctx: Awaited<ReturnType<typeof createE2EContext>>
+  let idp: Awaited<ReturnType<typeof startMockOidcServer>>
+  let apiUrl = ''
+  let sessionCookie = ''
+  let orgId = ''
+  let currentMonthBucket = ''
+  let earliestRunDate = ''
+  let midMonthFrom = ''
+  let midMonthTo = ''
+  const handle = 'sid'
+
+  beforeAll(async () => {
+    ctx = await createE2EContext('web', 'metrics-attribution', 'cloud-oidc-browser-metrics')
+    const pgServer = await ctx.startPostgres()
+    const s3 = await ctx.startS3Emulator()
+    await ctx.runApiMigrate({ DATABASE_URL: pgServer.connectionString })
+    idp = await startMockOidcServer()
+    const port = await reserveFreePort()
+    const origin = `http://127.0.0.1:${port}`
+    const server = await ctx.startApiServer({
+      mode: 'cloud',
+      port,
+      env: {
+        DATABASE_URL: pgServer.connectionString,
+        DIFFLAB_AUTH_PROVIDER: 'oidc',
+        OIDC_ISSUER_URL: idp.issuerUrl,
+        OIDC_CLIENT_ID: 'difflab-web',
+        OIDC_CLIENT_SECRET: 'oidc-metrics-e2e-secret',
+        SESSION_SECRET: 'e2e-metrics-session-secret-at-least-32-bytes',
+        DIFFLAB_SITE_URL: origin,
+        ORIGIN: origin,
+        DIFFLAB_STORAGE_PROVIDER: 's3',
+        DIFFLAB_STORAGE_BUCKET: s3.bucket,
+        DIFFLAB_STORAGE_REGION: s3.region,
+        DIFFLAB_STORAGE_ENDPOINT: s3.endpoint,
+        DIFFLAB_STORAGE_ACCESS_KEY_ID: s3.accessKeyId,
+        DIFFLAB_STORAGE_SECRET_ACCESS_KEY: s3.secretAccessKey,
+        DIFFLAB_STORAGE_FORCE_PATH_STYLE: 'true',
+      },
+    })
+    apiUrl = server.apiUrl
+
+    // Sign in via real OIDC PKCE flow to obtain a browser cookie (organizationId === 'default').
+    sessionCookie = await signInWithMockOidc(apiUrl, idp, {
+      email: 'sid@example.com',
+      name: 'Sid',
+      sub: 'oidc-sid-metrics-sub',
+    })
+    expect(sessionCookie).toContain('better-auth.session_data=')
+
+    // Claim personal handle using only the browser session cookie.
+    const claimRes = await fetch(`${apiUrl}/api/users/me/personal-account`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: sessionCookie },
+      body: JSON.stringify({ handle }),
+    })
+    expect(claimRes.status).toBe(201)
+    const claimBody = (await claimRes.json()) as { organization: { id: string; slug: string } }
+    orgId = claimBody.organization.id
+
+    // Mint a real CLI JWT via /cli/login so we can create a workspace and sync historical runs.
+    const cliLoginRes = await fetch(
+      `${apiUrl}/cli/login?callback=${encodeURIComponent('http://127.0.0.1:45679/callback')}&state=oidc-metrics-state`,
+      { redirect: 'manual', headers: { cookie: sessionCookie } },
+    )
+    expect(cliLoginRes.status).toBe(302)
+    const cliToken = new URL(cliLoginRes.headers.get('location') ?? '').searchParams.get('token')
+    expect(cliToken).toBeTruthy()
+    const cliHeaders = {
+      authorization: `Bearer ${cliToken}`,
+      'x-difflab-org': orgId,
+      'content-type': 'application/json',
+    }
+
+    const wsRes = await fetch(`${apiUrl}/api/workspaces`, {
+      method: 'POST',
+      headers: cliHeaders,
+      body: JSON.stringify({
+        key: 'DIFF',
+        name: 'Difflab Workspace',
+        repositoryUrls: ['https://github.com/difflab-io/difflab'],
+      }),
+    })
+    expect(wsRes.status).toBe(201)
+
+    // Sync historical runs spanning two prior months + current month (all within current UTC year).
+    const now = new Date()
+    const year = now.getUTCFullYear()
+    const month = now.getUTCMonth()
+    const curMonthStr = String(month + 1).padStart(2, '0')
+    const prevMonth1Str = String((month >= 2 ? month - 2 : 0) + 1).padStart(2, '0')
+    const prevMonth2Str = String((month >= 2 ? month - 1 : 0) + 1).padStart(2, '0')
+    currentMonthBucket = `${year}-${curMonthStr}-01`
+    earliestRunDate = `${year}-${prevMonth1Str}-05T10:00:00.000Z`
+    const secondRunDate = `${year}-${prevMonth2Str}-12T10:00:00.000Z`
+    const currentMonthRunDate = `${year}-${curMonthStr}-01T12:00:00.000Z`
+    midMonthFrom = `${year}-${curMonthStr}-15`
+    midMonthTo = `${year}-${curMonthStr}-28`
+
+    const syncRes = await fetch(`${apiUrl}/api/workspaces/DIFF/sync/commit`, {
+      method: 'POST',
+      headers: cliHeaders,
+      body: JSON.stringify({
+        repoSlug: REPO_SLUG,
+        artifacts: [],
+        flowRuns: [
+          {
+            id: 'dddddddd-dddd-4ddd-8ddd-dddddddddd01',
+            flowName: 'autospec',
+            status: 'succeeded',
+            executorType: 'human',
+            ownerType: 'user',
+            branchName: 'feature/oidc-historical-1',
+            durationMs: 30_000,
+            tokensInput: 5_000,
+            tokensOutput: 1_500,
+            costUsdMicros: 50_000,
+            startedAt: earliestRunDate,
+            endedAt: `${year}-${prevMonth1Str}-05T10:00:30.000Z`,
+          },
+          {
+            id: 'dddddddd-dddd-4ddd-8ddd-dddddddddd02',
+            flowName: 'autocode',
+            status: 'succeeded',
+            executorType: 'human',
+            ownerType: 'user',
+            branchName: 'feature/oidc-historical-2',
+            durationMs: 45_000,
+            tokensInput: 8_000,
+            tokensOutput: 2_000,
+            costUsdMicros: 90_000,
+            startedAt: secondRunDate,
+            endedAt: `${year}-${prevMonth2Str}-12T10:00:45.000Z`,
+          },
+          {
+            id: 'dddddddd-dddd-4ddd-8ddd-dddddddddd03',
+            flowName: 'autospec',
+            status: 'succeeded',
+            executorType: 'human',
+            ownerType: 'user',
+            branchName: 'feature/oidc-current-month',
+            durationMs: 25_000,
+            tokensInput: 4_000,
+            tokensOutput: 1_000,
+            costUsdMicros: 40_000,
+            startedAt: currentMonthRunDate,
+            endedAt: `${year}-${curMonthStr}-01T12:00:25.000Z`,
+          },
+        ],
+      }),
+    })
+    expect(syncRes.status).toBe(200)
+  }, 60_000)
+
+  it('then /<handle>/metrics/analytics renders real metrics and its CSV export href succeeds using only the browser cookie', async () => {
+    const pageRes = await fetch(`${apiUrl}/${handle}/metrics/analytics`, {
+      headers: { cookie: sessionCookie },
+    })
+    expect(pageRes.status).toBe(200)
+    const html = await pageRes.text()
+    expect(html).not.toContain('No metrics available for this scope.')
+
+    const csvHrefMatch = html.match(/href="(\/api\/metrics\?[^"]*format=csv[^"]*)"/)
+    expect(csvHrefMatch).toBeTruthy()
+    const csvHref = csvHrefMatch![1]!.replaceAll('&amp;', '&')
+    expect(csvHref).toContain(`owner=${handle}`)
+
+    const csvRes = await fetch(`${apiUrl}${csvHref}`, {
+      headers: { cookie: sessionCookie },
+    })
+    expect(csvRes.status).toBe(200)
+    expect(csvRes.headers.get('content-type')).toContain('text/csv')
+    const csvText = await csvRes.text()
+    const lines = csvText.trim().split('\n')
+    expect(lines[0]).toContain('bucket_start,runs,')
+    expect(lines.length).toBeGreaterThanOrEqual(2)
+    expect(csvText).toContain(currentMonthBucket)
+  })
+
+  it('then /<handle>/metrics/data renders synced flow runs using only the browser cookie', async () => {
+    const pageRes = await fetch(`${apiUrl}/${handle}/metrics/data`, {
+      headers: { cookie: sessionCookie },
+    })
+    expect(pageRes.status).toBe(200)
+    const html = await pageRes.text()
+    expect(html).not.toContain('No metrics available for this scope.')
+    expect(html).toContain('feature/oidc-current-month')
+  })
+
+  it('then /<handle>/<ws>/metrics/analytics renders workspace metrics and CSV export using only the browser cookie', async () => {
+    const pageRes = await fetch(`${apiUrl}/${handle}/DIFF/metrics/analytics`, {
+      headers: { cookie: sessionCookie },
+    })
+    expect(pageRes.status).toBe(200)
+    const html = await pageRes.text()
+    expect(html).not.toContain('No metrics available for this scope.')
+
+    const csvHrefMatch = html.match(/href="(\/api\/metrics\?[^"]*format=csv[^"]*)"/)
+    expect(csvHrefMatch).toBeTruthy()
+    const csvHref = csvHrefMatch![1]!.replaceAll('&amp;', '&')
+    expect(csvHref).toContain(`owner=${handle}`)
+    expect(csvHref).toContain('workspaceKey=DIFF')
+
+    const csvRes = await fetch(`${apiUrl}${csvHref}`, {
+      headers: { cookie: sessionCookie },
+    })
+    expect(csvRes.status).toBe(200)
+    const csvText = await csvRes.text()
+    expect(csvText).toContain('bucket_start,runs,')
+    expect(csvText).toContain(currentMonthBucket)
+  })
+
+  it('then GET /api/metrics?granularity=month without from/to and mid-month from both include historical and current-month buckets', async () => {
+    // Default range (no from/to, no x-difflab-org, cookie only): clamps orgCreatedAt to earliest synced run.
+    const defaultRes = await fetch(`${apiUrl}/api/metrics?granularity=month`, {
+      headers: { cookie: sessionCookie },
+    })
+    expect(defaultRes.status).toBe(200)
+    const defaultData = (await defaultRes.json()) as MetricsResponse
+    expect(defaultData.scope.organizationId).toBe(orgId)
+    expect(defaultData.orgCreatedAt <= earliestRunDate).toBe(true)
+    expect(defaultData.totals.runs).toBe(3)
+    expect(defaultData.buckets.map((b) => b.bucketStart)).toContain(currentMonthBucket)
+
+    // Explicit mid-month from (day 15): aligns bucketStart lower bound to month start so current month is included.
+    const midMonthRes = await fetch(
+      `${apiUrl}/api/metrics?granularity=month&owner=${handle}&from=${midMonthFrom}&to=${midMonthTo}`,
+      { headers: { cookie: sessionCookie } },
+    )
+    expect(midMonthRes.status).toBe(200)
+    const midMonthData = (await midMonthRes.json()) as MetricsResponse
+    expect(midMonthData.totals.runs).toBe(1)
+    expect(midMonthData.buckets.map((b) => b.bucketStart)).toEqual([currentMonthBucket])
+
+    // Non-member / unknown org owner still rejected with 403.
+    const forbiddenRes = await fetch(`${apiUrl}/api/metrics?granularity=month&owner=not-my-org`, {
+      headers: { cookie: sessionCookie },
+    })
+    expect(forbiddenRes.status).toBe(403)
+  })
+
+  afterAll(async () => {
+    idp?.stop()
+    await ctx?.cleanup()
+  })
+})
+
 // Helpers ---------------------------------------------------------------------
 type MetricsE2EEnv = Awaited<ReturnType<typeof bootMetricsEnv>>
 
 type MetricsResponse = {
+  orgCreatedAt: string
   scope: {
     organizationId: string
     workspaceKey: string | null
@@ -445,6 +695,9 @@ type MetricsResponse = {
   }
   availableHarnesses: string[]
   availableModels: string[]
+  buckets: Array<{
+    bucketStart: string
+  }>
   totals: {
     runs: number
     succeeded: number

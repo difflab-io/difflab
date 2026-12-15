@@ -385,6 +385,18 @@ export class SqliteMetricsStore implements MetricsStore {
     return row ?? null
   }
 
+  /** Return the earliest recorded local `flow_runs.started_at` timestamp, if any. */
+  async getEarliestFlowRunStartedAt(): Promise<string | null> {
+    const row = await this.db
+      .selectFrom('flow_runs')
+      .select('startedAt')
+      .where('status', '!=', 'running')
+      .orderBy('startedAt', 'asc')
+      .limit(1)
+      .executeTakeFirst()
+    return row?.startedAt ?? null
+  }
+
   /** Reduce user-scoped local `flow_runs` in memory using the shared TypeScript reducer. */
   async queryMetrics(query: MetricsQuery): Promise<MetricsQueryResult> {
     let q = this.db

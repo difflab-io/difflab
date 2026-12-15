@@ -13,6 +13,7 @@ export const load: LayoutServerLoad = async ({ params, locals, url }) => {
   const routeParams = parseMetricsRouteParams(url, { allowWorkspaceSlice: false })
   const loaded = await loadScopedMetricsPayload({
     session: locals.session,
+    organizationId: resolved.organizationId,
     owner: params.owner,
     workspaceKey,
     params: routeParams,

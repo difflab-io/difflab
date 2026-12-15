@@ -1,8 +1,6 @@
-import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { createDifflabClient, DifflabApiError } from 'difflab-client-ts'
-import { exportJWK, generateKeyPair, SignJWT } from 'jose'
-import { extractCookiePair } from 'utils/netx'
+import { signInWithMockOidc, startMockOidcServer } from '../common/mock-oidc.js'
 import {
   createE2EContext,
   isTcpPortListening,
@@ -238,6 +236,7 @@ describe('when authenticating and scoping project API requests', () => {
       const pgServer = await ctx.startPostgres()
       await ctx.runApiMigrate({ DATABASE_URL: pgServer.connectionString })
       const idp = await startMockOidcServer()
+      extraCleanups.push(() => idp.stop())
       const port = await reserveFreePort()
       const origin = `http://127.0.0.1:${port}`
       const server = await ctx.startApiServer({
@@ -256,36 +255,11 @@ describe('when authenticating and scoping project API requests', () => {
       })
 
       // Act 1: complete real PKCE sign-in to obtain a Better Auth session cookie for a brand-new user
-      const startRes = await fetch(`${server.apiUrl}/api/auth/sign-in/social`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          origin: server.apiUrl,
-        },
-        body: JSON.stringify({ provider: 'oidc', callbackURL: '/', disableRedirect: true }),
-      })
-      expect(startRes.status).toBe(200)
-      const startPayload = (await startRes.json()) as { url: string }
-      const authorizeUrl = new URL(startPayload.url)
-      const txCookies = startRes.headers.getSetCookie().map(extractCookiePair).join('; ')
-
-      const code = idp.issueCode({
-        nonce: authorizeUrl.searchParams.get('nonce')!,
-        codeChallenge: authorizeUrl.searchParams.get('code_challenge')!,
+      const sessionCookie = await signInWithMockOidc(server.apiUrl, idp, {
         email: 'carol@example.com',
         name: 'Carol',
         sub: 'oidc-carol-sub',
       })
-      const oidcCallback = new URL(`${server.apiUrl}/api/auth/callback/oidc`)
-      oidcCallback.searchParams.set('code', code)
-      oidcCallback.searchParams.set('state', authorizeUrl.searchParams.get('state')!)
-
-      const cbRes = await fetch(oidcCallback, {
-        redirect: 'manual',
-        headers: { cookie: txCookies },
-      })
-      expect(cbRes.status).toBe(302)
-      const sessionCookie = cbRes.headers.getSetCookie().map(extractCookiePair).join('; ')
       expect(sessionCookie).toContain('better-auth.session_data=')
 
       // Act 2: hit /cli/login BEFORE claiming a personal handle -> must redirect to onboarding, not mint default org
@@ -358,91 +332,6 @@ afterEach(async () => {
 })
 
 // Helpers ---------------------------------------------------------------------
-async function startMockOidcServer() {
-  const { publicKey, privateKey } = await generateKeyPair('RS256')
-  const jwk = await exportJWK(publicKey)
-  jwk.kid = 'e2e-key-1'
-  jwk.alg = 'RS256'
-  jwk.use = 'sig'
-
-  const issuedCodes = new Map<
-    string,
-    { nonce: string; codeChallenge: string; email: string; name: string; sub: string }
-  >()
-
-  let issuerUrl = ''
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    async fetch(req) {
-      const url = new URL(req.url)
-      if (url.pathname === '/.well-known/openid-configuration') {
-        return Response.json({
-          issuer: issuerUrl,
-          authorization_endpoint: `${issuerUrl}/authorize`,
-          token_endpoint: `${issuerUrl}/token`,
-          jwks_uri: `${issuerUrl}/jwks`,
-          end_session_endpoint: `${issuerUrl}/logout`,
-          response_types_supported: ['code'],
-          subject_types_supported: ['public'],
-          id_token_signing_alg_values_supported: ['RS256'],
-          code_challenge_methods_supported: ['S256'],
-        })
-      }
-      if (url.pathname === '/jwks') {
-        return Response.json({ keys: [jwk] })
-      }
-      if (url.pathname === '/token' && req.method === 'POST') {
-        const body = new URLSearchParams(await req.text())
-        const code = body.get('code') ?? ''
-        const verifier = body.get('code_verifier') ?? ''
-        const record = issuedCodes.get(code)
-        if (!record) return Response.json({ error: 'invalid_grant' }, { status: 400 })
-        const computedChallenge = createHash('sha256').update(verifier).digest('base64url')
-        if (computedChallenge !== record.codeChallenge) {
-          return Response.json({ error: 'invalid_grant' }, { status: 400 })
-        }
-        issuedCodes.delete(code)
-        const idToken = await new SignJWT({
-          sub: record.sub,
-          email: record.email,
-          name: record.name,
-          nonce: record.nonce,
-        })
-          .setProtectedHeader({ alg: 'RS256', kid: 'e2e-key-1' })
-          .setIssuer(issuerUrl)
-          .setAudience('difflab-web')
-          .setIssuedAt()
-          .setExpirationTime('5m')
-          .sign(privateKey)
-        return Response.json({
-          access_token: 'mock-access-token',
-          token_type: 'Bearer',
-          id_token: idToken,
-          expires_in: 300,
-        })
-      }
-      return new Response('Not found', { status: 404 })
-    },
-  })
-  issuerUrl = `http://127.0.0.1:${server.port}`
-  extraCleanups.push(() => server.stop(true))
-
-  return {
-    issuerUrl,
-    issueCode(entry: {
-      nonce: string
-      codeChallenge: string
-      email: string
-      name: string
-      sub: string
-    }): string {
-      const code = `code-${crypto.randomUUID()}`
-      issuedCodes.set(code, entry)
-      return code
-    },
-  }
-}
 async function captureApiError(operation: () => Promise<unknown>): Promise<DifflabApiError> {
   try {
     await operation()
