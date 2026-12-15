@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { DifflabApiError, type DifflabClient } from 'difflab-client-ts'
 import { workspaceKeySchema } from 'difflab-config'
 import { DifflabDb } from 'difflab-db'
-import { lstatOrNull } from 'utils/fsx'
+import { lstatOrNull, statOrNull } from 'utils/fsx'
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 
 // Types -----------------------------------------------------------------------
@@ -93,7 +93,7 @@ export class WorkspaceService {
 
   /** Discover all `<workspaceKey>/<repoSlug>` directories under the local workspaces store. */
   async discoverLocalTargets(): Promise<SyncTarget[]> {
-    const rootStat = await lstatOrNull(this.workspacesRoot)
+    const rootStat = await statOrNull(this.workspacesRoot)
     if (!rootStat?.isDirectory()) return []
 
     const results: SyncTarget[] = []

@@ -10,8 +10,14 @@ import { RepoStoreError } from '../errors.js'
 export async function ensureWorkspaceStoreMigrated(paths: DifflabPaths): Promise<boolean> {
   const legacyStat = await lstatOrNull(paths.legacyProjects)
   const currentStat = await lstatOrNull(paths.workspaces)
-  if (!legacyStat || legacyStat.isSymbolicLink() || !legacyStat.isDirectory() || currentStat) {
+  if (!legacyStat || legacyStat.isSymbolicLink() || !legacyStat.isDirectory()) {
     return false
+  }
+  if (currentStat) {
+    if (!currentStat.isSymbolicLink()) return false
+    const resolvedTarget = resolve(dirname(paths.workspaces), await readlink(paths.workspaces))
+    if (resolvedTarget !== resolve(paths.legacyProjects)) return false
+    await unlink(paths.workspaces)
   }
   await rename(paths.legacyProjects, paths.workspaces)
   try {

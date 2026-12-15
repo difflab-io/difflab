@@ -294,8 +294,23 @@ export class SyncService {
           !run.executorId,
       )
       const defaultBot = needsDefaultBot ? await db.attribution.ensureDefaultBot(org.id) : null
+      const orgMembers = await db.organizations.listMembers(org.id)
+      const validUserIds = new Set<string>(orgMembers.map((m) => m.userId))
+      if (org.ownerUserId) validUserIds.add(org.ownerUserId)
+      const callerExists = validUserIds.has(userId) || Boolean(await db.users.getUserById(userId))
+      if (callerExists) validUserIds.add(userId)
+      const fallbackUserId = callerExists
+        ? userId
+        : (org.ownerUserId ?? orgMembers[0]?.userId ?? null)
+
       const orgTeams = await db.teams.listTeams(org.id)
+      const validTeamIds = new Set<string>(orgTeams.map((t) => t.id))
       const defaultTeamId = orgTeams.find((t) => t.isDefault)?.id ?? orgTeams[0]?.id ?? null
+
+      const resolveValidUserId = (candidate: string | null | undefined): string | null => {
+        if (!candidate || candidate === 'local') return null
+        return validUserIds.has(candidate) ? candidate : null
+      }
 
       const drained = await db.metrics.recordFlowRuns(
         org.id,
@@ -303,25 +318,41 @@ export class SyncService {
           const executorType =
             run.executorType ?? (run.humanContribution === 'autonomous' ? 'bot' : 'human')
           const executorId =
-            run.executorId ?? (executorType === 'bot' ? (defaultBot?.id ?? 'difflab-io') : userId)
+            executorType === 'bot'
+              ? run.executorId && run.executorId !== 'local'
+                ? run.executorId
+                : (defaultBot?.id ?? 'difflab-io')
+              : (resolveValidUserId(run.executorId) ?? fallbackUserId ?? userId)
           const hasSubstantialHumanSteering =
             run.humanContribution === 'co_authored' || run.humanContribution === 'human_led'
-          const explicitOwnerUserId =
+          const rawExplicitOwner =
             run.ownerUserId !== undefined ? run.ownerUserId : run.attributedUserId
+          const normalizedExplicitOwner =
+            rawExplicitOwner === undefined
+              ? undefined
+              : rawExplicitOwner === null
+                ? null
+                : (resolveValidUserId(rawExplicitOwner) ?? fallbackUserId)
 
           let ownerType: 'user' | 'team'
           if (run.ownerType) {
             ownerType = run.ownerType
-          } else if (explicitOwnerUserId !== undefined) {
-            ownerType = explicitOwnerUserId ? 'user' : 'team'
+          } else if (normalizedExplicitOwner !== undefined) {
+            ownerType = normalizedExplicitOwner ? 'user' : 'team'
           } else if (executorType === 'bot') {
             ownerType = hasSubstantialHumanSteering ? 'user' : 'team'
           } else {
             ownerType = run.humanContribution === 'autonomous' ? 'team' : 'user'
           }
 
-          const ownerUserId = ownerType === 'user' ? (explicitOwnerUserId ?? userId) : null
-          const ownerTeamId = ownerType === 'team' ? (run.ownerTeamId ?? defaultTeamId) : null
+          const ownerUserId =
+            ownerType === 'user' ? (normalizedExplicitOwner ?? fallbackUserId) : null
+          const ownerTeamId =
+            ownerType === 'team'
+              ? run.ownerTeamId && run.ownerTeamId !== 'team' && validTeamIds.has(run.ownerTeamId)
+                ? run.ownerTeamId
+                : defaultTeamId
+              : null
 
           return {
             ...run,

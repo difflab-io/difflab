@@ -445,11 +445,13 @@ export class ArtifactSyncService {
         ? unsyncedFlowRuns.map((run) => ({
             id: run.id,
             executorType: run.executorType,
-            executorId: run.executorId,
+            ...(run.executorId && !(run.executorType === 'human' && run.executorId === 'local')
+              ? { executorId: run.executorId }
+              : {}),
             ownerType: run.ownerType,
-            ownerUserId: run.ownerUserId,
-            ownerTeamId: run.ownerTeamId,
-            attributedUserId: run.attributedUserId,
+            ...(run.ownerUserId !== 'local' ? { ownerUserId: run.ownerUserId } : {}),
+            ...(run.ownerTeamId !== 'team' ? { ownerTeamId: run.ownerTeamId } : {}),
+            ...(run.attributedUserId !== 'local' ? { attributedUserId: run.attributedUserId } : {}),
             externalAuthorRef: run.externalAuthorRef,
             humanContribution: run.humanContribution,
             attributionJson: AttributionModel.parseJson(run.attributionJson) as Record<

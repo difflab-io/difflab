@@ -3,6 +3,7 @@ import { validateWorkspaceKey } from 'difflab-config'
 import type { ILogLayer } from 'utils/logx'
 import { createCliContext, type CliContext } from '../context.js'
 import { DifflabError } from '../errors.js'
+import { ensureWorkspaceStoreMigrated } from '../workspaces/repo-store.js'
 
 // Types -----------------------------------------------------------------------
 /** Options for `runDifflabSync`. */
@@ -53,6 +54,10 @@ export async function runDifflabSync(options: SyncCommandOptions): Promise<void>
     throw new DifflabError(
       'Organization handle or ID is required for remote sync. Run `difflab login`, pass --org <handle>, or set DIFFLAB_ORG.',
     )
+  }
+
+  if (!options.dryRun) {
+    await ensureWorkspaceStoreMigrated(ctx.config.paths)
   }
 
   const result = await ctx.sync.syncAll({

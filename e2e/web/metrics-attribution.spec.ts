@@ -1,5 +1,6 @@
-import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { lstat, mkdir, mkdtemp, readlink, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb } from 'difflab-db'
 import { createE2EContext } from '../common/test-harness.js'
@@ -9,6 +10,7 @@ const TOKEN = 'metrics-attribution-e2e-token'
 const REPO_SLUG = 'github.com--difflab-io--difflab'
 const AUTONOMOUS_RUN_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const PLANNED_RUN_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+const LOCAL_SENTINEL_RUN_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 
 // Tests -----------------------------------------------------------------------
 describe('given a cloud Difflab server with an organization workspace and two members (Alice owner, Bob member)', () => {
@@ -34,8 +36,7 @@ describe('given a cloud Difflab server with an organization workspace and two me
               id: AUTONOMOUS_RUN_ID,
               flowName: 'autospec',
               status: 'succeeded',
-              executionEnvironment: 'remote_sandbox',
-              triggerSource: 'webhook',
+              executorType: 'bot',
               humanContribution: 'autonomous',
               attributionJson: {
                 contributors: [{ type: 'bot', roles: ['author', 'implementer'], share: 1.0 }],
@@ -133,8 +134,7 @@ describe('given a cloud Difflab server with an organization workspace and two me
               id: PLANNED_RUN_ID,
               flowName: 'autospec',
               status: 'succeeded',
-              executionEnvironment: 'remote_sandbox',
-              triggerSource: 'cli',
+              executorType: 'bot',
               humanContribution: 'co_authored',
               attributionJson: {
                 contributors: [
@@ -297,6 +297,131 @@ describe('given a cloud Difflab server with an organization workspace and two me
       const teamData = (await teamRes.json()) as MetricsResponse
       expect(teamData.totals.runs).toBe(0)
     })
+  })
+
+  describe('when syncing local-backfilled runs carrying sentinel local user IDs to cloud Postgres', () => {
+    it('then POST /api/workspaces/:key/sync/commit normalizes sentinel local IDs to the authenticated user without FK violations', async () => {
+      const res = await fetch(`${env.server.apiUrl}/api/workspaces/DIFF/sync/commit`, {
+        method: 'POST',
+        headers: authHeaders(env.org.id, env.alice.id),
+        body: JSON.stringify({
+          repoSlug: REPO_SLUG,
+          artifacts: [],
+          flowRuns: [
+            {
+              id: LOCAL_SENTINEL_RUN_ID,
+              flowName: 'autospec',
+              status: 'succeeded',
+              executorType: 'human',
+              executorId: 'local',
+              ownerType: 'user',
+              ownerUserId: 'local',
+              attributedUserId: 'local',
+              branchName: 'feature/local-sentinel',
+              durationMs: 18_000,
+              startedAt: '2026-07-05T10:00:00.000Z',
+              endedAt: '2026-07-05T10:00:18.000Z',
+            },
+          ],
+        }),
+      })
+      expect(res.status).toBe(200)
+      const body = (await res.json()) as { acceptedFlowRunIds: string[] }
+      expect(body.acceptedFlowRunIds).toEqual([LOCAL_SENTINEL_RUN_ID])
+
+      const metricsRes = await fetch(
+        `${env.server.apiUrl}/api/metrics?workspaceKey=DIFF&mine=true&granularity=month&from=2026-07-01&to=2026-07-31`,
+        { headers: authHeaders(env.org.id, env.alice.id) },
+      )
+      expect(metricsRes.status).toBe(200)
+      const metricsData = (await metricsRes.json()) as MetricsResponse
+      const synced = metricsData.recentRuns.find((r) => r.id === LOCAL_SENTINEL_RUN_ID)
+      expect(synced).toBeDefined()
+      expect(synced?.ownerUserId).toBe(env.alice.id)
+      expect(synced?.attributedUserId).toBe(env.alice.id)
+    })
+
+    it('then running the real difflab sync CLI on a legacy projects/ + workspaces->projects store discovers, migrates, backfills, and syncs flow_runs end-to-end', async () => {
+      const cliHome = await mkdtemp(join(tmpdir(), 'difflab-e2e-symlink-sync-'))
+      try {
+        // Create legacy layout: real projects/ directory + inverted workspaces -> projects symlink
+        const projectsDir = join(cliHome, 'projects')
+        const workspacesLink = join(cliHome, 'workspaces')
+        const flowDir = join(projectsDir, 'DIFF', REPO_SLUG, 'flows', '260810-cli-symlink-backfill')
+        await mkdir(flowDir, { recursive: true })
+        await symlink('projects', workspacesLink)
+        await writeFile(
+          join(flowDir, 'FLOW.md'),
+          [
+            '# Flow: autospec',
+            '',
+            '- **Status:** Completed',
+            '- **Branch:** feature/cli-symlink-backfill',
+            '- **Started:** 2026-08-10T10:00:00.000Z',
+            '- **Ended:** 2026-08-10T10:05:00.000Z',
+            '',
+            '- [x] Implement fix',
+            '',
+          ].join('\n'),
+          'utf8',
+        )
+
+        // Seed local.sqlite so CLI backfillLocalFlowRuns writes sentinel 'local' user IDs
+        const localDb = await DifflabDb.open({ mode: 'local', stateDir: cliHome })
+        await localDb.workspaces.createWorkspace(
+          'DIFF',
+          'Difflab Workspace',
+          ['https://github.com/difflab-io/difflab'],
+          { organizationId: 'local', userId: null },
+        )
+        await localDb.close()
+
+        const cliEntry = resolve(import.meta.dir, '../../apps/difflab-cli/src/index.ts')
+        const proc = Bun.spawn(['bun', 'run', cliEntry, 'sync', '--org', env.org.id, '--json'], {
+          stdout: 'pipe',
+          stderr: 'pipe',
+          env: {
+            ...process.env,
+            DIFFLAB_HOME: cliHome,
+            DIFFLAB_MODE: 'cloud',
+            DIFFLAB_API_URL: env.server.apiUrl,
+            DIFFLAB_API_TOKEN: TOKEN,
+            DIFFLAB_ORG: env.org.id,
+            DIFFLAB_USER_ID: env.alice.id,
+          },
+        })
+        const [exitCode, stdout, stderr] = await Promise.all([
+          proc.exited,
+          new Response(proc.stdout).text(),
+          new Response(proc.stderr).text(),
+        ])
+        if (exitCode !== 0) {
+          throw new Error(
+            `difflab sync CLI failed (status=${exitCode}):\nSTDOUT:\n${stdout}\nSTDERR:\n${stderr}`,
+          )
+        }
+        expect(exitCode).toBe(0)
+        expect(stdout).not.toContain('No workspaces or repositories found to sync')
+
+        // Store migrated to canonical workspaces/ directory + projects -> workspaces symlink
+        expect((await lstat(workspacesLink)).isDirectory()).toBe(true)
+        expect((await lstat(projectsDir)).isSymbolicLink()).toBe(true)
+        expect(await readlink(projectsDir)).toBe('workspaces')
+
+        // Backfilled flow_run synced to cloud Postgres with Alice's real userId
+        const metricsRes = await fetch(
+          `${env.server.apiUrl}/api/metrics?workspaceKey=DIFF&mine=true&granularity=month&from=2026-08-01&to=2026-08-31`,
+          { headers: authHeaders(env.org.id, env.alice.id) },
+        )
+        expect(metricsRes.status).toBe(200)
+        const metricsData = (await metricsRes.json()) as MetricsResponse
+        expect(metricsData.totals.runs).toBe(1)
+        expect(metricsData.recentRuns[0]?.ownerUserId).toBe(env.alice.id)
+        expect(metricsData.recentRuns[0]?.attributedUserId).toBe(env.alice.id)
+      } finally {
+        await rm(cliHome, { recursive: true, force: true })
+      }
+    }, 30_000)
   })
 
   // Cleanup -------------------------------------------------------------------
