@@ -340,7 +340,7 @@ export function buildChildSeries(
   const rest = all.slice(6)
   const other: ChildSeriesSummary = {
     key: '__other__',
-    label: `Other (${rest.length})`,
+    label: 'Other',
     color: OTHER_SERIES_COLOR,
     isOther: true,
     runs: 0,
