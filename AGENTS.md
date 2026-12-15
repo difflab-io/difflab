@@ -29,8 +29,8 @@
 
 ### Project conventions
 
-- Add an architecture document under `docs/architecture/<package>/index.md` for every new library or application following the `software-architecture-design` template and Difflab writing style.
-- Add a public-API-only feature document under `apps/difflab-web/docs/features/<feature>.md` (scaffolded from the `ui-component-architecture` Difflab template and indexed in `apps/difflab-web/docs/index.md`) for every web app feature, documenting its exported components, view models, and presenter APIs.
+- Keep all repository documentation under the top-level `docs/` directory; add an architecture document under `docs/architecture/<package>/index.md` for every new library or application following the `software-architecture-design` template and Difflab writing style.
+- Add a public-API-only feature document under `docs/architecture/difflab-web/features/<feature>.md` (scaffolded from the `ui-component-architecture` Difflab template and indexed in `docs/architecture/difflab-web/index.md`) for every web app feature, documenting its exported components, view models, and presenter APIs.
 - Use `loglayer` (`@loglayer/transport-logtape`) via `configureAppLogger` / `createAppLogger` in `libs/utils/src/logx.ts` for structured wide-event application logging, and minimal `@logtape/logtape` loggers via `createLibLogger` in libraries without configuring sinks.
 - Prefer provider-agnostic environment variables (such as `DIFFLAB_STORAGE_*` and `OIDC_*`) over provider-prefixed variable sets when multiple backends share the same configuration shape.
 - Name code generation tasks `codegen` and `codegen:check` consistently with `format` and `format:check`.

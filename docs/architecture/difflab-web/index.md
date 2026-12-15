@@ -66,10 +66,10 @@ Every feature owns a component folder under `src/lib/components/<feature>/` with
 
 ### Public API Documentation Rule
 
-Each web feature maintains a `ui-component-architecture` document under `apps/difflab-web/docs/features/<feature>.md` covering public components, exported view models, and presenter public APIs only.
+Each web feature maintains a `ui-component-architecture` document under `docs/architecture/difflab-web/features/<feature>.md` covering public components, exported view models, and presenter public APIs only.
 
 ## References
 
-- System architecture overview: [../../../docs/architecture/index.md](../../../docs/architecture/index.md)
-- Shared UI component library: [../../../docs/architecture/ui/index.md](../../../docs/architecture/ui/index.md)
-- Flow metrics system architecture: [../../../docs/architecture/metrics.md](../../../docs/architecture/metrics.md)
+- System architecture overview: [../index.md](../index.md)
+- Shared UI component library: [../ui/index.md](../ui/index.md)
+- Flow metrics system architecture: [../metrics.md](../metrics.md)
