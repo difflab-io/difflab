@@ -105,10 +105,15 @@ export type FormulaInputs = {
 
 // API -------------------------------------------------------------------------
 /** Assign a deterministic categorical color to a workspace, repo, model, flow, or harness key. */
-export function colorForSeriesKey(key: string): string {
+export function colorForSeriesKey(key: string, dimension?: SliceDimension): string {
   if (key === '__other__' || key === 'unrecorded') return OTHER_SERIES_COLOR
-  const pinned = PINNED_SERIES_COLORS[key.toLowerCase()] ?? pinnedHarnessColor(key)
-  if (pinned) return pinned
+  if (dimension === 'harness') {
+    const harnessColor = pinnedHarnessColor(key)
+    if (harnessColor) return harnessColor
+  } else if (!dimension || dimension === 'flow' || dimension === 'ownership') {
+    const pinned = PINNED_SERIES_COLORS[key.toLowerCase()]
+    if (pinned) return pinned
+  }
   let hash = 2166136261
   for (let i = 0; i < key.length; i += 1) {
     hash ^= key.charCodeAt(i)

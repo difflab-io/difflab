@@ -18,7 +18,9 @@
     kind === 'model' ? null : kind === 'agent' ? resolveAgentMeta(slug) : resolveHarnessMeta(slug),
   )
   const modelColor = $derived(
-    kind === 'model' ? (color ?? resolveModelBrandColor(slug) ?? colorForSeriesKey(slug)) : null,
+    kind === 'model'
+      ? (color ?? resolveModelBrandColor(slug) ?? colorForSeriesKey(slug, 'model'))
+      : null,
   )
   const canonicalSlug = $derived((meta?.slug ?? slug).trim().toLowerCase())
   const isDifflab = $derived(canonicalSlug === 'difflab' || canonicalSlug === 'difflab-io')

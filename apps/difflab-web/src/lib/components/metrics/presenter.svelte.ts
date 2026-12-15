@@ -725,7 +725,7 @@ export class MetricsWorkChartsPresenter {
 
   itemColor(item: WorkItem, fallbackRetry = false): string {
     const sk = this.sliceKeyForItem(item)
-    if (sk) return colorForSeriesKey(sk)
+    if (sk) return colorForSeriesKey(sk, this.sliceBy)
     if (fallbackRetry) {
       if (item.finalStatus === 'failed') return SEMANTIC_COLORS.neg
       const ratio = item.runCount > 0 ? item.retryCount / item.runCount : 0

@@ -82,7 +82,7 @@
       value: `harness:${slug}`,
       label: formatHarnessLabel(slug),
       kind: 'harness',
-      color: colorForSeriesKey(slug),
+      color: colorForSeriesKey(slug, 'harness'),
     }))
   })
 
@@ -93,7 +93,7 @@
       value: `model:${name}`,
       label: name,
       kind: 'model',
-      color: colorForSeriesKey(name),
+      color: colorForSeriesKey(name, 'model'),
     }))
   })
 

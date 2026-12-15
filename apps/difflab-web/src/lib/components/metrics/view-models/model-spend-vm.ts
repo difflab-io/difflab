@@ -135,7 +135,7 @@ export function buildModelSpendBreakdown(
       .map(([sliceKey, s]) => ({
         key: sliceKey,
         label: s.label,
-        color: colorForSeriesKey(sliceKey),
+        color: colorForSeriesKey(sliceKey, effectiveSlice),
         costUsd: s.costUsd,
         sharePct: Math.min(100, (s.costUsd / rowSpend) * 100),
       }))
@@ -144,7 +144,7 @@ export function buildModelSpendBreakdown(
     if (row.model === 'unrecorded') {
       modelColor = OTHER_SERIES_COLOR
     } else {
-      const preferred = colorForSeriesKey(row.model)
+      const preferred = colorForSeriesKey(row.model, 'model')
       modelColor = usedModelColors.has(preferred)
         ? (CATEGORICAL_COLORS.find((c) => !usedModelColors.has(c)) ?? preferred)
         : preferred

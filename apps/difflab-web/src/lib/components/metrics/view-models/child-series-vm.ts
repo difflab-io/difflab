@@ -117,7 +117,7 @@ export function buildChildSeries(
       entry = {
         key: rawKey,
         label,
-        color: colorForSeriesKey(rawKey),
+        color: colorForSeriesKey(rawKey, groupBy),
         runs: 0,
         succeeded: 0,
         failed: 0,
@@ -295,11 +295,19 @@ export function buildChildSeries(
     return item
   }
 
+  const resolvePinnedColor = (key: string): string | null => {
+    if (groupBy === 'harness') return pinnedHarnessColor(key)
+    if (groupBy === 'flow' || groupBy === 'ownership') {
+      return PINNED_SERIES_COLORS[key.toLowerCase()] ?? null
+    }
+    return null
+  }
+
   const assignDistinctColors = (items: ChildSeriesSummary[]): ChildSeriesSummary[] => {
     const used = new Set<string>()
     for (const item of items) {
       if (item.isOther || item.key === 'unrecorded') continue
-      const pinned = PINNED_SERIES_COLORS[item.key] ?? pinnedHarnessColor(item.key)
+      const pinned = resolvePinnedColor(item.key)
       if (pinned) {
         item.color = pinned
         used.add(pinned)
@@ -308,8 +316,7 @@ export function buildChildSeries(
     let paletteIdx = 0
     for (const item of items) {
       if (item.isOther || item.key === 'unrecorded') continue
-      const pinned = PINNED_SERIES_COLORS[item.key] ?? pinnedHarnessColor(item.key)
-      if (pinned) continue
+      if (resolvePinnedColor(item.key)) continue
       let chosen = CATEGORICAL_COLORS[paletteIdx % CATEGORICAL_COLORS.length]!
       for (let tries = 0; tries < CATEGORICAL_COLORS.length; tries += 1) {
         const candidate = CATEGORICAL_COLORS[(paletteIdx + tries) % CATEGORICAL_COLORS.length]!

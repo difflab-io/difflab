@@ -194,7 +194,7 @@ export function enrichFlowRuns(
       id: run.id,
       flowName: run.flowName,
       workspaceKey: ws,
-      workspaceColor: colorForSeriesKey(ws),
+      workspaceColor: colorForSeriesKey(ws, 'workspace'),
       repoSlug: run.repoSlug,
       repoLabel: run.repoSlug ? formatRepoShortLabel(run.repoSlug) : '—',
       executorType: run.executorType,
