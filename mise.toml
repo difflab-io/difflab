@@ -46,19 +46,36 @@ run = "bun test --timeout 30000 e2e/web/workspace-service.spec.ts e2e/cli/help.s
 description = "List all end-to-end spec files"
 run = "find e2e/web e2e/cli e2e/migrations -name '*.spec.ts' | sort"
 
-[tasks."dev:import-live"]
-description = "Snapshot ~/.difflab data into isolated .tmp/difflab-home without mutating ~/.difflab"
+[tasks."store:import"]
+description = "Import a read-only snapshot of ~/.difflab into the isolated .tmp/difflab-home store without mutating ~/.difflab"
+shell = "bash -c"
+usage = '''
+flag "--source <dir>" help="Source Difflab store to snapshot (default: ~/.difflab)"
+flag "--dest <dir>" help="Explicit isolated destination directory (default: .tmp/difflab-home)"
+flag "--force" help="Replace an existing non-empty destination store"
+flag "--include-credentials" help="Also copy credentials.json (omitted by default)"
+flag "--no-enrich" help="Skip running enrich-local-metrics.ts after snapshotting"
+'''
 run = '''
-set -eu
-src="$HOME/.difflab"
-dst="$DIFFLAB_HOME"
-if [ ! -d "$src" ]; then
-  echo "No live Difflab store found at $src" >&2
+set -euo pipefail
+src="${usage_source:-$HOME/.difflab}"
+dst="${usage_dest:-$DIFFLAB_HOME}"
+if [[ ! -d "$src" ]]; then
+  echo "No source Difflab store found at $src" >&2
+  exit 1
+fi
+real_home="$(cd "$HOME" && pwd -P)"
+if [[ "$dst" == "$real_home/.difflab" || "$dst" == "$real_home/.difflab/"* ]]; then
+  echo "Refusing to write into global Difflab store: $dst" >&2
+  exit 1
+fi
+if [[ -e "$dst" && -n "$(ls -A "$dst" 2>/dev/null || true)" && "${usage_force:-false}" != "true" ]]; then
+  echo "Destination store already exists and is non-empty: $dst (pass --force to replace)" >&2
   exit 1
 fi
 rm -rf "$dst"
 mkdir -p "$dst"
-if [ -f "$src/local.sqlite" ]; then
+if [[ -f "$src/local.sqlite" ]]; then
   if command -v sqlite3 >/dev/null 2>&1; then
     sqlite3 "$src/local.sqlite" ".backup '$dst/local.sqlite'"
   else
@@ -66,20 +83,25 @@ if [ -f "$src/local.sqlite" ]; then
   fi
 fi
 for entry in workspaces projects templates flows; do
-  if [ -e "$src/$entry" ]; then
+  if [[ -e "$src/$entry" ]]; then
     cp -R "$src/$entry" "$dst/$entry"
   fi
 done
-echo "Imported live snapshot from $src into isolated $dst (credentials.json excluded; ~/.difflab untouched)."
-bun apps/difflab-web/scripts/enrich-local-metrics.ts
+if [[ "${usage_include_credentials:-false}" == "true" && -f "$src/credentials.json" ]]; then
+  cp "$src/credentials.json" "$dst/credentials.json"
+fi
+echo "Imported live snapshot from $src into isolated $dst (~/.difflab untouched)."
+if [[ "${usage_no_enrich:-false}" != "true" ]]; then
+  DIFFLAB_HOME="$dst" bun apps/difflab-web/scripts/enrich-local-metrics.ts
+fi
 '''
 
-[tasks."dev:enrich-metrics"]
+[tasks."store:enrich"]
 description = "Backfill FLOW.md runs and enrich isolated .tmp/difflab-home/local.sqlite with GitHub PR LOC, bugs, and local session token spend"
 depends = ["install"]
 run = "bun apps/difflab-web/scripts/enrich-local-metrics.ts"
 
-[tasks."dev:import-legacy"]
+[tasks."store:import-legacy"]
 description = "Import legacy ~/.codevoyant flows/plans and ~/.difflab/diffpi plans into isolated .tmp/difflab-home (marked as imported) and re-enrich metrics"
 depends = ["install"]
 run = '''
@@ -88,8 +110,8 @@ bun apps/difflab-web/scripts/import-legacy-artifacts.ts
 bun apps/difflab-web/scripts/enrich-local-metrics.ts
 '''
 
-[tasks."dev:reset"]
-description = "Reset the isolated worktree dev store (.tmp/difflab-home)"
+[tasks."store:reset"]
+description = "Reset the isolated worktree dev store (.tmp/difflab-home) without touching ~/.difflab"
 run = '''
 set -eu
 rm -rf "$DIFFLAB_HOME"
