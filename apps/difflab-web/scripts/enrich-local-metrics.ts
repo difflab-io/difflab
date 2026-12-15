@@ -11,7 +11,7 @@ import {
   LOCAL_ORGANIZATION_ID,
   ModelPricingCatalogModel,
 } from 'difflab-db'
-import { normalizeHarnessName, shortModelName } from '../src/lib/metrics/identity.js'
+import { normalizeHarnessName, shortModelName } from '../src/lib/components/metrics/identity.js'
 
 // Constants -------------------------------------------------------------------
 const AGY_BRAIN_DIR = join(homedir(), '.gemini', 'antigravity-cli', 'brain')
