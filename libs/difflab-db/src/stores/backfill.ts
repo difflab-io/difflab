@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
-import { join } from 'node:path'
+import { localStore } from 'difflab-storage/local'
 import { FlowArtifact } from 'difflab-templates'
-import { isDirectory, readdirOrEmpty, readTextOrNull, statOrNull } from 'utils/fsx'
 import type { DifflabDb } from '../db.js'
 import { LOCAL_ORGANIZATION_ID } from '../schema/common.js'
 import { FlowRunModel, type FlowRunInput } from '../schema/metrics.js'
@@ -124,8 +123,9 @@ export async function backfillLocalFlowRuns(
   db: DifflabDb,
   workspacesDir: string,
 ): Promise<LocalFlowBackfillResult> {
-  const workspaceDirs = await readdirOrEmpty(workspacesDir)
-  if (workspaceDirs.length === 0) {
+  const store = localStore.open(workspacesDir)
+  const workspaceKeys = await store.listWorkspaceKeys()
+  if (workspaceKeys.length === 0) {
     return { scanned: 0, inserted: 0, skipped: 0 }
   }
 
@@ -134,41 +134,33 @@ export async function backfillLocalFlowRuns(
     userId: null,
   })
   const wsByKey = new Map(workspaces.map((ws) => [ws.key, ws]))
+  const remotesByWorkspaceKey = new Map(
+    workspaces.map((ws) => [ws.key, new Map(ws.gitRemotes.map((r) => [r.slug, r.id]))]),
+  )
 
   const runs: FlowRunInput[] = []
-  for (const wsKey of workspaceDirs) {
-    const wsPath = join(workspacesDir, wsKey)
-    if (!(await isDirectory(wsPath))) continue
-    const wsRecord = wsByKey.get(wsKey)
-    const remoteBySlug = new Map((wsRecord?.gitRemotes ?? []).map((r) => [r.slug, r.id]))
+  for await (const artifact of store.iterateArtifacts({
+    kind: 'flow',
+    files: ['FLOW.md', 'logs.txt'],
+  })) {
+    const flowMd = artifact.files.find((f) => f.relativePath === 'FLOW.md')?.content
+    if (!flowMd) continue
+    const logsTxt = artifact.files.find((f) => f.relativePath === 'logs.txt')?.content ?? null
+    const wsRecord = wsByKey.get(artifact.workspaceKey)
+    const remoteBySlug = remotesByWorkspaceKey.get(artifact.workspaceKey)
 
-    const repoDirs = await readdirOrEmpty(wsPath)
-    for (const repoSlug of repoDirs) {
-      const flowsPath = join(wsPath, repoSlug, 'flows')
-      if (!(await isDirectory(flowsPath))) continue
-
-      const runSlugs = await readdirOrEmpty(flowsPath)
-      for (const slug of runSlugs) {
-        const flowMdPath = join(flowsPath, slug, 'FLOW.md')
-        const flowMd = await readTextOrNull(flowMdPath)
-        if (!flowMd) continue
-
-        const logsTxt = await readTextOrNull(join(flowsPath, slug, 'logs.txt'))
-        const fileStat = await statOrNull(flowMdPath)
-        runs.push(
-          parseFlowArtifactToRunInput({
-            workspaceKey: wsKey,
-            repoSlug,
-            slug,
-            flowMd,
-            logsTxt,
-            workspaceId: wsRecord?.id ?? null,
-            gitRemoteId: remoteBySlug.get(repoSlug) ?? null,
-            fallbackDateIso: fileStat?.mtime.toISOString(),
-          }),
-        )
-      }
-    }
+    runs.push(
+      parseFlowArtifactToRunInput({
+        workspaceKey: artifact.workspaceKey,
+        repoSlug: artifact.repoSlug,
+        slug: artifact.slug,
+        flowMd,
+        logsTxt,
+        workspaceId: wsRecord?.id ?? null,
+        gitRemoteId: remoteBySlug?.get(artifact.repoSlug) ?? null,
+        fallbackDateIso: artifact.updatedAt,
+      }),
+    )
   }
 
   if (runs.length === 0) {

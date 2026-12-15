@@ -41,6 +41,42 @@ describe('given a localStore opened on a workspaces directory', () => {
     expect(detail?.files[0]?.relativePath).toBe('PLAN.md')
   })
 
+  it('streams artifacts across workspaces with optional kind and file filters', async () => {
+    const flowDir = join(rootDir, 'MAIN', 'github.com--org--repo', 'flows', '261214-auto')
+    const planDir = join(rootDir, 'SIDE', 'github.com--me--tool', 'plans', '261214-plan')
+    await mkdir(flowDir, { recursive: true })
+    await mkdir(planDir, { recursive: true })
+    await writeFile(
+      join(flowDir, 'FLOW.md'),
+      '# Flow: autospec\n\n- **Status:** Completed\n',
+      'utf8',
+    )
+    await writeFile(join(flowDir, 'logs.txt'), '2026-12-14T00:00:00Z done\n', 'utf8')
+    await writeFile(join(flowDir, 'extra.txt'), 'ignored when files filter is set\n', 'utf8')
+    await writeFile(join(planDir, 'PLAN.md'), '# Side Plan\n', 'utf8')
+
+    const store = localStore.open(rootDir)
+    expect(await store.listWorkspaceKeys()).toEqual(['MAIN', 'SIDE'])
+
+    const flows = []
+    for await (const artifact of store.iterateArtifacts({
+      kind: 'flow',
+      files: ['FLOW.md', 'logs.txt'],
+    })) {
+      flows.push(artifact)
+    }
+
+    expect(flows).toHaveLength(1)
+    expect(flows[0]).toMatchObject({
+      workspaceKey: 'MAIN',
+      repoSlug: 'github.com--org--repo',
+      kind: 'flow',
+      slug: '261214-auto',
+      fileCount: 2,
+    })
+    expect(flows[0]?.files.map((f) => f.relativePath)).toEqual(['FLOW.md', 'logs.txt'])
+  })
+
   it('returns empty results when workspace directory does not exist', async () => {
     const store = localStore.open(rootDir)
     expect(await store.listArtifacts('MISSING')).toEqual([])

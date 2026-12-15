@@ -8,6 +8,7 @@ import {
   WorkspaceTransferForbiddenError,
   WorkspaceValidationError,
 } from 'difflab-db'
+import { StorageKeyValidationError } from 'difflab-storage'
 import type { Context, ErrorHandler } from 'hono'
 import { annotateWideEvent } from 'utils/logx'
 import { ZodError } from 'zod'
@@ -79,7 +80,7 @@ function mapErrorToResponse(error: unknown): Response {
     annotateWideEvent({ error_code: 'invalid_argument', status: 400 })
     return errorJson(400, 'invalid_argument', message || 'Invalid request payload')
   }
-  if (error instanceof WorkspaceValidationError) {
+  if (error instanceof WorkspaceValidationError || error instanceof StorageKeyValidationError) {
     annotateWideEvent({ error_code: 'invalid_argument', status: 400 })
     return errorJson(400, 'invalid_argument', error.message)
   }

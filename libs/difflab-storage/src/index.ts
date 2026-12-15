@@ -1,9 +1,11 @@
+export { DifflabStorageError, StorageKeyValidationError } from './errors.js'
 export {
   artifactKindToDir,
   assertSafeRelativePath,
   assertUuid,
   buildArtifactObjectKey,
   type BuildArtifactKeyInput,
+  type StorageArtifactKind,
   type StorageOwnerScope,
 } from './keys.js'
 export {
@@ -12,6 +14,7 @@ export {
   parseArtifactMarkdownMeta,
   type LocalArtifactDetail,
   type LocalArtifactFilter,
+  type LocalArtifactIterateFilter,
   type LocalArtifactSummary,
 } from './local-store.js'
 export {

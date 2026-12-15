@@ -136,6 +136,49 @@ export type ResolvedFlowOwnership = {
 export const FlowRunModel = defineModel({
   schema: flowRunSchema,
   methods: {
+    /** Convert a `FlowRunInput` payload into a persisted `FlowRun` row with normalized ownership and usage totals. */
+    fromInput(organizationId: string, run: FlowRunInput, syncedAt: string | null = null): FlowRun {
+      const ownership = FlowRunModel.resolveOwnership({
+        ownerType: run.ownerType,
+        ownerUserId: run.ownerUserId,
+        ownerTeamId: run.ownerTeamId,
+        attributedUserId: run.attributedUserId,
+      })
+      const usageTotals = FlowRunModelUsageModel.summarize(run.modelUsage)
+      return {
+        id: run.id,
+        organizationId,
+        workspaceId: run.workspaceId ?? null,
+        workspaceKey: run.workspaceKey ?? null,
+        gitRemoteId: run.gitRemoteId ?? null,
+        repoSlug: run.repoSlug ?? null,
+        executorType: run.executorType ?? 'human',
+        executorId: run.executorId,
+        ownerType: ownership.ownerType,
+        ownerUserId: ownership.ownerUserId,
+        ownerTeamId: ownership.ownerTeamId,
+        attributedUserId: ownership.attributedUserId,
+        externalAuthorRef: run.externalAuthorRef ?? null,
+        humanContribution: run.humanContribution ?? null,
+        attributionJson: run.attributionJson ? JSON.stringify(run.attributionJson) : null,
+        parentFlowRunId: run.parentFlowRunId ?? null,
+        flowName: run.flowName,
+        flowRev: run.flowRev ?? null,
+        status: run.status,
+        branchName: run.branchName ?? null,
+        externalPrRef: run.externalPrRef ?? null,
+        externalIssueRef: run.externalIssueRef ?? null,
+        durationMs: run.durationMs ?? null,
+        tokensInput: run.tokensInput ?? usageTotals?.tokensInput ?? null,
+        tokensOutput: run.tokensOutput ?? usageTotals?.tokensOutput ?? null,
+        tokensCached: run.tokensCached ?? usageTotals?.tokensCached ?? null,
+        costUsdMicros: run.costUsdMicros ?? usageTotals?.costUsdMicros ?? null,
+        metricsJson: run.metricsJson ? JSON.stringify(run.metricsJson) : null,
+        startedAt: run.startedAt,
+        endedAt: run.endedAt ?? null,
+        syncedAt,
+      }
+    },
     /** Normalize known hyphenated flow aliases (for example `auto-plan` -> `autoplan`). */
     normalizeFlowName(raw: string): string {
       const normalized = raw.trim().toLowerCase()

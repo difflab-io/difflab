@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { WorkspaceValidationError } from 'difflab-db'
+import { StorageKeyValidationError } from './errors.js'
 import { artifactKindToDir, assertSafeRelativePath, buildArtifactObjectKey } from './keys.js'
 
 // Tests -----------------------------------------------------------------------
@@ -43,9 +43,9 @@ describe('difflab-storage key contracts', () => {
 
   describe('given unsafe path inputs', () => {
     it('then rejects traversal segments, leading slashes, and backslashes', () => {
-      expect(() => assertSafeRelativePath('../secret')).toThrow(WorkspaceValidationError)
-      expect(() => assertSafeRelativePath('/abs/file.md')).toThrow(WorkspaceValidationError)
-      expect(() => assertSafeRelativePath('a\\b.md')).toThrow(WorkspaceValidationError)
+      expect(() => assertSafeRelativePath('../secret')).toThrow(StorageKeyValidationError)
+      expect(() => assertSafeRelativePath('/abs/file.md')).toThrow(StorageKeyValidationError)
+      expect(() => assertSafeRelativePath('a\\b.md')).toThrow(StorageKeyValidationError)
       expect(artifactKindToDir('rootcause')).toBe('rootcauses')
     })
   })

@@ -30,12 +30,13 @@ flowchart LR
   Remote --> Keys
 ```
 
-- `src/local-store.ts` (`difflab-storage/local`) defines `LocalStore` and `localStore.open(workspacesRoot)` for scanning and reading local workspace artifact directories.
+- `src/local-store.ts` (`difflab-storage/local`) defines `LocalStore` and `localStore.open(workspacesRoot)` for scanning, streaming (`iterateArtifacts`), and reading local workspace artifact directories.
 - `src/remote-store.ts` (`difflab-storage/remote`) defines `RemoteStore`, `PresignedUrlResult`, `openRemoteStore`, and `remoteStore` (`open`, `buildKey`).
 - `src/s3.ts` implements `createS3RemoteStore` for AWS S3, MinIO, RustFS, and Cloudflare R2.
 - `src/gcs.ts` implements `createGcsRemoteStore` with V4 signed URLs for Google Cloud Storage.
-- `src/keys.ts` (`difflab-storage/keys`) validates UUIDs and relative paths and builds canonical object keys (`buildArtifactObjectKey`, `artifactKindToDir`, `assertUuid`, `assertSafeRelativePath`).
-- `src/index.ts` re-exports the public `localStore`, `remoteStore`, and key helpers without implementation code.
+- `src/keys.ts` (`difflab-storage/keys`) validates UUIDs and relative paths (throwing `StorageKeyValidationError`) and builds canonical object keys (`buildArtifactObjectKey`, `artifactKindToDir`, `assertUuid`, `assertSafeRelativePath`).
+- `src/errors.ts` defines `DifflabStorageError` and `StorageKeyValidationError`.
+- `src/index.ts` re-exports the public `localStore`, `remoteStore`, error types, and key helpers without implementation code.
 
 ### Interfaces and Contracts
 
@@ -43,12 +44,15 @@ flowchart LR
 // difflab-storage/local
 export class LocalStore {
   static open(workspacesRoot: string): LocalStore
+  listWorkspaceKeys(): Promise<string[]>
+  iterateArtifacts(filter?: LocalArtifactIterateFilter): AsyncGenerator<LocalArtifactDetail>
   listArtifacts(workspaceKey: string, filter?: LocalArtifactFilter): Promise<LocalArtifactSummary[]>
   readArtifact(
     workspaceKey: string,
-    kind: ArtifactKind,
+    kind: StorageArtifactKind,
     repoSlug: string,
     slug: string,
+    includeFiles?: readonly string[],
   ): Promise<LocalArtifactDetail | null>
 }
 export const localStore: {

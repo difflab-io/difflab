@@ -9,7 +9,6 @@ import {
 import type { DifflabDatabase } from '../schema/index.js'
 import {
   FlowRunModel,
-  FlowRunModelUsageModel,
   MetricsRollupModel,
   type BugMetricEvent,
   type DefectBucketDelta,
@@ -42,7 +41,7 @@ export class PostgresMetricsStore implements MetricsStore {
 
     await this.db.transaction().execute(async (trx) => {
       for (const run of runs) {
-        const row = toFlowRunRow(organizationId, run, now)
+        const row = FlowRunModel.fromInput(organizationId, run, now)
         const inserted = await trx
           .insertInto('flow_runs')
           .values(row)
@@ -500,49 +499,6 @@ export class PostgresMetricsStore implements MetricsStore {
 }
 
 // Helpers ---------------------------------------------------------------------
-function toFlowRunRow(organizationId: string, run: FlowRunInput, now: string): FlowRun {
-  const ownership = FlowRunModel.resolveOwnership({
-    ownerType: run.ownerType,
-    ownerUserId: run.ownerUserId,
-    ownerTeamId: run.ownerTeamId,
-    attributedUserId: run.attributedUserId,
-  })
-  const usageTotals = FlowRunModelUsageModel.summarize(run.modelUsage)
-  return {
-    id: run.id,
-    organizationId,
-    workspaceId: run.workspaceId ?? null,
-    workspaceKey: run.workspaceKey ?? null,
-    gitRemoteId: run.gitRemoteId ?? null,
-    repoSlug: run.repoSlug ?? null,
-    executorType: run.executorType ?? 'human',
-    executorId: run.executorId,
-    ownerType: ownership.ownerType,
-    ownerUserId: ownership.ownerUserId,
-    ownerTeamId: ownership.ownerTeamId,
-    attributedUserId: ownership.attributedUserId,
-    externalAuthorRef: run.externalAuthorRef ?? null,
-    humanContribution: run.humanContribution ?? null,
-    attributionJson: run.attributionJson ? JSON.stringify(run.attributionJson) : null,
-    parentFlowRunId: run.parentFlowRunId ?? null,
-    flowName: run.flowName,
-    flowRev: run.flowRev ?? null,
-    status: run.status,
-    branchName: run.branchName ?? null,
-    externalPrRef: run.externalPrRef ?? null,
-    externalIssueRef: run.externalIssueRef ?? null,
-    durationMs: run.durationMs ?? null,
-    tokensInput: run.tokensInput ?? usageTotals?.tokensInput ?? null,
-    tokensOutput: run.tokensOutput ?? usageTotals?.tokensOutput ?? null,
-    tokensCached: run.tokensCached ?? usageTotals?.tokensCached ?? null,
-    costUsdMicros: run.costUsdMicros ?? usageTotals?.costUsdMicros ?? null,
-    metricsJson: run.metricsJson ? JSON.stringify(run.metricsJson) : null,
-    startedAt: run.startedAt,
-    endedAt: run.endedAt ?? null,
-    syncedAt: now,
-  }
-}
-
 function expandUserOnlySlices(input: {
   workspaceId: string | null
   gitRemoteId: string | null
