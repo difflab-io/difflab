@@ -57,8 +57,9 @@ describe('given GceSandboxProvider with a mocked GCE Compute Engine API', () => 
       const createCall = calls.find((c) => c.method === 'POST' && c.url.endsWith('/instances'))
       expect(createCall).toBeDefined()
       expect(createCall?.body?.machineType).toBe('zones/us-central1-a/machineTypes/e2-standard-4')
-      const items = (createCall?.body?.metadata as { items: Array<{ key: string; value: string }> })
-        .items
+      const metadata = createCall?.body?.metadata as
+        { items?: Array<{ key: string; value: string }> } | undefined
+      const items = metadata?.items ?? []
       const metaMap = new Map(items.map((item) => [item.key, item.value]))
       expect(metaMap.get('difflab-runner-token')).toBe('runner-jwt-secret-1')
       expect(metaMap.get('difflab-api-url')).toBe('https://app.difflab.io')
