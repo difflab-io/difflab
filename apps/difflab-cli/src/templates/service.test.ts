@@ -43,6 +43,8 @@ describe('TemplateService', () => {
       expect.arrayContaining([
         'spec-driven-plan',
         'software-architecture-design',
+        'module-architecture',
+        'api-reference',
         'architecture-decision-record',
         'product-requirements-document',
         'agents',
@@ -68,7 +70,7 @@ describe('TemplateService', () => {
     expect(await readFile(join(home, '.difflab/templates/poc-readme.md'), 'utf8')).toContain(
       'base_commit:',
     )
-    expect(await readdir(join(home, '.difflab/templates/examples'))).toHaveLength(10)
+    expect(await readdir(join(home, '.difflab/templates/examples'))).toHaveLength(12)
     for (const name of ['exploration-summary', 'exploration-research', 'exploration-proposal']) {
       expect(await readFile(join(home, `.difflab/templates/${name}.md`), 'utf8')).toContain('# ')
     }

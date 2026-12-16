@@ -26,6 +26,8 @@ describe('when running template commands', () => {
     expect(result.exitCode).toBe(0)
     expect(result.stdout).toContain('spec-driven-plan —')
     expect(result.stdout).toContain('software-architecture-design —')
+    expect(result.stdout).toContain('module-architecture —')
+    expect(result.stdout).toContain('api-reference —')
     expect(result.stdout).toContain('flow-instance —')
     expect(await lstatOrNull(join(ctx.difflabHome, 'local.sqlite'))).toBeNull()
     expect(

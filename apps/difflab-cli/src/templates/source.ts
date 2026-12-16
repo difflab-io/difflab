@@ -4,6 +4,10 @@ import specDrivenPlan from '../../templates/spec-driven-plan.md' with { type: 't
 
 import softwareArchitectureDesign from '../../templates/software-architecture-design.md' with { type: 'text' }
 
+import moduleArchitecture from '../../templates/module-architecture.md' with { type: 'text' }
+
+import apiReference from '../../templates/api-reference.md' with { type: 'text' }
+
 import architectureDecisionRecord from '../../templates/architecture-decision-record.md' with { type: 'text' }
 
 import productRequirementsDocument from '../../templates/product-requirements-document.md' with { type: 'text' }
@@ -50,6 +54,10 @@ import planMigration from '../../templates/examples/plan-migration.md' with { ty
 
 import designService from '../../templates/examples/design-service.md' with { type: 'text' }
 
+import exampleModuleArchitecture from '../../templates/examples/module-architecture.md' with { type: 'text' }
+
+import exampleApiReference from '../../templates/examples/api-reference.md' with { type: 'text' }
+
 import adrStorage from '../../templates/examples/adr-storage.md' with { type: 'text' }
 
 import prdOnboarding from '../../templates/examples/prd-onboarding.md' with { type: 'text' }
@@ -69,6 +77,8 @@ import pullRequestFeature from '../../templates/examples/pull-request-feature.md
 const contents: Record<string, string> = {
   'spec-driven-plan.md': specDrivenPlan,
   'software-architecture-design.md': softwareArchitectureDesign,
+  'module-architecture.md': moduleArchitecture,
+  'api-reference.md': apiReference,
   'architecture-decision-record.md': architectureDecisionRecord,
   'product-requirements-document.md': productRequirementsDocument,
   'agents.md': agents,
@@ -92,6 +102,8 @@ const contents: Record<string, string> = {
   'examples/plan-feature.md': planFeature,
   'examples/plan-migration.md': planMigration,
   'examples/design-service.md': designService,
+  'examples/module-architecture.md': exampleModuleArchitecture,
+  'examples/api-reference.md': exampleApiReference,
   'examples/adr-storage.md': adrStorage,
   'examples/prd-onboarding.md': prdOnboarding,
   'examples/review-change.md': reviewChange,
@@ -120,6 +132,14 @@ export type TemplateSource = {
 export const catalog: TemplateInfo[] = [
   { name: 'spec-driven-plan', description: 'Spec-driven implementation plan' },
   { name: 'software-architecture-design', description: 'Software architecture design' },
+  {
+    name: 'module-architecture',
+    description: 'Module architecture with usage, clients, dependencies, and code contracts',
+  },
+  {
+    name: 'api-reference',
+    description: 'API reference with typed signatures, examples, and errors',
+  },
   { name: 'architecture-decision-record', description: 'Architecture decision record' },
   { name: 'product-requirements-document', description: 'Product requirements document' },
   { name: 'agents', description: 'Concise repository rules for AGENTS.md' },
