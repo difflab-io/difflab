@@ -733,8 +733,6 @@ export class SandboxRunnerService {
           parentFlowRunId: job.parentFlowRunId,
           flowName: job.flowName,
           status,
-          executionEnvironment: job.assignedTarget === 'remote' ? 'remote_sandbox' : 'local',
-          triggerSource: job.sourceKind === 'webhook' ? 'webhook' : 'cli',
           externalPrRef,
           externalIssueRef,
           durationMs,

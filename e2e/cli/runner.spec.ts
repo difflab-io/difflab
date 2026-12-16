@@ -928,7 +928,7 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
         id: string
         executorType: string
         executorId: string
-        executionEnvironment: string
+        attributionJson: string | null
         humanContribution: string | null
       }>
     }>(`${server.serverUrl}/api/metrics?orgSlug=${encodeURIComponent(orgSlug)}&executorType=bot`, {
@@ -960,7 +960,7 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
     expect(remoteRun).toBeDefined()
     expect(remoteRun?.executorType).toBe('bot')
     expect(remoteRun?.executorId).toBe(`bot_${orgId}`)
-    expect(remoteRun?.executionEnvironment).toBe('remote_sandbox')
+    expect(remoteRun?.attributionJson).toContain('runner:env=remote')
     expect(remoteRun?.humanContribution).toBe('autonomous')
   }, 45_000)
 })
