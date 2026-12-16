@@ -217,95 +217,24 @@ export class SandboxRunnerService {
       org.id !== 'local' ? await db.sandboxes.getWorkstationConfig(org.id).catch(() => null) : null
     const workstationSha = workstation?.sha256 ?? policy?.sha256 ?? null
 
-    let assignedTarget: DispatchAssignedTarget
-    let routingReason: DispatchRoutingDecision['reason']
-    let selectedRunnerId: string | undefined
-    let targetSandboxId: string | null = null
-
-    if (executionTarget === 'local') {
-      assignedTarget = 'local'
-      routingReason = 'forced_local'
-      const localOnline = await this.findAvailableLocalRunner(db, org.id, targetUserId, nowIso)
-      selectedRunnerId = localOnline?.id
-    } else if (executionTarget === 'remote') {
-      assignedTarget = 'remote'
-      routingReason = 'forced_remote'
-      const remoteResult = await this.prepareRemoteCompute({
-        db,
-        org,
-        workspaceKey: input.workspaceKey,
-        userId: targetUserId,
-        muxBackend: input.muxBackend ?? 'herdr',
-        workstation,
-        policy,
-        nowIso,
-      })
-      selectedRunnerId = remoteResult.runnerId
-      targetSandboxId = remoteResult.sandboxId
-    } else {
-      const userLocalRunners = await db.sandboxRunners.listOnlineRunners(org.id, {
-        environment: 'local',
-        userId: targetUserId,
-        nowIso,
-      })
-      const freeLocal = userLocalRunners.find((r) => r.activeJobs < r.maxConcurrency)
-      if (freeLocal) {
-        assignedTarget = 'local'
-        routingReason = 'local_online'
-        selectedRunnerId = freeLocal.id
-      } else {
-        const localAtCapacity = userLocalRunners.length > 0
-        const onlineRemote = await this.findAvailableRemoteRunner(db, org.id, nowIso)
-        const provider = this.resolveOptionalProvider()
-        if (onlineRemote || provider) {
-          assignedTarget = 'remote'
-          routingReason = localAtCapacity ? 'local_at_capacity' : 'local_offline'
-          if (onlineRemote) {
-            selectedRunnerId = onlineRemote.id
-            targetSandboxId = onlineRemote.sandboxId
-          } else {
-            const woken = await this.prepareRemoteCompute({
-              db,
-              org,
-              workspaceKey: input.workspaceKey,
-              userId: targetUserId,
-              muxBackend: input.muxBackend ?? 'herdr',
-              workstation,
-              policy,
-              nowIso,
-            })
-            targetSandboxId = woken.sandboxId
-          }
-        } else {
-          assignedTarget = 'local'
-          routingReason = 'queued_waiting_for_local_runner'
-        }
-      }
-    }
-
-    const executorType: ExecutorType = input.executorType ?? 'bot'
-    let executorId = input.executorId?.trim() || ''
-    if (!executorId) {
-      if (executorType === 'bot') {
-        if (db.dialect === 'postgres' && org.id !== 'local') {
-          const bot = await db.attribution.ensureDefaultBot(org.id)
-          executorId = bot.id
-        } else {
-          executorId = org.id === 'local' ? 'bot_local' : `bot_${org.id}`
-        }
-      } else {
-        executorId = requestedByUserId
-      }
-    }
-    const attributedUserId =
-      input.attributedUserId !== undefined
-        ? input.attributedUserId
-        : input.sourceKind === 'webhook'
-          ? null
-          : targetUserId
-    const parentFlowRunId =
-      input.parentFlowRunId?.trim() ||
-      (input.externalRef?.startsWith('flow:') ? input.externalRef.slice('flow:'.length) : null)
+    const route = await this.resolveDispatchRoute({
+      db,
+      org,
+      workspaceKey: input.workspaceKey,
+      targetUserId,
+      executionTarget,
+      muxBackend: input.muxBackend ?? 'herdr',
+      workstation,
+      policy,
+      nowIso,
+    })
+    const attribution = await this.resolveDispatchAttribution(
+      db,
+      org.id,
+      input,
+      targetUserId,
+      requestedByUserId,
+    )
 
     const job = await queue.enqueue({
       organizationId: org.id,
@@ -313,10 +242,10 @@ export class SandboxRunnerService {
       workspaceKey: input.workspaceKey.trim().toUpperCase(),
       targetUserId,
       requestedByUserId,
-      parentFlowRunId,
-      executorType,
-      executorId,
-      attributedUserId,
+      parentFlowRunId: attribution.parentFlowRunId,
+      executorType: attribution.executorType,
+      executorId: attribution.executorId,
+      attributedUserId: attribution.attributedUserId,
       externalAuthorRef: input.externalAuthorRef ?? null,
       repoUrl: input.repoUrl ?? null,
       repoSlug: input.repoSlug ?? null,
@@ -326,8 +255,8 @@ export class SandboxRunnerService {
       sourceKind: input.sourceKind ?? 'cli',
       externalRef: input.externalRef ?? null,
       executionTarget,
-      assignedTarget,
-      targetSandboxId,
+      assignedTarget: route.assignedTarget,
+      targetSandboxId: route.targetSandboxId,
       workstationConfigSha256: workstationSha,
       muxBackend: input.muxBackend ?? null,
       nowIso,
@@ -339,8 +268,8 @@ export class SandboxRunnerService {
       .withMetadata({
         job_id: job.id,
         organization_id: org.id,
-        assigned_target: assignedTarget,
-        routing_reason: routingReason,
+        assigned_target: route.assignedTarget,
+        routing_reason: route.routingReason,
         flow_name: job.flowName,
       })
       .info('Dispatched flow job')
@@ -348,10 +277,10 @@ export class SandboxRunnerService {
     return {
       job,
       routing: {
-        target: assignedTarget,
-        reason: routingReason,
-        ...(selectedRunnerId ? { runnerId: selectedRunnerId } : {}),
-        ...(targetSandboxId ? { sandboxId: targetSandboxId } : {}),
+        target: route.assignedTarget,
+        reason: route.routingReason,
+        ...(route.selectedRunnerId ? { runnerId: route.selectedRunnerId } : {}),
+        ...(route.targetSandboxId ? { sandboxId: route.targetSandboxId } : {}),
       },
     }
   }
@@ -994,6 +923,143 @@ export class SandboxRunnerService {
   private resolveOptionalProvider(): SandboxProvider | null {
     if (this.injectedProvider !== undefined) return this.injectedProvider
     return createSandboxProviderFromEnv()
+  }
+
+  private async resolveDispatchRoute(args: {
+    db: DifflabDb
+    org: { id: string; slug: string }
+    workspaceKey: string
+    targetUserId: string
+    executionTarget: DispatchExecutionTarget
+    muxBackend: MuxBackend
+    workstation: WorkstationConfig | null
+    policy: SandboxPolicy | null
+    nowIso: string
+  }): Promise<{
+    assignedTarget: DispatchAssignedTarget
+    routingReason: DispatchRoutingDecision['reason']
+    selectedRunnerId?: string
+    targetSandboxId: string | null
+  }> {
+    if (args.executionTarget === 'local') {
+      const localOnline = await this.findAvailableLocalRunner(
+        args.db,
+        args.org.id,
+        args.targetUserId,
+        args.nowIso,
+      )
+      return {
+        assignedTarget: 'local',
+        routingReason: 'forced_local',
+        selectedRunnerId: localOnline?.id,
+        targetSandboxId: null,
+      }
+    }
+    if (args.executionTarget === 'remote') {
+      const remoteResult = await this.prepareRemoteCompute({
+        db: args.db,
+        org: args.org,
+        workspaceKey: args.workspaceKey,
+        userId: args.targetUserId,
+        muxBackend: args.muxBackend,
+        workstation: args.workstation,
+        policy: args.policy,
+        nowIso: args.nowIso,
+      })
+      return {
+        assignedTarget: 'remote',
+        routingReason: 'forced_remote',
+        selectedRunnerId: remoteResult.runnerId,
+        targetSandboxId: remoteResult.sandboxId,
+      }
+    }
+
+    const userLocalRunners = await args.db.sandboxRunners.listOnlineRunners(args.org.id, {
+      environment: 'local',
+      userId: args.targetUserId,
+      nowIso: args.nowIso,
+    })
+    const freeLocal = userLocalRunners.find((r) => r.activeJobs < r.maxConcurrency)
+    if (freeLocal) {
+      return {
+        assignedTarget: 'local',
+        routingReason: 'local_online',
+        selectedRunnerId: freeLocal.id,
+        targetSandboxId: null,
+      }
+    }
+
+    const routingReason: DispatchRoutingDecision['reason'] =
+      userLocalRunners.length > 0 ? 'local_at_capacity' : 'local_offline'
+    const onlineRemote = await this.findAvailableRemoteRunner(args.db, args.org.id, args.nowIso)
+    if (onlineRemote) {
+      return {
+        assignedTarget: 'remote',
+        routingReason,
+        selectedRunnerId: onlineRemote.id,
+        targetSandboxId: onlineRemote.sandboxId,
+      }
+    }
+    if (this.resolveOptionalProvider()) {
+      const woken = await this.prepareRemoteCompute({
+        db: args.db,
+        org: args.org,
+        workspaceKey: args.workspaceKey,
+        userId: args.targetUserId,
+        muxBackend: args.muxBackend,
+        workstation: args.workstation,
+        policy: args.policy,
+        nowIso: args.nowIso,
+      })
+      return {
+        assignedTarget: 'remote',
+        routingReason,
+        targetSandboxId: woken.sandboxId,
+      }
+    }
+    return {
+      assignedTarget: 'local',
+      routingReason: 'queued_waiting_for_local_runner',
+      targetSandboxId: null,
+    }
+  }
+
+  private async resolveDispatchAttribution(
+    db: DifflabDb,
+    orgId: string,
+    input: DispatchFlowInput,
+    targetUserId: string,
+    requestedByUserId: string,
+  ): Promise<{
+    executorType: ExecutorType
+    executorId: string
+    attributedUserId: string | null
+    parentFlowRunId: string | null
+  }> {
+    const executorType: ExecutorType = input.executorType ?? 'bot'
+    let executorId = input.executorId?.trim() || ''
+    if (!executorId) {
+      if (executorType === 'bot') {
+        executorId =
+          db.dialect === 'postgres' && orgId !== 'local'
+            ? (await db.attribution.ensureDefaultBot(orgId)).id
+            : orgId === 'local'
+              ? 'bot_local'
+              : `bot_${orgId}`
+      } else {
+        executorId = requestedByUserId
+      }
+    }
+    const attributedUserId =
+      input.attributedUserId !== undefined
+        ? input.attributedUserId
+        : input.sourceKind === 'webhook'
+          ? null
+          : targetUserId
+    const parentFlowRunId =
+      input.parentFlowRunId?.trim() ||
+      (input.externalRef?.startsWith('flow:') ? input.externalRef.slice('flow:'.length) : null)
+    return { executorType, executorId, attributedUserId, parentFlowRunId }
   }
 
   private async findAvailableLocalRunner(

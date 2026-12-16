@@ -72,43 +72,7 @@ export class GithubWebhookAdapter implements WebhookAdapter {
         : `github.${eventHeader}`
 
     const fullName = payload.repository?.full_name?.trim() || null
-    const repoSlug = fullName ? `github.com--${fullName.replace('/', '--')}` : null
-    const repoUrl = payload.repository?.clone_url ?? payload.repository?.html_url ?? null
-    const prNumber = payload.pull_request?.number ?? payload.issue?.number
-    const externalRef =
-      fullName && typeof prNumber === 'number'
-        ? `${fullName}#${prNumber}`
-        : (payload.pull_request?.html_url ?? payload.issue?.html_url ?? null)
-
-    const labels = [...(payload.pull_request?.labels ?? []), ...(payload.issue?.labels ?? [])]
-      .map((entry) => entry.name?.trim())
-      .filter((name): name is string => Boolean(name))
-
-    let prompt: string | null = null
-    if (eventHeader === 'pull_request' && payload.pull_request) {
-      prompt = `Review PR ${externalRef ?? ''}: ${payload.pull_request.title ?? ''}`.trim()
-    } else if (eventHeader === 'pull_request_review' && payload.pull_request) {
-      prompt =
-        `Address review (${payload.review?.state ?? 'submitted'}) on PR ${externalRef ?? ''}: ${payload.review?.body ?? ''}`.trim()
-    } else if (eventHeader === 'issue_comment' && payload.comment) {
-      prompt = `Address comment on ${externalRef ?? ''}: ${payload.comment.body ?? ''}`.trim()
-    }
-
-    const actor =
-      payload.pull_request?.user ??
-      payload.review?.user ??
-      payload.comment?.user ??
-      payload.issue?.user ??
-      payload.sender
-    const externalAuthor =
-      actor && (actor.id !== undefined || actor.login || actor.email)
-        ? {
-            provider: 'github' as const,
-            externalUserId: actor.id !== undefined ? String(actor.id) : null,
-            externalHandle: actor.login?.trim() || null,
-            verifiedEmail: actor.email?.trim().toLowerCase() || null,
-          }
-        : null
+    const externalRef = resolveGithubExternalRef(fullName, payload)
 
     return {
       provider: 'github',
@@ -118,16 +82,69 @@ export class GithubWebhookAdapter implements WebhookAdapter {
       externalAccountId:
         payload.installation?.id !== undefined ? String(payload.installation.id) : null,
       externalRef,
-      externalAuthor,
-      repoSlug,
-      repoUrl,
-      prompt,
+      externalAuthor: extractGithubAuthor(payload),
+      repoSlug: fullName ? `github.com--${fullName.replace('/', '--')}` : null,
+      repoUrl: payload.repository?.clone_url ?? payload.repository?.html_url ?? null,
+      prompt: buildGithubPrompt(eventHeader, externalRef, payload),
       attributes: {
         repo: fullName ?? undefined,
         draft: payload.pull_request?.draft,
         reviewState: payload.review?.state,
-        labels,
+        labels: extractGithubLabels(payload),
       },
     }
+  }
+}
+
+// Helpers ---------------------------------------------------------------------
+function resolveGithubExternalRef(
+  fullName: string | null,
+  payload: GithubWebhookPayload,
+): string | null {
+  const prNumber = payload.pull_request?.number ?? payload.issue?.number
+  if (fullName && typeof prNumber === 'number') {
+    return `${fullName}#${prNumber}`
+  }
+  return payload.pull_request?.html_url ?? payload.issue?.html_url ?? null
+}
+
+function extractGithubLabels(payload: GithubWebhookPayload): string[] {
+  return [...(payload.pull_request?.labels ?? []), ...(payload.issue?.labels ?? [])]
+    .map((entry) => entry.name?.trim())
+    .filter((name): name is string => Boolean(name))
+}
+
+function buildGithubPrompt(
+  eventHeader: string,
+  externalRef: string | null,
+  payload: GithubWebhookPayload,
+): string | null {
+  if (eventHeader === 'pull_request' && payload.pull_request) {
+    return `Review PR ${externalRef ?? ''}: ${payload.pull_request.title ?? ''}`.trim()
+  }
+  if (eventHeader === 'pull_request_review' && payload.pull_request) {
+    return `Address review (${payload.review?.state ?? 'submitted'}) on PR ${externalRef ?? ''}: ${payload.review?.body ?? ''}`.trim()
+  }
+  if (eventHeader === 'issue_comment' && payload.comment) {
+    return `Address comment on ${externalRef ?? ''}: ${payload.comment.body ?? ''}`.trim()
+  }
+  return null
+}
+
+function extractGithubAuthor(
+  payload: GithubWebhookPayload,
+): NormalizedWebhookEvent['externalAuthor'] {
+  const actor =
+    payload.pull_request?.user ??
+    payload.review?.user ??
+    payload.comment?.user ??
+    payload.issue?.user ??
+    payload.sender
+  if (!actor || (actor.id === undefined && !actor.login && !actor.email)) return null
+  return {
+    provider: 'github',
+    externalUserId: actor.id !== undefined ? String(actor.id) : null,
+    externalHandle: actor.login?.trim() || null,
+    verifiedEmail: actor.email?.trim().toLowerCase() || null,
   }
 }

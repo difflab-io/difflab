@@ -664,7 +664,7 @@ export async function writeUserConfig(root: string, config: UserConfigInput): Pr
         ...config.runner?.cleanup,
       },
       repos: {
-        ...(config.runner?.repos ?? {}),
+        ...config.runner?.repos,
       },
     },
     harnesses: {

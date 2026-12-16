@@ -76,54 +76,74 @@ export class LinearWebhookAdapter implements WebhookAdapter {
     const action = (payload.action ?? 'event').trim().toLowerCase()
     const isPing = typeName === 'ping' || action === 'ping'
     const eventType = isPing ? 'linear.ping' : `linear.${typeName}.${action}`
-
-    const deliveryKey =
-      headers.get('linear-delivery')?.trim() ||
-      (payload.webhookId && payload.webhookTimestamp
-        ? `${payload.webhookId}:${payload.webhookTimestamp}:${payload.data?.id ?? action}`
-        : createHash('sha256').update(rawBody).digest('hex').slice(0, 32))
-
     const identifier = payload.data?.identifier ?? payload.data?.issue?.identifier ?? null
-    const externalRef = identifier ?? payload.url ?? null
-    const labels = (payload.data?.labels ?? [])
-      .map((entry) => entry.name?.trim())
-      .filter((name): name is string => Boolean(name))
-
-    let prompt: string | null = null
-    if (typeName === 'issue' && payload.data) {
-      prompt =
-        `Implement ${identifier ?? payload.data.id ?? 'issue'}: ${payload.data.title ?? ''}`.trim()
-    } else if (typeName === 'comment' && payload.data) {
-      prompt = `Address Linear comment on ${identifier ?? ''}: ${payload.data.body ?? ''}`.trim()
-    }
-
-    const actor = payload.actor ?? payload.data?.assignee ?? payload.data?.creator
-    const handle = actor?.displayName?.trim() || actor?.name?.trim() || null
-    const externalAuthor =
-      actor && (actor.id || handle || actor.email)
-        ? {
-            provider: 'linear' as const,
-            externalUserId: actor.id?.trim() || null,
-            externalHandle: handle,
-            verifiedEmail: actor.email?.trim().toLowerCase() || null,
-          }
-        : null
 
     return {
       provider: 'linear',
-      deliveryKey,
+      deliveryKey: resolveLinearDeliveryKey(rawBody, headers, payload, action),
       eventType,
       isPing,
       externalAccountId: payload.organizationId?.trim() || null,
-      externalRef,
-      externalAuthor,
+      externalRef: identifier ?? payload.url ?? null,
+      externalAuthor: extractLinearAuthor(payload),
       repoSlug: null,
       repoUrl: null,
-      prompt,
+      prompt: buildLinearPrompt(typeName, identifier, payload.data),
       attributes: {
-        labels,
+        labels: extractLinearLabels(payload.data),
         stateName: payload.data?.state?.name,
       },
     }
+  }
+}
+
+// Helpers ---------------------------------------------------------------------
+function resolveLinearDeliveryKey(
+  rawBody: Buffer,
+  headers: Headers,
+  payload: LinearWebhookPayload,
+  action: string,
+): string {
+  const headerKey = headers.get('linear-delivery')?.trim()
+  if (headerKey) return headerKey
+  if (payload.webhookId && payload.webhookTimestamp) {
+    return `${payload.webhookId}:${payload.webhookTimestamp}:${payload.data?.id ?? action}`
+  }
+  return createHash('sha256').update(rawBody).digest('hex').slice(0, 32)
+}
+
+function extractLinearLabels(data: LinearWebhookPayload['data']): string[] {
+  return (data?.labels ?? [])
+    .map((entry) => entry.name?.trim())
+    .filter((name): name is string => Boolean(name))
+}
+
+function buildLinearPrompt(
+  typeName: string,
+  identifier: string | null,
+  data: LinearWebhookPayload['data'],
+): string | null {
+  if (!data) return null
+  if (typeName === 'issue') {
+    return `Implement ${identifier ?? data.id ?? 'issue'}: ${data.title ?? ''}`.trim()
+  }
+  if (typeName === 'comment') {
+    return `Address Linear comment on ${identifier ?? ''}: ${data.body ?? ''}`.trim()
+  }
+  return null
+}
+
+function extractLinearAuthor(
+  payload: LinearWebhookPayload,
+): NormalizedWebhookEvent['externalAuthor'] {
+  const actor = payload.actor ?? payload.data?.assignee ?? payload.data?.creator
+  if (!actor) return null
+  const handle = actor.displayName?.trim() || actor.name?.trim() || null
+  if (!actor.id && !handle && !actor.email) return null
+  return {
+    provider: 'linear',
+    externalUserId: actor.id?.trim() || null,
+    externalHandle: handle,
+    verifiedEmail: actor.email?.trim().toLowerCase() || null,
   }
 }
