@@ -142,4 +142,17 @@ describe('artifact parsing helpers', () => {
     expect(parsed.legacySourcePath).toBeNull()
     expect(parsed.compatibilityNotes).toEqual([])
   })
+
+  it('skips branch = auto in earlier receives lines to extract the resolved handoff branch', () => {
+    const parsed = parseFlowArtifact({
+      slug: '261215-autospec-diff-385',
+      flowMd: [
+        '# Flow run: autospec',
+        '- **Status:** completed',
+        '- Receives: `input = "DIFF-385"`, `branch = "auto"`',
+        '- Result/handoff: `checkout = { branch: "feature/diff-385" }`',
+      ].join('\n'),
+    })
+    expect(parsed.branchName).toBe('feature/diff-385')
+  })
 })

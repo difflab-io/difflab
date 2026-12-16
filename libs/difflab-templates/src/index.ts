@@ -35,13 +35,6 @@ export {
   type ParsedImportedArtifact,
 } from './imported-artifact.js'
 export {
-  cleanOptionalValue,
-  cleanTemplateText,
-  extractBulletItems,
-  extractFirstUrl,
-  extractMarkdownSection,
-  extractMetadataField,
-  isTemplatePlaceholder,
   parseArtifactMarkdownMeta,
   splitLeadingFrontmatter,
   type ArtifactMarkdownMeta,

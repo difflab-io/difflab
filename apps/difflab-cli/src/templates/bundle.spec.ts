@@ -15,9 +15,21 @@ describe('given a built @difflab/difflab-cli package', () => {
       const packageRoot = join(import.meta.dir, '..', '..')
 
       // Act
-      await execFileAsync('bun', ['build', 'src/index.ts', '--outdir', 'dist', '--target', 'bun'], {
-        cwd: packageRoot,
-      })
+      const pkgVersion = JSON.stringify(process.env.PREMISE_PUBLISH_VERSION ?? '0.1.0')
+      await execFileAsync(
+        'bun',
+        [
+          'build',
+          'src/index.ts',
+          '--outdir',
+          'dist',
+          '--target',
+          'bun',
+          '--define',
+          `process.env.PREMISE_PACKAGE_VERSION=${pkgVersion}`,
+        ],
+        { cwd: packageRoot },
+      )
       const { stdout } = await execFileAsync('npm', ['pack', '--json', '--dry-run'], {
         cwd: packageRoot,
       })

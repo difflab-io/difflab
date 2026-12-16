@@ -134,8 +134,8 @@ describe('ReviewArtifact', () => {
       '',
       '| Severity | Location | Evidence and impact | Required change or question |',
       '| --- | --- | --- | --- |',
-      '| blocking | libs/difflab-templates/src/service.ts:44 | Symlink race | Use O_NOFOLLOW |',
-      '| consider | libs/difflab-templates/src/markdown.ts:12 | CRLF handling | Fixed |',
+      '| **blocking** | libs/difflab-templates/src/service.ts:44 | Symlink race | Use O_NOFOLLOW |',
+      '| `consider` | libs/difflab-templates/src/markdown.ts:12 | CRLF handling | Fixed |',
       '| note | docs/architecture/difflab-templates/index.md:10 | Minor clarity | Optional |',
     ].join('\n')
 

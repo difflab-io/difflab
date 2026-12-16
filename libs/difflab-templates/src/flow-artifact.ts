@@ -28,7 +28,7 @@ const IGNORED_ISSUE_PREFIXES = new Set([
   'POSIX',
   'ASCII',
 ])
-const BRANCH_PATTERN = /(?:\*\*Branch:\*\*|\bbranch\s*[:=])\s*["'`]?([a-zA-Z0-9._/-]+)["'`]?/i
+const BRANCH_PATTERN = /(?:\*\*Branch:\*\*|\bbranch\s*[:=])\s*["'`]?([a-zA-Z0-9._/-]+)["'`]?/gi
 const LOWERCASE_TEAM_ISSUE_PATTERN = /(?:^|[^a-z0-9])((?:diff|clo|hype|read|oh)-\d+)\b/i
 
 // Types -----------------------------------------------------------------------
@@ -80,9 +80,14 @@ export function parseFlowArtifact(input: FlowArtifactInput): ParsedFlowArtifact 
     extractMetadataField(input.flowMd, 'Compatibility notes'),
   )
 
-  const branchMatch = BRANCH_PATTERN.exec(input.flowMd)
-  const rawBranch = cleanOptionalValue(branchMatch?.[1])
-  const branchName = rawBranch && rawBranch.toLowerCase() !== 'auto' ? rawBranch : null
+  let branchName: string | null = null
+  for (const match of input.flowMd.matchAll(BRANCH_PATTERN)) {
+    const candidate = cleanOptionalValue(match[1])
+    if (candidate && candidate.toLowerCase() !== 'auto') {
+      branchName = candidate
+      break
+    }
+  }
 
   const externalPrRef = extractHandoffPrUrl(input.flowMd)
   const externalIssueRef = extractIssueRef(input.flowMd, branchName, input.slug)

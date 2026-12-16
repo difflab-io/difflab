@@ -157,7 +157,10 @@ function countFindings(section: string | null): ReviewFindingsSummary {
       .map((cell) => cell.trim())
       .filter((_, idx, arr) => idx > 0 && idx < arr.length - 1)
     if (cells.length === 0) continue
-    const first = (cells[0] ?? '').toLowerCase()
+    const first = (cells[0] ?? '')
+      .replace(/^[*_`]+|[*_`]+$/g, '')
+      .trim()
+      .toLowerCase()
     if (first === 'severity' || /^:?-+:?$/.test(first)) continue
     const cleaned = cleanTemplateText(first)?.toLowerCase()
     if (cleaned === 'blocking') {
