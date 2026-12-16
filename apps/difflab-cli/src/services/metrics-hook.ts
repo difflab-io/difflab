@@ -289,6 +289,30 @@ function parseUsageObject(
   }
 }
 
+type TranscriptParseState = {
+  harness: SupportedHarness
+  catalogEntries: readonly ModelPricingCatalogEntry[] | undefined
+  buckets: Map<string, ModelBucket>
+  activeModel: string | null
+  codexCumulative: {
+    model: string
+    input: number
+    output: number
+    cached: number
+    calls: number
+  } | null
+  seenMessageIds: Map<
+    string,
+    {
+      model: string
+      tokensInput: number
+      tokensOutput: number
+      tokensCached: number
+      costUsdMicros: number | null
+    }
+  >
+}
+
 async function parseTranscriptFile(
   filePath: string,
   harness: SupportedHarness,
@@ -301,209 +325,216 @@ async function parseTranscriptFile(
     const text = await readTextOrNull(filePath)
     if (!text?.trim()) return null
 
-    const lines = text.split(/\r?\n/)
-    const buckets = new Map<string, ModelBucket>()
-    let activeModel = fallbackModel
-
-    // Codex rollout JSONL stores cumulative totals per model in `event_msg` (`token_count`).
-    let codexCumulative: {
-      model: string
-      input: number
-      output: number
-      cached: number
-      calls: number
-    } | null = null
-
-    // Track last-seen message usage by ID so duplicate streaming frames are not double-counted.
-    const seenMessageIds = new Map<
-      string,
-      {
-        model: string
-        tokensInput: number
-        tokensOutput: number
-        tokensCached: number
-        costUsdMicros: number | null
-      }
-    >()
-
-    for (const rawLine of lines) {
-      const line = rawLine.trim()
-      if (!line) continue
-      let obj: unknown
-      try {
-        obj = JSON.parse(line)
-      } catch {
-        continue
-      }
-      if (!isObject(obj)) continue
-
-      // Track model changes (Pi `model_change`, Codex `turn_context`, Claude attachment, generic `model`).
-      if (obj.type === 'model_change' && typeof obj.modelId === 'string' && obj.modelId.trim()) {
-        activeModel = obj.modelId.trim()
-      }
-      if (obj.type === 'turn_context' && isObject(obj.payload)) {
-        const turnModel = readModelName(obj.payload)
-        if (turnModel) activeModel = turnModel
-      }
-      if (isObject(obj.attachment) && obj.attachment.type === 'model') {
-        const identity = isObject(obj.attachment.identity) ? obj.attachment.identity : null
-        if (identity && typeof identity.modelId === 'string' && identity.modelId.trim()) {
-          activeModel = identity.modelId.trim()
-        }
-      }
-
-      // Codex `event_msg` (`token_count` with `total_token_usage` or `last_token_usage`).
-      if (
-        obj.type === 'event_msg' &&
-        isObject(obj.payload) &&
-        obj.payload.type === 'token_count' &&
-        isObject(obj.payload.info)
-      ) {
-        const infoObj = obj.payload.info
-        const model = readModelName(obj.payload) ?? activeModel ?? 'gpt-5-codex'
-        if (isObject(infoObj.last_token_usage)) {
-          const last = infoObj.last_token_usage
-          const rawIn = readNonNegativeInt(last.input_tokens) ?? 0
-          const cached = readNonNegativeInt(last.cached_input_tokens) ?? 0
-          const out = readNonNegativeInt(last.output_tokens) ?? 0
-          const uncachedIn = Math.max(0, rawIn - cached)
-          if (uncachedIn > 0 || out > 0 || cached > 0) {
-            addToBuckets(buckets, {
-              harness,
-              rawModel: model,
-              tokensInput: uncachedIn,
-              tokensOutput: out,
-              tokensCached: cached,
-              explicitCostUsdMicros: null,
-              calls: 1,
-              catalogEntries,
-            })
-          }
-          continue
-        }
-        if (isObject(infoObj.total_token_usage)) {
-          const total = infoObj.total_token_usage
-          const rawIn = readNonNegativeInt(total.input_tokens) ?? 0
-          const cached = readNonNegativeInt(total.cached_input_tokens) ?? 0
-          const out = readNonNegativeInt(total.output_tokens) ?? 0
-          if (!codexCumulative) {
-            codexCumulative = { model, input: rawIn, output: out, cached, calls: 1 }
-          } else {
-            codexCumulative.model = model
-            codexCumulative.input = Math.max(codexCumulative.input, rawIn)
-            codexCumulative.output = Math.max(codexCumulative.output, out)
-            codexCumulative.cached = Math.max(codexCumulative.cached, cached)
-            codexCumulative.calls += 1
-          }
-          continue
-        }
-      }
-
-      // Claude Code / Pi nested `message` objects (`message.model`, `message.usage`).
-      if (isObject(obj.message)) {
-        const msg = obj.message
-        const msgUsage = isObject(msg.usage) ? msg.usage : null
-        if (msgUsage) {
-          const rawModel = readModelName(msg) ?? activeModel
-          if (rawModel && rawModel !== '<synthetic>') {
-            const extracted = readUsageFields(msgUsage, msg)
-            if (hasAnyMetric(extracted)) {
-              const messageKey =
-                typeof msg.id === 'string' && msg.id.trim()
-                  ? msg.id.trim()
-                  : typeof obj.requestId === 'string' && obj.requestId.trim()
-                    ? obj.requestId.trim()
-                    : null
-              if (messageKey) {
-                seenMessageIds.set(messageKey, {
-                  model: rawModel,
-                  tokensInput: extracted.tokensInput ?? 0,
-                  tokensOutput: extracted.tokensOutput ?? 0,
-                  tokensCached: extracted.tokensCached ?? 0,
-                  costUsdMicros: extracted.costUsdMicros,
-                })
-              } else {
-                addToBuckets(buckets, {
-                  harness,
-                  rawModel,
-                  tokensInput: extracted.tokensInput ?? 0,
-                  tokensOutput: extracted.tokensOutput ?? 0,
-                  tokensCached: extracted.tokensCached ?? 0,
-                  explicitCostUsdMicros: extracted.costUsdMicros,
-                  calls: 1,
-                  catalogEntries,
-                })
-              }
-            }
-          }
-          continue
-        }
-      }
-
-      // Agy / Cursor / generic JSONL turn records (`usage`, `usageMetadata`, `tokenUsage`, `tokens`).
-      const turnUsage = isObject(obj.usage)
-        ? obj.usage
-        : isObject(obj.usageMetadata)
-          ? obj.usageMetadata
-          : isObject(obj.tokenUsage)
-            ? obj.tokenUsage
-            : isObject(obj.tokens)
-              ? obj.tokens
-              : null
-      if (turnUsage) {
-        const rawModel = readModelName(obj) ?? readModelName(turnUsage) ?? activeModel
-        if (rawModel && rawModel !== '<synthetic>') {
-          const extracted = readUsageFields(turnUsage, obj)
-          if (hasAnyMetric(extracted)) {
-            addToBuckets(buckets, {
-              harness,
-              rawModel,
-              tokensInput: extracted.tokensInput ?? 0,
-              tokensOutput: extracted.tokensOutput ?? 0,
-              tokensCached: extracted.tokensCached ?? 0,
-              explicitCostUsdMicros: extracted.costUsdMicros,
-              calls: 1,
-              catalogEntries,
-            })
-          }
-        }
-      }
+    const state: TranscriptParseState = {
+      harness,
+      catalogEntries,
+      buckets: new Map<string, ModelBucket>(),
+      activeModel: fallbackModel,
+      codexCumulative: null,
+      seenMessageIds: new Map(),
     }
 
-    for (const item of seenMessageIds.values()) {
-      addToBuckets(buckets, {
-        harness,
-        rawModel: item.model,
-        tokensInput: item.tokensInput,
-        tokensOutput: item.tokensOutput,
-        tokensCached: item.tokensCached,
-        explicitCostUsdMicros: item.costUsdMicros,
-        calls: 1,
-        catalogEntries,
-      })
+    for (const rawLine of text.split(/\r?\n/)) {
+      const obj = parseJsonLine(rawLine)
+      if (!obj) continue
+      state.activeModel = detectLineModel(obj, state.activeModel)
+      if (handleCodexTokenEvent(obj, state)) continue
+      if (handleMessageUsageEvent(obj, state)) continue
+      handleGenericUsageEvent(obj, state)
     }
 
-    if (buckets.size === 0 && codexCumulative) {
-      const uncachedIn = Math.max(0, codexCumulative.input - codexCumulative.cached)
-      if (uncachedIn > 0 || codexCumulative.output > 0 || codexCumulative.cached > 0) {
-        addToBuckets(buckets, {
-          harness,
-          rawModel: codexCumulative.model,
-          tokensInput: uncachedIn,
-          tokensOutput: codexCumulative.output,
-          tokensCached: codexCumulative.cached,
-          explicitCostUsdMicros: null,
-          calls: codexCumulative.calls,
-          catalogEntries,
-        })
-      }
-    }
-
-    if (buckets.size === 0) return null
-    return finalizeBuckets(buckets)
+    flushTranscriptState(state)
+    return state.buckets.size > 0 ? finalizeBuckets(state.buckets) : null
   } catch {
     return null
   }
+}
+
+function parseJsonLine(rawLine: string): Record<string, unknown> | null {
+  const line = rawLine.trim()
+  if (!line) return null
+  try {
+    const parsed: unknown = JSON.parse(line)
+    return isObject(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function detectLineModel(obj: Record<string, unknown>, current: string | null): string | null {
+  if (obj.type === 'model_change' && typeof obj.modelId === 'string' && obj.modelId.trim()) {
+    return obj.modelId.trim()
+  }
+  if (obj.type === 'turn_context' && isObject(obj.payload)) {
+    const turnModel = readModelName(obj.payload)
+    if (turnModel) return turnModel
+  }
+  if (isObject(obj.attachment) && obj.attachment.type === 'model') {
+    const identity = isObject(obj.attachment.identity) ? obj.attachment.identity : null
+    if (identity && typeof identity.modelId === 'string' && identity.modelId.trim()) {
+      return identity.modelId.trim()
+    }
+  }
+  return current
+}
+
+function handleCodexTokenEvent(obj: Record<string, unknown>, state: TranscriptParseState): boolean {
+  if (
+    obj.type !== 'event_msg' ||
+    !isObject(obj.payload) ||
+    obj.payload.type !== 'token_count' ||
+    !isObject(obj.payload.info)
+  ) {
+    return false
+  }
+  const infoObj = obj.payload.info
+  const model = readModelName(obj.payload) ?? state.activeModel ?? 'gpt-5-codex'
+
+  if (isObject(infoObj.last_token_usage)) {
+    const last = infoObj.last_token_usage
+    const rawIn = readNonNegativeInt(last.input_tokens) ?? 0
+    const cached = readNonNegativeInt(last.cached_input_tokens) ?? 0
+    const out = readNonNegativeInt(last.output_tokens) ?? 0
+    const uncachedIn = Math.max(0, rawIn - cached)
+    if (uncachedIn > 0 || out > 0 || cached > 0) {
+      addToBuckets(state.buckets, {
+        harness: state.harness,
+        rawModel: model,
+        tokensInput: uncachedIn,
+        tokensOutput: out,
+        tokensCached: cached,
+        explicitCostUsdMicros: null,
+        calls: 1,
+        catalogEntries: state.catalogEntries,
+      })
+    }
+    return true
+  }
+
+  if (isObject(infoObj.total_token_usage)) {
+    const total = infoObj.total_token_usage
+    const rawIn = readNonNegativeInt(total.input_tokens) ?? 0
+    const cached = readNonNegativeInt(total.cached_input_tokens) ?? 0
+    const out = readNonNegativeInt(total.output_tokens) ?? 0
+    if (!state.codexCumulative) {
+      state.codexCumulative = { model, input: rawIn, output: out, cached, calls: 1 }
+    } else {
+      state.codexCumulative.model = model
+      state.codexCumulative.input = Math.max(state.codexCumulative.input, rawIn)
+      state.codexCumulative.output = Math.max(state.codexCumulative.output, out)
+      state.codexCumulative.cached = Math.max(state.codexCumulative.cached, cached)
+      state.codexCumulative.calls += 1
+    }
+    return true
+  }
+
+  return true
+}
+
+function handleMessageUsageEvent(
+  obj: Record<string, unknown>,
+  state: TranscriptParseState,
+): boolean {
+  if (!isObject(obj.message) || !isObject(obj.message.usage)) return false
+  const msg = obj.message
+  const rawModel = readModelName(msg) ?? state.activeModel
+  if (!rawModel || rawModel === '<synthetic>') return true
+
+  const extracted = readUsageFields(msg.usage as Record<string, unknown>, msg)
+  if (!hasAnyMetric(extracted)) return true
+
+  const messageKey = readMessageKey(msg, obj)
+  if (messageKey) {
+    state.seenMessageIds.set(messageKey, {
+      model: rawModel,
+      tokensInput: extracted.tokensInput ?? 0,
+      tokensOutput: extracted.tokensOutput ?? 0,
+      tokensCached: extracted.tokensCached ?? 0,
+      costUsdMicros: extracted.costUsdMicros,
+    })
+  } else {
+    addToBuckets(state.buckets, {
+      harness: state.harness,
+      rawModel,
+      tokensInput: extracted.tokensInput ?? 0,
+      tokensOutput: extracted.tokensOutput ?? 0,
+      tokensCached: extracted.tokensCached ?? 0,
+      explicitCostUsdMicros: extracted.costUsdMicros,
+      calls: 1,
+      catalogEntries: state.catalogEntries,
+    })
+  }
+  return true
+}
+
+function handleGenericUsageEvent(obj: Record<string, unknown>, state: TranscriptParseState): void {
+  const turnUsage = pickUsageSubobject(obj)
+  if (!turnUsage) return
+  const rawModel = readModelName(obj) ?? readModelName(turnUsage) ?? state.activeModel
+  if (!rawModel || rawModel === '<synthetic>') return
+  const extracted = readUsageFields(turnUsage, obj)
+  if (!hasAnyMetric(extracted)) return
+  addToBuckets(state.buckets, {
+    harness: state.harness,
+    rawModel,
+    tokensInput: extracted.tokensInput ?? 0,
+    tokensOutput: extracted.tokensOutput ?? 0,
+    tokensCached: extracted.tokensCached ?? 0,
+    explicitCostUsdMicros: extracted.costUsdMicros,
+    calls: 1,
+    catalogEntries: state.catalogEntries,
+  })
+}
+
+function flushTranscriptState(state: TranscriptParseState): void {
+  for (const item of state.seenMessageIds.values()) {
+    addToBuckets(state.buckets, {
+      harness: state.harness,
+      rawModel: item.model,
+      tokensInput: item.tokensInput,
+      tokensOutput: item.tokensOutput,
+      tokensCached: item.tokensCached,
+      explicitCostUsdMicros: item.costUsdMicros,
+      calls: 1,
+      catalogEntries: state.catalogEntries,
+    })
+  }
+
+  if (state.buckets.size === 0 && state.codexCumulative) {
+    const cum = state.codexCumulative
+    const uncachedIn = Math.max(0, cum.input - cum.cached)
+    if (uncachedIn > 0 || cum.output > 0 || cum.cached > 0) {
+      addToBuckets(state.buckets, {
+        harness: state.harness,
+        rawModel: cum.model,
+        tokensInput: uncachedIn,
+        tokensOutput: cum.output,
+        tokensCached: cum.cached,
+        explicitCostUsdMicros: null,
+        calls: cum.calls,
+        catalogEntries: state.catalogEntries,
+      })
+    }
+  }
+}
+
+function readMessageKey(
+  msg: Record<string, unknown>,
+  parent: Record<string, unknown>,
+): string | null {
+  if (typeof msg.id === 'string' && msg.id.trim()) return msg.id.trim()
+  if (typeof parent.requestId === 'string' && parent.requestId.trim()) {
+    return parent.requestId.trim()
+  }
+  return null
+}
+
+function pickUsageSubobject(obj: Record<string, unknown>): Record<string, unknown> | null {
+  for (const key of ['usage', 'usageMetadata', 'tokenUsage', 'tokens'] as const) {
+    const val = obj[key]
+    if (isObject(val)) return val
+  }
+  return null
 }
 
 function readUsageFields(
