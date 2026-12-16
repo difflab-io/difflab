@@ -425,6 +425,219 @@ describe('given a cloud Difflab server with an organization workspace and two me
     }, 30_000)
   })
 
+  describe('when re-syncing a previously synced flow_run with enriched status, PR/LOC, spend, and model usage', () => {
+    const RESYNC_RUN_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+
+    it('then transitioning running -> bare succeeded -> enriched updates flow_runs, rollups, and model usage without double-counting, stays idempotent on duplicate retry, and preserves admin overrides', async () => {
+      // 1. Initial sync while still running (not counted in rollups yet)
+      const runningRes = await fetch(`${env.server.apiUrl}/api/workspaces/DIFF/sync/commit`, {
+        method: 'POST',
+        headers: authHeaders(env.org.id, env.alice.id),
+        body: JSON.stringify({
+          repoSlug: REPO_SLUG,
+          artifacts: [],
+          flowRuns: [
+            {
+              id: RESYNC_RUN_ID,
+              flowName: 'autospec',
+              status: 'running',
+              executorType: 'human',
+              ownerType: 'user',
+              ownerUserId: env.alice.id,
+              attributedUserId: env.alice.id,
+              branchName: 'feature/resync-enrichment',
+              startedAt: '2026-09-10T10:00:00.000Z',
+            },
+          ],
+        }),
+      })
+      expect(runningRes.status).toBe(200)
+
+      const whileRunningMetrics = (await (
+        await fetch(
+          `${env.server.apiUrl}/api/metrics?workspaceKey=DIFF&granularity=month&from=2026-09-01&to=2026-09-30`,
+          { headers: authHeaders(env.org.id, env.alice.id) },
+        )
+      ).json()) as MetricsResponse
+      expect(whileRunningMetrics.totals.runs).toBe(0)
+
+      // 2. Bare completion sync (status=succeeded, zero spend/PRs, no modelUsage)
+      const bareRes = await fetch(`${env.server.apiUrl}/api/workspaces/DIFF/sync/commit`, {
+        method: 'POST',
+        headers: authHeaders(env.org.id, env.alice.id),
+        body: JSON.stringify({
+          repoSlug: REPO_SLUG,
+          artifacts: [],
+          flowRuns: [
+            {
+              id: RESYNC_RUN_ID,
+              flowName: 'autospec',
+              status: 'succeeded',
+              executorType: 'human',
+              ownerType: 'user',
+              ownerUserId: env.alice.id,
+              attributedUserId: env.alice.id,
+              branchName: 'feature/resync-enrichment',
+              durationMs: 40_000,
+              startedAt: '2026-09-10T10:00:00.000Z',
+              endedAt: '2026-09-10T10:00:40.000Z',
+            },
+          ],
+        }),
+      })
+      expect(bareRes.status).toBe(200)
+
+      const bareMetrics = (await (
+        await fetch(
+          `${env.server.apiUrl}/api/metrics?workspaceKey=DIFF&granularity=month&from=2026-09-01&to=2026-09-30`,
+          { headers: authHeaders(env.org.id, env.alice.id) },
+        )
+      ).json()) as MetricsResponse
+      expect(bareMetrics.totals.runs).toBe(1)
+      expect(bareMetrics.totals.succeeded).toBe(1)
+      expect(bareMetrics.totals.prsMerged).toBe(0)
+      expect(bareMetrics.totals.linesAdded).toBe(0)
+      expect(bareMetrics.totals.costUsdMicros).toBe(0)
+      expect(bareMetrics.modelUsage).toHaveLength(0)
+
+      // 3. Re-sync SAME id with enriched PR/LOC metricsJson, spend, and modelUsage
+      const enrichedPayload = {
+        repoSlug: REPO_SLUG,
+        artifacts: [],
+        flowRuns: [
+          {
+            id: RESYNC_RUN_ID,
+            flowName: 'autospec',
+            status: 'succeeded',
+            executorType: 'human',
+            ownerType: 'user',
+            ownerUserId: env.alice.id,
+            attributedUserId: env.alice.id,
+            branchName: 'feature/resync-enrichment',
+            externalPrRef: '#412',
+            durationMs: 45_000,
+            tokensInput: 18_000,
+            tokensOutput: 4_500,
+            tokensCached: 2_000,
+            costUsdMicros: 320_000,
+            metricsJson: {
+              prsMerged: 1,
+              linesAdded: 250,
+              linesDeleted: 40,
+            },
+            modelUsage: [
+              {
+                harness: 'claude-code',
+                model: 'anthropic/claude-opus-4.5',
+                tokensInput: 12_000,
+                tokensOutput: 3_000,
+                tokensCached: 2_000,
+                costUsdMicros: 220_000,
+                calls: 4,
+              },
+              {
+                harness: 'codex',
+                model: 'gpt-6.1-sol',
+                tokensInput: 6_000,
+                tokensOutput: 1_500,
+                tokensCached: 0,
+                costUsdMicros: 100_000,
+                calls: 2,
+              },
+            ],
+            startedAt: '2026-09-10T10:00:00.000Z',
+            endedAt: '2026-09-10T10:00:45.000Z',
+          },
+        ],
+      }
+
+      const enrichedRes = await fetch(`${env.server.apiUrl}/api/workspaces/DIFF/sync/commit`, {
+        method: 'POST',
+        headers: authHeaders(env.org.id, env.alice.id),
+        body: JSON.stringify(enrichedPayload),
+      })
+      expect(enrichedRes.status).toBe(200)
+
+      const enrichedMetrics = (await (
+        await fetch(
+          `${env.server.apiUrl}/api/metrics?workspaceKey=DIFF&granularity=month&from=2026-09-01&to=2026-09-30`,
+          { headers: authHeaders(env.org.id, env.alice.id) },
+        )
+      ).json()) as MetricsResponse
+      expect(enrichedMetrics.totals.runs).toBe(1)
+      expect(enrichedMetrics.totals.succeeded).toBe(1)
+      expect(enrichedMetrics.totals.prsMerged).toBe(1)
+      expect(enrichedMetrics.totals.linesAdded).toBe(250)
+      expect(enrichedMetrics.totals.linesDeleted).toBe(40)
+      expect(enrichedMetrics.totals.costUsdMicros).toBe(320_000)
+      expect(enrichedMetrics.modelUsage).toHaveLength(2)
+
+      // 4. Duplicate retry with exact same enriched payload stays idempotent (zero double-counting)
+      const duplicateRes = await fetch(`${env.server.apiUrl}/api/workspaces/DIFF/sync/commit`, {
+        method: 'POST',
+        headers: authHeaders(env.org.id, env.alice.id),
+        body: JSON.stringify(enrichedPayload),
+      })
+      expect(duplicateRes.status).toBe(200)
+
+      const afterDupMetrics = (await (
+        await fetch(
+          `${env.server.apiUrl}/api/metrics?workspaceKey=DIFF&granularity=month&from=2026-09-01&to=2026-09-30`,
+          { headers: authHeaders(env.org.id, env.alice.id) },
+        )
+      ).json()) as MetricsResponse
+      expect(afterDupMetrics.totals.runs).toBe(1)
+      expect(afterDupMetrics.totals.prsMerged).toBe(1)
+      expect(afterDupMetrics.totals.linesAdded).toBe(250)
+      expect(afterDupMetrics.totals.linesDeleted).toBe(40)
+      expect(afterDupMetrics.totals.costUsdMicros).toBe(320_000)
+      expect(afterDupMetrics.modelUsage).toHaveLength(2)
+
+      // 5. Admin overrides attribution to Bob; a later enrichment re-sync preserves the admin override
+      const overrideRes = await fetch(`${env.server.apiUrl}/api/metrics/${RESYNC_RUN_ID}`, {
+        method: 'PATCH',
+        headers: authHeaders(env.org.id, env.alice.id),
+        body: JSON.stringify({
+          attributedUserId: env.bob.id,
+          ownerUserId: env.bob.id,
+          humanContribution: 'human_led',
+          reason: 'Bob drove the PR enrichment',
+        }),
+      })
+      expect(overrideRes.status).toBe(200)
+
+      const postOverrideSyncRes = await fetch(
+        `${env.server.apiUrl}/api/workspaces/DIFF/sync/commit`,
+        {
+          method: 'POST',
+          headers: authHeaders(env.org.id, env.alice.id),
+          body: JSON.stringify({
+            ...enrichedPayload,
+            flowRuns: [
+              {
+                ...enrichedPayload.flowRuns[0],
+                metricsJson: { prsMerged: 1, linesAdded: 300, linesDeleted: 45 },
+              },
+            ],
+          }),
+        },
+      )
+      expect(postOverrideSyncRes.status).toBe(200)
+
+      const bobMetrics = (await (
+        await fetch(
+          `${env.server.apiUrl}/api/metrics?workspaceKey=DIFF&mine=true&granularity=month&from=2026-09-01&to=2026-09-30`,
+          { headers: authHeaders(env.org.id, env.bob.id) },
+        )
+      ).json()) as MetricsResponse
+      expect(bobMetrics.totals.runs).toBe(1)
+      expect(bobMetrics.totals.linesAdded).toBe(300)
+      expect(bobMetrics.totals.linesDeleted).toBe(45)
+      expect(bobMetrics.recentRuns[0]?.attributedUserId).toBe(env.bob.id)
+      expect(bobMetrics.recentRuns[0]?.humanContribution).toBe('human_led')
+    })
+  })
+
   // Cleanup -------------------------------------------------------------------
   afterAll(async () => {
     await env?.ctx.cleanup()
@@ -701,6 +914,9 @@ type MetricsResponse = {
   totals: {
     runs: number
     succeeded: number
+    prsMerged: number
+    linesAdded: number
+    linesDeleted: number
     costUsdMicros: number
   }
   recentRuns: Array<{

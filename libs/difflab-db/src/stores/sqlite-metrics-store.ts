@@ -150,7 +150,7 @@ export class SqliteMetricsStore implements MetricsStore {
 
     const updated = await this.db
       .updateTable('flow_runs')
-      .set({ metricsJson: JSON.stringify(mergedMetrics) })
+      .set({ metricsJson: JSON.stringify(mergedMetrics), syncedAt: null })
       .where('id', '=', input.flowRunId)
       .returningAll()
       .executeTakeFirst()
@@ -216,6 +216,7 @@ export class SqliteMetricsStore implements MetricsStore {
             }
           : {}),
         metricsJson: mergedMetrics ? JSON.stringify(mergedMetrics) : null,
+        syncedAt: null,
       })
       .where('id', '=', input.flowRunId)
       .execute()
@@ -227,30 +228,36 @@ export class SqliteMetricsStore implements MetricsStore {
     return { flowRunId: input.flowRunId, durationMs }
   }
 
-  /** Replace per-model usage rows for a local flow run. */
+  /** Replace per-model usage rows for a local flow run and mark it unsynced. */
   async replaceModelUsage(
     flowRunId: string,
     organizationId: string,
     usage: readonly FlowRunModelUsageInput[],
   ): Promise<void> {
     await this.db.deleteFrom('flow_run_model_usage').where('flowRunId', '=', flowRunId).execute()
-    if (usage.length === 0) return
+    if (usage.length > 0) {
+      await this.db
+        .insertInto('flow_run_model_usage')
+        .values(
+          usage.map((item) => ({
+            id: randomUUID(),
+            flowRunId,
+            organizationId,
+            harness: item.harness ?? null,
+            model: item.model,
+            tokensInput: item.tokensInput ?? 0,
+            tokensOutput: item.tokensOutput ?? 0,
+            tokensCached: item.tokensCached ?? 0,
+            costUsdMicros: item.costUsdMicros ?? 0,
+            calls: item.calls ?? 1,
+          })),
+        )
+        .execute()
+    }
     await this.db
-      .insertInto('flow_run_model_usage')
-      .values(
-        usage.map((item) => ({
-          id: randomUUID(),
-          flowRunId,
-          organizationId,
-          harness: item.harness ?? null,
-          model: item.model,
-          tokensInput: item.tokensInput ?? 0,
-          tokensOutput: item.tokensOutput ?? 0,
-          tokensCached: item.tokensCached ?? 0,
-          costUsdMicros: item.costUsdMicros ?? 0,
-          calls: item.calls ?? 1,
-        })),
-      )
+      .updateTable('flow_runs')
+      .set({ syncedAt: null })
+      .where('id', '=', flowRunId)
       .execute()
   }
 
@@ -293,6 +300,7 @@ export class SqliteMetricsStore implements MetricsStore {
         tokensOutput: input.tokensOutput ?? usageTotals?.tokensOutput ?? target.tokensOutput,
         tokensCached: input.tokensCached ?? usageTotals?.tokensCached ?? target.tokensCached,
         costUsdMicros: input.costUsdMicros ?? usageTotals?.costUsdMicros ?? target.costUsdMicros,
+        syncedAt: null,
       })
       .where('id', '=', target.id)
       .returningAll()

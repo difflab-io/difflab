@@ -369,7 +369,7 @@ describe('given SqliteMetricsStore in local-only mode', () => {
     expect(res.totals.custom.currentStep).toBe(1)
   })
 
-  it('then unsynced runs have synced_at null until stamped by difflab sync', async () => {
+  it('then unsynced runs have synced_at null until stamped by difflab sync, and mutations clear synced_at for re-sync', async () => {
     const store = sqliteDb.sqliteMetrics!
     const before = await store.listUnsyncedFlowRuns({ workspaceKey: 'CORE' })
     expect(before.map((r) => r.id)).toEqual([localRunId])
@@ -377,6 +377,30 @@ describe('given SqliteMetricsStore in local-only mode', () => {
     await store.markFlowRunsSynced([localRunId])
     const after = await store.listUnsyncedFlowRuns({ workspaceKey: 'CORE' })
     expect(after).toEqual([])
+
+    // Local usage attachment clears synced_at so the next sync drains enriched spend.
+    await store.attachUsage({
+      flowRunId: localRunId,
+      tokensInput: 6_000,
+      tokensOutput: 1_500,
+      costUsdMicros: 180_000,
+    })
+    const afterAttach = await store.listUnsyncedFlowRuns({ workspaceKey: 'CORE' })
+    expect(afterAttach.map((r) => r.id)).toEqual([localRunId])
+
+    await store.markFlowRunsSynced([localRunId])
+    expect(await store.listUnsyncedFlowRuns({ workspaceKey: 'CORE' })).toEqual([])
+
+    // Updating a finished run via finishFlowRun also clears synced_at for re-sync.
+    await store.finishFlowRun({
+      flowRunId: localRunId,
+      status: 'succeeded',
+      externalPrRef: '#99',
+      metricsJson: { prsMerged: 1, linesAdded: 42 },
+      endedAt: '2026-05-02T09:04:00.000Z',
+    })
+    const afterFinish = await store.listUnsyncedFlowRuns({ workspaceKey: 'CORE' })
+    expect(afterFinish.map((r) => r.id)).toEqual([localRunId])
   })
 
   it('then seeded agent, harness, and model pricing catalogs are persisted and updatable on SQLite and PostgreSQL', async () => {
