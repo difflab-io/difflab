@@ -2,7 +2,15 @@ import { describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ensurePathDirsExist, patchJsonToFile, readJsonFile } from './fsx.js'
+import {
+  ensurePathDirsExist,
+  isDirectory,
+  patchJsonToFile,
+  readdirOrEmpty,
+  readJsonFile,
+  readTextOrNull,
+  statOrNull,
+} from './fsx.js'
 
 // Tests -----------------------------------------------------------------------
 describe('file parent utility', () => {
@@ -127,6 +135,41 @@ describe('JSON file utilities', () => {
       // Assert
       expect(error).toBeInstanceOf(Error)
       expect(await readFile(file, 'utf8')).toBe('{"keep":true}\n')
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('optional filesystem read helpers', () => {
+  test('returns entries, stats, directory checks, and text or empty/null on ENOENT', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'difflab-fsx-'))
+    try {
+      // Arrange
+      const subDir = join(home, 'sub')
+      const file = join(subDir, 'hello.txt')
+      await mkdir(subDir)
+      await writeFile(file, 'hello world')
+
+      // Act & Assert
+      expect(await isDirectory(subDir)).toBe(true)
+      expect(await isDirectory(file)).toBe(false)
+      expect(await isDirectory(join(home, 'missing'))).toBe(false)
+      expect(await statOrNull(file)).not.toBeNull()
+      expect(await statOrNull(join(home, 'missing'))).toBeNull()
+      expect(await readdirOrEmpty(subDir)).toEqual(['hello.txt'])
+      expect(await readdirOrEmpty(join(home, 'missing'))).toEqual([])
+      expect(await readTextOrNull(file)).toBe('hello world')
+      expect(await readTextOrNull(join(home, 'missing.txt'))).toBeNull()
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  test('rethrows unexpected errors such as reading a directory as text', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'difflab-fsx-'))
+    try {
+      await expect(readTextOrNull(home)).rejects.toThrow()
     } finally {
       await rm(home, { recursive: true, force: true })
     }

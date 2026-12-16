@@ -10,7 +10,10 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./handles": "./src/schema/reserved-handles.ts"
+    "./handles": "./src/schema/reserved-handles.ts",
+    "./schema/attribution": "./src/schema/attribution.ts",
+    "./schema/catalog": "./src/schema/catalog.ts",
+    "./schema/metrics": "./src/schema/metrics.ts"
   },
   "scripts": {
     "build": "echo 'Source-only library: no build required'",
@@ -25,6 +28,8 @@
   "dependencies": {
     "difflab-config": "workspace:*",
     "difflab-db-legacy": "workspace:*",
+    "difflab-storage": "workspace:*",
+    "difflab-templates": "workspace:*",
     "kysely": "0.29.0",
     "kysely-bun-worker": "2.0.1",
     "pg": "^8.16.0",

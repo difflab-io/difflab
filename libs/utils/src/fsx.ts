@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { hasErrorCode } from './osx.js'
 import { resolvePath } from './pathx.js'
@@ -13,6 +13,16 @@ export async function lstatOrNull(file: string) {
     return await lstat(file)
   } catch (error) {
     if (hasErrorCode(error, 'ENOENT')) return null
+    throw error
+  }
+}
+
+/** Stat a path (following symlinks), returning `null` only on `ENOENT` or `ENOTDIR`. */
+export async function statOrNull(file: string) {
+  try {
+    return await stat(file)
+  } catch (error) {
+    if (isNotFoundError(error)) return null
     throw error
   }
 }
@@ -54,4 +64,35 @@ export async function patchJsonToFile(
   } finally {
     await rm(temp, { force: true })
   }
+}
+
+/** Read directory entries, returning `[]` only on `ENOENT` or `ENOTDIR` and rethrowing other errors. */
+export async function readdirOrEmpty(dirPath: string): Promise<string[]> {
+  try {
+    return await readdir(dirPath)
+  } catch (error) {
+    if (isNotFoundError(error)) return []
+    throw error
+  }
+}
+
+/** Return `true` when `targetPath` exists and resolves to a directory, `false` on `ENOENT`/`ENOTDIR`. */
+export async function isDirectory(targetPath: string): Promise<boolean> {
+  const info = await statOrNull(targetPath)
+  return info?.isDirectory() ?? false
+}
+
+/** Read a UTF-8 text file, returning `null` only on `ENOENT` or `ENOTDIR` and rethrowing other errors. */
+export async function readTextOrNull(filePath: string): Promise<string | null> {
+  try {
+    return await readFile(filePath, 'utf8')
+  } catch (error) {
+    if (isNotFoundError(error)) return null
+    throw error
+  }
+}
+
+// Helpers ---------------------------------------------------------------------
+function isNotFoundError(error: unknown): boolean {
+  return hasErrorCode(error, 'ENOENT') || hasErrorCode(error, 'ENOTDIR')
 }

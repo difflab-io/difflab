@@ -1,6 +1,9 @@
 import type { ArtifactRow } from './artifact.js'
+import type { BotPrincipal, UserExternalIdentity } from './attribution.js'
+import type { AgentCatalogRow, HarnessCatalogRow, ModelPricingCatalogRow } from './catalog.js'
 import type { GitRemote } from './git-remote.js'
 import type { LocalProfile } from './local-profile.js'
+import type { FlowRun, FlowRunModelUsage, MetricsRollup } from './metrics.js'
 import type { Organization, OrganizationMember } from './organization.js'
 import type { Sandbox, SandboxSession, WorkstationConfig } from './sandbox.js'
 import type { Team, TeamMember } from './team.js'
@@ -13,6 +16,11 @@ export type CoreDatabase = {
   workspaces: Workspace
   git_remotes: GitRemote
   local_profile: LocalProfile
+  flow_runs: FlowRun
+  flow_run_model_usage: FlowRunModelUsage
+  agent_catalog: AgentCatalogRow
+  harness_catalog: HarnessCatalogRow
+  model_pricing_catalog: ModelPricingCatalogRow
 }
 
 /** Kysely table map for cloud-only tenancy tables present on PostgreSQL. */
@@ -26,6 +34,9 @@ export type CloudDatabase = {
   workstation_configs: WorkstationConfig
   sandboxes: Sandbox
   sandbox_sessions: SandboxSession
+  bot_principals: BotPrincipal
+  user_external_identities: UserExternalIdentity
+  metrics_rollups: MetricsRollup
 }
 
 /** Complete Kysely table map across shared and cloud-only tables. */
@@ -56,6 +67,97 @@ export {
   type ArtifactRecord,
   type ArtifactRow,
 } from './artifact.js'
+export {
+  AttributionModel,
+  attributionContributorSchema,
+  attributionOverrideAuditSchema,
+  attributionPayloadSchema,
+  BotPrincipalModel,
+  botPrincipalKindSchema,
+  botPrincipalSchema,
+  botPrincipalStatusSchema,
+  executorTypeSchema,
+  externalIdentityProviderSchema,
+  humanContributionSchema,
+  ownerTypeSchema,
+  UserExternalIdentityModel,
+  userExternalIdentitySchema,
+  type AttributionContributor,
+  type AttributionOverrideAudit,
+  type AttributionOverrideInput,
+  type AttributionPayload,
+  type BotPrincipal,
+  type BotPrincipalKind,
+  type BotPrincipalStatus,
+  type ExecutorType,
+  type ExternalIdentityProvider,
+  type HumanContribution,
+  type OwnerType,
+  type UserExternalIdentity,
+} from './attribution.js'
+export {
+  AgentCatalogModel,
+  agentCatalogEntrySchema,
+  agentCatalogRowSchema,
+  DEFAULT_AGENT_CATALOG_SEEDS,
+  DEFAULT_HARNESS_CATALOG_SEEDS,
+  DEFAULT_MODEL_PRICING_SEEDS,
+  HarnessCatalogModel,
+  harnessCatalogEntrySchema,
+  harnessCatalogRowSchema,
+  ModelPricingCatalogModel,
+  modelPricingCatalogEntrySchema,
+  modelPricingCatalogRowSchema,
+  type AgentCatalogEntry,
+  type AgentCatalogRow,
+  type HarnessCatalogEntry,
+  type HarnessCatalogRow,
+  type MetricsCatalogSnapshot,
+  type ModelPricingCatalogEntry,
+  type ModelPricingCatalogRow,
+  type ModelPricingRate,
+} from './catalog.js'
+export {
+  DEFAULT_CUSTOM_FLOW_MINUTES,
+  DEFAULT_FLOW_BASELINE_MINUTES,
+  DEFAULT_HOURLY_RATE_USD,
+  FlowRunModel,
+  FlowRunModelUsageModel,
+  flowRunModelUsageInputSchema,
+  flowRunModelUsageSchema,
+  flowRunSchema,
+  flowRunStatusSchema,
+  metricsCountersSchema,
+  metricsGranularitySchema,
+  MetricsRollupModel,
+  metricsRollupSchema,
+  rollupExecutorFilterSchema,
+  storedRollupGranularitySchema,
+  type BugMetricEvent,
+  type DefectBucketDelta,
+  type DerivedLaborSaved,
+  type FlowRun,
+  type FlowRunInput,
+  type FlowRunModelUsage,
+  type FlowRunModelUsageInput,
+  type FlowRunStatus,
+  type FlowSummaryPoint,
+  type LaborSavedFormulaConfig,
+  type MergedPrMetricEvent,
+  type MetricsBucketPoint,
+  type MetricsCounters,
+  type MetricsGranularity,
+  type MetricsQuery,
+  type MetricsQueryResult,
+  type MetricsRollup,
+  type MetricsScope,
+  type ModelUsageTotals,
+  type ResolvedFlowOwnership,
+  type RollupExecutorFilter,
+  type RollupSlice,
+  type ScopeBreakdownPoint,
+  type StoredRollupGranularity,
+} from './metrics.js'
 export { GitRemoteModel, gitRemoteSchema, type GitRemote } from './git-remote.js'
 export {
   DEFAULT_LOCAL_HANDLE,

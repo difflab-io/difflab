@@ -2,7 +2,14 @@ import { z } from 'zod'
 
 // Constants -------------------------------------------------------------------
 /** Supported synced artifact kinds. */
-export const artifactKindSchema = z.enum(['plan', 'flow', 'review', 'explore'])
+export const artifactKindSchema = z.enum([
+  'plan',
+  'flow',
+  'review',
+  'explore',
+  'blame',
+  'rootcause',
+])
 
 /** Summary DTO for one artifact returned by `GET /api/workspaces/:key/artifacts`. */
 export const artifactSummarySchema = z.object({

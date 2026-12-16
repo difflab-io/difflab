@@ -18,6 +18,6 @@ export const appShellStyles = {
     },
   ),
   topBar:
-    'flex h-9 shrink-0 items-center justify-between border-b border-border bg-sidebar px-3 text-xs text-sidebar-foreground select-none',
+    'relative flex h-9 shrink-0 items-center justify-between border-b border-border bg-sidebar px-3 text-xs text-sidebar-foreground select-none',
   iconRail: 'flex w-20 shrink-0 flex-col gap-1 border-r border-border bg-card/50 p-2',
 }

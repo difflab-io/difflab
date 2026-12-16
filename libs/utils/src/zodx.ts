@@ -1,4 +1,3 @@
-import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 
 // Types -----------------------------------------------------------------------
@@ -7,14 +6,14 @@ export type ValidationResult<T> =
   { ok: true; data: T } | { ok: false; error: string; cause: z.ZodError }
 
 // API -------------------------------------------------------------------------
-/** Zod schema requiring an absolute filesystem path. */
-export const absolutePath = z.string().refine(isAbsolute, 'path must be absolute')
+/** Zod schema requiring an absolute POSIX or Windows filesystem path (browser-safe). */
+export const absolutePath = z.string().refine(isAbsolutePath, 'path must be absolute')
 
-/** Zod schema requiring a non-empty relative filesystem path. */
+/** Zod schema requiring a non-empty relative filesystem path (browser-safe). */
 export const relativePath = z
   .string()
   .min(1)
-  .refine((value) => value.trim().length > 0 && !isAbsolute(value), 'path must be relative')
+  .refine((value) => value.trim().length > 0 && !isAbsolutePath(value), 'path must be relative')
 
 /** Zod schema requiring a single non-empty filename without directory separators. */
 export const fileName = z
@@ -34,6 +33,10 @@ export function tryValidate<T>(schema: z.ZodType<T>, value: unknown): Validation
 }
 
 // Helpers ---------------------------------------------------------------------
+function isAbsolutePath(value: string): boolean {
+  return /^(?:\/|[a-zA-Z]:[\\/])/.test(value)
+}
+
 function formatZodIssues(error: z.ZodError): string {
   return error.issues
     .map((issue) =>

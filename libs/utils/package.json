@@ -25,7 +25,9 @@
       "types": "./src/logx.ts",
       "import": "./src/logx.ts"
     },
+    "./datex": "./src/datex.ts",
     "./dto": "./src/dto.ts",
+    "./format": "./src/format.ts",
     "./model": "./src/model.ts",
     "./semver": "./src/semver.ts",
     "./fsx": "./src/fsx.ts",
@@ -36,6 +38,7 @@
     "./processx": "./src/processx.ts",
     "./sshx": "./src/sshx.ts",
     "./testx": "./src/testx.ts",
+    "./view-model": "./src/view-model.ts",
     "./zodx": "./src/zodx.ts"
   },
   "dependencies": {

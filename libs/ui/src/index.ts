@@ -63,3 +63,13 @@ export {
   type GitForgeKind,
   type ParsedRepoRemote,
 } from './repo-forge/index.js'
+export {
+  PeriodPicker,
+  buildPeriodOptions,
+  detectPeriodSelection,
+  periodPickerStyles,
+  type PeriodKind,
+  type PeriodOption,
+  type PeriodPickerProps,
+  type PeriodSelection,
+} from './period-picker/index.js'

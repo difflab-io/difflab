@@ -1,8 +1,9 @@
+import { statSync } from 'node:fs'
 import { loadDifflabConfig, type DifflabConfig } from 'difflab-config'
 import { DifflabDb } from 'difflab-db'
 import { configureAppLogger, createAppLogger, resolveLogLevel } from 'utils/logx'
 import { createAuthProvider, type AuthProvider } from './auth/index.js'
-import { createObjectStorageAdapter, type ObjectStorageAdapter } from './storage/adapter.js'
+import { remoteStore, type RemoteStore } from 'difflab-storage/remote'
 
 // Constants -------------------------------------------------------------------
 export const API_VERSION = '0.18.0'
@@ -32,7 +33,7 @@ export type WebRuntime = {
   readonly minClientVersion: string
   readonly latestClientVersion: string
   getDb(): Promise<DifflabDb>
-  getStorage(): Promise<ObjectStorageAdapter | null>
+  getStorage(): Promise<RemoteStore | null>
   close(): Promise<void>
 }
 
@@ -55,7 +56,17 @@ export function getWebRuntime(env: NodeJS.ProcessEnv = process.env): WebRuntime 
     const minClientVersion = config.minClientVersion ?? DEFAULT_MIN_CLIENT_VERSION
     const latestClientVersion = config.latestClientVersion ?? DEFAULT_LATEST_CLIENT_VERSION
     let dbPromise: Promise<DifflabDb> | null = null
-    let storagePromise: Promise<ObjectStorageAdapter | null> | null = null
+    let dbInode: number | null = null
+    let storagePromise: Promise<RemoteStore | null> | null = null
+
+    const readLocalDbInode = (): number | null => {
+      if (config.mode !== 'local') return null
+      try {
+        return statSync(config.paths.database).ino
+      } catch {
+        return null
+      }
+    }
 
     cachedRuntime = {
       config,
@@ -63,21 +74,36 @@ export function getWebRuntime(env: NodeJS.ProcessEnv = process.env): WebRuntime 
       minClientVersion,
       latestClientVersion,
       getDb(): Promise<DifflabDb> {
+        if (dbPromise && config.mode === 'local') {
+          const currentInode = readLocalDbInode()
+          if (currentInode !== null && dbInode !== null && currentInode !== dbInode) {
+            const stale = dbPromise
+            dbPromise = null
+            dbInode = null
+            void stale.then((db) => db.close()).catch(() => undefined)
+          }
+        }
         if (!dbPromise) {
           dbPromise = DifflabDb.open({
             mode: config.mode,
             stateDir: config.paths.root,
             env,
-          }).catch((error) => {
-            dbPromise = null
-            throw error
           })
+            .then((db) => {
+              dbInode = readLocalDbInode()
+              return db
+            })
+            .catch((error) => {
+              dbPromise = null
+              dbInode = null
+              throw error
+            })
         }
         return dbPromise
       },
-      getStorage(): Promise<ObjectStorageAdapter | null> {
+      getStorage(): Promise<RemoteStore | null> {
         if (!storagePromise) {
-          storagePromise = createObjectStorageAdapter(config.storage).catch((error) => {
+          storagePromise = remoteStore.open(config.storage).catch((error) => {
             storagePromise = null
             throw error
           })

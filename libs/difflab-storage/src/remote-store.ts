@@ -1,4 +1,11 @@
 import type { ArtifactStorageConfig } from 'difflab-config'
+import {
+  buildArtifactObjectKey,
+  type BuildArtifactKeyInput,
+  type StorageOwnerScope,
+} from './keys.js'
+
+export type { BuildArtifactKeyInput, StorageOwnerScope }
 
 // Types -----------------------------------------------------------------------
 /** Short-lived presigned upload or download URL returned to CLI clients. */
@@ -9,8 +16,8 @@ export type PresignedUrlResult = {
   readonly expiresAt: string
 }
 
-/** Pluggable object storage adapter for self-hosted S3-compatible storage and SaaS GCS. */
-export interface ObjectStorageAdapter {
+/** Remote blob storage contract backed by S3-compatible storage (self-hosted) or GCS (SaaS). */
+export interface RemoteStore {
   readonly provider: 's3' | 'gcs'
   presignPut(input: {
     key: string
@@ -26,15 +33,19 @@ export interface ObjectStorageAdapter {
 }
 
 // API -------------------------------------------------------------------------
-/** Lazily construct the configured `ObjectStorageAdapter` (`null` when `provider === 'none'`). */
-export async function createObjectStorageAdapter(
-  storage: ArtifactStorageConfig,
-): Promise<ObjectStorageAdapter | null> {
+/** Lazily open the configured `RemoteStore` (`null` when `storage.provider === 'none'`). */
+export async function openRemoteStore(storage: ArtifactStorageConfig): Promise<RemoteStore | null> {
   if (storage.provider === 'none') return null
   if (storage.provider === 's3') {
-    const { createS3StorageAdapter } = await import('./s3.js')
-    return createS3StorageAdapter(storage.s3)
+    const { createS3RemoteStore } = await import('./s3.js')
+    return createS3RemoteStore(storage.s3)
   }
-  const { createGcsStorageAdapter } = await import('./gcs.js')
-  return createGcsStorageAdapter(storage.gcs)
+  const { createGcsRemoteStore } = await import('./gcs.js')
+  return createGcsRemoteStore(storage.gcs)
 }
+
+/** Remote object storage entry point (`difflab-storage/remote`). */
+export const remoteStore = {
+  open: openRemoteStore,
+  buildKey: buildArtifactObjectKey,
+} as const

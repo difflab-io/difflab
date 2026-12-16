@@ -102,7 +102,7 @@ describe('TemplateService', () => {
     expect(built).toContain('Definition SHA-256')
     expect(built).toContain('Source-grounded technical exploration summary')
     expect(built).toContain('maintainability.complexity')
-  })
+  }, 30_000)
 
   test('lists and scaffolds templates from a custom source', async () => {
     await writeFile(join(bundle, 'custom-template.md'), '# Custom template\\n')

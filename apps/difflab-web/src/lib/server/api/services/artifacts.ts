@@ -8,8 +8,8 @@ import {
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 import type { AuthenticatedSession } from '../../auth/index.js'
 import { getWebRuntime } from '../../runtime.js'
-import { buildArtifactObjectKey, type StorageOwnerScope } from '../../storage/keys.js'
-import { listLocalWorkspaceArtifacts, readLocalArtifactDetail } from '../../storage/local-fs.js'
+import { localStore } from 'difflab-storage/local'
+import { remoteStore, type StorageOwnerScope } from 'difflab-storage/remote'
 import type { ApiArtifactDetail, ApiArtifactSummary } from '../dtos/artifacts.js'
 
 // Types -----------------------------------------------------------------------
@@ -49,7 +49,7 @@ export class ArtifactService {
     })
 
     if (runtime.config.mode === 'local') {
-      return await listLocalWorkspaceArtifacts(runtime.config.paths.workspaces, workspace.key, {
+      return await localStore.open(runtime.config.paths.workspaces).listArtifacts(workspace.key, {
         kind: filter.kind,
         repoSlug: filter.repoSlug,
         status: filter.status,
@@ -83,7 +83,7 @@ export class ArtifactService {
   ): Promise<ApiArtifactSummary[]> {
     const runtime = getWebRuntime()
     if (runtime.config.mode === 'local') {
-      return await listLocalWorkspaceArtifacts(runtime.config.paths.workspaces, workspaceKey, {
+      return await localStore.open(runtime.config.paths.workspaces).listArtifacts(workspaceKey, {
         kind: filter.kind,
         repoSlug: filter.repoSlug,
         status: filter.status,
@@ -121,13 +121,9 @@ export class ArtifactService {
     })
 
     if (runtime.config.mode === 'local') {
-      const detail = await readLocalArtifactDetail(
-        runtime.config.paths.workspaces,
-        workspace.key,
-        input.kind,
-        input.repoSlug,
-        input.slug,
-      )
+      const detail = await localStore
+        .open(runtime.config.paths.workspaces)
+        .readArtifact(workspace.key, input.kind, input.repoSlug, input.slug)
       if (!detail) throw new WorkspaceNotFoundError(`${input.kind}/${input.slug}`)
       return detail
     }
@@ -152,13 +148,9 @@ export class ArtifactService {
   ): Promise<ApiArtifactDetail | null> {
     const runtime = getWebRuntime()
     if (runtime.config.mode === 'local') {
-      return await readLocalArtifactDetail(
-        runtime.config.paths.workspaces,
-        input.workspaceKey,
-        input.kind,
-        input.repoSlug,
-        input.slug,
-      )
+      return await localStore
+        .open(runtime.config.paths.workspaces)
+        .readArtifact(input.workspaceKey, input.kind, input.repoSlug, input.slug)
     }
 
     const db = await runtime.getDb()
@@ -180,7 +172,7 @@ export class ArtifactService {
     const files: Array<{ relativePath: string; content: string; sizeBytes: number }> = []
 
     for (const fileEntry of record.files) {
-      const key = buildArtifactObjectKey({
+      const key = remoteStore.buildKey({
         owner,
         workspaceKey: record.workspaceKey,
         repoSlug: record.repoSlug,

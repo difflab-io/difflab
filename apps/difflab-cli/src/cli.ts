@@ -18,6 +18,7 @@ import {
 } from './context.js'
 import { ProjectSetupError, RepoStoreError } from './errors.js'
 import { buildFlowCommand, readPromptFromStdin, type FlowAgentKind } from './sandbox/index.js'
+import { runMetricsHook, SUPPORTED_HARNESSES } from './services/metrics-hook.js'
 import type { TemplateService } from './templates/service.js'
 import {
   ensureRepoStore,
@@ -574,6 +575,32 @@ export function createProgram(
         write(`Launched flow ${flowName} (${result.session}) -> ${result.flowFile}`)
       },
     )
+
+  const metrics = program.command('metrics').description('Flow metrics and harness usage hooks')
+
+  metrics
+    .command('hook')
+    .description(
+      'Attach host-level harness token and USD spend metadata to the active local flow run',
+    )
+    .requiredOption('--harness <name>', 'Harness name: agy|claude|codex|opencode|pi|cursor')
+    .option(
+      '--flow-run-id <uuid>',
+      'Explicit flow run UUID to enrich (defaults to most recent local run)',
+    )
+    .action(async (flags: { harness: string; flowRunId?: string }) => {
+      const harness = SUPPORTED_HARNESSES.find((h) => h === flags.harness)
+      if (!harness) {
+        throw new ProjectSetupError(
+          `Unsupported harness: ${flags.harness}. Expected one of: ${SUPPORTED_HARNESSES.join(', ')}`,
+        )
+      }
+      await runMetricsHook({
+        harness,
+        flowRunId: flags.flowRunId,
+        home: options.home,
+      })
+    })
 
   return program
 }

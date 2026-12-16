@@ -9,6 +9,8 @@ Records use a [MADR](https://adr.github.io/madr/)-derived format that compares o
 | [0003](0003-namespaces-object-storage-and-sync/ADR.md) | proposed | Unified personal and org namespaces, UUID-scoped object storage with per-user org isolation, and brokered two-way sync |
 | [0004](0004-sandboxes/ADR.md) | proposed | Sandboxes: declarative `mise.toml` environments, infra-agnostic `SandboxProvider` & `MuxBackend`, lifecycle/SSH User CA/shutdown API, OpenRouter LLM access, and OAuth + external `fnox` secrets |
 | [0005](0005-remote-flows/ADR.md) | proposed | Remote flows: CLI dispatch (`dispatchFlowToSandbox`), inbound webhooks (Linear, Jira, GitHub, GitLab) with Postgres delivery dedupe & async handoff, scoped `difflab sync`, 15s heartbeat + `304` polling, and native Herdr/`ssh -t` attach |
+| [0006](0006-flow-and-engineering-metrics/ADR.md) | proposed | Flow and engineering metrics in PostgreSQL via `MetricsStore` (`flow_runs`, `metrics_rollups`), deterministic write-time buckets, `autoblame` defect tracing, `difflab sync` drain, and `org / workspace / repo / user` scope slicing back to org creation |
+| [0007](0007-bot-and-human-attribution-model/ADR.md) | proposed | Bot vs. human attribution via `bot_principals`, `user_external_identities`, and an evidence-based `difflab-attribution` skill invoked by `difflab-flow` `go` to score human contribution from sessions, prior ticket flows, and artifacts |
 
 ## References
 

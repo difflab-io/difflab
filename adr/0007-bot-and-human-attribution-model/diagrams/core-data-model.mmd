@@ -1,0 +1,39 @@
+erDiagram
+  organizations ||--o{ bot_principals : owns
+  teams ||--o{ bot_principals : scopes_optional
+  users ||--o{ user_external_identities : links
+  organizations ||--o{ flow_runs : owns
+  bot_principals ||--o{ flow_runs : executes_as_bot
+  users ||--o{ flow_runs : executes_or_owns
+
+  bot_principals {
+    uuid id PK
+    uuid organization_id FK
+    uuid team_id FK "nullable, org-wide or team-scoped"
+    text slug "e.g. difflab-io, security-reviewer"
+    text display_name "e.g. Difflab Bot"
+    text kind "system_bot or custom_agent"
+    text status "active or disabled"
+    timestamp created_at
+  }
+
+  user_external_identities {
+    uuid id PK
+    uuid user_id FK
+    text provider "github, gitlab, linear, jira"
+    text external_user_id "stable provider account ID"
+    text external_handle "login or username"
+    text verified_email "nullable"
+    timestamp linked_at
+  }
+
+  flow_runs {
+    uuid id PK
+    uuid organization_id FK
+    text executor_type "immutable: human or bot"
+    uuid executor_id "immutable: users.id or bot_principals.id"
+    uuid attributed_user_id FK "nullable, overridable primary human contributor"
+    text external_author_ref "nullable, provider:handle when unmapped"
+    text human_contribution "overridable: autonomous, light_steering, co_authored, human_led"
+    jsonb attribution_json "contributor shares, roles, evidence, and optional override audit"
+  }

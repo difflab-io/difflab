@@ -11,17 +11,17 @@ bucket/
 ├── users/<userUuid>/
 │   └── workspaces/<workspaceKey>/
 │       └── repos/<repoSlug>/
-│           └── {plans,flows,reviews,explore}/<slug>/<file>
+│           └── {plans,flows,reviews,explore,blames,rootcauses}/<slug>/<file>
 └── orgs/<orgUuid>/
     └── workspaces/<workspaceKey>/
         └── repos/<repoSlug>/
             └── users/<userUuid>/
-                └── {plans,flows,reviews,explore}/<slug>/<file>
+                └── {plans,flows,reviews,explore,blames,rootcauses}/<slug>/<file>
 ```
 
 - Personal accounts (`organizations.kind = 'personal'`) store files under `users/<userUuid>/`.
 - Team organizations (`organizations.kind = 'org'`) isolate each member under `orgs/<orgUuid>/.../users/<userUuid>/`.
-- `difflab-web` validates every segment and asserts UUID syntax in `apps/difflab-web/src/lib/server/storage/keys.ts`.
+- `difflab-storage/keys` (`libs/difflab-storage/src/keys.ts`) validates every segment and asserts UUID syntax via `remoteStore.buildKey(...)` (`buildArtifactObjectKey`).
 
 ## Brokered two-way sync
 
@@ -29,7 +29,7 @@ bucket/
 
 In `cloud` mode:
 
-1. The CLI hashes `.difflab/{plans,flows,reviews,explore}/` files (SHA-256), skips escaping symlinks, and rejects files larger than 10 MiB.
+1. The CLI hashes `.difflab/{plans,flows,reviews,explore,blames,rootcauses}/` files (SHA-256), skips escaping symlinks, and rejects files larger than 10 MiB.
 2. The CLI calls `POST /api/workspaces/:key/sync/plan` with local hashes and its last synced `.sync-manifest.json`.
 3. `difflab-web` compares hashes against the PostgreSQL `artifacts` table scoped to the caller's `userUuid` and returns 5-minute presigned S3 or GCS PUT and GET URLs.
 4. The CLI transfers files directly with S3 or GCS (writing downloads atomically) and calls `POST /api/workspaces/:key/sync/commit`.

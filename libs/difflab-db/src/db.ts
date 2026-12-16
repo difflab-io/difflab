@@ -8,6 +8,8 @@ import { createLibLogger } from 'utils/logx'
 import { DifflabDbError } from './errors.js'
 import { assertSchemaReady, migrateDatabase, MigrationError } from './migrations.js'
 import { createArtifactQueries } from './queries/artifacts.js'
+import { createAttributionQueries } from './queries/attribution.js'
+import { createCatalogQueries } from './queries/catalog.js'
 import { createGitRemoteQueries } from './queries/git-remotes.js'
 import { createLocalProfileQueries } from './queries/local-profile.js'
 import { createOrganizationQueries } from './queries/organizations.js'
@@ -16,6 +18,9 @@ import { createTeamQueries } from './queries/teams.js'
 import { createUserQueries } from './queries/users.js'
 import { createWorkspaceQueries } from './queries/workspaces.js'
 import type { DifflabDatabase } from './schema/index.js'
+import type { MetricsStore } from './stores/metrics-store.js'
+import { PostgresMetricsStore } from './stores/postgres-metrics-store.js'
+import { SqliteMetricsStore } from './stores/sqlite-metrics-store.js'
 
 // Constants -------------------------------------------------------------------
 const logger = createLibLogger('db')
@@ -39,6 +44,10 @@ export class DifflabDb {
   readonly gitRemotes: ReturnType<typeof createGitRemoteQueries>
   readonly localProfile: ReturnType<typeof createLocalProfileQueries>
   readonly artifacts: ReturnType<typeof createArtifactQueries>
+  readonly attribution: ReturnType<typeof createAttributionQueries>
+  readonly catalog: ReturnType<typeof createCatalogQueries>
+  readonly metrics: MetricsStore
+  readonly sqliteMetrics: SqliteMetricsStore | null
   readonly organizations: ReturnType<typeof createOrganizationQueries>
   readonly sandboxes: ReturnType<typeof createSandboxQueries>
   readonly teams: ReturnType<typeof createTeamQueries>
@@ -51,6 +60,11 @@ export class DifflabDb {
     this.gitRemotes = createGitRemoteQueries(kysely)
     this.localProfile = createLocalProfileQueries(kysely)
     this.artifacts = createArtifactQueries(kysely, dialect)
+    this.attribution = createAttributionQueries(kysely, dialect)
+    this.catalog = createCatalogQueries(kysely)
+    const sqliteStore = dialect === 'sqlite' ? new SqliteMetricsStore(kysely) : null
+    this.sqliteMetrics = sqliteStore
+    this.metrics = sqliteStore ?? new PostgresMetricsStore(kysely)
     this.organizations = createOrganizationQueries(kysely, dialect)
     this.sandboxes = createSandboxQueries(kysely, dialect)
     this.teams = createTeamQueries(kysely, dialect)
@@ -214,6 +228,8 @@ async function connectSqlite(
 }
 
 function connectPg(connectionString: string): Kysely<DifflabDatabase> {
+  // Parse PostgreSQL INT8 / BIGINT (OID 20) as JS numbers instead of strings for metrics counters.
+  pg.types.setTypeParser(20, (value) => Number(value))
   const pool = new pg.Pool({ connectionString })
   return new Kysely<DifflabDatabase>({
     dialect: new PostgresDialect({ pool }),

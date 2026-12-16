@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { createDifflabClient, DifflabApiError } from 'difflab-client-ts'
+import { signInWithMockOidc, startMockOidcServer } from '../common/mock-oidc.js'
 import {
   createE2EContext,
   isTcpPortListening,
@@ -9,6 +10,7 @@ import {
 
 // Setup -----------------------------------------------------------------------
 let activeCtx: E2ETestContext | null = null
+const extraCleanups: Array<() => Promise<void> | void> = []
 
 async function openContext(label: string): Promise<E2ETestContext> {
   const ctx = await createE2EContext('web', 'auth', label)
@@ -226,10 +228,102 @@ describe('when authenticating and scoping project API requests', () => {
       expect(created.workspace.organizationId).toBe('local')
     })
   })
+
+  describe('given cloud OIDC mode on a fresh database before personal-handle onboarding', () => {
+    it('redirects /cli/login through /?returnTo=... until handle is claimed, then mints a valid CLI token', async () => {
+      // Arrange
+      const ctx = await openContext('cloud-oidc--cli-login-requires-handle-onboarding')
+      const pgServer = await ctx.startPostgres()
+      await ctx.runApiMigrate({ DATABASE_URL: pgServer.connectionString })
+      const idp = await startMockOidcServer()
+      extraCleanups.push(() => idp.stop())
+      const port = await reserveFreePort()
+      const origin = `http://127.0.0.1:${port}`
+      const server = await ctx.startApiServer({
+        mode: 'cloud',
+        port,
+        env: {
+          DATABASE_URL: pgServer.connectionString,
+          DIFFLAB_AUTH_PROVIDER: 'oidc',
+          OIDC_ISSUER_URL: idp.issuerUrl,
+          OIDC_CLIENT_ID: 'difflab-web',
+          OIDC_CLIENT_SECRET: 'oidc-e2e-secret',
+          SESSION_SECRET: 'e2e-session-secret-at-least-32-bytes',
+          DIFFLAB_SITE_URL: origin,
+          ORIGIN: origin,
+        },
+      })
+
+      // Act 1: complete real PKCE sign-in to obtain a Better Auth session cookie for a brand-new user
+      const sessionCookie = await signInWithMockOidc(server.apiUrl, idp, {
+        email: 'carol@example.com',
+        name: 'Carol',
+        sub: 'oidc-carol-sub',
+      })
+      expect(sessionCookie).toContain('better-auth.session_data=')
+
+      // Act 2: hit /cli/login BEFORE claiming a personal handle -> must redirect to onboarding, not mint default org
+      const loopbackCallback = 'http://127.0.0.1:45678/callback'
+      const cliState = 'e2e-cli-state-1'
+      const cliLoginPath = `/cli/login?callback=${encodeURIComponent(loopbackCallback)}&state=${cliState}`
+      const beforeClaimRes = await fetch(`${server.apiUrl}${cliLoginPath}`, {
+        redirect: 'manual',
+        headers: { cookie: sessionCookie },
+      })
+
+      // Assert 2: redirected to /?returnTo=/cli/login?... with no token minted
+      expect(beforeClaimRes.status).toBe(302)
+      const beforeLocation = beforeClaimRes.headers.get('location') ?? ''
+      const onboardingRedirect = new URL(beforeLocation, server.apiUrl)
+      expect(onboardingRedirect.pathname).toBe('/')
+      expect(onboardingRedirect.searchParams.get('returnTo')).toBe(cliLoginPath)
+      expect(beforeLocation).not.toContain('token=')
+
+      // Act 3: claim personal handle via real API route
+      const claimRes = await fetch(`${server.apiUrl}/api/users/me/personal-account`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: sessionCookie,
+        },
+        body: JSON.stringify({ handle: 'carol' }),
+      })
+      expect(claimRes.status).toBe(201)
+      const claimBody = (await claimRes.json()) as { organization: { id: string; slug: string } }
+      expect(claimBody.organization.slug).toBe('carol')
+
+      // Act 4: return to /cli/login -> now mints CLI token bound to Carol's real personal org
+      const afterClaimRes = await fetch(`${server.apiUrl}${cliLoginPath}`, {
+        redirect: 'manual',
+        headers: { cookie: sessionCookie },
+      })
+      expect(afterClaimRes.status).toBe(302)
+      const loopbackTarget = new URL(afterClaimRes.headers.get('location') ?? '')
+      expect(`${loopbackTarget.origin}${loopbackTarget.pathname}`).toBe(loopbackCallback)
+      expect(loopbackTarget.searchParams.get('state')).toBe(cliState)
+      expect(loopbackTarget.searchParams.get('organizationId')).toBe(claimBody.organization.id)
+      expect(loopbackTarget.searchParams.get('handle')).toBe('carol')
+      const cliToken = loopbackTarget.searchParams.get('token')
+      expect(cliToken).toBeTruthy()
+
+      // Assert 4: minted CLI token accesses /api/workspaces without 403 Forbidden organization access
+      const wsRes = await fetch(`${server.apiUrl}/api/workspaces`, {
+        headers: {
+          authorization: `Bearer ${cliToken}`,
+          'x-difflab-org': claimBody.organization.id,
+        },
+      })
+      expect(wsRes.status).toBe(200)
+    }, 30_000)
+  })
 })
 
 // Cleanup ---------------------------------------------------------------------
 afterEach(async () => {
+  while (extraCleanups.length > 0) {
+    const fn = extraCleanups.pop()
+    await fn?.()
+  }
   if (activeCtx) {
     const current = activeCtx
     activeCtx = null

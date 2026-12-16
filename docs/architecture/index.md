@@ -61,6 +61,8 @@ flowchart TD
 - `libs/difflab-db` owns Kysely queries, Zod domain models, and migrations for both SQLite (local) and PostgreSQL (hosted and self-hosted).
 - `libs/difflab-client-ts` owns the shared Zod API schemas and typed HTTP JSON client for `/api/*`.
 - `libs/difflab-config` resolves environment variables, state directory paths, and `difflab.yaml` repository manifests.
+- `libs/difflab-storage` provides separated `localStore` (`difflab-storage/local`) and `remoteStore` (`difflab-storage/remote`, S3/GCS + canonical keys) artifact storage APIs.
+- `libs/difflab-templates` defines pure Markdown artifact parsers via `defineArtifact` (`FlowArtifact`, etc.).
 - `apps/difflab-cli` embeds the `adapter-node` build of `apps/difflab-web` under `dist/web/` so `difflab server up` runs locally with zero Docker and zero version drift.
 - A separate `cloudvoyant/difflab-io` deployment repository provisions hosted Vercel, Neon, and Kinde infrastructure with Premise Pulumi and OpenBase against pinned releases of this repository.
 
@@ -164,12 +166,16 @@ This repository stays vendor-neutral and ships no cloud infrastructure code. The
 - Environment variables and state layout: [../environment.md](../environment.md)
 - Core product concepts PRD: [../../prd/0001-core-concepts/README.md](../../prd/0001-core-concepts/README.md)
 - CLI architecture: [./difflab-cli/index.md](./difflab-cli/index.md)
+- Web app architecture and feature public APIs: [./difflab-web/index.md](./difflab-web/index.md)
+- Artifact template parsers architecture: [./difflab-templates/index.md](./difflab-templates/index.md)
+- Artifact storage adapters architecture: [./difflab-storage/index.md](./difflab-storage/index.md)
 - Client SDK architecture: [./difflab-client-ts/index.md](./difflab-client-ts/index.md)
+- Flow metrics and bot attribution architecture: [./metrics.md](./metrics.md)
 - OpenBase Vercel provider architecture: `github.com/cloudvoyant/openbase/docs/architecture/providers/vercel/index.md`
 
 ## Namespaces, Remote Sync, and Read-Only UI (ADR 0003)
 
-`difflab-web` includes `ObjectStorageAdapter` (`s3` for self-hosted, `gcs` for SaaS), `ArtifactService` (local filesystem in `local` mode, PostgreSQL `artifacts` index plus object storage in `cloud` mode), and minimal Helical UI read-only views at `/[owner=owner]/[workspace]/{,plans,flows,reviews}`. See [./sync/index.md](./sync/index.md) and [ADR 0003](../../adr/0003-namespaces-object-storage-and-sync/ADR.md).
+`difflab-storage` provides `localStore` (`difflab-storage/local` for local `$DIFFLAB_HOME/workspaces/` reads) and `remoteStore` (`difflab-storage/remote` for `s3` self-hosted and `gcs` SaaS object storage plus canonical UUID-scoped keys), consumed by `difflab-web`'s `ArtifactService` and `SyncService` alongside minimal Helical UI read-only views at `/[owner=owner]/[workspace]/{,plans,flows,reviews}`. See [./difflab-storage/index.md](./difflab-storage/index.md), [./sync/index.md](./sync/index.md), and [ADR 0003](../../adr/0003-namespaces-object-storage-and-sync/ADR.md).
 
 ## Workstations, Sandboxes, and Remote Execution (ADR 0004–0005)
 

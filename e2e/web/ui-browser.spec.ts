@@ -126,7 +126,7 @@ describe('given a local Difflab server with a workspace, two repositories, and d
         .boundingBox()
 
       expect(sidebarBox?.width ?? 0).toBeGreaterThan(20)
-      await expectVisible(page.locator('[data-workspace-icon="rocket"]'))
+      await expectVisible(page.locator('[data-workspace-icon="rocket"]').first())
       await page.screenshot({ path: join(ctx.rootDir, 'org-home.png') })
     })
 

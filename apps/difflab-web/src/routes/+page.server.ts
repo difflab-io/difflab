@@ -1,14 +1,16 @@
 import { redirect } from '@sveltejs/kit'
+import { sanitizeReturnTo } from '$lib/server/auth/cli-login.js'
 import { getWebRuntime } from '$lib/server/runtime.js'
 import type { PageServerLoad } from './$types.js'
 
 // API -------------------------------------------------------------------------
 export const load: PageServerLoad = async ({ locals, url }) => {
   const errorMessage = url.searchParams.get('error')
+  const returnTo = sanitizeReturnTo(url.searchParams.get('returnTo'))
   if (!errorMessage && locals.session) {
     const ownerHandle = await resolveDefaultOwnerHandle(locals.mode, locals.session.userId)
     if (ownerHandle) {
-      throw redirect(302, `/${encodeURIComponent(ownerHandle)}`)
+      throw redirect(302, returnTo ?? `/${encodeURIComponent(ownerHandle)}`)
     }
   }
   return {
@@ -16,6 +18,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     authProvider: locals.authProvider,
     authenticated: locals.session !== null,
     ownerHandle: 'account',
+    returnTo,
     user: locals.session
       ? {
           id: locals.session.userId,

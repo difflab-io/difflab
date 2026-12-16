@@ -65,7 +65,8 @@ flowchart TD
 
 - **Organization** - Top-level ownership, billing, and SSO boundary that groups all of an organization's work. Every user who signs up gets an organization and defines a unique organization name and handle (slug).
 - **User** - An authenticated person who belongs to one or more organizations and teams.
-- **Agent (Future)** - A first-class non-human principal scoped to an organization or team (similar to LGTM), with distinct identity, credentials, attribution, and permissions rather than impersonating a human user.
+- **Agent (Executor)** - A first-class non-human principal scoped to an organization or team (`difflab-bot` / `difflab-io` for Difflab-hosted event-driven remote and local-sandbox flows, plus managed cloud agents such as Grok Build, Claude Code, Antigravity / Jules, Codex, and Cursor), with distinct credentials, audit identity, and permissions rather than impersonating a human user.
+- **Harness** - The coding-agent runtime executing steps on a workstation or sandbox (such as `agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`, or `grok-build`). Harnesses and models are execution tooling—never flow owners; flows are owned either by the individual user who planned, copiloted, or steered them, or by the team that owns the flow when autonomously launched.
 - **Team** - A group of users (and in the future, agents) inside an organization. Every organization starts with an org-level default team and can add more teams to drive future work assignments and visibility.
 - **Workspace** - The core grouping unit inside an organization (formerly called Project). A workspace groups repositories, docs, wikis, plans, reviews, and Difflab flow runs. In the future, workspaces also host project management.
 - **Repository** - A Git repository inside a workspace containing one or more apps, libraries, docs, or wikis. Most Difflab artifacts are Git-backed.

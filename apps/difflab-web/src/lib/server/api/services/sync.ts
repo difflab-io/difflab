@@ -7,7 +7,7 @@ import {
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 import type { AuthenticatedSession } from '../../auth/index.js'
 import { getWebRuntime } from '../../runtime.js'
-import { buildArtifactObjectKey } from '../../storage/keys.js'
+import { remoteStore } from 'difflab-storage/remote'
 import type { ApiArtifactSummary } from '../dtos/artifacts.js'
 import type {
   SyncCommitRequest,
@@ -101,7 +101,7 @@ export class SyncService {
       const remoteFile = remoteFileMap.get(id)
 
       if (!remoteFile) {
-        const key = buildArtifactObjectKey({
+        const key = remoteStore.buildKey({
           owner,
           workspaceKey: workspace.key,
           repoSlug: input.repoSlug,
@@ -145,7 +145,7 @@ export class SyncService {
         continue
       }
 
-      const key = buildArtifactObjectKey({
+      const key = remoteStore.buildKey({
         owner,
         workspaceKey: workspace.key,
         repoSlug: input.repoSlug,
@@ -187,7 +187,7 @@ export class SyncService {
 
     for (const [id, remoteFile] of remoteFileMap.entries()) {
       if (seenIds.has(id)) continue
-      const key = buildArtifactObjectKey({
+      const key = remoteStore.buildKey({
         owner,
         workspaceKey: workspace.key,
         repoSlug: input.repoSlug,
@@ -237,7 +237,7 @@ export class SyncService {
     // Verify all uploaded objects exist in storage before mutating PostgreSQL index.
     for (const artifact of input.artifacts) {
       for (const file of artifact.files) {
-        const key = buildArtifactObjectKey({
+        const key = remoteStore.buildKey({
           owner,
           workspaceKey: workspace.key,
           repoSlug: input.repoSlug,
@@ -284,15 +284,104 @@ export class SyncService {
       })
     }
 
+    let acceptedFlowRunIds: string[] = []
+    if (input.flowRuns && input.flowRuns.length > 0) {
+      const remote = workspace.gitRemotes.find((r) => r.slug === input.repoSlug)
+      const needsDefaultBot = input.flowRuns.some(
+        (run) =>
+          (run.executorType === 'bot' ||
+            (run.executorType === undefined && run.humanContribution === 'autonomous')) &&
+          !run.executorId,
+      )
+      const defaultBot = needsDefaultBot ? await db.attribution.ensureDefaultBot(org.id) : null
+      const orgMembers = await db.organizations.listMembers(org.id)
+      const validUserIds = new Set<string>(orgMembers.map((m) => m.userId))
+      if (org.ownerUserId) validUserIds.add(org.ownerUserId)
+      const callerExists = validUserIds.has(userId) || Boolean(await db.users.getUserById(userId))
+      if (callerExists) validUserIds.add(userId)
+      const fallbackUserId = callerExists
+        ? userId
+        : (org.ownerUserId ?? orgMembers[0]?.userId ?? null)
+
+      const orgTeams = await db.teams.listTeams(org.id)
+      const validTeamIds = new Set<string>(orgTeams.map((t) => t.id))
+      const defaultTeamId = orgTeams.find((t) => t.isDefault)?.id ?? orgTeams[0]?.id ?? null
+
+      const resolveValidUserId = (candidate: string | null | undefined): string | null => {
+        if (!candidate || candidate === 'local') return null
+        return validUserIds.has(candidate) ? candidate : null
+      }
+
+      const drained = await db.metrics.recordFlowRuns(
+        org.id,
+        input.flowRuns.map((run) => {
+          const executorType =
+            run.executorType ?? (run.humanContribution === 'autonomous' ? 'bot' : 'human')
+          const executorId =
+            executorType === 'bot'
+              ? run.executorId && run.executorId !== 'local'
+                ? run.executorId
+                : (defaultBot?.id ?? 'difflab-io')
+              : (resolveValidUserId(run.executorId) ?? fallbackUserId ?? userId)
+          const hasSubstantialHumanSteering =
+            run.humanContribution === 'co_authored' || run.humanContribution === 'human_led'
+          const rawExplicitOwner =
+            run.ownerUserId !== undefined ? run.ownerUserId : run.attributedUserId
+          const normalizedExplicitOwner =
+            rawExplicitOwner === undefined
+              ? undefined
+              : rawExplicitOwner === null
+                ? null
+                : (resolveValidUserId(rawExplicitOwner) ?? fallbackUserId)
+
+          let ownerType: 'user' | 'team'
+          if (run.ownerType) {
+            ownerType = run.ownerType
+          } else if (normalizedExplicitOwner !== undefined) {
+            ownerType = normalizedExplicitOwner ? 'user' : 'team'
+          } else if (executorType === 'bot') {
+            ownerType = hasSubstantialHumanSteering ? 'user' : 'team'
+          } else {
+            ownerType = run.humanContribution === 'autonomous' ? 'team' : 'user'
+          }
+
+          const ownerUserId =
+            ownerType === 'user' ? (normalizedExplicitOwner ?? fallbackUserId) : null
+          const ownerTeamId =
+            ownerType === 'team'
+              ? run.ownerTeamId && run.ownerTeamId !== 'team' && validTeamIds.has(run.ownerTeamId)
+                ? run.ownerTeamId
+                : defaultTeamId
+              : null
+
+          return {
+            ...run,
+            workspaceId: workspace.id,
+            workspaceKey: workspace.key,
+            gitRemoteId: remote?.id ?? null,
+            repoSlug: input.repoSlug,
+            executorType,
+            executorId,
+            ownerType,
+            ownerUserId,
+            ownerTeamId,
+            attributedUserId: ownerUserId,
+          }
+        }),
+      )
+      acceptedFlowRunIds = drained.acceptedIds
+    }
+
     this.logger
       .withMetadata({
         organization: org.id,
         workspace_key: workspace.key,
         committed: committed.length,
+        flow_runs_accepted: acceptedFlowRunIds.length,
       })
       .debug('api.sync.committed')
 
-    return { committed }
+    return { committed, acceptedFlowRunIds }
   }
 
   async prepareWorkspaceObjectTransfer(input: {
@@ -314,7 +403,7 @@ export class SyncService {
         const sourceOwner = resolveStorageOwner(input.sourceOrg, artifact.createdByUserId)
         const targetOwner = resolveStorageOwner(input.targetOrg, artifact.createdByUserId)
         for (const file of artifact.files) {
-          const sourceKey = buildArtifactObjectKey({
+          const sourceKey = remoteStore.buildKey({
             owner: sourceOwner,
             workspaceKey: input.workspaceKey,
             repoSlug: artifact.repoSlug,
@@ -322,7 +411,7 @@ export class SyncService {
             slug: artifact.slug,
             relativePath: file.relativePath,
           })
-          const targetKey = buildArtifactObjectKey({
+          const targetKey = remoteStore.buildKey({
             owner: targetOwner,
             workspaceKey: input.workspaceKey,
             repoSlug: artifact.repoSlug,

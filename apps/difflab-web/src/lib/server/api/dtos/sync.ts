@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { artifactKindSchema, artifactSummarySchema } from './artifacts.js'
+import { flowRunSyncInputSchema } from './metrics.js'
 
 // Constants -------------------------------------------------------------------
 /** One local file hash entry submitted to `POST /api/workspaces/:key/sync/plan`. */
@@ -82,11 +83,13 @@ export const syncCommitArtifactSchema = z.object({
 export const syncCommitRequestSchema = z.object({
   repoSlug: z.string().min(1),
   artifacts: z.array(syncCommitArtifactSchema),
+  flowRuns: z.array(flowRunSyncInputSchema).optional(),
 })
 
 /** Response DTO for `POST /api/workspaces/:key/sync/commit`. */
 export const syncCommitResponseSchema = z.object({
   committed: z.array(artifactSummarySchema),
+  acceptedFlowRunIds: z.array(z.string()).default([]),
 })
 
 // Types -----------------------------------------------------------------------

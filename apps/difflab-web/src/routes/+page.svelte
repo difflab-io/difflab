@@ -40,7 +40,12 @@
   })
 
   async function handleSignIn() {
-    await authClient.signIn.social({ provider: 'oidc', callbackURL: '/', errorCallbackURL: '/' })
+    const nextTarget = data.returnTo || '/'
+    await authClient.signIn.social({
+      provider: 'oidc',
+      callbackURL: nextTarget,
+      errorCallbackURL: '/',
+    })
   }
 
   async function handleSignOut() {
@@ -74,7 +79,7 @@
         )
       }
       const slug = payload?.organization?.slug || normalized
-      window.location.href = `/${encodeURIComponent(slug)}`
+      window.location.href = data.returnTo || `/${encodeURIComponent(slug)}`
     } catch (err) {
       onboardingError = err instanceof Error ? err.message : 'Failed to claim handle'
       submitting = false
