@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { fileName, absolutePath, relativePath } from 'utils/zodx'
 import { defineTool } from '../tools.js'
-import { TemplateService } from './service.js'
+import { TemplateService } from 'difflab-templates/service'
 
 // Constants -------------------------------------------------------------------
 const templateInfo = z.object({

@@ -1,11 +1,11 @@
 ---
 imported: true
-imported_from: { { short-source-slug } }
+imported_from: '{{short-source-slug}}'
 legacy_source: '{{read-only-original-path}}'
-legacy_repo: { { original-repo-name } }
-legacy_slug: { { original-slug } }
-legacy_date: { { ISO-8601-UTC } }
-imported_at: { { ISO-8601-UTC } }
+legacy_repo: '{{original-repo-name}}'
+legacy_slug: '{{original-slug}}'
+legacy_date: '{{ISO-8601-UTC}}'
+imported_at: '{{ISO-8601-UTC}}'
 ---
 
 # {{title}}

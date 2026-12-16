@@ -2,7 +2,7 @@
   "name": "difflab-templates",
   "version": "0.1.0",
   "private": true,
-  "description": "Pure parsers and contracts for Difflab template-generated artifacts",
+  "description": "Shared Difflab templates, scaffolding service, and pure structured artifact parsers",
   "type": "module",
   "packageManager": "bun@1.4.2",
   "engines": {
@@ -13,7 +13,9 @@
     "README.md"
   ],
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./source": "./src/source.ts",
+    "./service": "./src/service.ts"
   },
   "scripts": {
     "build": "echo 'Source-only library: no build required'",
@@ -21,11 +23,14 @@
     "test": "bun test"
   },
   "dependencies": {
+    "difflab-config": "workspace:*",
+    "utils": "workspace:*",
     "zod": "4.6.5"
   },
   "devDependencies": {
     "@types/bun": "1.4.2",
     "prettier": "3.9.8",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "yaml": "2.9.1"
   }
 }

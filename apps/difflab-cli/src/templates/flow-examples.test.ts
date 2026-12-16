@@ -3,7 +3,7 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appendProgressLog } from '../logs/store.js'
-import { embeddedSource } from './source.js'
+import { embeddedSource } from 'difflab-templates/source'
 
 // Types -----------------------------------------------------------------------
 type Step = {

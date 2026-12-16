@@ -1,71 +1,40 @@
-// Bun bundles these text imports; TypeScript uses the text module declarations.
-
-import specDrivenPlan from '../../templates/spec-driven-plan.md' with { type: 'text' }
-
-import softwareArchitectureDesign from '../../templates/software-architecture-design.md' with { type: 'text' }
-
-import architectureDecisionRecord from '../../templates/architecture-decision-record.md' with { type: 'text' }
-
-import productRequirementsDocument from '../../templates/product-requirements-document.md' with { type: 'text' }
-
-import agents from '../../templates/agents.md' with { type: 'text' }
-
-import codeReview from '../../templates/code-review.md' with { type: 'text' }
-
-import codeReviewRubric from '../../templates/code-review-rubric.yaml' with { type: 'text' }
-
-import planningIntent from '../../templates/planning-intent.md' with { type: 'text' }
-
-import uiComponentArchitecture from '../../templates/ui-component-architecture.md' with { type: 'text' }
-
-import pullRequestDescription from '../../templates/pull-request-description.md' with { type: 'text' }
-
-import flowDefinition from '../../templates/flow-definition.md' with { type: 'text' }
-
-import flowInstance from '../../templates/flow-instance.md' with { type: 'text' }
-
-import explorationSummary from '../../templates/exploration-summary.md' with { type: 'text' }
-
-import explorationResearch from '../../templates/exploration-research.md' with { type: 'text' }
-
-import explorationProposal from '../../templates/exploration-proposal.md' with { type: 'text' }
-
-import pocReadme from '../../templates/poc-readme.md' with { type: 'text' }
-
-import hookDefinition from '../../templates/hook-definition.md' with { type: 'text' }
-
-import taskTemplate from '../../templates/task.md' with { type: 'text' }
-
-import blameReport from '../../templates/blame-report.md' with { type: 'text' }
-
-import rootCause from '../../templates/root-cause.md' with { type: 'text' }
-
-import importedFlow from '../../templates/imported-flow.md' with { type: 'text' }
-
-import importedArtifact from '../../templates/imported-artifact.md' with { type: 'text' }
-
-import planFeature from '../../templates/examples/plan-feature.md' with { type: 'text' }
-
-import planMigration from '../../templates/examples/plan-migration.md' with { type: 'text' }
-
-import designService from '../../templates/examples/design-service.md' with { type: 'text' }
-
-import adrStorage from '../../templates/examples/adr-storage.md' with { type: 'text' }
-
-import prdOnboarding from '../../templates/examples/prd-onboarding.md' with { type: 'text' }
-
-import reviewChange from '../../templates/examples/review-change.md' with { type: 'text' }
-
-import intentRequest from '../../templates/examples/intent-request.md' with { type: 'text' }
-
-import componentDialog from '../../templates/examples/component-dialog.md' with { type: 'text' }
-
-import componentNavigation from '../../templates/examples/component-navigation.md' with { type: 'text' }
-
-import pullRequestFeature from '../../templates/examples/pull-request-feature.md' with { type: 'text' }
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference -- load ambient *.md/*.yaml module declarations for downstream TypeScript consumers
+/// <reference path="./templates.d.ts" />
+// Bun bundles these text imports; TypeScript uses src/templates.d.ts text module declarations.
+import agents from '../templates/agents.md' with { type: 'text' }
+import architectureDecisionRecord from '../templates/architecture-decision-record.md' with { type: 'text' }
+import blameReport from '../templates/blame-report.md' with { type: 'text' }
+import codeReviewRubric from '../templates/code-review-rubric.yaml' with { type: 'text' }
+import codeReview from '../templates/code-review.md' with { type: 'text' }
+import adrStorage from '../templates/examples/adr-storage.md' with { type: 'text' }
+import componentDialog from '../templates/examples/component-dialog.md' with { type: 'text' }
+import componentNavigation from '../templates/examples/component-navigation.md' with { type: 'text' }
+import designService from '../templates/examples/design-service.md' with { type: 'text' }
+import intentRequest from '../templates/examples/intent-request.md' with { type: 'text' }
+import planFeature from '../templates/examples/plan-feature.md' with { type: 'text' }
+import planMigration from '../templates/examples/plan-migration.md' with { type: 'text' }
+import prdOnboarding from '../templates/examples/prd-onboarding.md' with { type: 'text' }
+import pullRequestFeature from '../templates/examples/pull-request-feature.md' with { type: 'text' }
+import reviewChange from '../templates/examples/review-change.md' with { type: 'text' }
+import explorationProposal from '../templates/exploration-proposal.md' with { type: 'text' }
+import explorationResearch from '../templates/exploration-research.md' with { type: 'text' }
+import explorationSummary from '../templates/exploration-summary.md' with { type: 'text' }
+import flowDefinition from '../templates/flow-definition.md' with { type: 'text' }
+import flowInstance from '../templates/flow-instance.md' with { type: 'text' }
+import hookDefinition from '../templates/hook-definition.md' with { type: 'text' }
+import importedArtifact from '../templates/imported-artifact.md' with { type: 'text' }
+import importedFlow from '../templates/imported-flow.md' with { type: 'text' }
+import planningIntent from '../templates/planning-intent.md' with { type: 'text' }
+import pocReadme from '../templates/poc-readme.md' with { type: 'text' }
+import productRequirementsDocument from '../templates/product-requirements-document.md' with { type: 'text' }
+import pullRequestDescription from '../templates/pull-request-description.md' with { type: 'text' }
+import rootCause from '../templates/root-cause.md' with { type: 'text' }
+import softwareArchitectureDesign from '../templates/software-architecture-design.md' with { type: 'text' }
+import specDrivenPlan from '../templates/spec-driven-plan.md' with { type: 'text' }
+import taskTemplate from '../templates/task.md' with { type: 'text' }
+import uiComponentArchitecture from '../templates/ui-component-architecture.md' with { type: 'text' }
 
 // Constants -------------------------------------------------------------------
-
 const contents: Record<string, string> = {
   'spec-driven-plan.md': specDrivenPlan,
   'software-architecture-design.md': softwareArchitectureDesign,
@@ -102,13 +71,14 @@ const contents: Record<string, string> = {
 }
 
 // Types -----------------------------------------------------------------------
-
+/** Metadata describing one selectable Difflab template in the catalog. */
 export type TemplateInfo = {
   name: string
   description: string
   asset?: string
 }
 
+/** Read-only source of bundled or injected template assets and catalog entries. */
 export type TemplateSource = {
   catalog: readonly TemplateInfo[]
   assets: readonly string[]
@@ -116,7 +86,7 @@ export type TemplateSource = {
 }
 
 // API -------------------------------------------------------------------------
-
+/** Canonical catalog of selectable Difflab document and workflow templates. */
 export const catalog: TemplateInfo[] = [
   { name: 'spec-driven-plan', description: 'Spec-driven implementation plan' },
   { name: 'software-architecture-design', description: 'Software architecture design' },
@@ -156,6 +126,7 @@ export const catalog: TemplateInfo[] = [
   },
 ]
 
+/** Default embedded template source backed by Bun text imports of `libs/difflab-templates/templates/`. */
 export const embeddedSource: TemplateSource = {
   catalog,
   assets: Object.keys(contents),

@@ -1,5 +1,6 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { parseArtifactMarkdownMeta } from 'difflab-templates'
 import { isDirectory, lstatOrNull, readdirOrEmpty, readTextOrNull, statOrNull } from 'utils/fsx'
 import { artifactKindToDir, assertSafeRelativePath, type StorageArtifactKind } from './keys.js'
 
@@ -63,18 +64,7 @@ export type LocalArtifactDetail = LocalArtifactSummary & {
 }
 
 // API -------------------------------------------------------------------------
-/** Extract the first H1 title and optional `Status:` metadata line from a Markdown document. */
-export function parseArtifactMarkdownMeta(
-  content: string,
-  fallbackTitle: string,
-): { title: string; status: string | null } {
-  const titleMatch = content.match(/^#\s+(.+)$/m)
-  const statusMatch = content.match(/^-\s+\*\*Status:\*\*\s*(.+)$/im)
-  return {
-    title: titleMatch?.[1]?.trim() || fallbackTitle,
-    status: statusMatch?.[1]?.trim() || null,
-  }
-}
+export { parseArtifactMarkdownMeta } from 'difflab-templates'
 
 /** Local filesystem artifact reader rooted at `$DIFFLAB_HOME/workspaces/`. */
 export class LocalStore {

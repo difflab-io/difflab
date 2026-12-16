@@ -1,7 +1,8 @@
 import { defineArtifact } from './artifact.js'
+import { cleanOptionalValue, cleanTemplateText, extractMetadataField } from './markdown.js'
+import { parseLogTimestamps } from './progress-log.js'
 
 // Constants -------------------------------------------------------------------
-const LOG_TIMESTAMP_PATTERN = /^\[(\d{2})(\d{2})(\d{2})\s+(\d{2}):(\d{2}):(\d{2})\]:/
 const SLUG_DATE_PATTERN = /^(\d{2})(\d{2})(\d{2})-/
 const PR_URL_PATTERN =
   /https:\/\/(?:github\.com\/[^\s"'`)>,]+\/pull\/\d+|gitlab\.com\/[^\s"'`)>,]+\/-\/merge_requests\/\d+)/i
@@ -64,23 +65,24 @@ export type ParsedFlowArtifact = {
 export function parseFlowArtifact(input: FlowArtifactInput): ParsedFlowArtifact {
   const titleMatch = /^#\s+Flow run:\s*(.+)$/m.exec(input.flowMd)
   const slugFlowName = input.slug.replace(SLUG_DATE_PATTERN, '').split('-')[0] || 'flow'
-  const rawFlowName = titleMatch?.[1]?.trim() || slugFlowName
+  const rawFlowName = cleanTemplateText(titleMatch?.[1]) ?? slugFlowName
 
-  const statusMatch = /^-\s+\*\*Status:\*\*\s*(.+)$/m.exec(input.flowMd)
-  const rawStatus = statusMatch?.[1]?.trim() ?? ''
+  const rawStatus = cleanTemplateText(extractMetadataField(input.flowMd, 'Status')) ?? ''
 
   const revMatch = /^-\s+\*\*Definition SHA-256:\*\*\s*([0-9a-f]+)/im.exec(input.flowMd)
   const flowRev = revMatch?.[1]?.trim() ?? null
 
-  const startedMatch = /^-\s+\*\*Started:\*\*\s*(\S+)/im.exec(input.flowMd)
-  const endedMatch = /^-\s+\*\*Ended:\*\*\s*(\S+)/im.exec(input.flowMd)
-  const importedFromMatch = /^-\s+\*\*Imported from:\*\*\s*(.+)$/im.exec(input.flowMd)
-  const legacySourceMatch = /^-\s+\*\*Legacy source:\*\*\s*(.+)$/im.exec(input.flowMd)
-  const compatNotesMatch = /^-\s+\*\*Compatibility notes:\*\*\s*(.+)$/im.exec(input.flowMd)
+  const startedRaw = cleanOptionalValue(extractMetadataField(input.flowMd, 'Started'))
+  const endedRaw = cleanOptionalValue(extractMetadataField(input.flowMd, 'Ended'))
+  const importedFrom = cleanOptionalValue(extractMetadataField(input.flowMd, 'Imported from'))
+  const legacySourcePath = cleanOptionalValue(extractMetadataField(input.flowMd, 'Legacy source'))
+  const compatNotesRaw = cleanOptionalValue(
+    extractMetadataField(input.flowMd, 'Compatibility notes'),
+  )
 
   const branchMatch = BRANCH_PATTERN.exec(input.flowMd)
-  const rawBranch = branchMatch?.[1]?.trim() ?? null
-  const branchName = rawBranch && rawBranch !== 'auto' ? rawBranch : null
+  const rawBranch = cleanOptionalValue(branchMatch?.[1])
+  const branchName = rawBranch && rawBranch.toLowerCase() !== 'auto' ? rawBranch : null
 
   const externalPrRef = extractHandoffPrUrl(input.flowMd)
   const externalIssueRef = extractIssueRef(input.flowMd, branchName, input.slug)
@@ -92,13 +94,9 @@ export function parseFlowArtifact(input: FlowArtifactInput): ParsedFlowArtifact 
 
   const logTimestamps = parseLogTimestamps(input.logsTxt ?? '')
   const explicitStarted =
-    startedMatch?.[1] && !Number.isNaN(Date.parse(startedMatch[1]))
-      ? new Date(startedMatch[1]).toISOString()
-      : null
+    startedRaw && !Number.isNaN(Date.parse(startedRaw)) ? new Date(startedRaw).toISOString() : null
   const explicitEnded =
-    endedMatch?.[1] && !Number.isNaN(Date.parse(endedMatch[1]))
-      ? new Date(endedMatch[1]).toISOString()
-      : null
+    endedRaw && !Number.isNaN(Date.parse(endedRaw)) ? new Date(endedRaw).toISOString() : null
   const fallbackIso =
     explicitStarted ??
     parseSlugDateIso(input.slug) ??
@@ -118,13 +116,11 @@ export function parseFlowArtifact(input: FlowArtifactInput): ParsedFlowArtifact 
       ? Math.max(0, new Date(endedAt).getTime() - new Date(startedAt).getTime())
       : null
 
-  const importedFrom = importedFromMatch?.[1]?.trim() || null
-  const legacySourcePath = legacySourceMatch?.[1]?.trim() || null
-  const compatibilityNotes = compatNotesMatch?.[1]?.trim()
-    ? compatNotesMatch[1]
-        .trim()
+  const compatibilityNotes = compatNotesRaw
+    ? compatNotesRaw
         .split(/\s*;\s*/)
-        .filter(Boolean)
+        .map((note) => cleanOptionalValue(note))
+        .filter((note): note is string => note !== null)
     : []
 
   return {
@@ -163,20 +159,20 @@ export function extractHandoffPrUrl(flowMd: string): string | null {
   return null
 }
 
-/** Extract the first non-technical issue identifier (`TEAM-123`) from `FLOW.md`, branch name, or slug. */
+/** Extract the first non-technical issue identifier (`TEAM-123`) from text, branch name, or slug. */
 export function extractIssueRef(
-  flowMd: string,
+  text: string,
   branchName: string | null = null,
   slug: string | null = null,
 ): string | null {
-  for (const match of flowMd.matchAll(ISSUE_REF_PATTERN)) {
+  for (const match of text.matchAll(ISSUE_REF_PATTERN)) {
     const token = match[1]
     if (!token) continue
     const prefix = token.split('-')[0] ?? ''
     if (IGNORED_ISSUE_PREFIXES.has(prefix)) continue
     return token
   }
-  for (const candidate of [branchName, slug, flowMd]) {
+  for (const candidate of [branchName, slug, text]) {
     if (!candidate) continue
     const m = LOWERCASE_TEAM_ISSUE_PATTERN.exec(candidate)
     if (m?.[1]) return m[1].toUpperCase()
@@ -184,22 +180,7 @@ export function extractIssueRef(
   return null
 }
 
-/** Parse `[YYMMDD HH:MM:SS]:` timestamp prefixes from a `logs.txt` body into UTC ISO strings. */
-export function parseLogTimestamps(logsTxt: string): string[] {
-  const result: string[] = []
-  for (const line of logsTxt.split(/\r?\n/)) {
-    const match = LOG_TIMESTAMP_PATTERN.exec(line.trim())
-    if (!match) continue
-    const [, yy, mm, dd, hh, mi, ss] = match
-    const iso = `20${yy}-${mm}-${dd}T${hh}:${mi}:${ss}.000Z`
-    if (!Number.isNaN(Date.parse(iso))) {
-      result.push(iso)
-    }
-  }
-  return result
-}
-
-/** Parse a leading `YYMMDD-` flow slug prefix into a noon-UTC ISO timestamp, or `null` if absent. */
+/** Parse a leading `YYMMDD-` slug prefix into a noon-UTC ISO timestamp, or `null` if absent. */
 export function parseSlugDateIso(slug: string): string | null {
   const match = SLUG_DATE_PATTERN.exec(slug)
   if (!match) return null
@@ -228,3 +209,5 @@ export const FlowArtifact = defineArtifact({
       parsed.stepsTotal > 0 ? parsed.stepsCompleted / parsed.stepsTotal : null,
   },
 })
+
+export { parseLogTimestamps } from './progress-log.js'
