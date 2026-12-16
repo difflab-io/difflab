@@ -62,7 +62,7 @@ flowchart TD
 - `libs/difflab-client-ts` owns the shared Zod API schemas and typed HTTP JSON client for `/api/*`.
 - `libs/difflab-config` resolves environment variables, state directory paths, and `difflab.yaml` repository manifests.
 - `libs/difflab-storage` provides separated `localStore` (`difflab-storage/local`) and `remoteStore` (`difflab-storage/remote`, S3/GCS + canonical keys) artifact storage APIs.
-- `libs/difflab-templates` defines pure Markdown artifact parsers via `defineArtifact` (`FlowArtifact`, etc.).
+- `libs/difflab-templates` owns bundled Difflab templates, `TemplateService` scaffolding (`difflab-templates/service`), and pure structured artifact parsers via `defineArtifact` (`FlowArtifact`, `PlanArtifact`, `ReviewArtifact`, `BlameArtifact`, `RootCauseArtifact`, `ImportedArtifact`, `ProgressLogArtifact`).
 - `apps/difflab-cli` embeds the `adapter-node` build of `apps/difflab-web` under `dist/web/` so `difflab server up` runs locally with zero Docker and zero version drift.
 - A separate `cloudvoyant/difflab-io` deployment repository provisions hosted Vercel, Neon, and Kinde infrastructure with Premise Pulumi and OpenBase against pinned releases of this repository.
 

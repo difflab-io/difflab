@@ -1,21 +1,33 @@
 import { constants } from 'node:fs'
-import { lstat, mkdir, open, rm } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { lstat, mkdir, open, readlink, rename, rm, symlink, unlink } from 'node:fs/promises'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { readRepoConfig, resolveDifflabPaths, type DifflabPaths } from 'difflab-config'
 import { ensurePathDirsExist, lstatOrNull } from 'utils/fsx'
 import { canonicalGitUrl, discoverGitRepository, repositorySlug } from 'utils/gitx'
 import { hasErrorCode, resolveHomeDirectory } from 'utils/osx'
 import { resolvePath } from 'utils/pathx'
-import { readRepoConfig, resolveDifflabPaths, type DifflabPaths } from 'difflab-config'
 import {
-  checkRepoStore,
-  ensureWorkspaceStoreMigrated,
-  repointLegacyRepoSymlink,
-} from '../workspaces/repo-store.js'
+  TemplateDestinationExistsError,
+  TemplateError,
+  TemplateSourceError,
+  UnknownTemplateError,
+} from './errors.js'
 import { embeddedSource, type TemplateInfo, type TemplateSource } from './source.js'
 
 // Types -----------------------------------------------------------------------
-export type { TemplateInfo } from './source.js'
+export type { TemplateInfo, TemplateSource } from './source.js'
+export {
+  DifflabTemplateError,
+  TemplateDestinationExistsError,
+  TemplateError,
+  TemplateSourceError,
+  UnknownTemplateError,
+} from './errors.js'
+
+/** Configuration options for constructing a `TemplateService`. */
 export type TemplateServiceOptions = { home?: string; source?: TemplateSource }
+
+/** Non-mutating readiness report comparing installed templates against bundled defaults. */
 export type TemplateInspection = {
   directory: string
   total: number
@@ -23,12 +35,8 @@ export type TemplateInspection = {
   outdated: string[]
 }
 
-export class TemplateError extends Error {}
-export class UnknownTemplateError extends TemplateError {}
-export class TemplateSourceError extends TemplateError {}
-export class TemplateDestinationExistsError extends TemplateError {}
-
 // API -------------------------------------------------------------------------
+/** Filesystem service for unpacking, inspecting, and scaffolding Difflab document templates. */
 export class TemplateService {
   private readonly paths: DifflabPaths
   private readonly source: TemplateSource
@@ -44,11 +52,13 @@ export class TemplateService {
     this.source = options.source ?? embeddedSource
   }
 
+  /** Unpack any missing bundled templates and return the catalog of selectable templates. */
   async listTemplates(): Promise<TemplateInfo[]> {
     await this.installMissing()
     return [...this.source.catalog]
   }
 
+  /** Compare installed templates against bundled assets without mutating disk. */
   async inspectTemplates(): Promise<TemplateInspection> {
     const directory = join(this.paths.root, 'templates')
     const missing: string[] = []
@@ -71,6 +81,7 @@ export class TemplateService {
     return { directory, total: this.source.assets.length, missing, outdated }
   }
 
+  /** Copy one named installed template into a new file without overwriting existing targets. */
   async scaffoldFromTemplate(
     name: string,
     cwd: string,
@@ -114,14 +125,15 @@ export class TemplateService {
     if (!isAbsolute(cwd)) throw new TemplateError('cwd must be an absolute path')
     const git = discoverGitRepository(cwd)
     const config = await readRepoConfig(git.root)
-    if (!config)
+    if (!config) {
       throw new TemplateError(`Initialize this repository with difflab init: ${git.root}`)
+    }
     await ensureWorkspaceStoreMigrated(this.paths)
     const slug = repositorySlug(canonicalGitUrl(git.originUrl))
     const target = join(this.paths.workspaces, config.workspace.id, slug)
     const legacyTarget = join(this.paths.legacyProjects, config.workspace.id, slug)
     await repointLegacyRepoSymlink(git.root, legacyTarget, target)
-    await checkRepoStore(git.root, target)
+    await verifyRepoStoreLink(git.root, target)
     return ensurePathDirsExist(join(path, filename), target)
   }
 
@@ -156,6 +168,58 @@ export class TemplateService {
 }
 
 // Helpers ---------------------------------------------------------------------
+async function ensureWorkspaceStoreMigrated(paths: DifflabPaths): Promise<void> {
+  const legacyStat = await lstatOrNull(paths.legacyProjects)
+  const currentStat = await lstatOrNull(paths.workspaces)
+  if (!legacyStat || legacyStat.isSymbolicLink() || !legacyStat.isDirectory()) {
+    return
+  }
+  if (currentStat) {
+    if (!currentStat.isSymbolicLink()) return
+    const resolvedTarget = resolve(dirname(paths.workspaces), await readlink(paths.workspaces))
+    if (resolvedTarget !== resolve(paths.legacyProjects)) return
+    await unlink(paths.workspaces)
+  }
+  await rename(paths.legacyProjects, paths.workspaces)
+  try {
+    await symlink('workspaces', paths.legacyProjects)
+  } catch (error) {
+    if (!hasErrorCode(error, 'EEXIST')) throw error
+  }
+}
+
+async function repointLegacyRepoSymlink(
+  root: string,
+  legacyTarget: string,
+  target: string,
+): Promise<void> {
+  const link = join(root, '.difflab')
+  const entry = await lstatOrNull(link)
+  if (!entry?.isSymbolicLink()) return
+  const currentResolved = resolve(root, await readlink(link))
+  if (currentResolved !== resolve(legacyTarget)) return
+  const targetStat = await lstatOrNull(target)
+  if (!targetStat?.isDirectory()) return
+  await unlink(link)
+  await symlink(target, link)
+}
+
+async function verifyRepoStoreLink(root: string, target: string): Promise<void> {
+  const link = join(root, '.difflab')
+  const entry = await lstatOrNull(link)
+  if (!entry) throw new TemplateError(`Missing .difflab symlink at ${link}`)
+  if (!entry.isSymbolicLink()) {
+    throw new TemplateError(`Refusing to replace existing .difflab path: ${link}`)
+  }
+  if (resolve(root, await readlink(link)) !== resolve(target)) {
+    throw new TemplateError(`.difflab already links elsewhere: ${link}`)
+  }
+  const targetStat = await lstatOrNull(target)
+  if (!targetStat?.isDirectory()) {
+    throw new TemplateError(`Missing or invalid .difflab target directory: ${target}`)
+  }
+}
+
 async function readSource(source: TemplateSource, asset: string): Promise<string> {
   try {
     const content = await source.read(asset)
@@ -171,8 +235,9 @@ async function readTemplate(path: string): Promise<string> {
   let handle
   try {
     handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
-    if (!(await handle.stat()).isFile())
+    if (!(await handle.stat()).isFile()) {
       throw new TemplateSourceError(`Template is not a file: ${path}`)
+    }
     const content = await handle.readFile('utf8')
     if (!content.trim()) throw new TemplateSourceError(`Template is empty: ${path}`)
     return content

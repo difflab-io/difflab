@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { resolveDifflabPaths } from 'difflab-config'
 import { lstatOrNull } from 'utils/fsx'
 import { probeCommandVersion } from 'utils/processx'
-import { TemplateService } from '../templates/service.js'
+import { TemplateService } from 'difflab-templates/service'
 
 // Constants -------------------------------------------------------------------
 const MIN_BUN_VERSION = [1, 4, 2] as const

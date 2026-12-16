@@ -50,6 +50,7 @@
     "difflab-client-ts": "workspace:*",
     "difflab-config": "workspace:*",
     "difflab-db": "workspace:*",
+    "difflab-templates": "workspace:*",
     "prettier": "3.9.8",
     "typescript": "7.0.2",
     "utils": "workspace:*"

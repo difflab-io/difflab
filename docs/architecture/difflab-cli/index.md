@@ -116,7 +116,7 @@ flowchart TD
 - `src/context.ts` owns the `WorkspaceBackend` seam (`withWorkspaceBackend`, `readWorkspaceContext`, `getWorkspaceContext`). It triggers automatic in-process global store migration (`projects/ -> workspaces/`) and switches between the remote API (`DIFFLAB_API_URL` + `DIFFLAB_ORG`) and direct local SQLite (`DIFFLAB_MODE=local`).
 - `src/workspaces/repo-store.ts` manages local repository wiring (`preflightRepoStore`, `ensureRepoStore`, `checkRepoStore`, `ensureWorkspaceStoreMigrated`, `repointLegacyRepoSymlink`) for `.difflab` symlinks and `.git/info/exclude`.
 - `src/commands/migrate.ts` implements `difflab migrate [--check] [--push]` for diagnosing legacy taxonomy state, upgrading Git-tracked `difflab.yaml` from `v1` to `v2`, and promoting `local.sqlite` workspaces into a signed-in remote organization.
-- `src/templates/` owns bundled template unpacking into `$DIFFLAB_HOME/templates/` and non-overwriting file scaffolding.
+- `src/templates/tools.ts` exposes the MCP `template_list` and `scaffold` tools backed by `TemplateService` from `libs/difflab-templates` (`difflab-templates/service`), which owns bundled template unpacking into `$DIFFLAB_HOME/templates/` and non-overwriting file scaffolding.
 - `src/logs/` appends locally timestamped lines to `logs.txt` inside an existing plan or review directory.
 - `src/setup/` runs non-mutating readiness checks for `git`, `bun`, `npx`, `gh`/`glab`, templates, global hooks, and pending taxonomy migrations.
 - `src/agents/` and `src/mcp/setup.ts` register the `difflab mcp serve` command in local coding agent configuration files.
