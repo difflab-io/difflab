@@ -122,4 +122,37 @@ describe('artifact parsing helpers', () => {
     expect(doc.hasPr()).toBe(false)
     expect(doc.completionRatio()).toBe(0.5)
   })
+
+  it('treats none and template placeholders as null optional fields', () => {
+    const parsed = parseFlowArtifact({
+      slug: '261215-autospec-demo',
+      flowMd: [
+        '# Flow run: {{canonical-flow-name}}',
+        '- **Status:** {{Completed | Running | Failed | Cancelled}}',
+        '- **Branch:** none',
+        '- **Imported from:** {{short-source-slug}}',
+        '- **Legacy source:** none',
+        '- **Compatibility notes:** {{semicolon-separated-normalizations-and-missing-fields}}',
+      ].join('\n'),
+    })
+    expect(parsed.rawFlowName).toBe('autospec')
+    expect(parsed.rawStatus).toBe('')
+    expect(parsed.branchName).toBeNull()
+    expect(parsed.importedFrom).toBeNull()
+    expect(parsed.legacySourcePath).toBeNull()
+    expect(parsed.compatibilityNotes).toEqual([])
+  })
+
+  it('skips branch = auto in earlier receives lines to extract the resolved handoff branch', () => {
+    const parsed = parseFlowArtifact({
+      slug: '261215-autospec-diff-385',
+      flowMd: [
+        '# Flow run: autospec',
+        '- **Status:** completed',
+        '- Receives: `input = "DIFF-385"`, `branch = "auto"`',
+        '- Result/handoff: `checkout = { branch: "feature/diff-385" }`',
+      ].join('\n'),
+    })
+    expect(parsed.branchName).toBe('feature/diff-385')
+  })
 })
