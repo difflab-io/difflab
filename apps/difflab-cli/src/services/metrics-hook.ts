@@ -66,7 +66,7 @@ export type RunMetricsHookOptions = {
 }
 
 type ModelBucket = {
-  harness: SupportedHarness
+  harness: SupportedHarness | null
   model: string
   tokensInput: number
   tokensOutput: number
@@ -216,7 +216,7 @@ function parseUsageObject(
       const itemHarness =
         (typeof item.harness === 'string' ? normalizeHarnessId(item.harness) : null) ??
         harness ??
-        'claude-code'
+        null
       const extracted = readUsageFields(item, parsed)
       if (!hasAnyMetric(extracted)) continue
       const calls = readPositiveInt(item.calls) ?? 1
@@ -574,7 +574,7 @@ function readUsageFields(
 function addToBuckets(
   buckets: Map<string, ModelBucket>,
   input: {
-    harness: SupportedHarness
+    harness: SupportedHarness | null
     rawModel: string
     tokensInput: number
     tokensOutput: number
@@ -597,7 +597,7 @@ function addToBuckets(
     }) ??
     0
 
-  const key = `${input.harness}::${model}`
+  const key = `${input.harness ?? ''}::${model}`
   const existing = buckets.get(key)
   if (existing) {
     existing.tokensInput += input.tokensInput

@@ -4,12 +4,11 @@ import {
   detectHarnessPresence,
   hookCommand,
   hookHome,
+  inspectJsonHookFile,
+  installJsonHookFile,
   matchDifflabHookCommand,
-  readHookJsonConfig,
-  writeAtomicJsonFile,
   type HarnessHookAdapter,
-  type HarnessHookInspectResult,
-  type HarnessHookInstallResult,
+  type JsonHookObjectInspection,
 } from './adapter.js'
 
 // API -------------------------------------------------------------------------
@@ -27,76 +26,25 @@ export const codexHookAdapter: HarnessHookAdapter = {
     return detectHarnessPresence([join(home, '.codex')], ['codex'], context.env)
   },
 
-  async inspect(context = {}): Promise<HarnessHookInspectResult> {
+  async inspect(context = {}) {
     const file = this.configPath(context)
-    const detected = await this.detect(context)
-    if (!detected) {
-      return { harness: 'codex', file, detected: false, status: 'not_detected' }
-    }
-    const read = await readHookJsonConfig(file)
-    if (!read.ok) {
-      return { harness: 'codex', file, detected: true, status: 'invalid', detail: read.detail }
-    }
-    const inspected = inspectCodexHooks(read.data, file)
-    return { harness: 'codex', file, detected: true, ...inspected }
+    return inspectJsonHookFile('codex', file, await this.detect(context), inspectCodexHooks)
   },
 
-  async install(context = {}): Promise<HarnessHookInstallResult> {
+  async install(context = {}) {
     const file = this.configPath(context)
-    const detected = await this.detect(context)
-    if (!detected) {
-      return { harness: 'codex', file, detected: false, status: 'not_detected' }
-    }
-    const read = await readHookJsonConfig(file)
-    if (!read.ok) {
-      return {
-        harness: 'codex',
-        file,
-        detected: true,
-        status: 'skipped_invalid',
-        detail: read.detail,
-      }
-    }
-    const inspected = inspectCodexHooks(read.data, file)
-    if (inspected.status === 'invalid') {
-      return {
-        harness: 'codex',
-        file,
-        detected: true,
-        status: 'skipped_invalid',
-        detail: inspected.detail,
-      }
-    }
-    if (inspected.status === 'installed') {
-      return { harness: 'codex', file, detected: true, status: 'existing' }
-    }
-
-    const updated = patchCodexHooks(read.data)
-    try {
-      await writeAtomicJsonFile(file, updated)
-      return {
-        harness: 'codex',
-        file,
-        detected: true,
-        status: inspected.status === 'outdated' ? 'updated' : 'installed',
-      }
-    } catch (error) {
-      return {
-        harness: 'codex',
-        file,
-        detected: true,
-        status: 'skipped_invalid',
-        detail: error instanceof Error ? error.message : String(error),
-      }
-    }
+    return installJsonHookFile(
+      'codex',
+      file,
+      await this.detect(context),
+      inspectCodexHooks,
+      patchCodexHooks,
+    )
   },
 }
 
 // Helpers ---------------------------------------------------------------------
-function inspectCodexHooks(
-  data: JsonObject,
-  file: string,
-): { status: 'missing' | 'installed' | 'outdated' | 'invalid'; detail?: string } {
+function inspectCodexHooks(data: JsonObject, file: string): JsonHookObjectInspection {
   const hooks = data.hooks
   if (hooks === undefined) return { status: 'missing' }
   if (!isObject(hooks)) {

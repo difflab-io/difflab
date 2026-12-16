@@ -4,12 +4,11 @@ import {
   detectHarnessPresence,
   hookCommand,
   hookHome,
+  inspectJsonHookFile,
+  installJsonHookFile,
   matchDifflabHookCommand,
-  readHookJsonConfig,
-  writeAtomicJsonFile,
   type HarnessHookAdapter,
-  type HarnessHookInspectResult,
-  type HarnessHookInstallResult,
+  type JsonHookObjectInspection,
 } from './adapter.js'
 
 // Constants -------------------------------------------------------------------
@@ -34,82 +33,25 @@ export const claudeCodeHookAdapter: HarnessHookAdapter = {
     )
   },
 
-  async inspect(context = {}): Promise<HarnessHookInspectResult> {
+  async inspect(context = {}) {
     const file = this.configPath(context)
-    const detected = await this.detect(context)
-    if (!detected) {
-      return { harness: 'claude-code', file, detected: false, status: 'not_detected' }
-    }
-    const read = await readHookJsonConfig(file)
-    if (!read.ok) {
-      return {
-        harness: 'claude-code',
-        file,
-        detected: true,
-        status: 'invalid',
-        detail: read.detail,
-      }
-    }
-    const inspected = inspectGroupedHooks(read.data, file)
-    return { harness: 'claude-code', file, detected: true, ...inspected }
+    return inspectJsonHookFile('claude-code', file, await this.detect(context), inspectGroupedHooks)
   },
 
-  async install(context = {}): Promise<HarnessHookInstallResult> {
+  async install(context = {}) {
     const file = this.configPath(context)
-    const detected = await this.detect(context)
-    if (!detected) {
-      return { harness: 'claude-code', file, detected: false, status: 'not_detected' }
-    }
-    const read = await readHookJsonConfig(file)
-    if (!read.ok) {
-      return {
-        harness: 'claude-code',
-        file,
-        detected: true,
-        status: 'skipped_invalid',
-        detail: read.detail,
-      }
-    }
-    const inspected = inspectGroupedHooks(read.data, file)
-    if (inspected.status === 'invalid') {
-      return {
-        harness: 'claude-code',
-        file,
-        detected: true,
-        status: 'skipped_invalid',
-        detail: inspected.detail,
-      }
-    }
-    if (inspected.status === 'installed') {
-      return { harness: 'claude-code', file, detected: true, status: 'existing' }
-    }
-
-    const updated = patchGroupedHooks(read.data)
-    try {
-      await writeAtomicJsonFile(file, updated)
-      return {
-        harness: 'claude-code',
-        file,
-        detected: true,
-        status: inspected.status === 'outdated' ? 'updated' : 'installed',
-      }
-    } catch (error) {
-      return {
-        harness: 'claude-code',
-        file,
-        detected: true,
-        status: 'skipped_invalid',
-        detail: error instanceof Error ? error.message : String(error),
-      }
-    }
+    return installJsonHookFile(
+      'claude-code',
+      file,
+      await this.detect(context),
+      inspectGroupedHooks,
+      patchGroupedHooks,
+    )
   },
 }
 
 // Helpers ---------------------------------------------------------------------
-function inspectGroupedHooks(
-  data: JsonObject,
-  file: string,
-): { status: 'missing' | 'installed' | 'outdated' | 'invalid'; detail?: string } {
+function inspectGroupedHooks(data: JsonObject, file: string): JsonHookObjectInspection {
   const hooks = data.hooks
   if (hooks === undefined) return { status: 'missing' }
   if (!isObject(hooks)) {

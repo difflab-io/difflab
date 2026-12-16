@@ -4,12 +4,11 @@ import {
   detectHarnessPresence,
   hookCommand,
   hookHome,
+  inspectJsonHookFile,
+  installJsonHookFile,
   matchDifflabHookCommand,
-  readHookJsonConfig,
-  writeAtomicJsonFile,
   type HarnessHookAdapter,
-  type HarnessHookInspectResult,
-  type HarnessHookInstallResult,
+  type JsonHookObjectInspection,
 } from './adapter.js'
 
 // API -------------------------------------------------------------------------
@@ -27,76 +26,25 @@ export const cursorHookAdapter: HarnessHookAdapter = {
     return detectHarnessPresence([join(home, '.cursor')], ['cursor', 'cursor-agent'], context.env)
   },
 
-  async inspect(context = {}): Promise<HarnessHookInspectResult> {
+  async inspect(context = {}) {
     const file = this.configPath(context)
-    const detected = await this.detect(context)
-    if (!detected) {
-      return { harness: 'cursor', file, detected: false, status: 'not_detected' }
-    }
-    const read = await readHookJsonConfig(file)
-    if (!read.ok) {
-      return { harness: 'cursor', file, detected: true, status: 'invalid', detail: read.detail }
-    }
-    const inspected = inspectCursorHooks(read.data, file)
-    return { harness: 'cursor', file, detected: true, ...inspected }
+    return inspectJsonHookFile('cursor', file, await this.detect(context), inspectCursorHooks)
   },
 
-  async install(context = {}): Promise<HarnessHookInstallResult> {
+  async install(context = {}) {
     const file = this.configPath(context)
-    const detected = await this.detect(context)
-    if (!detected) {
-      return { harness: 'cursor', file, detected: false, status: 'not_detected' }
-    }
-    const read = await readHookJsonConfig(file)
-    if (!read.ok) {
-      return {
-        harness: 'cursor',
-        file,
-        detected: true,
-        status: 'skipped_invalid',
-        detail: read.detail,
-      }
-    }
-    const inspected = inspectCursorHooks(read.data, file)
-    if (inspected.status === 'invalid') {
-      return {
-        harness: 'cursor',
-        file,
-        detected: true,
-        status: 'skipped_invalid',
-        detail: inspected.detail,
-      }
-    }
-    if (inspected.status === 'installed') {
-      return { harness: 'cursor', file, detected: true, status: 'existing' }
-    }
-
-    const updated = patchCursorHooks(read.data)
-    try {
-      await writeAtomicJsonFile(file, updated)
-      return {
-        harness: 'cursor',
-        file,
-        detected: true,
-        status: inspected.status === 'outdated' ? 'updated' : 'installed',
-      }
-    } catch (error) {
-      return {
-        harness: 'cursor',
-        file,
-        detected: true,
-        status: 'skipped_invalid',
-        detail: error instanceof Error ? error.message : String(error),
-      }
-    }
+    return installJsonHookFile(
+      'cursor',
+      file,
+      await this.detect(context),
+      inspectCursorHooks,
+      patchCursorHooks,
+    )
   },
 }
 
 // Helpers ---------------------------------------------------------------------
-function inspectCursorHooks(
-  data: JsonObject,
-  file: string,
-): { status: 'missing' | 'installed' | 'outdated' | 'invalid'; detail?: string } {
+function inspectCursorHooks(data: JsonObject, file: string): JsonHookObjectInspection {
   const hooks = data.hooks
   if (hooks === undefined) return { status: 'missing' }
   if (!isObject(hooks)) {

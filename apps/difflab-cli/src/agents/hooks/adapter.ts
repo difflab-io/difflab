@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { delimiter, dirname, join } from 'node:path'
-import { isObject, lstatOrNull, type JsonObject } from 'utils/fsx'
+import { isObject, lstatOrNull, statOrNull, type JsonObject } from 'utils/fsx'
 import { resolveHomeDirectory } from 'utils/osx'
 import { normalizeHarnessId, type SupportedHarness } from '../../services/metrics-hook.js'
 
@@ -56,6 +56,12 @@ export interface HarnessHookAdapter {
   detect(context?: HarnessHookContext): Promise<boolean>
   inspect(context?: HarnessHookContext): Promise<HarnessHookInspectResult>
   install(context?: HarnessHookContext): Promise<HarnessHookInstallResult>
+}
+
+/** Result of inspecting a parsed JSON hook config object. */
+export type JsonHookObjectInspection = {
+  status: 'missing' | 'installed' | 'outdated' | 'invalid'
+  detail?: string
 }
 
 /** Safe result of reading an existing JSON hook configuration file. */
@@ -166,6 +172,70 @@ export async function writeAtomicTextFile(file: string, content: string): Promis
   }
 }
 
+/** Inspect a JSON-backed native hook config file using a harness-specific object inspector. */
+export async function inspectJsonHookFile(
+  harness: SupportedHarness,
+  file: string,
+  detected: boolean,
+  inspectObject: (data: JsonObject, file: string) => JsonHookObjectInspection,
+): Promise<HarnessHookInspectResult> {
+  if (!detected) {
+    return { harness, file, detected: false, status: 'not_detected' }
+  }
+  const read = await readHookJsonConfig(file)
+  if (!read.ok) {
+    return { harness, file, detected: true, status: 'invalid', detail: read.detail }
+  }
+  return { harness, file, detected: true, ...inspectObject(read.data, file) }
+}
+
+/** Idempotently install or upgrade a JSON-backed native hook config file without clobbering invalid files. */
+export async function installJsonHookFile(
+  harness: SupportedHarness,
+  file: string,
+  detected: boolean,
+  inspectObject: (data: JsonObject, file: string) => JsonHookObjectInspection,
+  patchObject: (data: JsonObject) => JsonObject,
+): Promise<HarnessHookInstallResult> {
+  if (!detected) {
+    return { harness, file, detected: false, status: 'not_detected' }
+  }
+  const read = await readHookJsonConfig(file)
+  if (!read.ok) {
+    return { harness, file, detected: true, status: 'skipped_invalid', detail: read.detail }
+  }
+  const inspected = inspectObject(read.data, file)
+  if (inspected.status === 'invalid') {
+    return {
+      harness,
+      file,
+      detected: true,
+      status: 'skipped_invalid',
+      detail: inspected.detail,
+    }
+  }
+  if (inspected.status === 'installed') {
+    return { harness, file, detected: true, status: 'existing' }
+  }
+  try {
+    await writeAtomicJsonFile(file, patchObject(read.data))
+    return {
+      harness,
+      file,
+      detected: true,
+      status: inspected.status === 'outdated' ? 'updated' : 'installed',
+    }
+  } catch (error) {
+    return {
+      harness,
+      file,
+      detected: true,
+      status: 'skipped_invalid',
+      detail: error instanceof Error ? error.message : String(error),
+    }
+  }
+}
+
 /** Inspect a local ESM plugin/extension shim file for a detected harness. */
 export async function inspectShimFile(
   harness: SupportedHarness,
@@ -273,8 +343,8 @@ export async function installShimFile(
 // Helpers ---------------------------------------------------------------------
 async function isExecutableFile(filePath: string): Promise<boolean> {
   try {
-    const info = await lstatOrNull(filePath)
-    if (!info || info.isDirectory()) return false
+    const info = await statOrNull(filePath)
+    if (!info || !info.isFile()) return false
     await access(filePath, constants.X_OK)
     return true
   } catch {

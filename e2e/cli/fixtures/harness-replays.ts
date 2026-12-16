@@ -317,6 +317,7 @@ export function createOpenCodeReplay(): OpenCodeReplay {
         properties: {
           info: {
             id: 'oc_msg_1',
+            sessionID: 'oc_sess_replay_1',
             role: 'assistant',
             modelID: 'anthropic/claude-sonnet-4-6-20260201',
             tokens: { input: 11_000, output: 2_400, cache: { read: 5_000, write: 0 } },
@@ -329,9 +330,11 @@ export function createOpenCodeReplay(): OpenCodeReplay {
         properties: {
           info: {
             id: 'oc_msg_2',
+            sessionID: 'oc_sess_replay_1',
             role: 'assistant',
             modelID: 'openai/gpt-5-codex',
             tokens: { input: 7_000, output: 1_400, cache: { read: 3_000, write: 0 } },
+            cost: 0,
           },
         },
       },
