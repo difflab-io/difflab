@@ -322,6 +322,282 @@ function wrapImportedPlan(
   return `---\n${yamlFields.join('\n')}\n---\n\n${note}\n\n${content}`
 }
 
+function buildCodevoyantRunCompatNotes(input: {
+  relRunPath: string
+  mapping: RepoMapping
+  statusNote: string | null
+  branch: string | null
+  prUrl: string | null
+  total: number
+  done: number
+  status: string
+  startedIso: string
+  endedIso: string
+}): string[] {
+  const notes: string[] = [
+    input.relRunPath.startsWith('runs/')
+      ? 'Converted from early ~/.codevoyant runs/ layout'
+      : 'Converted from legacy ~/.codevoyant run.md/progress.md',
+  ]
+  if (input.relRunPath.includes('/archive/')) notes.push('Archived prior attempt/retry')
+  if (input.mapping.legacyAlias) notes.push(`Repo mapped (${input.mapping.legacyAlias})`)
+  if (input.statusNote) notes.push(input.statusNote)
+  if (!input.branch) notes.push('No branch recorded in run.md')
+  if (!input.prUrl) notes.push('No PR link in legacy artifact')
+  if (input.total > 0 && input.done < input.total && input.status === 'Completed') {
+    notes.push(`${input.done}/${input.total} steps checked (remaining steps skipped/deferred)`)
+  }
+  if (input.endedIso === input.startedIso) {
+    notes.push('No step log timestamps (duration unavailable)')
+  }
+  return notes
+}
+
+async function importCodevoyantRunDir(input: {
+  repoName: string
+  repoPath: string
+  runDir: string
+  mapping: RepoMapping
+  projectsRoot: string
+  stats: ImportStats
+  recordTarget: (wsKey: string, repoSlug: string) => void
+}): Promise<void> {
+  const { repoName, repoPath, runDir, mapping, projectsRoot, stats, recordTarget } = input
+  const relRunPath = runDir.slice(repoPath.length + 1)
+  const flowDirName = relRunPath.replace(/^(?:flows|runs)\//, '')
+  const runMdPath = join(runDir, 'run.md')
+  const runMd = await safeRead(runMdPath)
+  if (!runMd) return
+
+  const progressPath = join(runDir, 'progress.md')
+  const contextPath = join(runDir, 'context.md')
+  const progressMd = (await safeRead(progressPath)) ?? ''
+  const contextMd = (await safeRead(contextPath)) ?? ''
+  const combinedText = `${runMd}\n${progressMd}\n${contextMd}`
+
+  const rawSlug = /^slug:\s*(.+)$/m.exec(runMd)?.[1]?.trim()
+  const inferredFromDir = flowDirName.split(/[/-]/)[0] || 'autospec'
+  const flowName = FlowRunModel.normalizeFlowName(rawSlug || inferredFromDir)
+
+  const rawStarted = /^started:\s*(\S+)/m.exec(runMd)?.[1]?.trim()
+  const runStat = await stat(runMdPath).catch(() => null)
+  const progStat = await stat(progressPath).catch(() => null)
+  const startedIso =
+    rawStarted && !Number.isNaN(Date.parse(rawStarted))
+      ? new Date(rawStarted).toISOString()
+      : (parseTimestampFromInstance(flowDirName) ??
+        runStat?.mtime.toISOString() ??
+        new Date().toISOString())
+  const endedIso =
+    progStat && progStat.mtime.getTime() > Date.parse(startedIso)
+      ? progStat.mtime.toISOString()
+      : startedIso
+
+  const rawBranch = /^branch:\s*(.*)$/m.exec(runMd)?.[1]?.trim() ?? ''
+  const branch =
+    rawBranch && rawBranch !== 'none' && rawBranch !== 'auto' && !rawBranch.startsWith('<')
+      ? rawBranch
+      : null
+  const specSlug = /^spec-slug:\s*(.*)$/m.exec(runMd)?.[1]?.trim() || null
+
+  const rawStatus = /^Status:\s*(.+)$/m.exec(progressMd)?.[1]?.trim() ?? null
+  const { status, note: statusNote } = normalizeLegacyStatus(rawStatus)
+  const { steps, total, done } = convertProgressSteps(progressMd)
+
+  const prUrl = inferPrUrl(combinedText, mapping.repoSlug)
+  const issueRef = LINEAR_KEY_PATTERN.exec(combinedText)?.[1]?.toUpperCase() ?? null
+
+  const compatNotes = buildCodevoyantRunCompatNotes({
+    relRunPath,
+    mapping,
+    statusNote,
+    branch,
+    prUrl,
+    total,
+    done,
+    status,
+    startedIso,
+    endedIso,
+  })
+
+  const datePrefix = formatSlugDatePrefix(startedIso)
+  const cleanDirSlug = sanitizeSlugPart(flowDirName.replaceAll('/', '-')).slice(0, 68)
+  const targetFlowDir = join(
+    projectsRoot,
+    mapping.workspaceKey,
+    mapping.repoSlug,
+    'flows',
+    `${datePrefix}-cv-${cleanDirSlug}`,
+  )
+  const targetFlowMd = join(targetFlowDir, 'FLOW.md')
+
+  const lines: string[] = [
+    `# Flow run: ${flowName}`,
+    '',
+    `> [!NOTE] Imported from legacy \`~/.codevoyant\`. Legacy metadata was normalized to Difflab \`FLOW.md\` format; see compatibility notes below.`,
+    '',
+    `- **Status:** ${status}`,
+    `- **Started:** ${startedIso}`,
+    `- **Ended:** ${endedIso}`,
+    ...(branch ? [`- **Branch:** ${branch}`] : []),
+    ...(specSlug ? [`- **Spec slug:** ${specSlug}`] : []),
+    ...(issueRef ? [`- **Issue:** ${issueRef}`] : []),
+    ...(prUrl ? [`- **PR:** ${prUrl}`] : []),
+    `- **Imported from:** codevoyant`,
+    `- **Legacy source:** ~/.codevoyant/${repoName}/${relRunPath}`,
+    `- **Compatibility notes:** ${compatNotes.join('; ')}`,
+    '',
+    '## Steps',
+    '',
+    ...(steps.length > 0 ? steps : ['- [x] 1. Legacy run recorded without step checklist']),
+    '',
+  ]
+
+  await mkdir(targetFlowDir, { recursive: true })
+  await writeFile(targetFlowMd, lines.join('\n'), 'utf8')
+  const flowTs = new Date(endedIso)
+  await utimes(targetFlowMd, flowTs, flowTs).catch(() => undefined)
+  await utimes(targetFlowDir, flowTs, flowTs).catch(() => undefined)
+  recordTarget(mapping.workspaceKey, mapping.repoSlug)
+  stats.codevoyantFlowsImported += 1
+}
+
+async function importCodevoyantPlanDir(input: {
+  repoName: string
+  planContainer: string
+  slugDir: string
+  fullDir: string
+  mapping: RepoMapping
+  projectsRoot: string
+  seenPreFlowSlugs: Set<string>
+  stats: ImportStats
+  recordTarget: (wsKey: string, repoSlug: string) => void
+}): Promise<void> {
+  const {
+    repoName,
+    planContainer,
+    slugDir,
+    fullDir,
+    mapping,
+    projectsRoot,
+    seenPreFlowSlugs,
+    stats,
+    recordTarget,
+  } = input
+  const planPath =
+    (await safeRead(join(fullDir, 'plan.md'))) !== null
+      ? join(fullDir, 'plan.md')
+      : (await safeRead(join(fullDir, 'PLAN.md'))) !== null
+        ? join(fullDir, 'PLAN.md')
+        : null
+  if (!planPath) return
+  const content = await safeRead(planPath)
+  if (!content) return
+
+  const planStat = await stat(planPath).catch(() => null)
+  const inlineDate = INLINE_ISO_DATE_PATTERN.exec(content)?.[1]
+  const planDateIso = inlineDate
+    ? `${inlineDate}T12:00:00.000Z`
+    : (planStat?.mtime.toISOString() ?? new Date().toISOString())
+
+  const cleanSlug = sanitizeSlugPart(slugDir).replace(/^\d{6}-/, '')
+  const planDatePrefix = formatSlugDatePrefix(planDateIso)
+  const targetPlanDir = join(
+    projectsRoot,
+    mapping.workspaceKey,
+    mapping.repoSlug,
+    'plans',
+    `${planDatePrefix}-cv-${cleanSlug}`,
+  )
+  const targetPlanPath = join(targetPlanDir, 'PLAN.md')
+  const wrappedPlan = wrapImportedPlan(content, {
+    importedFrom: 'codevoyant',
+    legacySource: `~/.codevoyant/${repoName}/${planContainer}/${slugDir}/${basename(planPath)}`,
+    legacyRepo: repoName,
+    legacySlug: slugDir,
+    legacyDate: planDateIso,
+  })
+  await mkdir(targetPlanDir, { recursive: true })
+  await writeFile(targetPlanPath, wrappedPlan, 'utf8')
+  const planTs = new Date(planDateIso)
+  await utimes(targetPlanPath, planTs, planTs).catch(() => undefined)
+  await utimes(targetPlanDir, planTs, planTs).catch(() => undefined)
+  recordTarget(mapping.workspaceKey, mapping.repoSlug)
+  stats.codevoyantPlansImported += 1
+
+  if (seenPreFlowSlugs.has(cleanSlug)) return
+  const execLogPath = join(fullDir, 'execution-log.md')
+  const execLog = (await safeRead(execLogPath)) ?? ''
+  const hasImplDir = await isDir(join(fullDir, 'implementation'))
+  const execStat = await stat(execLogPath).catch(() => null)
+
+  const execInlineDate = INLINE_ISO_DATE_PATTERN.exec(execLog)?.[1]
+  const startedIso =
+    inlineDate || execInlineDate ? `${inlineDate ?? execInlineDate}T12:00:00.000Z` : planDateIso
+  if (Date.parse(startedIso) >= PRE_FLOW_CUTOFF_MS) return
+
+  seenPreFlowSlugs.add(cleanSlug)
+  const wasExecuted = Boolean(execLog.trim()) || hasImplDir
+  const flowName = wasExecuted ? 'autospec' : 'autoplan'
+  const combined = `${content}\n${execLog}`
+  const prUrl = inferPrUrl(combined, mapping.repoSlug)
+  const issueRef = LINEAR_KEY_PATTERN.exec(combined)?.[1]?.toUpperCase() ?? null
+  const branchMatch =
+    /\bbranch\s*[:=`]+\s*["'`]?([a-zA-Z0-9._/-]+)["'`]?/i.exec(combined)?.[1]?.trim() ?? null
+  const branch =
+    branchMatch && branchMatch !== 'main' && branchMatch !== 'master' ? branchMatch : null
+  const endedIso =
+    execStat && execStat.mtime.getTime() > Date.parse(startedIso)
+      ? execStat.mtime.toISOString()
+      : startedIso
+
+  const compatNotes: string[] = [
+    `Pre-flow ~/.codevoyant/${planContainer} artifact (Mar–Jun 2026) shaped as ${flowName}`,
+  ]
+  if (mapping.legacyAlias) compatNotes.push(`Repo mapped (${mapping.legacyAlias})`)
+  if (!wasExecuted) compatNotes.push('No execution-log.md found (classified as autoplan)')
+  if (!prUrl) compatNotes.push('No PR link in legacy spec')
+  if (endedIso === startedIso) compatNotes.push('No step log timestamps (duration unavailable)')
+
+  const datePrefix = formatSlugDatePrefix(startedIso)
+  const targetFlowDir = join(
+    projectsRoot,
+    mapping.workspaceKey,
+    mapping.repoSlug,
+    'flows',
+    `${datePrefix}-cvspec-${cleanSlug.slice(0, 56)}`,
+  )
+  const flowLines: string[] = [
+    `# Flow run: ${flowName}`,
+    '',
+    `> [!NOTE] Imported from pre-flow legacy \`~/.codevoyant/${repoName}/${planContainer}/${slugDir}\` (Mar–Jun 2026).`,
+    '',
+    `- **Status:** Completed`,
+    `- **Started:** ${startedIso}`,
+    `- **Ended:** ${endedIso}`,
+    ...(branch ? [`- **Branch:** ${branch}`] : []),
+    `- **Spec slug:** ${slugDir}`,
+    ...(issueRef ? [`- **Issue:** ${issueRef}`] : []),
+    ...(prUrl ? [`- **PR:** ${prUrl}`] : []),
+    `- **Imported from:** codevoyant`,
+    `- **Legacy source:** ~/.codevoyant/${repoName}/${planContainer}/${slugDir}`,
+    `- **Compatibility notes:** ${compatNotes.join('; ')}`,
+    '',
+    '## Steps',
+    '',
+    '- [x] 1. /spec new (legacy plan.md)',
+    ...(wasExecuted ? ['- [x] 2. /spec go (legacy execution-log / implementation)'] : []),
+    '',
+  ]
+  await mkdir(targetFlowDir, { recursive: true })
+  const preFlowMdPath = join(targetFlowDir, 'FLOW.md')
+  await writeFile(preFlowMdPath, flowLines.join('\n'), 'utf8')
+  const preFlowTs = new Date(endedIso)
+  await utimes(preFlowMdPath, preFlowTs, preFlowTs).catch(() => undefined)
+  await utimes(targetFlowDir, preFlowTs, preFlowTs).catch(() => undefined)
+  stats.codevoyantPreFlowSpecsImported += 1
+}
+
 async function importCodevoyantArtifacts(
   projectsRoot: string,
   stats: ImportStats,
@@ -344,119 +620,22 @@ async function importCodevoyantArtifacts(
     const mapping = resolveMapping(repoName)
     if (!mapping) continue
 
-    // 1. Recursively convert ALL ~/.codevoyant/<repo>/(flows|runs)/**/run.md + progress.md -> FLOW.md
     const runDirs = [
       ...(await findRunMdDirs(join(repoPath, 'flows'))),
       ...(await findRunMdDirs(join(repoPath, 'runs'))),
     ]
     for (const runDir of runDirs) {
-      const relRunPath = runDir.slice(repoPath.length + 1)
-      const flowDirName = relRunPath.replace(/^(?:flows|runs)\//, '')
-      const runMdPath = join(runDir, 'run.md')
-      const runMd = await safeRead(runMdPath)
-      if (!runMd) continue
-
-      const progressPath = join(runDir, 'progress.md')
-      const contextPath = join(runDir, 'context.md')
-      const progressMd = (await safeRead(progressPath)) ?? ''
-      const contextMd = (await safeRead(contextPath)) ?? ''
-      const combinedText = `${runMd}\n${progressMd}\n${contextMd}`
-
-      const rawSlug = /^slug:\s*(.+)$/m.exec(runMd)?.[1]?.trim()
-      const inferredFromDir = flowDirName.split(/[/-]/)[0] || 'autospec'
-      const flowName = FlowRunModel.normalizeFlowName(rawSlug || inferredFromDir)
-
-      const rawStarted = /^started:\s*(\S+)/m.exec(runMd)?.[1]?.trim()
-      const runStat = await stat(runMdPath).catch(() => null)
-      const progStat = await stat(progressPath).catch(() => null)
-      const startedIso =
-        rawStarted && !Number.isNaN(Date.parse(rawStarted))
-          ? new Date(rawStarted).toISOString()
-          : (parseTimestampFromInstance(flowDirName) ??
-            runStat?.mtime.toISOString() ??
-            new Date().toISOString())
-      const endedIso =
-        progStat && progStat.mtime.getTime() > Date.parse(startedIso)
-          ? progStat.mtime.toISOString()
-          : startedIso
-
-      const rawBranch = /^branch:\s*(.*)$/m.exec(runMd)?.[1]?.trim() ?? ''
-      const branch =
-        rawBranch && rawBranch !== 'none' && rawBranch !== 'auto' && !rawBranch.startsWith('<')
-          ? rawBranch
-          : null
-      const specSlug = /^spec-slug:\s*(.*)$/m.exec(runMd)?.[1]?.trim() || null
-
-      const rawStatus = /^Status:\s*(.+)$/m.exec(progressMd)?.[1]?.trim() ?? null
-      const { status, note: statusNote } = normalizeLegacyStatus(rawStatus)
-      const { steps, total, done } = convertProgressSteps(progressMd)
-
-      const prUrl = inferPrUrl(combinedText, mapping.repoSlug)
-      const issueRef = LINEAR_KEY_PATTERN.exec(combinedText)?.[1]?.toUpperCase() ?? null
-
-      const compatNotes: string[] = [
-        relRunPath.startsWith('runs/')
-          ? 'Converted from early ~/.codevoyant runs/ layout'
-          : 'Converted from legacy ~/.codevoyant run.md/progress.md',
-      ]
-      if (relRunPath.includes('/archive/')) compatNotes.push('Archived prior attempt/retry')
-      if (mapping.legacyAlias) compatNotes.push(`Repo mapped (${mapping.legacyAlias})`)
-      if (statusNote) compatNotes.push(statusNote)
-      if (!branch) compatNotes.push('No branch recorded in run.md')
-      if (!prUrl) compatNotes.push('No PR link in legacy artifact')
-      if (total > 0 && done < total && status === 'Completed') {
-        compatNotes.push(`${done}/${total} steps checked (remaining steps skipped/deferred)`)
-      }
-      if (endedIso === startedIso) {
-        compatNotes.push('No step log timestamps (duration unavailable)')
-      }
-
-      const datePrefix = formatSlugDatePrefix(startedIso)
-      const cleanDirSlug = sanitizeSlugPart(flowDirName.replaceAll('/', '-')).slice(0, 68)
-      const targetFlowSlug = `${datePrefix}-cv-${cleanDirSlug}`
-      const targetFlowDir = join(
+      await importCodevoyantRunDir({
+        repoName,
+        repoPath,
+        runDir,
+        mapping,
         projectsRoot,
-        mapping.workspaceKey,
-        mapping.repoSlug,
-        'flows',
-        targetFlowSlug,
-      )
-      const targetFlowMd = join(targetFlowDir, 'FLOW.md')
-
-      const lines: string[] = [
-        `# Flow run: ${flowName}`,
-        '',
-        `> [!NOTE] Imported from legacy \`~/.codevoyant\`. Legacy metadata was normalized to Difflab \`FLOW.md\` format; see compatibility notes below.`,
-        '',
-        `- **Status:** ${status}`,
-        `- **Started:** ${startedIso}`,
-        `- **Ended:** ${endedIso}`,
-        ...(branch ? [`- **Branch:** ${branch}`] : []),
-        ...(specSlug ? [`- **Spec slug:** ${specSlug}`] : []),
-        ...(issueRef ? [`- **Issue:** ${issueRef}`] : []),
-        ...(prUrl ? [`- **PR:** ${prUrl}`] : []),
-        `- **Imported from:** codevoyant`,
-        `- **Legacy source:** ~/.codevoyant/${repoName}/${relRunPath}`,
-        `- **Compatibility notes:** ${compatNotes.join('; ')}`,
-        '',
-        '## Steps',
-        '',
-        ...(steps.length > 0 ? steps : ['- [x] 1. Legacy run recorded without step checklist']),
-        '',
-      ]
-
-      await mkdir(targetFlowDir, { recursive: true })
-      await writeFile(targetFlowMd, lines.join('\n'), 'utf8')
-      const flowTs = new Date(endedIso)
-      await utimes(targetFlowMd, flowTs, flowTs).catch(() => undefined)
-      await utimes(targetFlowDir, flowTs, flowTs).catch(() => undefined)
-      recordTarget(mapping.workspaceKey, mapping.repoSlug)
-      stats.codevoyantFlowsImported += 1
+        stats,
+        recordTarget,
+      })
     }
 
-    // 2. Import ~/.codevoyant/<repo>/(spec|specs|plans)/*/plan.md -> plans/cv-<slug>/PLAN.md
-    //    For pre-flow Mar–Jun 2026 specs (before ~/.codevoyant/flows existed on Jul 9), also
-    //    reshape them as imported autospec (when execution-log.md / implementation/ exists) or autoplan FLOW.md runs.
     const seenPreFlowSlugs = new Set<string>()
     for (const planContainer of ['spec', 'specs', 'plans']) {
       const containerPath = join(repoPath, planContainer)
@@ -465,123 +644,17 @@ async function importCodevoyantArtifacts(
       for (const slugDir of entries) {
         const fullDir = join(containerPath, slugDir)
         if (!(await isDir(fullDir))) continue
-        const planPath =
-          (await safeRead(join(fullDir, 'plan.md'))) !== null
-            ? join(fullDir, 'plan.md')
-            : (await safeRead(join(fullDir, 'PLAN.md'))) !== null
-              ? join(fullDir, 'PLAN.md')
-              : null
-        if (!planPath) continue
-        const content = await safeRead(planPath)
-        if (!content) continue
-
-        const planStat = await stat(planPath).catch(() => null)
-        const inlineDate = INLINE_ISO_DATE_PATTERN.exec(content)?.[1]
-        const planDateIso = inlineDate
-          ? `${inlineDate}T12:00:00.000Z`
-          : (planStat?.mtime.toISOString() ?? new Date().toISOString())
-
-        const cleanSlug = sanitizeSlugPart(slugDir).replace(/^\d{6}-/, '')
-        const planDatePrefix = formatSlugDatePrefix(planDateIso)
-        const targetPlanDir = join(
+        await importCodevoyantPlanDir({
+          repoName,
+          planContainer,
+          slugDir,
+          fullDir,
+          mapping,
           projectsRoot,
-          mapping.workspaceKey,
-          mapping.repoSlug,
-          'plans',
-          `${planDatePrefix}-cv-${cleanSlug}`,
-        )
-        const targetPlanPath = join(targetPlanDir, 'PLAN.md')
-        const wrappedPlan = wrapImportedPlan(content, {
-          importedFrom: 'codevoyant',
-          legacySource: `~/.codevoyant/${repoName}/${planContainer}/${slugDir}/${basename(planPath)}`,
-          legacyRepo: repoName,
-          legacySlug: slugDir,
-          legacyDate: planDateIso,
+          seenPreFlowSlugs,
+          stats,
+          recordTarget,
         })
-        await mkdir(targetPlanDir, { recursive: true })
-        await writeFile(targetPlanPath, wrappedPlan, 'utf8')
-        const planTs = new Date(planDateIso)
-        await utimes(targetPlanPath, planTs, planTs).catch(() => undefined)
-        await utimes(targetPlanDir, planTs, planTs).catch(() => undefined)
-        recordTarget(mapping.workspaceKey, mapping.repoSlug)
-        stats.codevoyantPlansImported += 1
-
-        // Check whether this is a pre-flow (Mar–Jun 2026) spec/plan to also surface as an imported flow run.
-        if (seenPreFlowSlugs.has(cleanSlug)) continue
-        const execLogPath = join(fullDir, 'execution-log.md')
-        const execLog = (await safeRead(execLogPath)) ?? ''
-        const hasImplDir = await isDir(join(fullDir, 'implementation'))
-        const execStat = await stat(execLogPath).catch(() => null)
-
-        const execInlineDate = INLINE_ISO_DATE_PATTERN.exec(execLog)?.[1]
-        const startedIso =
-          inlineDate || execInlineDate
-            ? `${inlineDate ?? execInlineDate}T12:00:00.000Z`
-            : planDateIso
-        if (Date.parse(startedIso) >= PRE_FLOW_CUTOFF_MS) continue
-
-        seenPreFlowSlugs.add(cleanSlug)
-        const wasExecuted = Boolean(execLog.trim()) || hasImplDir
-        const flowName = wasExecuted ? 'autospec' : 'autoplan'
-        const combined = `${content}\n${execLog}`
-        const prUrl = inferPrUrl(combined, mapping.repoSlug)
-        const issueRef = LINEAR_KEY_PATTERN.exec(combined)?.[1]?.toUpperCase() ?? null
-        const branchMatch =
-          /\bbranch\s*[:=`]+\s*["'`]?([a-zA-Z0-9._/-]+)["'`]?/i.exec(combined)?.[1]?.trim() ?? null
-        const branch =
-          branchMatch && branchMatch !== 'main' && branchMatch !== 'master' ? branchMatch : null
-        const endedIso =
-          execStat && execStat.mtime.getTime() > Date.parse(startedIso)
-            ? execStat.mtime.toISOString()
-            : startedIso
-
-        const compatNotes: string[] = [
-          `Pre-flow ~/.codevoyant/${planContainer} artifact (Mar–Jun 2026) shaped as ${flowName}`,
-        ]
-        if (mapping.legacyAlias) compatNotes.push(`Repo mapped (${mapping.legacyAlias})`)
-        if (!wasExecuted) compatNotes.push('No execution-log.md found (classified as autoplan)')
-        if (!prUrl) compatNotes.push('No PR link in legacy spec')
-        if (endedIso === startedIso)
-          compatNotes.push('No step log timestamps (duration unavailable)')
-
-        const datePrefix = formatSlugDatePrefix(startedIso)
-        const targetFlowSlug = `${datePrefix}-cvspec-${cleanSlug.slice(0, 56)}`
-        const targetFlowDir = join(
-          projectsRoot,
-          mapping.workspaceKey,
-          mapping.repoSlug,
-          'flows',
-          targetFlowSlug,
-        )
-        const flowLines: string[] = [
-          `# Flow run: ${flowName}`,
-          '',
-          `> [!NOTE] Imported from pre-flow legacy \`~/.codevoyant/${repoName}/${planContainer}/${slugDir}\` (Mar–Jun 2026).`,
-          '',
-          `- **Status:** Completed`,
-          `- **Started:** ${startedIso}`,
-          `- **Ended:** ${endedIso}`,
-          ...(branch ? [`- **Branch:** ${branch}`] : []),
-          `- **Spec slug:** ${slugDir}`,
-          ...(issueRef ? [`- **Issue:** ${issueRef}`] : []),
-          ...(prUrl ? [`- **PR:** ${prUrl}`] : []),
-          `- **Imported from:** codevoyant`,
-          `- **Legacy source:** ~/.codevoyant/${repoName}/${planContainer}/${slugDir}`,
-          `- **Compatibility notes:** ${compatNotes.join('; ')}`,
-          '',
-          '## Steps',
-          '',
-          '- [x] 1. /spec new (legacy plan.md)',
-          ...(wasExecuted ? ['- [x] 2. /spec go (legacy execution-log / implementation)'] : []),
-          '',
-        ]
-        await mkdir(targetFlowDir, { recursive: true })
-        const preFlowMdPath = join(targetFlowDir, 'FLOW.md')
-        await writeFile(preFlowMdPath, flowLines.join('\n'), 'utf8')
-        const preFlowTs = new Date(endedIso)
-        await utimes(preFlowMdPath, preFlowTs, preFlowTs).catch(() => undefined)
-        await utimes(targetFlowDir, preFlowTs, preFlowTs).catch(() => undefined)
-        stats.codevoyantPreFlowSpecsImported += 1
       }
     }
   }

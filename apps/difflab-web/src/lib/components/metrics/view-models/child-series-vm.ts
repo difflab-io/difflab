@@ -168,119 +168,40 @@ export function buildChildSeries(
     // For harness or model slicing, attribute exact token & cost spend from `flow_run_model_usage` rows.
     const runUsage = usageByRun.get(run.id) ?? []
     if ((groupBy === 'harness' || groupBy === 'model') && runUsage.length > 0) {
-      const sliceGroups = new Map<string, { label: string; costUsd: number; tokens: number }>()
-      for (const u of runUsage) {
-        const key =
-          groupBy === 'harness'
-            ? (normalizeHarnessName(u.harness) ?? 'unrecorded')
-            : shortModelName(u.model) || 'unrecorded'
-        const label = groupBy === 'harness' ? formatHarnessLabel(key) : key
-        const cur = sliceGroups.get(key)
-        const uCost = u.costUsdMicros / 1_000_000
-        const uTok = u.tokensInput + u.tokensOutput + u.tokensCached
-        if (cur) {
-          cur.costUsd += uCost
-          cur.tokens += uTok
-        } else {
-          sliceGroups.set(key, { label, costUsd: uCost, tokens: uTok })
-        }
-      }
-      const totalSliceCost = [...sliceGroups.values()].reduce((s, g) => s + g.costUsd, 0)
-      const sliceCount = Math.max(1, sliceGroups.size)
-
-      for (const [rawKey, g] of sliceGroups.entries()) {
-        const weight = totalSliceCost > 0 ? g.costUsd / totalSliceCost : 1 / sliceCount
-        const entry = getOrCreate(rawKey, g.label)
-        entry.runs += 1
-        if (run.status === 'succeeded') entry.succeeded += 1
-        else if (run.status === 'failed') entry.failed += 1
-        entry.prsMerged += prsMerged * weight
-        entry.prsAutorun += prsAutorun * weight
-        entry.linesAdded += Math.round(linesAdded * weight)
-        entry.linesDeleted += Math.round(linesDeleted * weight)
-        entry.locChurn += Math.round((linesAdded + linesDeleted) * weight)
-        entry.bugsTracked += bugsTracked * weight
-        entry.defectsCaused += defectsCaused * weight
-        entry.costUsd += g.costUsd
-        entry.tokens += g.tokens
-        entry.laborSavedHours += savedHours * weight
-        entry.laborSavedUsd += savedUsd * weight
-        entry.durationMs += Math.round((run.durationMs ?? 0) * weight)
-
-        const b = (entry.byBucket[bucketKey] ??= emptyChildBucket())
-        b.runs += 1
-        if (run.status === 'succeeded') b.succeeded += 1
-        else if (run.status === 'failed') b.failed += 1
-        b.prsMerged += prsMerged * weight
-        b.prsAutorun += prsAutorun * weight
-        b.linesAdded += Math.round(linesAdded * weight)
-        b.linesDeleted += Math.round(linesDeleted * weight)
-        b.bugsTracked += bugsTracked * weight
-        b.defectsCaused += defectsCaused * weight
-        b.costUsd += g.costUsd
-        b.tokens += g.tokens
-        b.laborSavedHours += savedHours * weight
-        b.laborSavedUsd += savedUsd * weight
-      }
+      accumulateUsageSlicedRun({
+        run,
+        runUsage,
+        groupBy,
+        bucketKey,
+        prsMerged,
+        prsAutorun,
+        linesAdded,
+        linesDeleted,
+        bugsTracked,
+        defectsCaused,
+        savedHours,
+        savedUsd,
+        getOrCreate,
+      })
       continue
     }
 
-    const rawKey =
-      groupBy === 'workspace'
-        ? (run.workspaceKey ?? 'UNSCOPED')
-        : groupBy === 'repo'
-          ? (run.repoSlug ?? 'unscoped')
-          : groupBy === 'ownership'
-            ? run.ownerType === 'team'
-              ? 'team'
-              : 'user'
-            : groupBy === 'harness'
-              ? (extractRunHarness(run) ?? 'unrecorded')
-              : groupBy === 'model'
-                ? (extractRunModels(run)[0] ?? 'unrecorded')
-                : run.flowName
-    const label =
-      groupBy === 'repo'
-        ? formatRepoShortLabel(rawKey)
-        : groupBy === 'ownership'
-          ? rawKey === 'team'
-            ? 'Team (Autonomous)'
-            : 'Individual (Steered)'
-          : groupBy === 'harness'
-            ? formatHarnessLabel(rawKey)
-            : rawKey
-
+    const { rawKey, label } = resolveRunSliceIdentity(run, groupBy)
     const entry = getOrCreate(rawKey, label)
-    entry.runs += 1
-    if (run.status === 'succeeded') entry.succeeded += 1
-    else if (run.status === 'failed') entry.failed += 1
-    entry.prsMerged += prsMerged
-    entry.prsAutorun += prsAutorun
-    entry.linesAdded += linesAdded
-    entry.linesDeleted += linesDeleted
-    entry.locChurn += linesAdded + linesDeleted
-    entry.bugsTracked += bugsTracked
-    entry.defectsCaused += defectsCaused
-    entry.costUsd += runCostUsd
-    entry.tokens += runTokens
-    entry.laborSavedHours += savedHours
-    entry.laborSavedUsd += savedUsd
-    entry.durationMs += run.durationMs ?? 0
-
-    const b = (entry.byBucket[bucketKey] ??= emptyChildBucket())
-    b.runs += 1
-    if (run.status === 'succeeded') b.succeeded += 1
-    else if (run.status === 'failed') b.failed += 1
-    b.prsMerged += prsMerged
-    b.prsAutorun += prsAutorun
-    b.linesAdded += linesAdded
-    b.linesDeleted += linesDeleted
-    b.bugsTracked += bugsTracked
-    b.defectsCaused += defectsCaused
-    b.costUsd += runCostUsd
-    b.tokens += runTokens
-    b.laborSavedHours += savedHours
-    b.laborSavedUsd += savedUsd
+    accumulateSliceMetrics(entry, bucketKey, {
+      status: run.status,
+      prsMerged,
+      prsAutorun,
+      linesAdded,
+      linesDeleted,
+      bugsTracked,
+      defectsCaused,
+      costUsd: runCostUsd,
+      tokens: runTokens,
+      savedHours,
+      savedUsd,
+      durationMs: run.durationMs ?? 0,
+    })
   }
 
   const all = [...map.values()].sort((a, b) => b.runs - a.runs || b.costUsd - a.costUsd)
@@ -295,6 +216,151 @@ export function buildChildSeries(
     return item
   }
 
+  if (all.length <= 7) {
+    return assignDistinctSeriesColors(all.map(finalize), groupBy)
+  }
+
+  const top = assignDistinctSeriesColors(all.slice(0, 6).map(finalize), groupBy)
+  const other = mergeOtherChildSeries(all.slice(6))
+  return [...top, finalize(other)]
+}
+
+// Helpers ---------------------------------------------------------------------
+function resolveRunSliceIdentity(
+  run: FlowRun,
+  groupBy: 'workspace' | 'repo' | 'flow' | 'ownership' | 'harness' | 'model',
+): { rawKey: string; label: string } {
+  if (groupBy === 'workspace') {
+    const rawKey = run.workspaceKey ?? 'UNSCOPED'
+    return { rawKey, label: rawKey }
+  }
+  if (groupBy === 'repo') {
+    const rawKey = run.repoSlug ?? 'unscoped'
+    return { rawKey, label: formatRepoShortLabel(rawKey) }
+  }
+  if (groupBy === 'ownership') {
+    const rawKey = run.ownerType === 'team' ? 'team' : 'user'
+    return { rawKey, label: rawKey === 'team' ? 'Team (Autonomous)' : 'Individual (Steered)' }
+  }
+  if (groupBy === 'harness') {
+    const rawKey = extractRunHarness(run) ?? 'unrecorded'
+    return { rawKey, label: formatHarnessLabel(rawKey) }
+  }
+  if (groupBy === 'model') {
+    const rawKey = extractRunModels(run)[0] ?? 'unrecorded'
+    return { rawKey, label: rawKey }
+  }
+  return { rawKey: run.flowName, label: run.flowName }
+}
+
+function accumulateSliceMetrics(
+  entry: ChildSeriesSummary,
+  bucketKey: string,
+  delta: {
+    status: FlowRun['status']
+    prsMerged: number
+    prsAutorun: number
+    linesAdded: number
+    linesDeleted: number
+    bugsTracked: number
+    defectsCaused: number
+    costUsd: number
+    tokens: number
+    savedHours: number
+    savedUsd: number
+    durationMs: number
+  },
+): void {
+  entry.runs += 1
+  if (delta.status === 'succeeded') entry.succeeded += 1
+  else if (delta.status === 'failed') entry.failed += 1
+  entry.prsMerged += delta.prsMerged
+  entry.prsAutorun += delta.prsAutorun
+  entry.linesAdded += delta.linesAdded
+  entry.linesDeleted += delta.linesDeleted
+  entry.locChurn += delta.linesAdded + delta.linesDeleted
+  entry.bugsTracked += delta.bugsTracked
+  entry.defectsCaused += delta.defectsCaused
+  entry.costUsd += delta.costUsd
+  entry.tokens += delta.tokens
+  entry.laborSavedHours += delta.savedHours
+  entry.laborSavedUsd += delta.savedUsd
+  entry.durationMs += delta.durationMs
+
+  const b = (entry.byBucket[bucketKey] ??= emptyChildBucket())
+  b.runs += 1
+  if (delta.status === 'succeeded') b.succeeded += 1
+  else if (delta.status === 'failed') b.failed += 1
+  b.prsMerged += delta.prsMerged
+  b.prsAutorun += delta.prsAutorun
+  b.linesAdded += delta.linesAdded
+  b.linesDeleted += delta.linesDeleted
+  b.bugsTracked += delta.bugsTracked
+  b.defectsCaused += delta.defectsCaused
+  b.costUsd += delta.costUsd
+  b.tokens += delta.tokens
+  b.laborSavedHours += delta.savedHours
+  b.laborSavedUsd += delta.savedUsd
+}
+
+function accumulateUsageSlicedRun(input: {
+  run: FlowRun
+  runUsage: readonly FlowRunModelUsage[]
+  groupBy: 'harness' | 'model'
+  bucketKey: string
+  prsMerged: number
+  prsAutorun: number
+  linesAdded: number
+  linesDeleted: number
+  bugsTracked: number
+  defectsCaused: number
+  savedHours: number
+  savedUsd: number
+  getOrCreate: (rawKey: string, label: string) => ChildSeriesSummary
+}): void {
+  const sliceGroups = new Map<string, { label: string; costUsd: number; tokens: number }>()
+  for (const u of input.runUsage) {
+    const key =
+      input.groupBy === 'harness'
+        ? (normalizeHarnessName(u.harness) ?? 'unrecorded')
+        : shortModelName(u.model) || 'unrecorded'
+    const label = input.groupBy === 'harness' ? formatHarnessLabel(key) : key
+    const cur = sliceGroups.get(key)
+    const uCost = u.costUsdMicros / 1_000_000
+    const uTok = u.tokensInput + u.tokensOutput + u.tokensCached
+    if (cur) {
+      cur.costUsd += uCost
+      cur.tokens += uTok
+    } else {
+      sliceGroups.set(key, { label, costUsd: uCost, tokens: uTok })
+    }
+  }
+  const totalSliceCost = [...sliceGroups.values()].reduce((s, g) => s + g.costUsd, 0)
+  const sliceCount = Math.max(1, sliceGroups.size)
+
+  for (const [rawKey, g] of sliceGroups.entries()) {
+    const weight = totalSliceCost > 0 ? g.costUsd / totalSliceCost : 1 / sliceCount
+    accumulateSliceMetrics(input.getOrCreate(rawKey, g.label), input.bucketKey, {
+      status: input.run.status,
+      prsMerged: input.prsMerged * weight,
+      prsAutorun: input.prsAutorun * weight,
+      linesAdded: Math.round(input.linesAdded * weight),
+      linesDeleted: Math.round(input.linesDeleted * weight),
+      bugsTracked: input.bugsTracked * weight,
+      defectsCaused: input.defectsCaused * weight,
+      costUsd: g.costUsd,
+      tokens: g.tokens,
+      savedHours: input.savedHours * weight,
+      savedUsd: input.savedUsd * weight,
+      durationMs: Math.round((input.run.durationMs ?? 0) * weight),
+    })
+  }
+}
+
+function assignDistinctSeriesColors(
+  items: ChildSeriesSummary[],
+  groupBy: 'workspace' | 'repo' | 'flow' | 'ownership' | 'harness' | 'model',
+): ChildSeriesSummary[] {
   const resolvePinnedColor = (key: string): string | null => {
     if (groupBy === 'harness') return pinnedHarnessColor(key)
     if (groupBy === 'flow' || groupBy === 'ownership') {
@@ -302,42 +368,34 @@ export function buildChildSeries(
     }
     return null
   }
-
-  const assignDistinctColors = (items: ChildSeriesSummary[]): ChildSeriesSummary[] => {
-    const used = new Set<string>()
-    for (const item of items) {
-      if (item.isOther || item.key === 'unrecorded') continue
-      const pinned = resolvePinnedColor(item.key)
-      if (pinned) {
-        item.color = pinned
-        used.add(pinned)
+  const used = new Set<string>()
+  for (const item of items) {
+    if (item.isOther || item.key === 'unrecorded') continue
+    const pinned = resolvePinnedColor(item.key)
+    if (pinned) {
+      item.color = pinned
+      used.add(pinned)
+    }
+  }
+  let paletteIdx = 0
+  for (const item of items) {
+    if (item.isOther || item.key === 'unrecorded' || resolvePinnedColor(item.key)) continue
+    let chosen = CATEGORICAL_COLORS[paletteIdx % CATEGORICAL_COLORS.length]!
+    for (let tries = 0; tries < CATEGORICAL_COLORS.length; tries += 1) {
+      const candidate = CATEGORICAL_COLORS[(paletteIdx + tries) % CATEGORICAL_COLORS.length]!
+      if (!used.has(candidate)) {
+        chosen = candidate
+        paletteIdx = paletteIdx + tries + 1
+        break
       }
     }
-    let paletteIdx = 0
-    for (const item of items) {
-      if (item.isOther || item.key === 'unrecorded') continue
-      if (resolvePinnedColor(item.key)) continue
-      let chosen = CATEGORICAL_COLORS[paletteIdx % CATEGORICAL_COLORS.length]!
-      for (let tries = 0; tries < CATEGORICAL_COLORS.length; tries += 1) {
-        const candidate = CATEGORICAL_COLORS[(paletteIdx + tries) % CATEGORICAL_COLORS.length]!
-        if (!used.has(candidate)) {
-          chosen = candidate
-          paletteIdx = paletteIdx + tries + 1
-          break
-        }
-      }
-      used.add(chosen)
-      item.color = chosen
-    }
-    return items
+    used.add(chosen)
+    item.color = chosen
   }
+  return items
+}
 
-  if (all.length <= 7) {
-    return assignDistinctColors(all.map(finalize))
-  }
-
-  const top = assignDistinctColors(all.slice(0, 6).map(finalize))
-  const rest = all.slice(6)
+function mergeOtherChildSeries(rest: readonly ChildSeriesSummary[]): ChildSeriesSummary {
   const other: ChildSeriesSummary = {
     key: '__other__',
     label: 'Other',
@@ -397,10 +455,8 @@ export function buildChildSeries(
       ob.laborSavedUsd += vals.laborSavedUsd
     }
   }
-  return [...top, finalize(other)]
+  return other
 }
-
-// Helpers ---------------------------------------------------------------------
 function emptyChildBucket(): ChildBucketCounters {
   return {
     runs: 0,

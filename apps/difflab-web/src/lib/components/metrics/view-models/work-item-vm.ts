@@ -83,188 +83,10 @@ export function buildWorkItems(
   runs: readonly EnrichedFlowRun[],
   groupBy: WorkItemGroupBy = 'issue',
 ): WorkItemsSummary {
-  const grouped = new Map<string, { type: WorkItem['type']; runs: EnrichedFlowRun[] }>()
-
-  for (const run of runs) {
-    let key: string
-    let type: WorkItem['type']
-    if (groupBy === 'run') {
-      key = `run:${run.id}`
-      type = run.issueRef ? 'issue' : run.prUrl ? 'pr' : run.branchName ? 'branch' : 'orphan'
-    } else if (groupBy === 'pr') {
-      if (run.prUrl) {
-        key = `pr:${run.prUrl}`
-        type = 'pr'
-      } else if (run.branchName) {
-        key = `branch:${run.workspaceKey}:${run.branchName}`
-        type = 'branch'
-      } else if (run.issueRef) {
-        key = run.issueRef
-        type = 'issue'
-      } else {
-        key = `orphan:${run.id}`
-        type = 'orphan'
-      }
-    } else if (groupBy === 'branch') {
-      if (run.branchName) {
-        key = `branch:${run.workspaceKey}:${run.branchName}`
-        type = 'branch'
-      } else if (run.prUrl) {
-        key = `pr:${run.prUrl}`
-        type = 'pr'
-      } else if (run.issueRef) {
-        key = run.issueRef
-        type = 'issue'
-      } else {
-        key = `orphan:${run.id}`
-        type = 'orphan'
-      }
-    } else {
-      // Default: group by Issue, falling back cleanly for unplanned PR / branch / unlinked runs.
-      if (run.issueRef) {
-        key = run.issueRef
-        type = 'issue'
-      } else if (run.prUrl) {
-        key = `pr:${run.prUrl}`
-        type = 'pr'
-      } else if (run.branchName) {
-        key = `branch:${run.workspaceKey}:${run.branchName}`
-        type = 'branch'
-      } else {
-        key = `orphan:${run.id}`
-        type = 'orphan'
-      }
-    }
-    const existing = grouped.get(key)
-    if (existing) {
-      existing.runs.push(run)
-    } else {
-      grouped.set(key, { type, runs: [run] })
-    }
-  }
-
-  const items: WorkItem[] = []
-  for (const [key, group] of grouped.entries()) {
-    const ordered = [...group.runs].sort((a, b) => a.startedAt.localeCompare(b.startedAt))
-    const latest = ordered.at(-1)!
-    const withPr = ordered.find((r) => r.prUrl) ?? null
-    const withTitle = ordered.find((r) => r.prTitle) ?? null
-    const withBranch = ordered.find((r) => r.branchName) ?? null
-    const withIssue = ordered.find((r) => r.issueRef) ?? null
-
-    // Collapse consecutive identical flow runs into chain steps (`autospec ×2`) and count retries.
-    const flowChain: WorkItemChainStep[] = []
-    let retryCount = 0
-    for (const run of ordered) {
-      const prev = flowChain.at(-1)
-      if (prev && prev.flowName === run.flowName) {
-        prev.count += 1
-        retryCount += 1
-        if (run.status === 'failed' || run.status === 'cancelled') {
-          prev.hasRetryFailure = true
-        }
-      } else {
-        flowChain.push({
-          flowName: run.flowName,
-          color: colorForSeriesKey(run.flowName),
-          count: 1,
-          hasRetryFailure: run.status === 'failed' || run.status === 'cancelled',
-        })
-      }
-    }
-
-    // Deduplicate PR LOC by unique PR URL so multi-run tickets pointing at one PR don't multiply LOC.
-    const seenPrUrls = new Set<string>()
-    let linesAdded = 0
-    let linesDeleted = 0
-    let totalCostUsd = 0
-    let totalTokens = 0
-    let totalDurationMs = 0
-    let bugsTracked = 0
-    let defectsCaused = 0
-    let anySucceeded = false
-    let anyFailed = false
-    let prMerged = false
-
-    for (const r of ordered) {
-      totalCostUsd += r.costUsd
-      totalTokens += r.tokens
-      totalDurationMs += r.durationMs
-      bugsTracked = Math.max(bugsTracked, r.bugsTracked)
-      defectsCaused = Math.max(defectsCaused, r.defectsCaused)
-      if (r.status === 'succeeded') anySucceeded = true
-      if (r.status === 'failed' || r.status === 'cancelled') anyFailed = true
-      if (r.prMerged) prMerged = true
-
-      if (r.prUrl) {
-        if (!seenPrUrls.has(r.prUrl)) {
-          seenPrUrls.add(r.prUrl)
-          linesAdded += r.linesAdded
-          linesDeleted += r.linesDeleted
-        }
-      } else {
-        linesAdded += r.linesAdded
-        linesDeleted += r.linesDeleted
-      }
-    }
-
-    const runCount = ordered.length
-    const churnBand: WorkItemChurnBand =
-      runCount >= 6 ? '6+' : runCount >= 4 ? '4-5' : runCount >= 2 ? '2-3' : '1'
-    const finalStatus: WorkItem['finalStatus'] =
-      latest.status === 'failed' || latest.status === 'cancelled'
-        ? anySucceeded
-          ? 'partial'
-          : 'failed'
-        : anyFailed
-          ? 'partial'
-          : 'success'
-
-    const displayRef =
-      group.type === 'issue'
-        ? (withIssue?.issueRef ?? key)
-        : group.type === 'pr'
-          ? `${withPr?.repoLabel ?? latest.repoLabel} #${withPr?.prNumber ?? ''}`
-          : group.type === 'branch'
-            ? (withBranch?.branchName ?? key)
-            : `${latest.flowName} · ${latest.id.slice(0, 8)}`
-
-    const firstImported = ordered.find((r) => r.importedFrom) ?? null
-    items.push({
-      key,
-      type: group.type,
-      displayRef,
-      title: withTitle?.prTitle ?? null,
-      workspaceKey: latest.workspaceKey,
-      workspaceColor: latest.workspaceColor,
-      repoLabel: withPr?.repoLabel ?? latest.repoLabel,
-      issueRef: withIssue?.issueRef ?? null,
-      prUrl: withPr?.prUrl ?? null,
-      prNumber: withPr?.prNumber ?? null,
-      prMerged,
-      branchName: withBranch?.branchName ?? null,
-      runs: ordered,
-      runCount,
-      retryCount,
-      churnBand,
-      flowChain,
-      totalCostUsd,
-      totalTokens,
-      importedFrom: firstImported?.importedFrom ?? null,
-      hasImportedRuns: Boolean(firstImported),
-      linesAdded,
-      linesDeleted,
-      locChurn: linesAdded + linesDeleted,
-      netLoc: linesAdded - linesDeleted,
-      totalDurationMs,
-      bugsTracked,
-      defectsCaused,
-      isBug: bugsTracked > 0 || defectsCaused > 0,
-      finalStatus,
-      isOutlier: false,
-      lastRunAt: latest.startedAt,
-    })
-  }
+  const grouped = groupRunsIntoWorkBuckets(runs, groupBy)
+  const items: WorkItem[] = [...grouped.entries()].map(([key, group]) =>
+    buildWorkItemFromGroup(key, group),
+  )
 
   const positiveCosts = items.map((i) => i.totalCostUsd).filter((c) => c > 0)
   const p25Cost = positiveCosts.length > 0 ? quantile(positiveCosts, 0.25) : 0
@@ -301,5 +123,215 @@ export function buildWorkItems(
     p25Loc,
     outlierThresholdUsd,
     outlierCount,
+  }
+}
+
+// Helpers ---------------------------------------------------------------------
+function resolveWorkGroupKey(
+  run: EnrichedFlowRun,
+  groupBy: WorkItemGroupBy,
+): { key: string; type: WorkItem['type'] } {
+  if (groupBy === 'run') {
+    const type: WorkItem['type'] = run.issueRef
+      ? 'issue'
+      : run.prUrl
+        ? 'pr'
+        : run.branchName
+          ? 'branch'
+          : 'orphan'
+    return { key: `run:${run.id}`, type }
+  }
+  const candidates: ReadonlyArray<{ key: string; type: WorkItem['type'] } | null> =
+    groupBy === 'pr'
+      ? [
+          run.prUrl ? { key: `pr:${run.prUrl}`, type: 'pr' } : null,
+          run.branchName
+            ? { key: `branch:${run.workspaceKey}:${run.branchName}`, type: 'branch' }
+            : null,
+          run.issueRef ? { key: run.issueRef, type: 'issue' } : null,
+        ]
+      : groupBy === 'branch'
+        ? [
+            run.branchName
+              ? { key: `branch:${run.workspaceKey}:${run.branchName}`, type: 'branch' }
+              : null,
+            run.prUrl ? { key: `pr:${run.prUrl}`, type: 'pr' } : null,
+            run.issueRef ? { key: run.issueRef, type: 'issue' } : null,
+          ]
+        : [
+            run.issueRef ? { key: run.issueRef, type: 'issue' } : null,
+            run.prUrl ? { key: `pr:${run.prUrl}`, type: 'pr' } : null,
+            run.branchName
+              ? { key: `branch:${run.workspaceKey}:${run.branchName}`, type: 'branch' }
+              : null,
+          ]
+  return candidates.find((c) => c !== null) ?? { key: `orphan:${run.id}`, type: 'orphan' }
+}
+
+function groupRunsIntoWorkBuckets(
+  runs: readonly EnrichedFlowRun[],
+  groupBy: WorkItemGroupBy,
+): Map<string, { type: WorkItem['type']; runs: EnrichedFlowRun[] }> {
+  const grouped = new Map<string, { type: WorkItem['type']; runs: EnrichedFlowRun[] }>()
+  for (const run of runs) {
+    const { key, type } = resolveWorkGroupKey(run, groupBy)
+    const existing = grouped.get(key)
+    if (existing) {
+      existing.runs.push(run)
+    } else {
+      grouped.set(key, { type, runs: [run] })
+    }
+  }
+  return grouped
+}
+
+function collapseFlowChain(ordered: readonly EnrichedFlowRun[]): {
+  flowChain: WorkItemChainStep[]
+  retryCount: number
+} {
+  const flowChain: WorkItemChainStep[] = []
+  let retryCount = 0
+  for (const run of ordered) {
+    const prev = flowChain.at(-1)
+    if (prev && prev.flowName === run.flowName) {
+      prev.count += 1
+      retryCount += 1
+      if (run.status === 'failed' || run.status === 'cancelled') {
+        prev.hasRetryFailure = true
+      }
+    } else {
+      flowChain.push({
+        flowName: run.flowName,
+        color: colorForSeriesKey(run.flowName),
+        count: 1,
+        hasRetryFailure: run.status === 'failed' || run.status === 'cancelled',
+      })
+    }
+  }
+  return { flowChain, retryCount }
+}
+
+function summarizeWorkGroupTotals(ordered: readonly EnrichedFlowRun[]) {
+  const seenPrUrls = new Set<string>()
+  let linesAdded = 0
+  let linesDeleted = 0
+  let totalCostUsd = 0
+  let totalTokens = 0
+  let totalDurationMs = 0
+  let bugsTracked = 0
+  let defectsCaused = 0
+  let anySucceeded = false
+  let anyFailed = false
+  let prMerged = false
+
+  for (const r of ordered) {
+    totalCostUsd += r.costUsd
+    totalTokens += r.tokens
+    totalDurationMs += r.durationMs
+    bugsTracked = Math.max(bugsTracked, r.bugsTracked)
+    defectsCaused = Math.max(defectsCaused, r.defectsCaused)
+    if (r.status === 'succeeded') anySucceeded = true
+    if (r.status === 'failed' || r.status === 'cancelled') anyFailed = true
+    if (r.prMerged) prMerged = true
+
+    if (!r.prUrl || !seenPrUrls.has(r.prUrl)) {
+      if (r.prUrl) seenPrUrls.add(r.prUrl)
+      linesAdded += r.linesAdded
+      linesDeleted += r.linesDeleted
+    }
+  }
+  return {
+    linesAdded,
+    linesDeleted,
+    totalCostUsd,
+    totalTokens,
+    totalDurationMs,
+    bugsTracked,
+    defectsCaused,
+    anySucceeded,
+    anyFailed,
+    prMerged,
+  }
+}
+
+function buildWorkItemFromGroup(
+  key: string,
+  group: { type: WorkItem['type']; runs: EnrichedFlowRun[] },
+): WorkItem {
+  const ordered = [...group.runs].sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+  const latest = ordered.at(-1)!
+  const withPr = ordered.find((r) => r.prUrl) ?? null
+  const withTitle = ordered.find((r) => r.prTitle) ?? null
+  const withBranch = ordered.find((r) => r.branchName) ?? null
+  const withIssue = ordered.find((r) => r.issueRef) ?? null
+  const { flowChain, retryCount } = collapseFlowChain(ordered)
+  const {
+    linesAdded,
+    linesDeleted,
+    totalCostUsd,
+    totalTokens,
+    totalDurationMs,
+    bugsTracked,
+    defectsCaused,
+    anySucceeded,
+    anyFailed,
+    prMerged,
+  } = summarizeWorkGroupTotals(ordered)
+
+  const runCount = ordered.length
+  const churnBand: WorkItemChurnBand =
+    runCount >= 6 ? '6+' : runCount >= 4 ? '4-5' : runCount >= 2 ? '2-3' : '1'
+  const finalStatus: WorkItem['finalStatus'] =
+    latest.status === 'failed' || latest.status === 'cancelled'
+      ? anySucceeded
+        ? 'partial'
+        : 'failed'
+      : anyFailed
+        ? 'partial'
+        : 'success'
+
+  const displayRef =
+    group.type === 'issue'
+      ? (withIssue?.issueRef ?? key)
+      : group.type === 'pr'
+        ? `${withPr?.repoLabel ?? latest.repoLabel} #${withPr?.prNumber ?? ''}`
+        : group.type === 'branch'
+          ? (withBranch?.branchName ?? key)
+          : `${latest.flowName} · ${latest.id.slice(0, 8)}`
+
+  const firstImported = ordered.find((r) => r.importedFrom) ?? null
+  return {
+    key,
+    type: group.type,
+    displayRef,
+    title: withTitle?.prTitle ?? null,
+    workspaceKey: latest.workspaceKey,
+    workspaceColor: latest.workspaceColor,
+    repoLabel: withPr?.repoLabel ?? latest.repoLabel,
+    issueRef: withIssue?.issueRef ?? null,
+    prUrl: withPr?.prUrl ?? null,
+    prNumber: withPr?.prNumber ?? null,
+    prMerged,
+    branchName: withBranch?.branchName ?? null,
+    runs: ordered,
+    runCount,
+    retryCount,
+    churnBand,
+    flowChain,
+    totalCostUsd,
+    totalTokens,
+    importedFrom: firstImported?.importedFrom ?? null,
+    hasImportedRuns: Boolean(firstImported),
+    linesAdded,
+    linesDeleted,
+    locChurn: linesAdded + linesDeleted,
+    netLoc: linesAdded - linesDeleted,
+    totalDurationMs,
+    bugsTracked,
+    defectsCaused,
+    isBug: bugsTracked > 0 || defectsCaused > 0,
+    finalStatus,
+    isOutlier: false,
+    lastRunAt: latest.startedAt,
   }
 }

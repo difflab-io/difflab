@@ -972,6 +972,42 @@ function sanitizeModelName(raw: string): string {
   return cleaned
 }
 
+async function scanFullAgyOpenRouterCalls(
+  sessionId: string,
+  usageMap: Map<string, ModelUsageBucket>,
+): Promise<void> {
+  const fullPath = join(
+    AGY_BRAIN_DIR,
+    sessionId,
+    '.system_generated',
+    'logs',
+    'transcript_full.jsonl',
+  )
+  const fullText = await readFile(fullPath, 'utf8').catch(() => null)
+  if (!fullText) return
+  for (const fullLine of fullText.split('\n')) {
+    if (!fullLine.includes('openrouter.ai/api/v1/chat/completions')) continue
+    try {
+      const fullObj = JSON.parse(fullLine) as Record<string, unknown>
+      if (fullObj.type !== 'PLANNER_RESPONSE') continue
+      const serialized = JSON.stringify(fullObj.tool_calls ?? '')
+      const modelHit = [...serialized.matchAll(OPENROUTER_MODEL_PATTERN)][0]?.[1]
+      if (modelHit) {
+        addUsage(
+          usageMap,
+          'agy',
+          modelHit,
+          Math.max(250, Math.round(serialized.length / 4)),
+          1400,
+          0,
+        )
+      }
+    } catch {
+      // ignore
+    }
+  }
+}
+
 async function scanAgySessions(): Promise<SessionUsage[]> {
   let dirs: string[]
   try {
@@ -988,12 +1024,8 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
       'logs',
       'transcript.jsonl',
     )
-    let text: string
-    try {
-      text = await readFile(transcriptPath, 'utf8')
-    } catch {
-      continue
-    }
+    const text = await readFile(transcriptPath, 'utf8').catch(() => null)
+    if (text === null) continue
     const usageMap = new Map<string, ModelUsageBucket>()
     let startedAt: string | null = null
     let endedAt: string | null = null
@@ -1011,7 +1043,7 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
         }
         const ts = typeof obj.created_at === 'string' ? obj.created_at : null
         if (ts) {
-          if (!startedAt) startedAt = ts
+          startedAt ??= ts
           endedAt = ts
         }
         if (typeof obj.content === 'string') {
@@ -1040,8 +1072,7 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
           const serialized = JSON.stringify(obj.tool_calls)
           hints.push(...extractHints(serialized))
           if (serialized.includes('openrouter.ai/api/v1/chat/completions')) {
-            const matches = [...serialized.matchAll(OPENROUTER_MODEL_PATTERN)]
-            const modelHit = matches[0]?.[1]
+            const modelHit = [...serialized.matchAll(OPENROUTER_MODEL_PATTERN)][0]?.[1]
             if (modelHit) {
               pendingOpenRouterModel = { model: modelHit, promptChars: serialized.length }
             }
@@ -1074,32 +1105,7 @@ async function scanAgySessions(): Promise<SessionUsage[]> {
       ![...usageMap.values()].some((u) => /claude|opus|sonnet|gpt/i.test(u.model)) &&
       text.toLowerCase().includes('openrouter')
     ) {
-      const fullPath = join(
-        AGY_BRAIN_DIR,
-        sessionId,
-        '.system_generated',
-        'logs',
-        'transcript_full.jsonl',
-      )
-      const fullText = await readFile(fullPath, 'utf8').catch(() => null)
-      if (fullText) {
-        for (const fullLine of fullText.split('\n')) {
-          if (!fullLine.includes('openrouter.ai/api/v1/chat/completions')) continue
-          try {
-            const fullObj = JSON.parse(fullLine) as Record<string, unknown>
-            if (fullObj.type !== 'PLANNER_RESPONSE') continue
-            const serialized = JSON.stringify(fullObj.tool_calls ?? '')
-            const matches = [...serialized.matchAll(OPENROUTER_MODEL_PATTERN)]
-            const modelHit = matches[0]?.[1]
-            if (modelHit) {
-              const promptTok = Math.max(250, Math.round(serialized.length / 4))
-              addUsage(usageMap, 'agy', modelHit, promptTok, 1400, 0)
-            }
-          } catch {
-            // ignore
-          }
-        }
-      }
+      await scanFullAgyOpenRouterCalls(sessionId, usageMap)
     }
 
     if (usageMap.size > 0) {
@@ -1825,6 +1831,38 @@ async function indexLocalPlanAndReviewArtifacts(
   return index
 }
 
+function findMatchedLocalArtifacts(
+  artifacts: ArtifactEvidence | undefined,
+  issueLower: string,
+  slugCore: string,
+  branchCore: string,
+): {
+  matchedPlan: { path: string; revisions: number } | null
+  matchedReview: { path: string } | null
+} {
+  if (!artifacts) return { matchedPlan: null, matchedReview: null }
+  const matchesArtifact = (artSlug: string): boolean =>
+    Boolean(
+      (issueLower && artSlug.includes(issueLower)) ||
+      (slugCore.length >= 4 && artSlug.includes(slugCore)) ||
+      (branchCore.length >= 4 && artSlug.includes(branchCore)),
+    )
+  let matchedPlan: { path: string; revisions: number } | null = null
+  let matchedReview: { path: string } | null = null
+  for (const [k, v] of artifacts.planSlugs.entries()) {
+    if (matchesArtifact(k) && (!matchedPlan || v.revisions > matchedPlan.revisions)) {
+      matchedPlan = v
+    }
+  }
+  for (const [k, v] of artifacts.reviewSlugs.entries()) {
+    if (matchesArtifact(k)) {
+      matchedReview = v
+      break
+    }
+  }
+  return { matchedPlan, matchedReview }
+}
+
 function classifyLocalFlowRun(input: {
   flowName: string
   workspaceKey: string | null
@@ -1844,35 +1882,18 @@ function classifyLocalFlowRun(input: {
   attributionJson: Record<string, unknown>
 } {
   const scopeKey = `${input.workspaceKey ?? ''}::${input.repoSlug ?? ''}`
-  const artifacts = input.artifactIndex.get(scopeKey)
   const slugCore = input.slug
     .replace(/^\d{6}-/, '')
     .replace(/^(?:autospec|autoplan|autoreview|autofix|automerge|autoblame)-/, '')
   const issueLower = input.issueRef?.toLowerCase() ?? ''
   const branchCore = input.branchName?.split('/').at(-1)?.toLowerCase() ?? ''
 
-  const matchesArtifact = (artSlug: string): boolean => {
-    if (issueLower && artSlug.includes(issueLower)) return true
-    if (slugCore.length >= 4 && artSlug.includes(slugCore)) return true
-    if (branchCore.length >= 4 && artSlug.includes(branchCore)) return true
-    return false
-  }
-
-  let matchedPlan: { path: string; revisions: number } | null = null
-  let matchedReview: { path: string } | null = null
-  if (artifacts) {
-    for (const [k, v] of artifacts.planSlugs.entries()) {
-      if (matchesArtifact(k)) {
-        if (!matchedPlan || v.revisions > matchedPlan.revisions) matchedPlan = v
-      }
-    }
-    for (const [k, v] of artifacts.reviewSlugs.entries()) {
-      if (matchesArtifact(k)) {
-        matchedReview = v
-        break
-      }
-    }
-  }
+  const { matchedPlan, matchedReview } = findMatchedLocalArtifacts(
+    input.artifactIndex.get(scopeKey),
+    issueLower,
+    slugCore,
+    branchCore,
+  )
 
   const humanTurns = input.matchedSessions.reduce((sum, s) => sum + s.humanTurns, 0)
   const evidence: string[] = []

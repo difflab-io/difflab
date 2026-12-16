@@ -120,33 +120,13 @@ export class MetricsService {
       }
     }
 
-    let workspaceId: string | null = null
-    let gitRemoteId: string | null = null
-
-    if (query.workspaceKey) {
-      let ws
-      try {
-        ws = await db.workspaces.getWorkspaceById(query.workspaceKey, {
-          organizationId,
-          userId: session.userId,
-        })
-      } catch (err) {
-        if (err instanceof WorkspaceNotFoundError) {
-          throw new MetricsNotFoundError(`Workspace not found: ${query.workspaceKey}`)
-        }
-        throw err
-      }
-      workspaceId = ws.id
-      if (query.repoFilter) {
-        const remote = ws.gitRemotes.find((r) => r.slug === query.repoFilter)
-        if (!remote) {
-          throw new MetricsNotFoundError(
-            `Repository not found in workspace ${query.workspaceKey}: ${query.repoFilter}`,
-          )
-        }
-        gitRemoteId = remote.id
-      }
-    }
+    const { workspaceId, gitRemoteId } = await this.resolveWorkspaceScope(
+      db,
+      organizationId,
+      session.userId,
+      query.workspaceKey,
+      query.repoFilter,
+    )
 
     if (!this.overrides?.store) {
       if (session.via === 'loopback') {
@@ -157,32 +137,11 @@ export class MetricsService {
       }
     }
 
-    let orgCreatedAt = '2026-01-01T00:00:00.000Z'
-    if (session.via !== 'loopback') {
-      const org = await db.organizations.getOrganizationById(organizationId)
-      if (org) orgCreatedAt = org.createdAt
-    }
-    const earliestStartedAt = await store.getEarliestFlowRunStartedAt(organizationId)
-    if (earliestStartedAt) {
-      if (session.via === 'loopback' || earliestStartedAt < orgCreatedAt) {
-        orgCreatedAt = earliestStartedAt
-      }
-    }
-
+    const orgCreatedAt = await this.resolveOrgCreatedAt(db, store, session, organizationId)
     const from = query.from ?? orgCreatedAt.slice(0, 10)
     const to = query.to ?? new Date().toISOString().slice(0, 10)
 
-    let effectiveUserId: string | null = query.userId ?? null
-    if (query.mine) {
-      if (session.via === 'loopback') {
-        effectiveUserId = session.userId ?? 'local'
-      } else {
-        if (!session.userId) {
-          throw new MetricsForbiddenError('Authenticated user is required for mine=true metrics')
-        }
-        effectiveUserId = session.userId
-      }
-    }
+    const effectiveUserId = resolveEffectiveUserId(session, query)
 
     const catalogSnapshot = db.catalog
       ? await db.catalog.getSnapshot()
@@ -481,10 +440,55 @@ export class MetricsService {
         overrideHourlyRate ?? this.overrides?.formula?.hourlyRateUsd ?? DEFAULT_HOURLY_RATE_USD,
       flowMinutes: {
         ...DEFAULT_FLOW_BASELINE_MINUTES,
-        ...(this.overrides?.formula?.flowMinutes ?? {}),
+        ...this.overrides?.formula?.flowMinutes,
       },
       minutesPer100Loc: this.overrides?.formula?.minutesPer100Loc ?? 5,
     }
+  }
+
+  private async resolveWorkspaceScope(
+    db: DifflabDb,
+    organizationId: string,
+    userId: string | null,
+    workspaceKey?: string,
+    repoFilter?: string,
+  ): Promise<{ workspaceId: string | null; gitRemoteId: string | null }> {
+    if (!workspaceKey) return { workspaceId: null, gitRemoteId: null }
+    let ws
+    try {
+      ws = await db.workspaces.getWorkspaceById(workspaceKey, { organizationId, userId })
+    } catch (err) {
+      if (err instanceof WorkspaceNotFoundError) {
+        throw new MetricsNotFoundError(`Workspace not found: ${workspaceKey}`)
+      }
+      throw err
+    }
+    if (!repoFilter) return { workspaceId: ws.id, gitRemoteId: null }
+    const remote = ws.gitRemotes.find((r) => r.slug === repoFilter)
+    if (!remote) {
+      throw new MetricsNotFoundError(
+        `Repository not found in workspace ${workspaceKey}: ${repoFilter}`,
+      )
+    }
+    return { workspaceId: ws.id, gitRemoteId: remote.id }
+  }
+
+  private async resolveOrgCreatedAt(
+    db: DifflabDb,
+    store: MetricsStore,
+    session: AuthenticatedSession,
+    organizationId: string,
+  ): Promise<string> {
+    let orgCreatedAt = '2026-01-01T00:00:00.000Z'
+    if (session.via !== 'loopback') {
+      const org = await db.organizations.getOrganizationById(organizationId)
+      if (org) orgCreatedAt = org.createdAt
+    }
+    const earliestStartedAt = await store.getEarliestFlowRunStartedAt(organizationId)
+    if (earliestStartedAt && (session.via === 'loopback' || earliestStartedAt < orgCreatedAt)) {
+      orgCreatedAt = earliestStartedAt
+    }
+    return orgCreatedAt
   }
 
   private async resolveOrganizationId(
@@ -527,6 +531,18 @@ export class MetricsService {
 }
 
 // Helpers ---------------------------------------------------------------------
+function resolveEffectiveUserId(
+  session: AuthenticatedSession,
+  query: MetricsServiceQuery,
+): string | null {
+  if (!query.mine) return query.userId ?? null
+  if (session.via === 'loopback') return session.userId ?? 'local'
+  if (!session.userId) {
+    throw new MetricsForbiddenError('Authenticated user is required for mine=true metrics')
+  }
+  return session.userId
+}
+
 function collectUsedIdentities(
   runs: readonly FlowRun[],
   modelUsage: readonly FlowRunModelUsage[],
