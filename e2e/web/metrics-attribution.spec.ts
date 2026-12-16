@@ -638,6 +638,190 @@ describe('given a cloud Difflab server with an organization workspace and two me
     })
   })
 
+  describe('when syncing BIGINT (> INT4_MAX) metrics values and multi-run batches to PostgreSQL', () => {
+    const BIGINT_RUN_ID = 'ffffffff-ffff-4fff-8fff-fffffffffff0'
+
+    it('then values exceeding INT4_MAX persist without overflow and return as exact JS numbers', async () => {
+      const durationMs = 10_023_983_458
+      const tokensInput = 2_400_000_000
+      const tokensOutput = 2_200_000_000
+      const tokensCached = 3_000_000_000
+      const costUsdMicros = 3_500_000_000
+
+      const syncRes = await fetch(`${env.server.apiUrl}/api/workspaces/DIFF/sync/commit`, {
+        method: 'POST',
+        headers: authHeaders(env.org.id, env.alice.id),
+        body: JSON.stringify({
+          repoSlug: REPO_SLUG,
+          artifacts: [],
+          flowRuns: [
+            {
+              id: BIGINT_RUN_ID,
+              flowName: 'autospec',
+              status: 'succeeded',
+              executorType: 'human',
+              ownerType: 'user',
+              ownerUserId: env.alice.id,
+              attributedUserId: env.alice.id,
+              branchName: 'feature/bigint-metrics',
+              durationMs,
+              tokensInput,
+              tokensOutput,
+              tokensCached,
+              costUsdMicros,
+              modelUsage: [
+                {
+                  harness: 'claude-code',
+                  model: 'anthropic/claude-opus-4.5',
+                  tokensInput,
+                  tokensOutput,
+                  tokensCached,
+                  costUsdMicros,
+                  calls: 12,
+                },
+              ],
+              startedAt: '2026-10-05T10:00:00.000Z',
+              endedAt: '2026-10-05T12:00:00.000Z',
+            },
+          ],
+        }),
+      })
+      expect(syncRes.status).toBe(200)
+
+      const metricsRes = await fetch(
+        `${env.server.apiUrl}/api/metrics?workspaceKey=DIFF&granularity=month&from=2026-10-01&to=2026-10-31`,
+        { headers: authHeaders(env.org.id, env.alice.id) },
+      )
+      expect(metricsRes.status).toBe(200)
+      const data = (await metricsRes.json()) as MetricsResponse
+
+      expect(data.totals.runs).toBe(1)
+      expect(typeof data.totals.durationMs).toBe('number')
+      expect(typeof data.totals.tokensCached).toBe('number')
+      expect(typeof data.totals.costUsdMicros).toBe('number')
+      expect(data.totals.durationMs).toBe(durationMs)
+      expect(data.totals.tokensCached).toBe(tokensCached)
+      expect(data.totals.costUsdMicros).toBe(costUsdMicros)
+
+      const run = data.recentRuns.find((r) => r.id === BIGINT_RUN_ID)
+      expect(run).toBeDefined()
+      expect(typeof run?.durationMs).toBe('number')
+      expect(typeof run?.tokensCached).toBe('number')
+      expect(typeof run?.costUsdMicros).toBe('number')
+      expect(run?.durationMs).toBe(durationMs)
+      expect(run?.tokensCached).toBe(tokensCached)
+      expect(run?.costUsdMicros).toBe(costUsdMicros)
+
+      const usage = data.modelUsage.find((u) => u.flowRunId === BIGINT_RUN_ID)
+      expect(usage).toBeDefined()
+      expect(typeof usage?.tokensCached).toBe('number')
+      expect(typeof usage?.costUsdMicros).toBe('number')
+      expect(usage?.tokensCached).toBe(tokensCached)
+      expect(usage?.costUsdMicros).toBe(costUsdMicros)
+    })
+
+    it('then a multi-run batch sync and mixed enrichment re-sync coalesce rollups accurately without double-counting', async () => {
+      const batchRuns = Array.from({ length: 10 }, (_, idx) => {
+        const day = idx < 5 ? '04' : '18'
+        return {
+          id: `ffffffff-ffff-4fff-8fff-fffffffff10${idx}`,
+          flowName: idx % 2 === 0 ? 'autospec' : 'autocode',
+          status: 'succeeded' as const,
+          executorType: 'human' as const,
+          ownerType: 'user' as const,
+          ownerUserId: env.alice.id,
+          attributedUserId: env.alice.id,
+          branchName: `feature/batch-${idx}`,
+          durationMs: 10_000,
+          tokensInput: 1_000,
+          tokensOutput: 500,
+          costUsdMicros: 20_000,
+          metricsJson: { prsMerged: 1, linesAdded: 50, linesDeleted: 10 },
+          modelUsage: [
+            {
+              harness: 'agy',
+              model: 'gemini-4-neon',
+              tokensInput: 1_000,
+              tokensOutput: 500,
+              tokensCached: 0,
+              costUsdMicros: 20_000,
+              calls: 1,
+            },
+          ],
+          startedAt: `2026-11-${day}T10:0${idx}:00.000Z`,
+          endedAt: `2026-11-${day}T10:0${idx}:10.000Z`,
+        }
+      })
+
+      const firstRes = await fetch(`${env.server.apiUrl}/api/workspaces/DIFF/sync/commit`, {
+        method: 'POST',
+        headers: authHeaders(env.org.id, env.alice.id),
+        body: JSON.stringify({ repoSlug: REPO_SLUG, artifacts: [], flowRuns: batchRuns }),
+      })
+      expect(firstRes.status).toBe(200)
+
+      // Mixed batch: 5 exact duplicates + 5 enriched runs (+30 linesAdded, +10_000 costUsdMicros each) + 2 brand-new runs
+      const mixedRuns = [
+        ...batchRuns.slice(0, 5),
+        ...batchRuns.slice(5).map((r) => ({
+          ...r,
+          costUsdMicros: 30_000,
+          metricsJson: { prsMerged: 1, linesAdded: 80, linesDeleted: 10 },
+          modelUsage: [{ ...r.modelUsage[0], costUsdMicros: 30_000 }],
+        })),
+        ...Array.from({ length: 2 }, (_, idx) => ({
+          id: `ffffffff-ffff-4fff-8fff-fffffffff20${idx}`,
+          flowName: 'autospec',
+          status: 'succeeded' as const,
+          executorType: 'human' as const,
+          ownerType: 'user' as const,
+          ownerUserId: env.alice.id,
+          attributedUserId: env.alice.id,
+          branchName: `feature/batch-extra-${idx}`,
+          durationMs: 10_000,
+          tokensInput: 1_000,
+          tokensOutput: 500,
+          costUsdMicros: 25_000,
+          metricsJson: { prsMerged: 1, linesAdded: 100, linesDeleted: 5 },
+          modelUsage: [
+            {
+              harness: 'agy',
+              model: 'gemini-4-neon',
+              tokensInput: 1_000,
+              tokensOutput: 500,
+              tokensCached: 0,
+              costUsdMicros: 25_000,
+              calls: 1,
+            },
+          ],
+          startedAt: `2026-11-20T12:0${idx}:00.000Z`,
+          endedAt: `2026-11-20T12:0${idx}:10.000Z`,
+        })),
+      ]
+
+      const secondRes = await fetch(`${env.server.apiUrl}/api/workspaces/DIFF/sync/commit`, {
+        method: 'POST',
+        headers: authHeaders(env.org.id, env.alice.id),
+        body: JSON.stringify({ repoSlug: REPO_SLUG, artifacts: [], flowRuns: mixedRuns }),
+      })
+      expect(secondRes.status).toBe(200)
+
+      const novRes = await fetch(
+        `${env.server.apiUrl}/api/metrics?workspaceKey=DIFF&granularity=month&from=2026-11-01&to=2026-11-30`,
+        { headers: authHeaders(env.org.id, env.alice.id) },
+      )
+      expect(novRes.status).toBe(200)
+      const novData = (await novRes.json()) as MetricsResponse
+
+      // 5 * 20k + 5 * 30k + 2 * 25k = 300k; linesAdded = 5*50 + 5*80 + 2*100 = 850
+      expect(novData.totals.runs).toBe(12)
+      expect(novData.totals.prsMerged).toBe(12)
+      expect(novData.totals.linesAdded).toBe(850)
+      expect(novData.totals.costUsdMicros).toBe(300_000)
+      expect(novData.modelUsage).toHaveLength(12)
+    })
+  })
+
   // Cleanup -------------------------------------------------------------------
   afterAll(async () => {
     await env?.ctx.cleanup()
@@ -914,6 +1098,8 @@ type MetricsResponse = {
   totals: {
     runs: number
     succeeded: number
+    durationMs: number
+    tokensCached: number
     prsMerged: number
     linesAdded: number
     linesDeleted: number
@@ -927,12 +1113,16 @@ type MetricsResponse = {
     ownerTeamId: string | null
     attributedUserId: string | null
     humanContribution: string | null
+    durationMs: number | null
+    tokensCached: number | null
+    costUsdMicros: number | null
   }>
   modelUsage: Array<{
     id: string
     flowRunId: string
     harness: string | null
     model: string
+    tokensCached: number
     costUsdMicros: number
   }>
 }

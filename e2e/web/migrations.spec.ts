@@ -48,6 +48,7 @@ describe('when starting difflab-web', () => {
       '0009_workspace_appearance',
       '0011_flow_runs',
       '0013_flow_ownership_and_model_usage',
+      '0015_metrics_catalogs',
     ])
   })
 
@@ -195,6 +196,8 @@ describe('when running difflab-db migrate on PostgreSQL', () => {
       '0012_metrics_rollups_and_attribution',
       '0013_flow_ownership_and_model_usage',
       '0014_flow_run_model_usage_rls',
+      '0015_metrics_catalogs',
+      '0016_bigint_metrics_columns',
     ])
   })
 })

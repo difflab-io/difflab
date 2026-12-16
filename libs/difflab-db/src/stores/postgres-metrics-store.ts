@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Kysely, Transaction } from 'kysely'
+import { sql, type Kysely, type Transaction } from 'kysely'
 import { toUtcMonthStart, toUtcWeekStart, toUtcYearStart } from 'utils/datex'
 import {
   AttributionModel,
@@ -35,68 +35,88 @@ export class PostgresMetricsStore implements MetricsStore {
   /**
    * Idempotently upsert `flow_runs` and atomically adjust affected `(week, month)` rollups.
    *
-   * - Brand-new runs insert and increment rollups (unless `status = 'running'`).
+   * - Brand-new runs are batch-inserted and accumulate positive rollup deltas (unless `status = 'running'`).
    * - Identical duplicate retries are no-ops (idempotent).
    * - Enriched or transitioned re-syncs (for example `running -> succeeded` or added PR/LOC/spend)
    *   subtract the previous rollup delta, update `flow_runs` while preserving any admin attribution
-   *   override, replace `flow_run_model_usage` when non-empty usage changes, and apply the new delta.
+   *   override, replace `flow_run_model_usage` when non-empty usage changes, and accumulate the new delta.
+   * - All rollup deltas across the batch are coalesced by `(granularity, bucketStart, scopeKey)` and
+   *   applied once at the end of the transaction so multi-run syncs execute in constant round-trips.
    */
   async recordFlowRuns(
     organizationId: string,
     runs: FlowRunInput[],
   ): Promise<{ acceptedIds: string[] }> {
     if (runs.length === 0) return { acceptedIds: [] }
-    const acceptedIds: string[] = []
+    const acceptedIds = runs.map((run) => run.id)
     const now = new Date().toISOString()
 
+    // Deduplicate same-ID entries within a single batch (last entry wins).
+    const dedupedMap = new Map<string, FlowRunInput>()
+    for (const run of runs) {
+      dedupedMap.set(run.id, run)
+    }
+    const dedupedRuns = [...dedupedMap.values()]
+    const dedupedIds = dedupedRuns.map((run) => run.id)
+
     await this.db.transaction().execute(async (trx) => {
-      for (const run of runs) {
-        const row = FlowRunModel.fromInput(organizationId, run, now)
-        const inserted = await trx
-          .insertInto('flow_runs')
-          .values(row)
-          .onConflict((oc) => oc.column('id').doNothing())
-          .returning('id')
-          .executeTakeFirst()
+      // 1. Lock any pre-existing flow_runs rows in one round-trip.
+      const existingRows = await trx
+        .selectFrom('flow_runs')
+        .selectAll()
+        .where('id', 'in', dedupedIds)
+        .forUpdate()
+        .execute()
+      const existingById = new Map<string, FlowRun>(
+        existingRows.map((row) => [row.id, normalizeFlowRunRow(row)]),
+      )
 
-        acceptedIds.push(run.id)
-        if (inserted) {
-          if (run.modelUsage && run.modelUsage.length > 0) {
-            await insertModelUsageRows(trx, organizationId, row.id, run.modelUsage)
-          }
-
-          if (row.status === 'running') {
-            continue
-          }
-
-          const delta = FlowRunModel.toDelta(row, 1)
-          const slices = MetricsRollupModel.expandSlices({
-            workspaceId: row.workspaceId,
-            gitRemoteId: row.gitRemoteId,
-            userId: row.attributedUserId,
-            executorType: row.executorType,
-            flowName: row.flowName,
-          })
-          await applyDeltaToBuckets(
-            trx,
-            organizationId,
-            row.endedAt ?? row.startedAt,
-            slices,
-            delta,
-            now,
+      // 2. Fetch existing model usage in one round-trip for existing same-org runs with incoming usage.
+      const existingUsageCheckIds = dedupedRuns
+        .filter((run) => {
+          const existing = existingById.get(run.id)
+          return (
+            existing &&
+            existing.organizationId === organizationId &&
+            run.modelUsage &&
+            run.modelUsage.length > 0
           )
+        })
+        .map((run) => run.id)
+
+      const existingUsageByRunId = new Map<string, FlowRunModelUsage[]>()
+      if (existingUsageCheckIds.length > 0) {
+        const usageRows = await trx
+          .selectFrom('flow_run_model_usage')
+          .selectAll()
+          .where('organizationId', '=', organizationId)
+          .where('flowRunId', 'in', existingUsageCheckIds)
+          .execute()
+        for (const usageRow of usageRows) {
+          const normalized = normalizeModelUsageRow(usageRow)
+          const list = existingUsageByRunId.get(normalized.flowRunId) ?? []
+          list.push(normalized)
+          existingUsageByRunId.set(normalized.flowRunId, list)
+        }
+      }
+
+      const newRunPairs: Array<{ run: FlowRunInput; row: FlowRun }> = []
+      const existingUpdates: Array<{ existing: FlowRun; merged: FlowRun }> = []
+      const usageIdsToDelete: string[] = []
+      const usageRowsToInsert: Array<Omit<FlowRunModelUsage, 'id'> & { id: string }> = []
+      const batchDeltas = new Map<string, BatchRollupEntry>()
+
+      for (const run of dedupedRuns) {
+        const row = FlowRunModel.fromInput(organizationId, run, now)
+        const existing = existingById.get(run.id)
+
+        if (!existing) {
+          newRunPairs.push({ run, row })
           continue
         }
 
-        // Existing run ID: lock row within this org to decide between idempotent no-op and delta update.
-        const existing = await trx
-          .selectFrom('flow_runs')
-          .selectAll()
-          .where('organizationId', '=', organizationId)
-          .where('id', '=', row.id)
-          .forUpdate()
-          .executeTakeFirst()
-        if (!existing) {
+        // Cross-org ID collision: never overwrite another organization's row.
+        if (existing.organizationId !== organizationId) {
           continue
         }
 
@@ -115,109 +135,151 @@ export class PostgresMetricsStore implements MetricsStore {
           : row
 
         const incomingUsage = run.modelUsage && run.modelUsage.length > 0 ? run.modelUsage : null
-        let usageChanged = false
-        if (incomingUsage) {
-          const existingUsage = await trx
-            .selectFrom('flow_run_model_usage')
-            .selectAll()
-            .where('organizationId', '=', organizationId)
-            .where('flowRunId', '=', row.id)
-            .execute()
-          usageChanged = !modelUsageEquals(existingUsage, incomingUsage)
-        }
-
+        const usageChanged = incomingUsage
+          ? !modelUsageEquals(existingUsageByRunId.get(row.id) ?? [], incomingUsage)
+          : false
         const rowChanged = hasMeaningfulFlowRunChange(existing, merged)
+
         if (!rowChanged && !usageChanged) {
           // True duplicate retry: stay idempotent without touching rollups or usage.
           continue
         }
 
         if (rowChanged) {
+          existingUpdates.push({ existing, merged })
           if (existing.status !== 'running') {
-            const oldDelta = FlowRunModel.toDelta(existing, -1)
-            const oldSlices = MetricsRollupModel.expandSlices({
-              workspaceId: existing.workspaceId,
-              gitRemoteId: existing.gitRemoteId,
-              userId: existing.attributedUserId,
-              executorType: existing.executorType,
-              flowName: existing.flowName,
-            })
-            await applyDeltaToBuckets(
-              trx,
-              organizationId,
+            accumulateRollupDeltas(
+              batchDeltas,
               existing.endedAt ?? existing.startedAt,
-              oldSlices,
-              oldDelta,
-              now,
+              MetricsRollupModel.expandSlices({
+                workspaceId: existing.workspaceId,
+                gitRemoteId: existing.gitRemoteId,
+                userId: existing.attributedUserId,
+                executorType: existing.executorType,
+                flowName: existing.flowName,
+              }),
+              FlowRunModel.toDelta(existing, -1),
             )
           }
-
-          await trx
-            .updateTable('flow_runs')
-            .set({
-              workspaceId: merged.workspaceId,
-              workspaceKey: merged.workspaceKey,
-              gitRemoteId: merged.gitRemoteId,
-              repoSlug: merged.repoSlug,
-              executorType: merged.executorType,
-              executorId: merged.executorId,
-              ownerType: merged.ownerType,
-              ownerUserId: merged.ownerUserId,
-              ownerTeamId: merged.ownerTeamId,
-              attributedUserId: merged.attributedUserId,
-              externalAuthorRef: merged.externalAuthorRef,
-              humanContribution: merged.humanContribution,
-              attributionJson: merged.attributionJson,
-              parentFlowRunId: merged.parentFlowRunId,
-              flowName: merged.flowName,
-              flowRev: merged.flowRev,
-              status: merged.status,
-              branchName: merged.branchName,
-              externalPrRef: merged.externalPrRef,
-              externalIssueRef: merged.externalIssueRef,
-              durationMs: merged.durationMs,
-              tokensInput: merged.tokensInput,
-              tokensOutput: merged.tokensOutput,
-              tokensCached: merged.tokensCached,
-              costUsdMicros: merged.costUsdMicros,
-              metricsJson: merged.metricsJson,
-              startedAt: merged.startedAt,
-              endedAt: merged.endedAt,
-              syncedAt: merged.syncedAt,
-            })
-            .where('organizationId', '=', organizationId)
-            .where('id', '=', row.id)
-            .execute()
-
           if (merged.status !== 'running') {
-            const newDelta = FlowRunModel.toDelta(merged, 1)
-            const newSlices = MetricsRollupModel.expandSlices({
-              workspaceId: merged.workspaceId,
-              gitRemoteId: merged.gitRemoteId,
-              userId: merged.attributedUserId,
-              executorType: merged.executorType,
-              flowName: merged.flowName,
-            })
-            await applyDeltaToBuckets(
-              trx,
-              organizationId,
+            accumulateRollupDeltas(
+              batchDeltas,
               merged.endedAt ?? merged.startedAt,
-              newSlices,
-              newDelta,
-              now,
+              MetricsRollupModel.expandSlices({
+                workspaceId: merged.workspaceId,
+                gitRemoteId: merged.gitRemoteId,
+                userId: merged.attributedUserId,
+                executorType: merged.executorType,
+                flowName: merged.flowName,
+              }),
+              FlowRunModel.toDelta(merged, 1),
             )
           }
         }
 
         if (incomingUsage && usageChanged) {
-          await trx
-            .deleteFrom('flow_run_model_usage')
-            .where('organizationId', '=', organizationId)
-            .where('flowRunId', '=', row.id)
-            .execute()
-          await insertModelUsageRows(trx, organizationId, row.id, incomingUsage)
+          usageIdsToDelete.push(row.id)
+          for (const item of incomingUsage) {
+            usageRowsToInsert.push(buildModelUsageRow(organizationId, row.id, item))
+          }
         }
       }
+
+      // 3. Batch-insert brand-new flow_runs and accumulate deltas only for actually inserted rows.
+      if (newRunPairs.length > 0) {
+        const insertedIds = new Set<string>()
+        for (const chunk of chunkArray(newRunPairs, 250)) {
+          const inserted = await trx
+            .insertInto('flow_runs')
+            .values(chunk.map((pair) => pair.row))
+            .onConflict((oc) => oc.column('id').doNothing())
+            .returning('id')
+            .execute()
+          for (const entry of inserted) {
+            insertedIds.add(entry.id)
+          }
+        }
+
+        for (const { run, row } of newRunPairs) {
+          if (!insertedIds.has(row.id)) continue
+          if (run.modelUsage && run.modelUsage.length > 0) {
+            for (const item of run.modelUsage) {
+              usageRowsToInsert.push(buildModelUsageRow(organizationId, row.id, item))
+            }
+          }
+          if (row.status !== 'running') {
+            accumulateRollupDeltas(
+              batchDeltas,
+              row.endedAt ?? row.startedAt,
+              MetricsRollupModel.expandSlices({
+                workspaceId: row.workspaceId,
+                gitRemoteId: row.gitRemoteId,
+                userId: row.attributedUserId,
+                executorType: row.executorType,
+                flowName: row.flowName,
+              }),
+              FlowRunModel.toDelta(row, 1),
+            )
+          }
+        }
+      }
+
+      // 4. Persist changed existing flow_runs rows.
+      for (const { merged } of existingUpdates) {
+        await trx
+          .updateTable('flow_runs')
+          .set({
+            workspaceId: merged.workspaceId,
+            workspaceKey: merged.workspaceKey,
+            gitRemoteId: merged.gitRemoteId,
+            repoSlug: merged.repoSlug,
+            executorType: merged.executorType,
+            executorId: merged.executorId,
+            ownerType: merged.ownerType,
+            ownerUserId: merged.ownerUserId,
+            ownerTeamId: merged.ownerTeamId,
+            attributedUserId: merged.attributedUserId,
+            externalAuthorRef: merged.externalAuthorRef,
+            humanContribution: merged.humanContribution,
+            attributionJson: merged.attributionJson,
+            parentFlowRunId: merged.parentFlowRunId,
+            flowName: merged.flowName,
+            flowRev: merged.flowRev,
+            status: merged.status,
+            branchName: merged.branchName,
+            externalPrRef: merged.externalPrRef,
+            externalIssueRef: merged.externalIssueRef,
+            durationMs: merged.durationMs,
+            tokensInput: merged.tokensInput,
+            tokensOutput: merged.tokensOutput,
+            tokensCached: merged.tokensCached,
+            costUsdMicros: merged.costUsdMicros,
+            metricsJson: merged.metricsJson,
+            startedAt: merged.startedAt,
+            endedAt: merged.endedAt,
+            syncedAt: merged.syncedAt,
+          })
+          .where('organizationId', '=', organizationId)
+          .where('id', '=', merged.id)
+          .execute()
+      }
+
+      // 5. Batch-replace model usage rows.
+      if (usageIdsToDelete.length > 0) {
+        await trx
+          .deleteFrom('flow_run_model_usage')
+          .where('organizationId', '=', organizationId)
+          .where('flowRunId', 'in', usageIdsToDelete)
+          .execute()
+      }
+      if (usageRowsToInsert.length > 0) {
+        for (const chunk of chunkArray(usageRowsToInsert, 500)) {
+          await trx.insertInto('flow_run_model_usage').values(chunk).execute()
+        }
+      }
+
+      // 6. Apply all coalesced non-zero rollup deltas once at the end of the transaction.
+      await applyCoalescedRollupDeltas(trx, organizationId, batchDeltas, now)
     })
 
     return { acceptedIds }
@@ -300,7 +362,7 @@ export class PostgresMetricsStore implements MetricsStore {
     const now = input.overriddenAt ?? new Date().toISOString()
 
     return await this.db.transaction().execute(async (trx) => {
-      const existing = await trx
+      const rawExisting = await trx
         .selectFrom('flow_runs')
         .selectAll()
         .where('organizationId', '=', organizationId)
@@ -308,7 +370,8 @@ export class PostgresMetricsStore implements MetricsStore {
         .forUpdate()
         .executeTakeFirst()
 
-      if (!existing) return null
+      if (!rawExisting) return null
+      const existing = normalizeFlowRunRow(rawExisting)
 
       const requestedUserId =
         input.ownerUserId !== undefined
@@ -440,7 +503,7 @@ export class PostgresMetricsStore implements MetricsStore {
         }
       }
 
-      return updated
+      return normalizeFlowRunRow(updated)
     })
   }
 
@@ -452,7 +515,7 @@ export class PostgresMetricsStore implements MetricsStore {
       .where('organizationId', '=', organizationId)
       .where('id', '=', flowRunId)
       .executeTakeFirst()
-    return row ?? null
+    return row ? normalizeFlowRunRow(row) : null
   }
 
   /** Return the earliest recorded `flow_runs.started_at` timestamp for an organization, if any. */
@@ -566,16 +629,19 @@ export class PostgresMetricsStore implements MetricsStore {
     if (query.executorType) recentQuery = recentQuery.where('executorType', '=', query.executorType)
     if (query.flowName) recentQuery = recentQuery.where('flowName', '=', query.flowName)
 
-    const recentRuns = await recentQuery.orderBy('startedAt', 'desc').limit(500).execute()
+    const rawRecentRuns = await recentQuery.orderBy('startedAt', 'desc').limit(500).execute()
+    const recentRuns = rawRecentRuns.map(normalizeFlowRunRow)
     const runIds = recentRuns.map((r) => r.id)
     const modelUsage =
       runIds.length > 0
-        ? await this.db
-            .selectFrom('flow_run_model_usage')
-            .selectAll()
-            .where('organizationId', '=', query.organizationId)
-            .where('flowRunId', 'in', runIds)
-            .execute()
+        ? (
+            await this.db
+              .selectFrom('flow_run_model_usage')
+              .selectAll()
+              .where('organizationId', '=', query.organizationId)
+              .where('flowRunId', 'in', runIds)
+              .execute()
+          ).map(normalizeModelUsageRow)
         : []
 
     // When filtering by ownerType ('user' | 'team'), reduce from filtered flow_runs directly.
@@ -601,7 +667,7 @@ export class PostgresMetricsStore implements MetricsStore {
   async rebuildRollupsForRange(organizationId: string, from: string, to: string): Promise<void> {
     const now = new Date().toISOString()
     await this.db.transaction().execute(async (trx) => {
-      const runs = await trx
+      const rawRuns = await trx
         .selectFrom('flow_runs')
         .selectAll()
         .where('organizationId', '=', organizationId)
@@ -609,6 +675,7 @@ export class PostgresMetricsStore implements MetricsStore {
         .where('startedAt', '>=', from)
         .where('startedAt', '<=', `${to.slice(0, 10)}T23:59:59.999Z`)
         .execute()
+      const runs = rawRuns.map(normalizeFlowRunRow)
 
       await trx
         .deleteFrom('metrics_rollups')
@@ -617,29 +684,263 @@ export class PostgresMetricsStore implements MetricsStore {
         .where('bucketStart', '<=', to.slice(0, 10))
         .execute()
 
+      const batchDeltas = new Map<string, BatchRollupEntry>()
       for (const run of runs) {
-        const delta = FlowRunModel.toDelta(run, 1)
-        const slices = MetricsRollupModel.expandSlices({
-          workspaceId: run.workspaceId,
-          gitRemoteId: run.gitRemoteId,
-          userId: run.attributedUserId,
-          executorType: run.executorType,
-          flowName: run.flowName,
-        })
-        await applyDeltaToBuckets(
-          trx,
-          organizationId,
+        accumulateRollupDeltas(
+          batchDeltas,
           run.endedAt ?? run.startedAt,
-          slices,
-          delta,
-          now,
+          MetricsRollupModel.expandSlices({
+            workspaceId: run.workspaceId,
+            gitRemoteId: run.gitRemoteId,
+            userId: run.attributedUserId,
+            executorType: run.executorType,
+            flowName: run.flowName,
+          }),
+          FlowRunModel.toDelta(run, 1),
         )
       }
+      await applyCoalescedRollupDeltas(trx, organizationId, batchDeltas, now)
     })
   }
 }
 
 // Helpers ---------------------------------------------------------------------
+type BatchRollupEntry = {
+  granularity: StoredRollupGranularity
+  bucketStart: string
+  slice: RollupSlice
+  delta: MetricsCounters
+}
+
+function toNullableNumber(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined) return null
+  return Number(value)
+}
+
+function normalizeFlowRunRow(row: FlowRun): FlowRun {
+  return {
+    ...row,
+    durationMs: toNullableNumber(row.durationMs),
+    tokensInput: toNullableNumber(row.tokensInput),
+    tokensOutput: toNullableNumber(row.tokensOutput),
+    tokensCached: toNullableNumber(row.tokensCached),
+    costUsdMicros: toNullableNumber(row.costUsdMicros),
+  }
+}
+
+function normalizeModelUsageRow(row: FlowRunModelUsage): FlowRunModelUsage {
+  return {
+    ...row,
+    tokensInput: Number(row.tokensInput ?? 0),
+    tokensOutput: Number(row.tokensOutput ?? 0),
+    tokensCached: Number(row.tokensCached ?? 0),
+    costUsdMicros: Number(row.costUsdMicros ?? 0),
+    calls: Number(row.calls ?? 1),
+  }
+}
+
+function buildModelUsageRow(
+  organizationId: string,
+  flowRunId: string,
+  item: FlowRunModelUsageInput,
+): FlowRunModelUsage {
+  return {
+    id: randomUUID(),
+    flowRunId,
+    organizationId,
+    harness: item.harness ?? null,
+    model: item.model,
+    tokensInput: item.tokensInput ?? 0,
+    tokensOutput: item.tokensOutput ?? 0,
+    tokensCached: item.tokensCached ?? 0,
+    costUsdMicros: item.costUsdMicros ?? 0,
+    calls: item.calls ?? 1,
+  }
+}
+
+function chunkArray<T>(items: readonly T[], size: number): T[][] {
+  const chunks: T[][] = []
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size))
+  }
+  return chunks
+}
+
+function addSignedDelta(target: MetricsCounters, delta: MetricsCounters): void {
+  target.runs += delta.runs
+  target.succeeded += delta.succeeded
+  target.failed += delta.failed
+  target.cancelled += delta.cancelled
+  target.durationMs += delta.durationMs
+  target.tokensInput += delta.tokensInput
+  target.tokensOutput += delta.tokensOutput
+  target.tokensCached += delta.tokensCached
+  target.costUsdMicros += delta.costUsdMicros
+  target.prsMerged += delta.prsMerged
+  target.prsAutorun += delta.prsAutorun
+  target.prsAutomerged += delta.prsAutomerged
+  target.linesAdded += delta.linesAdded
+  target.linesDeleted += delta.linesDeleted
+  target.reviewCyclesSum += delta.reviewCyclesSum
+  target.reviewCyclesCount += delta.reviewCyclesCount
+  target.bugsTracked += delta.bugsTracked
+  target.defectsCaused += delta.defectsCaused
+  for (const [key, value] of Object.entries(delta.custom)) {
+    const next = (target.custom[key] ?? 0) + value
+    if (next === 0) {
+      delete target.custom[key]
+    } else {
+      target.custom[key] = next
+    }
+  }
+}
+
+function isZeroDelta(delta: MetricsCounters): boolean {
+  return (
+    delta.runs === 0 &&
+    delta.succeeded === 0 &&
+    delta.failed === 0 &&
+    delta.cancelled === 0 &&
+    delta.durationMs === 0 &&
+    delta.tokensInput === 0 &&
+    delta.tokensOutput === 0 &&
+    delta.tokensCached === 0 &&
+    delta.costUsdMicros === 0 &&
+    delta.prsMerged === 0 &&
+    delta.prsAutorun === 0 &&
+    delta.prsAutomerged === 0 &&
+    delta.linesAdded === 0 &&
+    delta.linesDeleted === 0 &&
+    delta.reviewCyclesSum === 0 &&
+    delta.reviewCyclesCount === 0 &&
+    delta.bugsTracked === 0 &&
+    delta.defectsCaused === 0 &&
+    Object.keys(delta.custom).length === 0
+  )
+}
+
+function accumulateRollupDeltas(
+  batch: Map<string, BatchRollupEntry>,
+  isoTimestamp: string,
+  slices: readonly RollupSlice[],
+  delta: MetricsCounters,
+): void {
+  const buckets = MetricsRollupModel.affectedBuckets(isoTimestamp)
+  for (const { granularity, bucketStart } of buckets) {
+    for (const slice of slices) {
+      const key = `${granularity}|${bucketStart}|${slice.scopeKey}`
+      let entry = batch.get(key)
+      if (!entry) {
+        entry = {
+          granularity,
+          bucketStart,
+          slice,
+          delta: MetricsRollupModel.emptyCounters(),
+        }
+        batch.set(key, entry)
+      }
+      addSignedDelta(entry.delta, delta)
+    }
+  }
+}
+
+async function applyCoalescedRollupDeltas(
+  trx: Transaction<DifflabDatabase>,
+  organizationId: string,
+  batch: Map<string, BatchRollupEntry>,
+  now: string,
+): Promise<void> {
+  const nonZeroEntries = [...batch.entries()]
+    .filter(([, entry]) => !isZeroDelta(entry.delta))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, entry]) => entry)
+
+  if (nonZeroEntries.length === 0) return
+
+  const scopeKeys = [...new Set(nonZeroEntries.map((entry) => entry.slice.scopeKey))]
+  const bucketStarts = [...new Set(nonZeroEntries.map((entry) => entry.bucketStart))]
+
+  const existingRows = await trx
+    .selectFrom('metrics_rollups')
+    .selectAll()
+    .where('organizationId', '=', organizationId)
+    .where('scopeKey', 'in', scopeKeys)
+    .where('bucketStart', 'in', bucketStarts)
+    .forUpdate()
+    .execute()
+
+  const existingByKey = new Map(
+    existingRows.map((row) => [`${row.granularity}|${row.bucketStart}|${row.scopeKey}`, row]),
+  )
+
+  const updates: Array<{ id: string; countersJson: string }> = []
+  const inserts: Array<{
+    id: string
+    organizationId: string
+    workspaceId: string | null
+    gitRemoteId: string | null
+    userId: string | null
+    executorType: RollupSlice['executorType']
+    flowName: string | null
+    granularity: StoredRollupGranularity
+    bucketStart: string
+    scopeKey: string
+    countersJson: string
+    updatedAt: string
+  }> = []
+
+  for (const entry of nonZeroEntries) {
+    const key = `${entry.granularity}|${entry.bucketStart}|${entry.slice.scopeKey}`
+    const existing = existingByKey.get(key)
+    if (existing) {
+      const nextCounters = MetricsRollupModel.applyDelta(
+        MetricsRollupModel.parseCounters(existing.countersJson),
+        entry.delta,
+      )
+      updates.push({ id: existing.id, countersJson: JSON.stringify(nextCounters) })
+    } else {
+      const initialCounters = MetricsRollupModel.applyDelta(
+        MetricsRollupModel.emptyCounters(),
+        entry.delta,
+      )
+      inserts.push({
+        id: randomUUID(),
+        organizationId,
+        workspaceId: entry.slice.workspaceId,
+        gitRemoteId: entry.slice.gitRemoteId,
+        userId: entry.slice.userId,
+        executorType: entry.slice.executorType,
+        flowName: entry.slice.flowName,
+        granularity: entry.granularity,
+        bucketStart: entry.bucketStart,
+        scopeKey: entry.slice.scopeKey,
+        countersJson: JSON.stringify(initialCounters),
+        updatedAt: now,
+      })
+    }
+  }
+
+  for (const chunk of chunkArray(inserts, 500)) {
+    await trx
+      .insertInto('metrics_rollups')
+      .values(chunk)
+      .onConflict((oc) =>
+        oc.columns(['organizationId', 'scopeKey', 'granularity', 'bucketStart']).doNothing(),
+      )
+      .execute()
+  }
+
+  for (const chunk of chunkArray(updates, 500)) {
+    const ids = chunk.map((u) => u.id)
+    const payloads = chunk.map((u) => u.countersJson)
+    await sql`
+      UPDATE metrics_rollups AS m
+      SET counters_json = v.counters_json, updated_at = ${now}
+      FROM unnest(${ids}::text[], ${payloads}::text[]) AS v(id, counters_json)
+      WHERE m.id = v.id
+    `.execute(trx)
+  }
+}
 function hasMeaningfulFlowRunChange(existing: FlowRun, next: FlowRun): boolean {
   return (
     existing.workspaceId !== next.workspaceId ||
@@ -705,31 +1006,6 @@ function modelUsageEquals(
     )
     .sort()
   return normalizeExisting.every((entry, idx) => entry === normalizeIncoming[idx])
-}
-
-async function insertModelUsageRows(
-  trx: Transaction<DifflabDatabase>,
-  organizationId: string,
-  flowRunId: string,
-  usage: readonly FlowRunModelUsageInput[],
-): Promise<void> {
-  await trx
-    .insertInto('flow_run_model_usage')
-    .values(
-      usage.map((item) => ({
-        id: randomUUID(),
-        flowRunId,
-        organizationId,
-        harness: item.harness ?? null,
-        model: item.model,
-        tokensInput: item.tokensInput ?? 0,
-        tokensOutput: item.tokensOutput ?? 0,
-        tokensCached: item.tokensCached ?? 0,
-        costUsdMicros: item.costUsdMicros ?? 0,
-        calls: item.calls ?? 1,
-      })),
-    )
-    .execute()
 }
 
 function expandUserOnlySlices(input: {

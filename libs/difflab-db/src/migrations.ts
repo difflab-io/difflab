@@ -15,6 +15,7 @@ import { migration0012MetricsRollupsAndAttribution } from '../migrations/0012_me
 import { migration0013FlowOwnershipAndModelUsage } from '../migrations/0013_flow_ownership_and_model_usage.js'
 import { migration0014FlowRunModelUsageRls } from '../migrations/0014_flow_run_model_usage_rls.js'
 import { migration0015MetricsCatalogs } from '../migrations/0015_metrics_catalogs.js'
+import { migration0016BigintMetricsColumns } from '../migrations/0016_bigint_metrics_columns.js'
 import { DifflabDb, type DatabaseConfig } from './db.js'
 import { DifflabDbError } from './errors.js'
 import type { CoreDatabase, DifflabDatabase } from './schema/index.js'
@@ -133,6 +134,7 @@ function getAllMigrations(): readonly TaggedMigration[] {
     migration0013FlowOwnershipAndModelUsage,
     migration0014FlowRunModelUsageRls,
     migration0015MetricsCatalogs,
+    migration0016BigintMetricsColumns,
   ]
 }
 
