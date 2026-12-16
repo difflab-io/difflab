@@ -433,6 +433,107 @@ describe('given SqliteMetricsStore in local-only mode', () => {
   })
 })
 
+describe('given SqliteMetricsStore attachUsage with per-model usage', () => {
+  let multiRunId = ''
+
+  beforeAll(async () => {
+    const started = await sqliteDb.sqliteMetrics!.startFlowRun({
+      workspaceKey: 'CORE',
+      repoSlug: 'github.com--acme--difflab-web',
+      flowName: 'autospec',
+      startedAt: '2026-05-03T10:00:00.000Z',
+    })
+    multiRunId = started.flowRunId
+  })
+
+  it('when attaching rows for one harness, then flow_run_model_usage and flow_runs totals persist and re-attaching replaces only that harness', async () => {
+    // Arrange
+    const store = sqliteDb.sqliteMetrics!
+
+    // Act
+    await store.attachUsage({
+      flowRunId: multiRunId,
+      modelUsage: [
+        {
+          harness: 'claude-code',
+          model: 'claude-sonnet-4.6',
+          tokensInput: 10_000,
+          tokensOutput: 2_000,
+          tokensCached: 4_000,
+          costUsdMicros: 61_200,
+          calls: 2,
+        },
+      ],
+    })
+    await store.attachUsage({
+      flowRunId: multiRunId,
+      modelUsage: [
+        {
+          harness: 'claude-code',
+          model: 'claude-sonnet-4.6',
+          tokensInput: 15_000,
+          tokensOutput: 3_000,
+          tokensCached: 6_000,
+          costUsdMicros: 91_800,
+          calls: 3,
+        },
+      ],
+    })
+
+    // Assert
+    const run = await store.getFlowRunById('local', multiRunId)
+    const rows = await store.listModelUsageForRuns([multiRunId])
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      harness: 'claude-code',
+      model: 'claude-sonnet-4.6',
+      tokensInput: 15_000,
+      tokensOutput: 3_000,
+      tokensCached: 6_000,
+      costUsdMicros: 91_800,
+      calls: 3,
+    })
+    expect(run?.tokensInput).toBe(15_000)
+    expect(run?.tokensOutput).toBe(3_000)
+    expect(run?.tokensCached).toBe(6_000)
+    expect(run?.costUsdMicros).toBe(91_800)
+  })
+
+  it('when a second harness attaches to the same run, then both harnesses remain and flow_runs totals sum across both', async () => {
+    // Arrange
+    const store = sqliteDb.sqliteMetrics!
+
+    // Act
+    await store.attachUsage({
+      flowRunId: multiRunId,
+      modelUsage: [
+        {
+          harness: 'codex',
+          model: 'gpt-5-codex',
+          tokensInput: 5_000,
+          tokensOutput: 1_000,
+          tokensCached: 2_000,
+          costUsdMicros: 20_000,
+          calls: 1,
+        },
+      ],
+    })
+
+    // Assert
+    const run = await store.getFlowRunById('local', multiRunId)
+    const rows = await store.listModelUsageForRuns([multiRunId])
+    expect(rows).toHaveLength(2)
+    expect(rows.map((r) => `${r.harness}:${r.model}`).sort()).toEqual([
+      'claude-code:claude-sonnet-4.6',
+      'codex:gpt-5-codex',
+    ])
+    expect(run?.tokensInput).toBe(20_000)
+    expect(run?.tokensOutput).toBe(4_000)
+    expect(run?.tokensCached).toBe(8_000)
+    expect(run?.costUsdMicros).toBe(111_800)
+  })
+})
+
 // Cleanup ---------------------------------------------------------------------
 afterAll(async () => {
   await pgDb?.close()

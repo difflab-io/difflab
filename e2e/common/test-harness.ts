@@ -49,6 +49,7 @@ export type RunCliOptions = {
   timeoutMs?: number
   entrypoint?: string
   label?: string
+  stdin?: string
 }
 
 export type CliResult = {
@@ -68,6 +69,7 @@ export type E2ETestContext = {
   slug: string
   rootDir: string
   difflabHome: string
+  userHome: string
   workspaceDir: string
   cliLogPath: string
   cliPrettyLogPath: string
@@ -95,6 +97,7 @@ export async function createE2EContext(
   const slug = slugify(testLabel)
   const rootDir = join(OUTPUTS_ROOT, suite, spec, slug)
   const difflabHome = join(rootDir, 'difflab-home')
+  const userHome = join(rootDir, 'user-home')
   const workspaceDir = join(rootDir, 'workspace')
   const cliLogPath = join(rootDir, 'cli.log')
   const cliPrettyLogPath = join(rootDir, 'cli.pretty.log')
@@ -102,9 +105,11 @@ export async function createE2EContext(
   const apiPrettyLogPath = join(rootDir, 'api.pretty.log')
 
   assertIsolatedTestHome(difflabHome)
+  assertIsolatedTestHome(userHome)
 
   await rm(rootDir, { recursive: true, force: true })
   await mkdir(difflabHome, { recursive: true })
+  await mkdir(userHome, { recursive: true })
   await mkdir(workspaceDir, { recursive: true })
   await writeFile(cliLogPath, '', 'utf8')
   await writeFile(cliPrettyLogPath, '', 'utf8')
@@ -328,6 +333,8 @@ export async function createE2EContext(
   const runCli = async (args: string[], options: RunCliOptions = {}): Promise<CliResult> => {
     const cwd = options.cwd ?? workspaceDir
     const env = buildCleanEnv({
+      HOME: userHome,
+      XDG_CONFIG_HOME: join(userHome, '.config'),
       DIFFLAB_HOME: difflabHome,
       DIFFLAB_MODE: 'local',
       DIFFLAB_LOG: 'debug',
@@ -338,6 +345,7 @@ export async function createE2EContext(
       cwd,
       env,
       timeoutMs: options.timeoutMs ?? 20_000,
+      stdin: options.stdin,
     })
     await appendCliLog(formatProcessTranscript(options.label ?? 'difflab', args, result, cwd))
     return result
@@ -359,6 +367,7 @@ export async function createE2EContext(
     slug,
     rootDir,
     difflabHome,
+    userHome,
     workspaceDir,
     cliLogPath,
     cliPrettyLogPath,
@@ -446,14 +455,17 @@ function slugify(label: string): string {
 async function runSubprocess(
   command: string,
   args: string[],
-  options: { cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number },
+  options: { cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number; stdin?: string },
 ): Promise<CliResult> {
   return await new Promise<CliResult>((resolveRun, rejectRun) => {
     const child = spawn(command, args, {
       cwd: options.cwd,
       env: options.env,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [options.stdin !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe'],
     })
+    if (options.stdin !== undefined && child.stdin) {
+      child.stdin.end(options.stdin, 'utf8')
+    }
     let stdout = ''
     let stderr = ''
     child.stdout?.on('data', (chunk: Buffer) => {

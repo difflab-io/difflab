@@ -1,10 +1,15 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb, FlowRunModel } from 'difflab-db'
 import { buildHarnessHookDescriptor } from './harness-hooks.js'
-import { parseHarnessUsagePayload, runMetricsHook, SUPPORTED_HARNESSES } from './metrics-hook.js'
+import {
+  normalizeHarnessId,
+  parseHarnessUsagePayload,
+  runMetricsHook,
+  SUPPORTED_HARNESSES,
+} from './metrics-hook.js'
 
 // Setup -----------------------------------------------------------------------
 let tempHome = ''
@@ -41,21 +46,34 @@ beforeAll(async () => {
 
 // Tests -----------------------------------------------------------------------
 describe('given difflab metrics hook and harness hook descriptors', () => {
-  it('when usage payload is valid JSON, then tokens and cost attach to local.sqlite', async () => {
+  it('when normalizing harness identifiers, then canonical slugs pass through and legacy claude maps to claude-code', () => {
+    expect(SUPPORTED_HARNESSES).toEqual(['agy', 'claude-code', 'codex', 'cursor', 'opencode', 'pi'])
+    expect(normalizeHarnessId('claude')).toBe('claude-code')
+    expect(normalizeHarnessId('claude-code')).toBe('claude-code')
+    expect(normalizeHarnessId('agy')).toBe('agy')
+    expect(normalizeHarnessId('unknown-agent')).toBeNull()
+  })
+
+  it('when usage payload is flat JSON without model, then tokens and cost attach to flow_runs', async () => {
+    // Arrange
+    const payload = JSON.stringify({
+      usage: {
+        input_tokens: 12000,
+        output_tokens: 3400,
+        cache_read_input_tokens: 5000,
+        cost_usd: 0.042,
+      },
+    })
+
+    // Act
     const result = await runMetricsHook({
       harness: 'claude',
       flowRunId: runId,
       home: tempHome,
-      stdinText: JSON.stringify({
-        usage: {
-          input_tokens: 12000,
-          output_tokens: 3400,
-          cache_read_input_tokens: 5000,
-          cost_usd: 0.042,
-        },
-      }),
+      stdinText: payload,
     })
 
+    // Assert
     expect(result).toEqual({ attached: true, flowRunId: runId })
 
     const db = await DifflabDb.open({ mode: 'local', stateDir: tempHome })
@@ -68,6 +86,82 @@ describe('given difflab metrics hook and harness hook descriptors', () => {
       const parsed = FlowRunModel.parseMetricsJson(row?.metricsJson)
       expect(parsed?.currentStep).toBe(2)
       expect(parsed?.totalSteps).toBe(4)
+    } finally {
+      await db.close()
+    }
+  })
+
+  it('when given a Claude Code transcript_path with multiple models, then per-model flow_run_model_usage rows and pricing estimates persist', async () => {
+    // Arrange
+    const transcriptFile = join(tempHome, 'claude-transcript.jsonl')
+    const lines = [
+      JSON.stringify({
+        type: 'assistant',
+        requestId: 'req_1',
+        message: {
+          id: 'msg_1',
+          model: 'claude-sonnet-4-6-20260201',
+          usage: { input_tokens: 1000, output_tokens: 500, cache_read_input_tokens: 2000 },
+        },
+      }),
+      // Streaming update for same msg_1 replaces previous frame instead of double-counting.
+      JSON.stringify({
+        type: 'assistant',
+        requestId: 'req_1',
+        message: {
+          id: 'msg_1',
+          model: 'claude-sonnet-4-6-20260201',
+          usage: { input_tokens: 10000, output_tokens: 2000, cache_read_input_tokens: 4000 },
+        },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        requestId: 'req_2',
+        message: {
+          id: 'msg_2',
+          model: 'claude-haiku-4-5-20260101',
+          usage: { input_tokens: 5000, output_tokens: 1000, cache_read_input_tokens: 0 },
+        },
+      }),
+    ]
+    await writeFile(transcriptFile, `${lines.join('\n')}\n`, 'utf8')
+
+    // Act
+    const result = await runMetricsHook({
+      harness: 'claude-code',
+      flowRunId: runId,
+      home: tempHome,
+      stdinText: JSON.stringify({
+        session_id: 'sess-1',
+        hook_event_name: 'Stop',
+        transcript_path: transcriptFile,
+      }),
+    })
+
+    // Assert
+    expect(result).toEqual({ attached: true, flowRunId: runId })
+    const db = await DifflabDb.open({ mode: 'local', stateDir: tempHome })
+    try {
+      const modelRows = await db.sqliteMetrics!.listModelUsageForRuns([runId])
+      expect(modelRows).toHaveLength(2)
+      const sonnet = modelRows.find((r) => r.model === 'claude-sonnet-4.6')
+      const haiku = modelRows.find((r) => r.model === 'claude-haiku-4.5')
+      expect(sonnet).toMatchObject({
+        harness: 'claude-code',
+        tokensInput: 10000,
+        tokensOutput: 2000,
+        tokensCached: 4000,
+        calls: 1,
+      })
+      expect(sonnet!.costUsdMicros).toBeGreaterThan(0)
+      expect(haiku).toMatchObject({
+        harness: 'claude-code',
+        tokensInput: 5000,
+        tokensOutput: 1000,
+        tokensCached: 0,
+        calls: 1,
+      })
+      expect(haiku!.costUsdMicros).toBeGreaterThan(0)
     } finally {
       await db.close()
     }

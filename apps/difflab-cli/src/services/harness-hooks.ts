@@ -1,3 +1,12 @@
+import {
+  buildOpenCodeShimContent,
+  buildPiShimContent,
+  hookCommand,
+  listHarnessHookAdapters,
+  type HarnessHookContext,
+  type HarnessHookInspectResult,
+  type HarnessHookInstallResult,
+} from '../agents/hooks/index.js'
 import type { SupportedHarness } from './metrics-hook.js'
 
 // Types -----------------------------------------------------------------------
@@ -12,28 +21,83 @@ export type HarnessHookDescriptor = {
 // API -------------------------------------------------------------------------
 /** Build the local hook or shim descriptor registered by `difflab init` / `difflab doctor --fix`. */
 export function buildHarnessHookDescriptor(harness: SupportedHarness): HarnessHookDescriptor {
-  const command = `difflab metrics hook --harness ${harness}`
-  if (harness === 'opencode' || harness === 'pi') {
+  const command = hookCommand(harness)
+  if (harness === 'opencode') {
     return {
       harness,
       kind: 'local_shim',
       command,
-      shimContent: [
-        `// Auto-generated local Difflab metrics shim for ${harness} (zero external packages).`,
-        `import { spawnSync } from 'node:child_process'`,
-        `export function reportDifflabUsage(usage) {`,
-        `  spawnSync('difflab', ['metrics', 'hook', '--harness', '${harness}'], {`,
-        `    input: JSON.stringify({ usage }),`,
-        `    stdio: ['pipe', 'ignore', 'ignore'],`,
-        `  })`,
-        `}`,
-        '',
-      ].join('\n'),
+      shimContent: buildOpenCodeShimContent(),
+    }
+  }
+  if (harness === 'pi') {
+    return {
+      harness,
+      kind: 'local_shim',
+      command,
+      shimContent: buildPiShimContent(),
     }
   }
   return {
     harness,
     kind: 'shell_hook',
     command,
+  }
+}
+
+/** Fail-open, idempotent orchestrator for inspecting and installing native per-harness usage hooks. */
+export class HarnessHookService {
+  private readonly context: HarnessHookContext
+
+  /** Construct a `HarnessHookService` bound to an optional home directory and environment. */
+  constructor(context: HarnessHookContext = {}) {
+    this.context = context
+  }
+
+  /** Create a `HarnessHookService` instance with explicit context options. */
+  static withOptions(context: HarnessHookContext = {}): HarnessHookService {
+    return new HarnessHookService(context)
+  }
+
+  /** Inspect native usage hook status for all (or selected) supported harnesses without mutating disk. */
+  async inspectAll(harnesses?: readonly SupportedHarness[]): Promise<HarnessHookInspectResult[]> {
+    const adapters = listHarnessHookAdapters(harnesses)
+    const results: HarnessHookInspectResult[] = []
+    for (const adapter of adapters) {
+      try {
+        results.push(await adapter.inspect(this.context))
+      } catch (error) {
+        results.push({
+          harness: adapter.id,
+          file: adapter.configPath(this.context),
+          detected: true,
+          status: 'invalid',
+          detail: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
+    return results
+  }
+
+  /** Idempotently install or upgrade native usage hooks for every detected harness (strictly fail-open). */
+  async installDetected(
+    harnesses?: readonly SupportedHarness[],
+  ): Promise<HarnessHookInstallResult[]> {
+    const adapters = listHarnessHookAdapters(harnesses)
+    const results: HarnessHookInstallResult[] = []
+    for (const adapter of adapters) {
+      try {
+        results.push(await adapter.install(this.context))
+      } catch (error) {
+        results.push({
+          harness: adapter.id,
+          file: adapter.configPath(this.context),
+          detected: true,
+          status: 'skipped_invalid',
+          detail: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
+    return results
   }
 }

@@ -118,8 +118,10 @@ flowchart TD
 - `src/commands/migrate.ts` implements `difflab migrate [--check] [--push]` for diagnosing legacy taxonomy state, upgrading Git-tracked `difflab.yaml` from `v1` to `v2`, and promoting `local.sqlite` workspaces into a signed-in remote organization.
 - `src/templates/` owns bundled template unpacking into `$DIFFLAB_HOME/templates/` and non-overwriting file scaffolding.
 - `src/logs/` appends locally timestamped lines to `logs.txt` inside an existing plan or review directory.
-- `src/setup/` runs non-mutating readiness checks for `git`, `bun`, `npx`, `gh`/`glab`, templates, global hooks, and pending taxonomy migrations.
-- `src/agents/` and `src/mcp/setup.ts` register the `difflab mcp serve` command in local coding agent configuration files.
+- `src/setup/` runs non-mutating readiness checks for `git`, `bun`, `npx`, `gh`/`glab`, templates, global preference hooks, detected native harness usage hooks, and pending taxonomy migrations.
+- `src/commands/doctor.ts` implements `difflab doctor [--fix] [--json]` to inspect machine readiness and idempotently unpack missing templates and install/upgrade native per-harness usage hooks (strictly fail-open).
+- `src/agents/`, `src/agents/hooks/`, and `src/services/harness-hooks.ts` register the `difflab mcp serve` command and native per-harness usage hooks (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`) in local coding agent configuration files.
+- `src/services/metrics-hook.ts` implements fail-open `difflab metrics hook --harness <name>` ingestion, extracting per-model token and cost rows from inline payloads or harness JSONL transcripts into `local.sqlite` (`flow_run_model_usage` and `flow_runs`).
 - `src/commands/server.ts` implements `difflab server up`: it launches the embedded `dist/web/index.js` server on loopback (`127.0.0.1`) with auth disabled and `$DIFFLAB_HOME/local.sqlite` by default, and enables `token` or `oidc` auth and PostgreSQL automatically when the corresponding environment variables are configured.
 
 ### Data and Control Flow
@@ -173,14 +175,16 @@ When `DIFFLAB_MODE=local` is set without `DIFFLAB_API_URL`, `withWorkspaceBacken
 
 | Surface | Command or Tool | Local Filesystem | Workspace State (`local.sqlite` or `/api/*`) | Works Offline Without Remote |
 | :-- | :-- | :-- | :-- | :-- |
-| CLI | `difflab setup` | Reads tools, templates, hooks, legacy migration status | None | Yes |
+| CLI | `difflab setup` | Reads tools, templates, preference hooks, detected harness usage hooks, legacy migration status | None | Yes |
+| CLI | `difflab doctor [--fix] [--json]` | Inspects machine setup and detected harness hooks; `--fix` unpacks missing templates and installs/upgrades native hooks idempotently | None | Yes |
+| CLI | `difflab metrics hook --harness <name>` | Reads stdin JSON and optional harness JSONL transcripts | Writes per-model `flow_run_model_usage` and `flow_runs` totals to `local.sqlite` (fail-open) | Yes |
 | CLI | `difflab templates list`, `scaffold` | Reads/writes `$DIFFLAB_HOME/templates/` and target files | None | Yes |
 | CLI | `difflab mcp serve`, `mcp setup` | Reads/writes local agent MCP configs | None | Yes |
 | CLI | `difflab server up` | Launches embedded `dist/web/index.js` | `local.sqlite` (no auth) by default; honors auth/DB env vars | Yes |
 | CLI | `difflab migrate [--check]` | Moves `projects/ -> workspaces/` (+ compat symlink), upgrades `difflab.yaml` v1 -> v2, repoints `.difflab` | Runs pending shared SQLite migrations on `local.sqlite` | Yes |
 | CLI | `difflab migrate --push [--map LOCAL=REMOTE]` | Reads `$DIFFLAB_HOME/local.sqlite` (preserves local data; merges local store on `--map`) | Preflights remote workspaces, blocks on key mismatch, and pushes/remaps local workspaces into remote `/api/workspaces` | No |
 | CLI | `difflab workspace list` | Auto-migrates untracked global store if needed | Default remote API, `DIFFLAB_API_URL` override, or `local.sqlite` (`DIFFLAB_MODE=local`) | Yes (with `DIFFLAB_MODE=local`) |
-| CLI | `difflab init <workspace>` | Writes `difflab.yaml` v2, `.difflab` symlink, `.git/info/exclude` | Default remote API, `DIFFLAB_API_URL` override, or `local.sqlite` (`DIFFLAB_MODE=local`) | Yes (with `DIFFLAB_MODE=local`) |
+| CLI | `difflab init <workspace>` | Writes `difflab.yaml` v2, `.difflab` symlink, `.git/info/exclude`, and fail-open native usage hooks for detected harnesses | Default remote API, `DIFFLAB_API_URL` override, or `local.sqlite` (`DIFFLAB_MODE=local`) | Yes (with `DIFFLAB_MODE=local`) |
 | MCP | `template_list`, `scaffold` | Reads/writes `$DIFFLAB_HOME/templates/` and repo files | None | Yes |
 | MCP | `log_append` | Appends to `.difflab/.../logs.txt` | None | Yes |
 | MCP | `workspace_context` | Reads `difflab.yaml` (v1/v2), Git origin, `.difflab` symlink | Default remote API, `DIFFLAB_API_URL` override, or `local.sqlite` (`DIFFLAB_MODE=local`) | Yes (with `DIFFLAB_MODE=local`) |
