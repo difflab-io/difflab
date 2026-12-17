@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, symlink } from 'node:fs/promises'
+import { lstat, mkdir, symlink, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
@@ -102,6 +102,9 @@ export async function runSeedDevStore(argv: readonly string[]): Promise<void> {
     options.workspaceKey,
     canonicalRepoUrl,
     auth.orgSlug,
+    auth.userId ?? 'local',
+    paths.root,
+    options.docker,
   )
 
   printSeedSummary({
@@ -400,6 +403,9 @@ async function ensureSeededGithubWebhook(
   workspaceKey: string,
   canonicalRepoUrl: string,
   orgSlug?: string,
+  targetUserId?: string,
+  homeRoot?: string,
+  docker?: boolean,
 ): Promise<{
   readonly integrationId: string
   readonly webhookUrl: string
@@ -445,6 +451,25 @@ async function ensureSeededGithubWebhook(
     integrationId = created.integration.id
     webhookUrl = created.webhookUrl
     signingSecret = created.signingSecret
+
+    if (homeRoot) {
+      const secretFile = join(homeRoot, `dev-webhook-${docker ? 'docker' : 'local'}.json`)
+      await writeFile(
+        secretFile,
+        `${JSON.stringify(
+          {
+            integrationId,
+            webhookUrl: `${apiUrl}/api/webhooks/github/${integrationId}`,
+            signingSecret,
+            repoFullName: deriveOwnerRepo(canonicalRepoUrl),
+            repoUrl: canonicalRepoUrl,
+          },
+          null,
+          2,
+        )}\n`,
+        { encoding: 'utf8', mode: 0o600 },
+      )
+    }
   }
 
   const existingRules = githubEntry?.rules ?? []
@@ -464,6 +489,7 @@ async function ensureSeededGithubWebhook(
         eventType: desired.eventType,
         flowName: desired.flowName,
         executionTarget: 'auto',
+        ...(targetUserId ? { targetUserId } : {}),
       }),
     })
   }
