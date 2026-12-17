@@ -65,6 +65,7 @@ flag "--max-concurrency <n>" help="Runner concurrency limit (default: 2)" defaul
 flag "--org <slug>" help="With --docker, target organization slug (default: difflab-dev)" default="difflab-dev"
 flag "--build" help="Force rebuilding apps/difflab-web (or Docker image with --docker) before starting"
 flag "--no-runner" help="Start only the server/Compose stack without starting the local runner daemon"
+flag "--no-seed" help="Skip auto-seeding the E2E workspace when .tmp/difflab-home/config.yaml is missing"
 '''
 run = '''
 set -euo pipefail
@@ -129,6 +130,10 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
       --name "Compose Dev Runner ($mux)"
   fi
 
+  if [[ "${usage_no_seed:-false}" != "true" ]] && { [[ ! -f "$DIFFLAB_HOME/config.yaml" ]] || ! grep -qE '^[[:space:]]*E2E:' "$DIFFLAB_HOME/config.yaml"; }; then
+    bun apps/difflab-web/scripts/seed-dev-store.ts --docker --port "$port" --session "$session" --mux "$mux" --org "$resolved_org_slug"
+  fi
+
   echo ""
   echo "Docker Compose Difflab dev stack is up (global ~/.difflab and difflab-flows untouched):"
   echo "  Store:     $DIFFLAB_HOME"
@@ -161,6 +166,10 @@ if [[ "${usage_no_runner:-false}" != "true" ]]; then
     --mux "$mux" \
     --max-concurrency "$concurrency" \
     --name "Worktree Dev Runner ($mux)"
+fi
+
+if [[ "${usage_no_seed:-false}" != "true" ]] && { [[ ! -f "$DIFFLAB_HOME/config.yaml" ]] || ! grep -qE '^[[:space:]]*E2E:' "$DIFFLAB_HOME/config.yaml"; }; then
+  bun apps/difflab-web/scripts/seed-dev-store.ts --port "$port" --session "$session" --mux "$mux"
 fi
 
 echo ""
@@ -280,18 +289,23 @@ flag "--org <slug>" help="With --docker, organization slug (default: difflab-dev
 '''
 run = '''
 set -euo pipefail
-workspace="${usage_workspace:-}"
-if [[ -z "$workspace" ]]; then
-  if [[ -f "$DIFFLAB_HOME/config.yaml" ]] && grep -qE '^[[:space:]]*E2E:' "$DIFFLAB_HOME/config.yaml"; then
-    workspace="E2E"
-  else
-    workspace="DIFFLAB"
-  fi
-fi
+workspace="${usage_workspace:-E2E}"
 
 is_docker=false
 if [[ "${usage_docker:-false}" == "true" || "${usage_compose:-false}" == "true" ]]; then
   is_docker=true
+fi
+
+# Ensure E2E workspace & difflab-e2e repo mapping exist so dev:dispatch never falls back into the difflab repo
+if [[ "$workspace" == "E2E" ]] && { [[ ! -f "$DIFFLAB_HOME/config.yaml" ]] || ! grep -qE '^[[:space:]]*E2E:' "$DIFFLAB_HOME/config.yaml"; }; then
+  seed_args=(--workspace E2E)
+  if [[ "$is_docker" == "true" ]]; then
+    seed_args+=(--docker --org "${usage_org:-difflab-dev}")
+    if [[ -n "${usage_port:-}" ]]; then seed_args+=(--port "$usage_port"); fi
+  else
+    seed_args+=(--port "${usage_port:-18787}")
+  fi
+  bun apps/difflab-web/scripts/seed-dev-store.ts "${seed_args[@]}"
 fi
 
 curl_auth=()
