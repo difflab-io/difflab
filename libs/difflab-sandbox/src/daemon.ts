@@ -811,6 +811,7 @@ export class SandboxRunnerDaemon {
       const flowFinishLines = input.flowArtifactDir
         ? buildCommandFlowFinishLines({
             flowArtifactDir: input.flowArtifactDir,
+            jobDir: input.jobDir,
             outputPath,
             flowName: input.job.flowName,
             workspaceKey: input.workspaceKey,
@@ -1586,6 +1587,7 @@ function buildCommandFlowStartLines(input: {
 
 function buildCommandFlowFinishLines(input: {
   readonly flowArtifactDir: string
+  readonly jobDir: string
   readonly outputPath: string
   readonly flowName: string
   readonly workspaceKey: string
@@ -1599,6 +1601,7 @@ function buildCommandFlowFinishLines(input: {
 }): string[] {
   const flowFile = join(input.flowArtifactDir, 'FLOW.md')
   const logsFile = join(input.flowArtifactDir, 'logs.txt')
+  const syncLogFile = join(input.jobDir, 'sync.log')
   const headerPrefix = `# Flow run: ${input.flowName}\n\n- **Status:** `
   const middle = [
     '',
@@ -1620,7 +1623,7 @@ function buildCommandFlowFinishLines(input: {
   ]
   if (input.hasRemoteSync) {
     lines.push(
-      `${input.cliCommand} sync --workspace ${shellQuote(input.workspaceKey)} >/dev/null 2>&1 || true`,
+      `${input.cliCommand} sync --workspace ${shellQuote(input.workspaceKey)} > ${shellQuote(syncLogFile)} 2>&1 || true`,
     )
   }
   return lines

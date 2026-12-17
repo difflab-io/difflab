@@ -1,9 +1,10 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { createHmac } from 'node:crypto'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb } from 'difflab-db'
+import { createGitRepository } from '../common/fixtures.js'
 import {
   buildCleanEnv,
   CLI_ENTRYPOINT,
@@ -17,6 +18,9 @@ import {
 // Setup -----------------------------------------------------------------------
 const RUNNER_OUTPUTS = join(OUTPUTS_ROOT, 'runner')
 const DEV_ENCRYPTION_KEY = 'difflab-e2e-encryption-key-32-bytes-ok!'
+const TEST_REPO_URL = 'https://github.com/difflab-io/difflab-e2e'
+const TEST_REPO_SLUG = 'github.com--difflab-io--difflab-e2e'
+const HAS_HERDR = hasBinaryOnPath('herdr')
 
 const SELF_HOSTED = {
   url: process.env.E2E_SELF_HOSTED_URL?.trim().replace(/\/+$/, '') ?? '',
@@ -56,6 +60,7 @@ describe('given Mode 2: local-only Difflab server (SQLite + WebSocket runner hub
   let server: RunningApiServer
   let localDaemon: SpawnedDaemon | null = null
   let daemonHome = ''
+  let localTmuxSession = ''
   let githubIntegrationId = ''
   let githubSecret = ''
   let linearIntegrationId = ''
@@ -66,12 +71,23 @@ describe('given Mode 2: local-only Difflab server (SQLite + WebSocket runner hub
     await mkdir(logsOutDir, { recursive: true })
 
     ctx = await createE2EContext('cli', 'runner', 'mode-local')
-    daemonHome = join(ctx.rootDir, 'daemon-home')
-    await mkdir(daemonHome, { recursive: true })
+    daemonHome = ctx.difflabHome
+    const repoDir = await createGitRepository(ctx.workspaceDir, {
+      subpath: 'difflab-e2e',
+      originUrl: TEST_REPO_URL,
+    })
+    localTmuxSession = `difflab-e2e-local-${Date.now().toString(36).slice(-5)}`
+    await writeRunnerConfigYaml(daemonHome, {
+      mux: 'tmux',
+      session: localTmuxSession,
+      projectsDir: ctx.workspaceDir,
+      worktreesDir: join(ctx.rootDir, 'worktrees'),
+      repos: { DIFFLAB: repoDir },
+    })
 
     const db = await DifflabDb.open({ mode: 'local', stateDir: ctx.difflabHome })
     await db.localProfile.ensureLocalProfile({ name: 'Sid', email: 'sid@example.com' })
-    await db.workspaces.createWorkspace('DIFFLAB', 'Difflab', [])
+    await db.workspaces.createWorkspace('DIFFLAB', 'Difflab', [TEST_REPO_URL])
     await db.close()
 
     server = await ctx.startApiServer({
@@ -117,6 +133,7 @@ describe('given Mode 2: local-only Difflab server (SQLite + WebSocket runner hub
 
   afterAll(async () => {
     await localDaemon?.stop()
+    killTmuxSession(localTmuxSession)
     await ctx?.cleanup()
   })
 
@@ -135,7 +152,7 @@ describe('given Mode 2: local-only Difflab server (SQLite + WebSocket runner hub
       body: JSON.stringify({
         workspaceKey: 'DIFFLAB',
         flowName: 'autoreview',
-        command: `sleep 0.6 && echo "JOB1_OK" > "${marker1}" && echo "JOB1_OUTPUT"`,
+        command: `test -L .difflab && sleep 0.6 && echo "JOB1_OK" > "${marker1}" && echo "JOB1_OUTPUT"`,
       }),
     })
     await writeJsonArtifact(join(apiOutDir, 'dispatch-local.json'), dispatch1)
@@ -172,6 +189,41 @@ describe('given Mode 2: local-only Difflab server (SQLite + WebSocket runner hub
     expect(done2.status).toBe('completed')
     expect((await readFile(marker1, 'utf8')).trim()).toBe('JOB1_OK')
     expect((await readFile(marker2, 'utf8')).trim()).toBe('JOB2_OK')
+
+    // Verify FLOW.md + logs.txt were recorded into the local workspace store and served by the artifacts API
+    const flowArtifacts = await fetchJson<{
+      artifacts: Array<{
+        slug: string
+        repoSlug: string
+        title: string
+        status: string | null
+        fileCount: number
+      }>
+    }>(`${server.serverUrl}/api/workspaces/DIFFLAB/artifacts?kind=flow`)
+    await writeJsonArtifact(join(apiOutDir, 'flow-artifacts-local.json'), flowArtifacts)
+    const job1ShortId = dispatch1.job.id
+      .replaceAll(/[^a-zA-Z0-9]/g, '')
+      .slice(0, 8)
+      .toLowerCase()
+    const job1Artifact = flowArtifacts.artifacts.find(
+      (a) => a.repoSlug === TEST_REPO_SLUG && a.slug.includes(`autoreview-${job1ShortId}`),
+    )
+    expect(job1Artifact).toBeDefined()
+    expect(job1Artifact?.status).toBe('completed')
+    expect(job1Artifact?.fileCount).toBeGreaterThanOrEqual(2)
+    const job1Detail = await fetchJson<{
+      artifact: {
+        files: Array<{ relativePath: string; content: string }>
+      }
+    }>(
+      `${server.serverUrl}/api/workspaces/DIFFLAB/artifacts/flow/${encodeURIComponent(TEST_REPO_SLUG)}/${encodeURIComponent(job1Artifact?.slug ?? '')}`,
+    )
+    expect(job1Detail.artifact.files.find((f) => f.relativePath === 'FLOW.md')?.content).toContain(
+      '- **Status:** completed',
+    )
+    expect(job1Detail.artifact.files.find((f) => f.relativePath === 'logs.txt')?.content).toContain(
+      'JOB1_OUTPUT',
+    )
 
     // Verify proper bot attribution recorded on both flow_dispatch_jobs and flow_runs / metrics
     const job1Full = await fetchJson<{
@@ -630,10 +682,12 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
   let server: RunningApiServer
   let localDaemon: SpawnedDaemon | null = null
   let remoteDaemon: SpawnedDaemon | null = null
+  let cloudLocalTmuxSession = ''
+  let cloudRemoteTmuxSession = ''
   let runnerToken = ''
   let orgId = ''
   const orgSlug = 'acme-cloud-e2e'
-  const aliceUserId = 'user-alice-e2e'
+  const aliceUserId = '11111111-1111-4111-8111-111111111111'
 
   const authHeaders = (extra: Record<string, string> = {}): Record<string, string> => ({
     authorization: `Bearer ${apiToken}`,
@@ -648,7 +702,13 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
     ctx = await createE2EContext('cli', 'runner', 'mode-cloud-postgres')
 
     const pg = await ctx.startPostgres()
+    const s3 = await ctx.startS3Emulator()
     await ctx.runApiMigrate({ DATABASE_URL: pg.connectionString })
+
+    const cloudRepoDir = await createGitRepository(ctx.workspaceDir, {
+      subpath: 'difflab-e2e',
+      originUrl: TEST_REPO_URL,
+    })
 
     const db = await DifflabDb.fromConfig({
       dialect: 'postgres',
@@ -665,7 +725,7 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
       ownerUserId: aliceUserId,
     })
     orgId = createdOrg.organization.id
-    await db.workspaces.createWorkspace('DIFFLAB', 'Difflab', [], {
+    await db.workspaces.createWorkspace('DIFFLAB', 'Difflab', [TEST_REPO_URL], {
       organizationId: orgId,
       userId: aliceUserId,
     })
@@ -691,6 +751,13 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
         DIFFLAB_ORG: orgId,
         DIFFLAB_ENCRYPTION_KEY: DEV_ENCRYPTION_KEY,
         SESSION_SECRET: 'cloud-e2e-session-secret-32-bytes!!',
+        DIFFLAB_STORAGE_PROVIDER: 's3',
+        DIFFLAB_STORAGE_BUCKET: s3.bucket,
+        DIFFLAB_STORAGE_REGION: s3.region,
+        DIFFLAB_STORAGE_ENDPOINT: s3.endpoint,
+        DIFFLAB_STORAGE_ACCESS_KEY_ID: s3.accessKeyId,
+        DIFFLAB_STORAGE_SECRET_ACCESS_KEY: s3.secretAccessKey,
+        DIFFLAB_STORAGE_FORCE_PATH_STYLE: 'true',
       },
     })
 
@@ -708,6 +775,22 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
     const remoteHome = join(ctx.rootDir, 'remote-home')
     await mkdir(localHome, { recursive: true })
     await mkdir(remoteHome, { recursive: true })
+    cloudLocalTmuxSession = `difflab-e2e-cloud-local-${Date.now().toString(36).slice(-5)}`
+    cloudRemoteTmuxSession = `difflab-e2e-cloud-remote-${Date.now().toString(36).slice(-5)}`
+    await writeRunnerConfigYaml(localHome, {
+      mux: 'tmux',
+      session: cloudLocalTmuxSession,
+      projectsDir: ctx.workspaceDir,
+      worktreesDir: join(ctx.rootDir, 'cloud-local-worktrees'),
+      repos: { DIFFLAB: cloudRepoDir },
+    })
+    await writeRunnerConfigYaml(remoteHome, {
+      mux: 'tmux',
+      session: cloudRemoteTmuxSession,
+      projectsDir: ctx.workspaceDir,
+      worktreesDir: join(ctx.rootDir, 'cloud-remote-worktrees'),
+      repos: { DIFFLAB: cloudRepoDir },
+    })
 
     remoteDaemon = spawnRunnerDaemon({
       apiUrl: server.serverUrl,
@@ -776,6 +859,8 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
   afterAll(async () => {
     await localDaemon?.stop()
     await remoteDaemon?.stop()
+    killTmuxSession(cloudLocalTmuxSession)
+    killTmuxSession(cloudRemoteTmuxSession)
     await ctx?.cleanup()
   })
 
@@ -943,6 +1028,20 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
       remoteRun,
     })
 
+    const cloudArtifacts = await fetchJson<{
+      artifacts: Array<{ slug: string; repoSlug: string; status: string | null; fileCount: number }>
+    }>(`${server.serverUrl}/api/workspaces/DIFFLAB/artifacts?kind=flow`, {
+      headers: authHeaders(),
+    })
+    await writeJsonArtifact(join(apiOutDir, 'flow-artifacts-cloud.json'), cloudArtifacts)
+    const cloudJob1ShortId = job1.job.id
+      .replaceAll(/[^a-zA-Z0-9]/g, '')
+      .slice(0, 8)
+      .toLowerCase()
+    const syncedCloudFlow = cloudArtifacts.artifacts.find(
+      (a) => a.repoSlug === TEST_REPO_SLUG && a.slug.includes(`autoreview-${cloudJob1ShortId}`),
+    )
+
     expect(job1.routing.target).toBe('local')
     expect(job1.routing.reason).toBe('local_online')
     expect(job2.routing.target).toBe('remote')
@@ -952,6 +1051,9 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
     expect(done1.status).toBe('completed')
     expect(done2.status).toBe('completed')
     expect(done3.status).toBe('completed')
+    expect(syncedCloudFlow).toBeDefined()
+    expect(syncedCloudFlow?.status).toBe('completed')
+    expect(syncedCloudFlow?.fileCount).toBeGreaterThanOrEqual(2)
     expect(whRes.status).toBe(202)
     expect(whJob.job.executorType).toBe('bot')
     expect(whJob.job.executorId).toBe(`bot_${orgId}`)
@@ -964,6 +1066,196 @@ describe('given Cloud mode (PostgreSQL + local daemon + remote daemon + scoped t
     expect(remoteRun?.humanContribution).toBe('autonomous')
   }, 45_000)
 })
+
+const describeRealHerdr = HAS_HERDR ? describe : describe.skip
+
+describeRealHerdr(
+  'given real Herdr CLI on PATH (isolated session + nested linked worktree + .difflab flow recording)',
+  () => {
+    const modeDir = join(RUNNER_OUTPUTS, 'mode-herdr')
+    const apiOutDir = join(modeDir, 'api')
+    const logsOutDir = join(modeDir, 'logs')
+    const herdrSession = `difflab-e2e-${Date.now().toString(36).slice(-6)}`
+
+    let ctx: E2ETestContext
+    let server: RunningApiServer
+    let herdrDaemon: SpawnedDaemon | null = null
+    let createdWorktreeWorkspaceIds: string[] = []
+
+    beforeAll(async () => {
+      await mkdir(apiOutDir, { recursive: true })
+      await mkdir(logsOutDir, { recursive: true })
+      ctx = await createE2EContext('cli', 'runner', 'mode-herdr')
+
+      const repoDir = await createGitRepository(ctx.workspaceDir, {
+        subpath: 'difflab-e2e',
+        originUrl: TEST_REPO_URL,
+      })
+      await writeRunnerConfigYaml(ctx.difflabHome, {
+        mux: 'herdr',
+        session: herdrSession,
+        projectsDir: ctx.workspaceDir,
+        worktreesDir: join(ctx.rootDir, 'worktrees'),
+        repos: { DIFFLAB: repoDir },
+      })
+
+      const db = await DifflabDb.open({ mode: 'local', stateDir: ctx.difflabHome })
+      await db.localProfile.ensureLocalProfile({ name: 'Sid', email: 'sid@example.com' })
+      await db.workspaces.createWorkspace('DIFFLAB', 'Difflab', [TEST_REPO_URL])
+      await db.close()
+
+      server = await ctx.startApiServer({
+        mode: 'local',
+        env: {
+          DIFFLAB_ENCRYPTION_KEY: DEV_ENCRYPTION_KEY,
+          SESSION_SECRET: 'herdr-runner-e2e-session-secret-32chars',
+        },
+      })
+
+      herdrDaemon = spawnRunnerDaemon({
+        apiUrl: server.serverUrl,
+        difflabHome: ctx.difflabHome,
+        cwd: repoDir,
+        args: [
+          'sandbox',
+          'up',
+          '--env',
+          'local',
+          '--url',
+          server.serverUrl,
+          '--mux',
+          'herdr',
+          '--session',
+          herdrSession,
+          '--max-concurrency',
+          '1',
+          '--name',
+          'Real Herdr Workstation',
+        ],
+        logFile: join(logsOutDir, 'daemon-herdr.jsonl'),
+      })
+
+      await waitForCondition(async () => {
+        const ov = await fetchJson<{
+          connectedWorkstations: Array<{ status: string; muxBackend: string | null }>
+        }>(`${server.serverUrl}/api/sandboxes/overview`)
+        return ov.connectedWorkstations.some(
+          (w) => w.status === 'online' && w.muxBackend === 'herdr',
+        )
+      }, 15_000)
+    }, 45_000)
+
+    afterAll(async () => {
+      await herdrDaemon?.stop()
+      for (const wsId of createdWorktreeWorkspaceIds) {
+        try {
+          execFileSync(
+            'herdr',
+            [
+              '--session',
+              herdrSession,
+              'worktree',
+              'remove',
+              '--workspace',
+              wsId,
+              '--force',
+              '--trust-repository',
+            ],
+            { stdio: 'ignore' },
+          )
+        } catch {
+          // Worktree may already be cleaned.
+        }
+      }
+      try {
+        execFileSync('herdr', ['session', 'stop', herdrSession], { stdio: 'ignore' })
+      } catch {
+        // Session may already be stopped.
+      }
+      try {
+        execFileSync('herdr', ['session', 'delete', herdrSession], { stdio: 'ignore' })
+      } catch {
+        // Session may already be removed.
+      }
+      await ctx?.cleanup()
+    })
+
+    it('when dispatching a flow to a real Herdr runner, then Herdr creates a nested linked worktree with .difflab symlinked and records FLOW.md + logs.txt', async () => {
+      const dispatched = await fetchJson<{ job: { id: string } }>(
+        `${server.serverUrl}/api/sandboxes/dispatch`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            workspaceKey: 'DIFFLAB',
+            flowName: 'autoreview',
+            command: 'test -L .difflab && echo HERDR_WORKTREE_E2E_OK',
+          }),
+        },
+      )
+
+      const terminal = await waitForJobTerminal(server.serverUrl, dispatched.job.id, {}, 25_000)
+      expect(terminal.status).toBe('completed')
+
+      const shortId = dispatched.job.id
+        .replaceAll(/[^a-zA-Z0-9]/g, '')
+        .slice(0, 8)
+        .toLowerCase()
+      const rawWsList = execFileSync('herdr', ['--session', herdrSession, 'workspace', 'list'], {
+        encoding: 'utf8',
+      })
+      const parsedWsList = JSON.parse(rawWsList) as {
+        result?: {
+          workspaces?: Array<{
+            workspace_id: string
+            label: string
+            worktree?: {
+              is_linked_worktree?: boolean
+              repo_name?: string
+            }
+          }>
+        }
+      }
+      await writeJsonArtifact(join(apiOutDir, 'herdr-workspaces.json'), parsedWsList)
+      const workspaces = parsedWsList.result?.workspaces ?? []
+      const parentWs = workspaces.find(
+        (w) => w.worktree?.repo_name === 'difflab-e2e' && w.worktree?.is_linked_worktree === false,
+      )
+      const childWs = workspaces.find(
+        (w) => w.worktree?.is_linked_worktree === true && w.label.includes(`autoreview-${shortId}`),
+      )
+      createdWorktreeWorkspaceIds = childWs ? [childWs.workspace_id] : []
+
+      expect(parentWs).toBeDefined()
+      expect(childWs).toBeDefined()
+      expect(childWs?.label.startsWith('ok:')).toBe(true)
+
+      const artifacts = await fetchJson<{
+        artifacts: Array<{
+          slug: string
+          repoSlug: string
+          status: string | null
+          fileCount: number
+        }>
+      }>(`${server.serverUrl}/api/workspaces/DIFFLAB/artifacts?kind=flow`)
+      await writeJsonArtifact(join(apiOutDir, 'flow-artifacts-herdr.json'), artifacts)
+      const recorded = artifacts.artifacts.find(
+        (a) => a.repoSlug === TEST_REPO_SLUG && a.slug.includes(`autoreview-${shortId}`),
+      )
+      expect(recorded).toBeDefined()
+      expect(recorded?.status).toBe('completed')
+
+      const detail = await fetchJson<{
+        artifact: { files: Array<{ relativePath: string; content: string }> }
+      }>(
+        `${server.serverUrl}/api/workspaces/DIFFLAB/artifacts/flow/${encodeURIComponent(TEST_REPO_SLUG)}/${encodeURIComponent(recorded?.slug ?? '')}`,
+      )
+      expect(detail.artifact.files.find((f) => f.relativePath === 'logs.txt')?.content).toContain(
+        'HERDR_WORKTREE_E2E_OK',
+      )
+    }, 35_000)
+  },
+)
 
 const describeSelfHosted = SELF_HOSTED.enabled ? describe : describe.skip
 
@@ -1308,6 +1600,7 @@ describeHosted('given Mode 3: hosted difflab-io deployment', () => {
 
   afterAll(async () => {
     await localDaemon?.stop()
+    killTmuxSession(localTmuxSession)
     await ctx?.cleanup()
   })
 
@@ -1454,6 +1747,51 @@ async function writeJsonArtifact(path: string, data: unknown): Promise<void> {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
+}
+
+function hasBinaryOnPath(bin: string): boolean {
+  try {
+    execFileSync('which', [bin], { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function killTmuxSession(session: string): void {
+  if (!session) return
+  try {
+    execFileSync('tmux', ['kill-session', '-t', session], { stdio: 'ignore' })
+  } catch {
+    // Tmux or session may not exist.
+  }
+}
+
+async function writeRunnerConfigYaml(
+  homeDir: string,
+  config: {
+    readonly mux: 'herdr' | 'tmux'
+    readonly session: string
+    readonly projectsDir: string
+    readonly worktreesDir: string
+    readonly repos: Record<string, string>
+  },
+): Promise<void> {
+  await mkdir(homeDir, { recursive: true })
+  const repoLines = Object.entries(config.repos)
+    .map(([key, value]) => `    ${key}: ${JSON.stringify(value)}`)
+    .join('\n')
+  const content = [
+    'runner:',
+    `  mux: ${config.mux}`,
+    `  session: ${config.session}`,
+    `  projectsDir: ${JSON.stringify(config.projectsDir)}`,
+    `  worktreesDir: ${JSON.stringify(config.worktreesDir)}`,
+    '  repos:',
+    repoLines,
+    '',
+  ].join('\n')
+  await writeFile(join(homeDir, 'config.yaml'), content, 'utf8')
 }
 
 void rm

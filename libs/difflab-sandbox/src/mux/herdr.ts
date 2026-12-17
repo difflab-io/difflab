@@ -68,16 +68,21 @@ export class HerdrMuxAdapter implements MuxAdapter {
       return
     }
 
+    let spawnFailed = false
     const child = spawn('herdr', ['--session', safe, 'server'], {
       cwd,
       detached: true,
       stdio: 'ignore',
     })
+    child.on('error', () => {
+      spawnFailed = true
+    })
     child.unref()
 
     const deadline = Date.now() + 4_000
-    while (Date.now() < deadline) {
+    while (Date.now() < deadline && !spawnFailed) {
       await sleep(150)
+      if (spawnFailed) break
       try {
         await this.runCommand('herdr', ['--session', safe, 'workspace', 'list'])
         return
