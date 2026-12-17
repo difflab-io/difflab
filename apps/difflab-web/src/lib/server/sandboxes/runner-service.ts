@@ -1309,14 +1309,9 @@ export class SandboxRunnerService {
     orgSlug?: string,
     options: { requireAdmin?: boolean } = {},
   ): Promise<{ id: string; slug: string }> {
-    if (session.organizationId === 'local' && (!orgSlug || orgSlug === 'local')) {
-      return { id: 'local', slug: 'local' }
-    }
-    if (session.organizationId === 'local' && orgSlug) {
+    if (session.organizationId === 'local') {
       const localProfile = await db.localProfile.getLocalProfile().catch(() => null)
-      if (!localProfile || localProfile.handle === orgSlug || orgSlug === 'local') {
-        return { id: 'local', slug: localProfile?.handle ?? orgSlug }
-      }
+      return { id: 'local', slug: localProfile?.handle ?? orgSlug?.trim() ?? 'local' }
     }
     if (session.runnerScope) {
       if (options.requireAdmin) {

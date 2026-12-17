@@ -178,6 +178,7 @@ type ActiveJobTrack = {
   readonly launch: MuxLaunchWindowResult
   readonly startedAt: string
   conversationId: string | null
+  deadPidDetectedAt: number | null
   fenced: boolean
   polling: boolean
   finalized: boolean
@@ -699,6 +700,7 @@ export class SandboxRunnerDaemon {
       launch,
       startedAt: new Date().toISOString(),
       conversationId: null,
+      deadPidDetectedAt: null,
       fenced: false,
       polling: false,
       finalized: false,
@@ -856,7 +858,8 @@ export class SandboxRunnerDaemon {
       const metaPath = join(track.jobDir, 'meta.json')
       const exitPath = join(track.jobDir, 'exit.json')
 
-      // Read meta.json for live conversationId discovery
+      // Read meta.json for live conversationId discovery and liveness check
+      let trackedPid: number | null = null
       try {
         const rawMeta = await readFile(metaPath, 'utf8')
         const meta = JSON.parse(rawMeta) as Partial<HarnessRunMeta>
@@ -864,16 +867,60 @@ export class SandboxRunnerDaemon {
           track.conversationId = meta.conversationId
           await this.persistRuntimeState('online')
         }
+        const candidatePid = meta.orchestratorPid ?? meta.pid ?? null
+        if (typeof candidatePid === 'number' && candidatePid > 0) {
+          trackedPid = candidatePid
+        }
       } catch {
         // Meta file not written yet.
       }
 
       // Check exit.json
-      let exitInfo: HarnessRunExit
+      let exitInfo: HarnessRunExit | null = null
       try {
         const rawExit = await readFile(exitPath, 'utf8')
         exitInfo = JSON.parse(rawExit) as HarnessRunExit
       } catch {
+        exitInfo = null
+      }
+
+      if (!exitInfo) {
+        if (trackedPid !== null && !isProcessAlive(trackedPid)) {
+          const now = Date.now()
+          if (track.deadPidDetectedAt === null) {
+            track.deadPidDetectedAt = now
+            return
+          }
+          if (now - track.deadPidDetectedAt < 2_000) return
+          if (track.fenced || track.finalized) return
+          track.finalized = true
+          this.stopJobTimers(track)
+          this.activeJobs.delete(track.job.id)
+          this.jobsProcessed += 1
+          this.jobsFailed += 1
+          await this.reportJobFailed(
+            track.job.id,
+            track.leaseToken,
+            'Flow process terminated externally before completion',
+          )
+          await this.applyCleanupOnFinish(track, false)
+          this.completedHistory.push({
+            jobId: track.job.id,
+            flowName: track.job.flowName,
+            status: 'failed',
+            muxWindow: track.launch.windowName,
+            targetId: track.launch.targetId,
+            worktreeCwd: track.launch.worktreeCwd,
+            conversationId: track.conversationId,
+            finishedAt: new Date().toISOString(),
+          })
+          await this.persistRuntimeState(this.stopping ? 'draining' : 'online')
+          this.sendRunnerStatus()
+          track.resolveDone()
+          if (this.once) await this.stop('job_failed')
+          return
+        }
+        track.deadPidDetectedAt = null
         return
       }
 

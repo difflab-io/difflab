@@ -30,6 +30,7 @@ export type HarnessRunMeta = {
   readonly harnessKind: ResolvedHarnessKind
   readonly conversationId: string | null
   readonly pid: number | null
+  readonly orchestratorPid?: number | null
   readonly cwd: string
   readonly startedAt: string
 }
@@ -125,6 +126,7 @@ export class HarnessOrchestrator {
         harnessKind,
         conversationId,
         pid,
+        orchestratorPid: process.pid,
         cwd: options.cwd,
         startedAt,
       }
