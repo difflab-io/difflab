@@ -41,7 +41,7 @@ import {
   type HarnessOrchestratorRunOptions,
   type HarnessOrchestratorRunResult,
 } from './harness/orchestrator.js'
-import { createMuxAdapter, normalizeMuxSession } from './mux/adapter.js'
+import { createMuxAdapter, normalizeMuxSession, shellQuote } from './mux/adapter.js'
 import {
   acquireRemoteSandbox,
   attachToRemoteSandbox,
@@ -352,8 +352,13 @@ export class SandboxService {
     const userConfig = await readUserConfig(paths.root, { env: this.env }).catch(() =>
       defaultUserConfig(),
     )
+    const defaultSyncCommand =
+      process.argv[1]?.endsWith('.ts') || process.argv[1]?.endsWith('.js')
+        ? `${shellQuote(process.execPath)} ${shellQuote(process.argv[1])} sync`
+        : 'difflab sync'
     return await HarnessOrchestrator.create().run({
       ...options,
+      syncCommand: options.syncCommand ?? defaultSyncCommand,
       harnessesConfig: userConfig.harnesses,
       env: this.env,
     })

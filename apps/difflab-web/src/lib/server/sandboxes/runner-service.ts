@@ -212,6 +212,9 @@ export class SandboxRunnerService {
     const requestedByUserId = session.userId || 'local'
 
     const workspace = await this.findWorkspace(db, org.id, input.workspaceKey, session.userId)
+    const defaultRemote = workspace?.gitRemotes[0] ?? null
+    const resolvedRepoUrl = input.repoUrl?.trim() || defaultRemote?.remoteUrl || null
+    const resolvedRepoSlug = input.repoSlug?.trim() || defaultRemote?.slug || null
     const policy = await db.sandboxRunners.getPolicy(org.id)
     const workstation =
       org.id !== 'local' ? await db.sandboxes.getWorkstationConfig(org.id).catch(() => null) : null
@@ -247,8 +250,8 @@ export class SandboxRunnerService {
       executorId: attribution.executorId,
       attributedUserId: attribution.attributedUserId,
       externalAuthorRef: input.externalAuthorRef ?? null,
-      repoUrl: input.repoUrl ?? null,
-      repoSlug: input.repoSlug ?? null,
+      repoUrl: resolvedRepoUrl,
+      repoSlug: resolvedRepoSlug,
       flowName: input.flowName.trim(),
       prompt: input.prompt ?? null,
       command: input.command ?? null,

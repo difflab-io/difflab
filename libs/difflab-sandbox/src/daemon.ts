@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
@@ -15,6 +15,7 @@ import {
   type UserConfig,
 } from 'difflab-config'
 import type { MuxBackend } from 'difflab-db'
+import { canonicalGitUrl, repositorySlug } from 'utils/gitx'
 import { createLibLogger } from 'utils/logx'
 import WebSocket from 'ws'
 import { SandboxDaemonError } from './errors.js'
@@ -57,6 +58,7 @@ export type DaemonDispatchJob = {
   readonly prompt?: string | null
   readonly command?: string | null
   readonly repoUrl?: string | null
+  readonly repoSlug?: string | null
   readonly externalRef?: string | null
   readonly assignedTarget: 'local' | 'remote'
   readonly targetUserId?: string | null
@@ -172,6 +174,7 @@ type ActiveJobTrack = {
   leaseToken: string
   syncToken?: string
   readonly jobDir: string
+  readonly resultFlowPath: string | null
   readonly launch: MuxLaunchWindowResult
   readonly startedAt: string
   conversationId: string | null
@@ -624,6 +627,14 @@ export class SandboxRunnerDaemon {
     const repoInfo = await this.resolveJobRepository(job)
     const shortId = job.id.replaceAll(/[^a-zA-Z0-9]/g, '').slice(0, 8)
     const windowLabel = normalizeMuxWindow(`${job.flowName}-${shortId}`)
+    const workspaceKey = job.workspaceKey.trim().toUpperCase()
+    const repoStoreDir = repoInfo.repoSlug
+      ? join(this.homeRoot, 'workspaces', workspaceKey, repoInfo.repoSlug)
+      : undefined
+    const flowSlug = buildFlowArtifactSlug(job.flowName, shortId)
+    const flowArtifactDir = repoStoreDir ? join(repoStoreDir, 'flows', flowSlug) : undefined
+    const resultFlowPath = flowArtifactDir ? join('flows', flowSlug, 'FLOW.md') : null
+    const branchName = repoInfo.repoRoot ? `difflab/${windowLabel}` : undefined
     const harnessKind = resolveHarnessKind(
       (job.harnessKind as CodingHarnessKind | null) ??
         this.options.harness ??
@@ -636,28 +647,7 @@ export class SandboxRunnerDaemon {
         ? 'exit'
         : (this.options.postRun ?? harnessEntry.postRun ?? 'exit')
 
-    const jobEnv: Record<string, string> = {
-      DIFFLAB_JOB_ID: job.id,
-      DIFFLAB_FLOW_NAME: job.flowName,
-      DIFFLAB_WORKSPACE_KEY: job.workspaceKey,
-      DIFFLAB_HOME: this.homeRoot,
-      DIFFLAB_API_URL: this.apiUrl,
-    }
-    if (syncToken) {
-      jobEnv.DIFFLAB_API_TOKEN = syncToken
-    } else if (this.options.token) {
-      jobEnv.DIFFLAB_API_TOKEN = this.options.token
-    }
-    if (this.options.orgSlug) {
-      jobEnv.DIFFLAB_ORG = this.options.orgSlug
-    }
-    if (this.env.DIFFLAB_USER_ID?.trim()) {
-      jobEnv.DIFFLAB_USER_ID = this.env.DIFFLAB_USER_ID.trim()
-    }
-    if (this.env.DIFFLAB_E2E_BYPASS_HEADER?.trim() && this.env.DIFFLAB_E2E_BYPASS_VALUE?.trim()) {
-      jobEnv.DIFFLAB_E2E_BYPASS_HEADER = this.env.DIFFLAB_E2E_BYPASS_HEADER.trim()
-      jobEnv.DIFFLAB_E2E_BYPASS_VALUE = this.env.DIFFLAB_E2E_BYPASS_VALUE.trim()
-    }
+    const jobEnv = this.buildJobEnvironment(job, workspaceKey, syncToken)
 
     const commandLine = this.buildRunScriptContent({
       job,
@@ -666,6 +656,11 @@ export class SandboxRunnerDaemon {
       harnessKind,
       postRun: effectivePostRun,
       cwd: repoInfo.cwd,
+      workspaceKey,
+      branchName,
+      repoStoreDir,
+      flowArtifactDir,
+      hasRemoteSync: Boolean(jobEnv.DIFFLAB_API_TOKEN && jobEnv.DIFFLAB_ORG),
     })
     await writeFile(runScript, commandLine, { encoding: 'utf8', mode: 0o700 })
 
@@ -678,7 +673,7 @@ export class SandboxRunnerDaemon {
         cwd: repoInfo.cwd,
         repoRoot: repoInfo.repoRoot,
         repoName: repoInfo.repoName,
-        branchName: repoInfo.repoRoot ? `difflab/${windowLabel}` : undefined,
+        branchName,
         env: jobEnv,
       })
     } catch (error) {
@@ -700,6 +695,7 @@ export class SandboxRunnerDaemon {
       leaseToken,
       syncToken,
       jobDir,
+      resultFlowPath,
       launch,
       startedAt: new Date().toISOString(),
       conversationId: null,
@@ -730,6 +726,53 @@ export class SandboxRunnerDaemon {
     if (typeof track.watchTimer.unref === 'function') track.watchTimer.unref()
   }
 
+  private buildJobEnvironment(
+    job: DaemonDispatchJob,
+    workspaceKey: string,
+    syncToken?: string,
+  ): Record<string, string> {
+    const jobEnv: Record<string, string> = {
+      DIFFLAB_JOB_ID: job.id,
+      DIFFLAB_FLOW_NAME: job.flowName,
+      DIFFLAB_WORKSPACE_KEY: workspaceKey,
+      DIFFLAB_HOME: this.homeRoot,
+      DIFFLAB_API_URL: this.apiUrl,
+    }
+    const resolvedToken =
+      syncToken ||
+      this.options.token?.trim() ||
+      this.env.DIFFLAB_API_TOKEN?.trim() ||
+      this.env.DIFFLAB_RUNNER_TOKEN?.trim()
+    if (resolvedToken) {
+      jobEnv.DIFFLAB_API_TOKEN = resolvedToken
+    }
+    const resolvedOrg = this.options.orgSlug?.trim() || this.env.DIFFLAB_ORG?.trim()
+    if (resolvedOrg) {
+      jobEnv.DIFFLAB_ORG = resolvedOrg
+    }
+    if (this.env.DIFFLAB_MODE?.trim()) {
+      jobEnv.DIFFLAB_MODE = this.env.DIFFLAB_MODE.trim()
+    } else if (resolvedToken) {
+      jobEnv.DIFFLAB_MODE = 'cloud'
+    }
+    if (this.env.DIFFLAB_USER_ID?.trim()) {
+      jobEnv.DIFFLAB_USER_ID = this.env.DIFFLAB_USER_ID.trim()
+    }
+    if (this.env.DIFFLAB_E2E_BYPASS_HEADER?.trim() && this.env.DIFFLAB_E2E_BYPASS_VALUE?.trim()) {
+      jobEnv.DIFFLAB_E2E_BYPASS_HEADER = this.env.DIFFLAB_E2E_BYPASS_HEADER.trim()
+      jobEnv.DIFFLAB_E2E_BYPASS_VALUE = this.env.DIFFLAB_E2E_BYPASS_VALUE.trim()
+    }
+    return jobEnv
+  }
+
+  private resolveCliCommand(): string {
+    if (this.cliBin) return shellQuote(this.cliBin)
+    if (process.argv[1]?.endsWith('.ts') || process.argv[1]?.endsWith('.js')) {
+      return `${shellQuote(process.execPath)} ${shellQuote(process.argv[1])}`
+    }
+    return 'difflab'
+  }
+
   private buildRunScriptContent(input: {
     readonly job: DaemonDispatchJob
     readonly jobDir: string
@@ -737,19 +780,58 @@ export class SandboxRunnerDaemon {
     readonly harnessKind: CodingHarnessKind
     readonly postRun: HarnessPostRunMode
     readonly cwd: string
+    readonly workspaceKey: string
+    readonly branchName?: string
+    readonly repoStoreDir?: string
+    readonly flowArtifactDir?: string
+    readonly hasRemoteSync: boolean
   }): string {
+    const cliCommand = this.resolveCliCommand()
+    const storeSetupLines = buildWorktreeStoreSetupLines(input.repoStoreDir)
+
     // If the job supplies an explicit command (common in scripted flows and E2E tests),
-    // execute it directly and write meta.json / output.log / exit.json without requiring an external CLI binary on PATH.
+    // execute it directly and record meta.json / output.log / FLOW.md / logs.txt / exit.json.
     if (input.job.command?.trim()) {
       const metaPath = join(input.jobDir, 'meta.json')
       const outputPath = join(input.jobDir, 'output.log')
       const exitPath = join(input.jobDir, 'exit.json')
+      const startedAt = new Date().toISOString()
+      const flowStartLines = input.flowArtifactDir
+        ? buildCommandFlowStartLines({
+            flowArtifactDir: input.flowArtifactDir,
+            flowName: input.job.flowName,
+            workspaceKey: input.workspaceKey,
+            branchName: input.branchName,
+            jobId: input.job.id,
+            command: input.job.command.trim(),
+            runnerLabel: `${this.displayName} (${this.environment}, ${this.muxBackend}:${this.muxSession})`,
+            startedAt,
+          })
+        : []
+      const flowFinishLines = input.flowArtifactDir
+        ? buildCommandFlowFinishLines({
+            flowArtifactDir: input.flowArtifactDir,
+            outputPath,
+            flowName: input.job.flowName,
+            workspaceKey: input.workspaceKey,
+            branchName: input.branchName,
+            jobId: input.job.id,
+            command: input.job.command.trim(),
+            runnerLabel: `${this.displayName} (${this.environment}, ${this.muxBackend}:${this.muxSession})`,
+            startedAt,
+            cliCommand,
+            hasRemoteSync: input.hasRemoteSync,
+          })
+        : []
       return [
         '#!/usr/bin/env bash',
         'set -uo pipefail',
-        `printf '{"jobId":%s,"harnessKind":%s,"conversationId":null,"pid":%d,"cwd":%s,"startedAt":%s}\\n' ${shellQuote(JSON.stringify(input.job.id))} ${shellQuote(JSON.stringify(input.harnessKind))} "$$" ${shellQuote(JSON.stringify(input.cwd))} ${shellQuote(JSON.stringify(new Date().toISOString()))} > ${shellQuote(metaPath)}`,
-        `(${input.job.command}) > ${shellQuote(outputPath)} 2>&1`,
+        ...storeSetupLines,
+        ...flowStartLines,
+        `printf '{"jobId":%s,"harnessKind":%s,"conversationId":null,"pid":%d,"cwd":%s,"startedAt":%s}\\n' ${shellQuote(JSON.stringify(input.job.id))} ${shellQuote(JSON.stringify(input.harnessKind))} "$$" ${shellQuote(JSON.stringify(input.cwd))} ${shellQuote(JSON.stringify(startedAt))} > ${shellQuote(metaPath)}`,
+        `(${input.job.command}) 2>&1 | tee ${shellQuote(outputPath)}`,
         'RC=$?',
+        ...flowFinishLines,
         `printf '{"exitCode":%d,"harnessKind":%s,"conversationId":null,"synced":true,"completedAt":%s}\\n' "$RC" ${shellQuote(JSON.stringify(input.harnessKind))} "$(date -u +"\\"%Y-%m-%dT%H:%M:%SZ\\"")" > ${shellQuote(exitPath)}`,
         'exit "$RC"',
         '',
@@ -757,14 +839,10 @@ export class SandboxRunnerDaemon {
     }
 
     const ephemeralFlag = this.once || this.environment === 'remote' ? '--ephemeral' : ''
-    const cliCommand = this.cliBin
-      ? shellQuote(this.cliBin)
-      : process.argv[1]?.endsWith('.ts') || process.argv[1]?.endsWith('.js')
-        ? `${shellQuote(process.execPath)} ${shellQuote(process.argv[1])}`
-        : 'difflab'
     return [
       '#!/usr/bin/env bash',
       'set -uo pipefail',
+      ...storeSetupLines,
       `${cliCommand} sandbox run-harness --job-id ${shellQuote(input.job.id)} --harness ${shellQuote(input.harnessKind)} --prompt-file ${shellQuote(input.promptFile)} --job-dir ${shellQuote(input.jobDir)} --post-run ${shellQuote(input.postRun)} ${ephemeralFlag}`.trim(),
       '',
     ].join('\n')
@@ -983,6 +1061,7 @@ export class SandboxRunnerDaemon {
         type: 'job.complete',
         jobId: track.job.id,
         leaseToken: track.leaseToken,
+        ...(track.resultFlowPath ? { resultFlowPath: track.resultFlowPath } : {}),
         ...(conversationId ? { conversationId } : {}),
       })
       return
@@ -993,6 +1072,7 @@ export class SandboxRunnerDaemon {
         method: 'POST',
         body: JSON.stringify({
           leaseToken: track.leaseToken,
+          ...(track.resultFlowPath ? { resultFlowPath: track.resultFlowPath } : {}),
           ...(conversationId ? { conversationId } : {}),
         }),
       },
@@ -1105,8 +1185,17 @@ export class SandboxRunnerDaemon {
     readonly cwd: string
     readonly repoRoot?: string
     readonly repoName?: string
+    readonly repoSlug?: string
   }> {
-    const mapped = this.userConfig.runner.repos[job.workspaceKey]
+    const liveConfig = this.options.userConfig
+      ? this.userConfig
+      : await readUserConfig(this.homeRoot, { env: this.env }).catch(() => this.userConfig)
+    const projectsDir = this.options.projectsDir
+      ? this.projectsDir
+      : expandTilde(liveConfig.runner.projectsDir)
+    const mapped =
+      liveConfig.runner.repos[job.workspaceKey] ??
+      liveConfig.runner.repos[job.workspaceKey.toUpperCase()]
     if (mapped) {
       const resolved = expandTilde(mapped)
       if (existsSync(resolved)) {
@@ -1115,22 +1204,33 @@ export class SandboxRunnerDaemon {
           cwd: resolved,
           repoRoot,
           repoName: basename(repoRoot ?? resolved),
+          repoSlug: resolveJobRepoSlug(job, repoRoot ?? resolved),
         }
       }
     }
 
     if (job.repoUrl?.trim()) {
       const repoName = deriveRepoNameFromUrl(job.repoUrl)
-      const targetDir = join(this.projectsDir, repoName)
+      const targetDir = join(projectsDir, repoName)
       if (existsSync(join(targetDir, '.git'))) {
         const repoRoot = resolvePrimaryRepoRoot(targetDir) ?? targetDir
-        return { cwd: targetDir, repoRoot, repoName: basename(repoRoot) }
+        return {
+          cwd: targetDir,
+          repoRoot,
+          repoName: basename(repoRoot),
+          repoSlug: resolveJobRepoSlug(job, repoRoot),
+        }
       }
       if (!existsSync(targetDir)) {
-        await mkdir(this.projectsDir, { recursive: true })
+        await mkdir(projectsDir, { recursive: true })
         const cloned = await tryGitClone(job.repoUrl, targetDir)
         if (cloned) {
-          return { cwd: targetDir, repoRoot: targetDir, repoName }
+          return {
+            cwd: targetDir,
+            repoRoot: targetDir,
+            repoName,
+            repoSlug: resolveJobRepoSlug(job, targetDir),
+          }
         }
       }
     }
@@ -1141,6 +1241,7 @@ export class SandboxRunnerDaemon {
       cwd: fallbackCwd,
       repoRoot,
       repoName: basename(repoRoot ?? fallbackCwd),
+      repoSlug: resolveJobRepoSlug(job, repoRoot ?? fallbackCwd),
     }
   }
 
@@ -1396,6 +1497,133 @@ function deriveRepoNameFromUrl(repoUrl: string): string {
   const cleaned = repoUrl.replace(/\/+$/, '').replace(/\.git$/i, '')
   const parts = cleaned.split(/[/:]/)
   return parts[parts.length - 1] || 'repo'
+}
+
+function resolveJobRepoSlug(job: DaemonDispatchJob, repoDir: string): string | undefined {
+  if (job.repoSlug?.trim()) return job.repoSlug.trim()
+  const candidateUrl = job.repoUrl?.trim() || readGitOriginUrl(repoDir)
+  if (!candidateUrl) return undefined
+  try {
+    return repositorySlug(canonicalGitUrl(candidateUrl))
+  } catch {
+    return undefined
+  }
+}
+
+function readGitOriginUrl(dir: string): string | undefined {
+  try {
+    const url = execFileSync('git', ['-C', dir, 'remote', 'get-url', 'origin'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+    return url || undefined
+  } catch {
+    return undefined
+  }
+}
+
+function buildFlowArtifactSlug(flowName: string, shortId: string): string {
+  const now = new Date()
+  const yy = String(now.getUTCFullYear()).slice(-2)
+  const mm = String(now.getUTCMonth() + 1).padStart(2, '0')
+  const dd = String(now.getUTCDate()).padStart(2, '0')
+  const safeFlow =
+    flowName
+      .trim()
+      .toLowerCase()
+      .replaceAll(/[^a-z0-9]+/g, '-')
+      .replaceAll(/^-+|-+$/g, '') || 'flow'
+  const safeId = shortId.toLowerCase() || 'run'
+  return `${yy}${mm}${dd}-${safeFlow}-${safeId}`
+}
+
+function buildWorktreeStoreSetupLines(repoStoreDir?: string): string[] {
+  if (!repoStoreDir) return []
+  const quoted = shellQuote(repoStoreDir)
+  return [
+    `mkdir -p ${shellQuote(join(repoStoreDir, 'flows'))} ${shellQuote(join(repoStoreDir, 'plans'))} ${shellQuote(join(repoStoreDir, 'reviews'))}`,
+    `if [ ! -e .difflab ] && [ ! -L .difflab ]; then ln -s ${quoted} .difflab; fi`,
+  ]
+}
+
+function buildCommandFlowStartLines(input: {
+  readonly flowArtifactDir: string
+  readonly flowName: string
+  readonly workspaceKey: string
+  readonly branchName?: string
+  readonly jobId: string
+  readonly command: string
+  readonly runnerLabel: string
+  readonly startedAt: string
+}): string[] {
+  const flowFile = join(input.flowArtifactDir, 'FLOW.md')
+  const logsFile = join(input.flowArtifactDir, 'logs.txt')
+  const content = [
+    `# Flow run: ${input.flowName}`,
+    '',
+    '- **Status:** in_progress',
+    `- **Workspace:** ${input.workspaceKey}`,
+    ...(input.branchName ? [`- **Branch:** ${input.branchName}`] : []),
+    `- **Job ID:** ${input.jobId}`,
+    `- **Runner:** ${input.runnerLabel}`,
+    `- **Started:** ${input.startedAt}`,
+    '',
+    '## Steps',
+    '',
+    `- [ ] 1. Execute \`${input.command}\``,
+    '',
+    '## Output',
+    '',
+    'See `logs.txt`.',
+    '',
+  ].join('\n')
+  return [
+    `mkdir -p ${shellQuote(input.flowArtifactDir)}`,
+    `printf '%s' ${shellQuote(content)} > ${shellQuote(flowFile)}`,
+    `printf '[%s]: Started dispatched flow %s (job %s)\\n' "$(date -u +'%y%m%d %H:%M:%S')" ${shellQuote(input.flowName)} ${shellQuote(input.jobId)} >> ${shellQuote(logsFile)}`,
+  ]
+}
+
+function buildCommandFlowFinishLines(input: {
+  readonly flowArtifactDir: string
+  readonly outputPath: string
+  readonly flowName: string
+  readonly workspaceKey: string
+  readonly branchName?: string
+  readonly jobId: string
+  readonly command: string
+  readonly runnerLabel: string
+  readonly startedAt: string
+  readonly cliCommand: string
+  readonly hasRemoteSync: boolean
+}): string[] {
+  const flowFile = join(input.flowArtifactDir, 'FLOW.md')
+  const logsFile = join(input.flowArtifactDir, 'logs.txt')
+  const headerPrefix = `# Flow run: ${input.flowName}\n\n- **Status:** `
+  const middle = [
+    '',
+    `- **Workspace:** ${input.workspaceKey}`,
+    ...(input.branchName ? [`- **Branch:** ${input.branchName}`] : []),
+    `- **Job ID:** ${input.jobId}`,
+    `- **Runner:** ${input.runnerLabel}`,
+    `- **Started:** ${input.startedAt}`,
+    '- **Ended:** ',
+  ].join('\n')
+  const stepPrefix = '\n\n## Steps\n\n- ['
+  const stepSuffix = `] 1. Execute \`${input.command}\`\n\n## Output\n\nSee \`logs.txt\`.\n`
+  const lines = [
+    'FLOW_ENDED_AT="$(date -u +\'%Y-%m-%dT%H:%M:%SZ\')"',
+    'if [ "$RC" -eq 0 ]; then FLOW_STATUS="completed"; FLOW_CHECK="x"; else FLOW_STATUS="failed"; FLOW_CHECK=" "; fi',
+    `if [ -s ${shellQuote(input.outputPath)} ]; then cat ${shellQuote(input.outputPath)} >> ${shellQuote(logsFile)}; fi`,
+    `printf '[%s]: Finished dispatched flow %s (exit %d)\\n' "$(date -u +'%y%m%d %H:%M:%S')" ${shellQuote(input.flowName)} "$RC" >> ${shellQuote(logsFile)}`,
+    `printf '%s%s%s%s%s%s%s' ${shellQuote(headerPrefix)} "$FLOW_STATUS" ${shellQuote(middle)} "$FLOW_ENDED_AT" ${shellQuote(stepPrefix)} "$FLOW_CHECK" ${shellQuote(stepSuffix)} > ${shellQuote(flowFile)}`,
+  ]
+  if (input.hasRemoteSync) {
+    lines.push(
+      `${input.cliCommand} sync --workspace ${shellQuote(input.workspaceKey)} >/dev/null 2>&1 || true`,
+    )
+  }
+  return lines
 }
 
 async function tryGitClone(repoUrl: string, targetDir: string): Promise<boolean> {
