@@ -101,7 +101,8 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
 
   identity_json="$(bun apps/difflab-web/scripts/seed-dev-store.ts --docker --bootstrap-identity-json --org "$org_slug")"
   export DIFFLAB_USER_ID="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.userId)')"
-  export DIFFLAB_ORG="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgSlug)')"
+  export DIFFLAB_ORG="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgId)')"
+  resolved_org_slug="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgSlug)')"
   export DIFFLAB_MODE="cloud"
   export DIFFLAB_API_URL="$url"
   export DIFFLAB_API_TOKEN="${DIFFLAB_API_TOKEN:-difflab-self-hosted-dev-token}"
@@ -112,7 +113,7 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
       -H "authorization: Bearer ${DIFFLAB_API_TOKEN}" \
       -H "x-difflab-user: ${DIFFLAB_USER_ID}" \
       -H "x-difflab-org: ${DIFFLAB_ORG}" \
-      -d "{\"sandboxId\":\"compose-remote-runner\",\"orgSlug\":\"${DIFFLAB_ORG}\"}")"
+      -d "{\"sandboxId\":\"compose-remote-runner\",\"orgSlug\":\"${resolved_org_slug}\"}")"
     export DIFFLAB_RUNNER_TOKEN="$(printf '%s' "$token_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.token)')"
     docker compose -f "$compose_file" --profile remote-runner up -d remote-runner
   fi
@@ -122,7 +123,6 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
       --env local \
       --url "$url" \
       --org "$DIFFLAB_ORG" \
-      --token "$DIFFLAB_API_TOKEN" \
       --session "$session" \
       --mux "$mux" \
       --max-concurrency "$concurrency" \
@@ -132,7 +132,7 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
   echo ""
   echo "Docker Compose Difflab dev stack is up (global ~/.difflab and difflab-flows untouched):"
   echo "  Store:     $DIFFLAB_HOME"
-  echo "  UI:        ${url}/${DIFFLAB_ORG}/sandboxes"
+  echo "  UI:        ${url}/${resolved_org_slug}/sandboxes"
   echo "  Dex login: alice@example.com / password"
   echo "  Session:   $session ($mux)"
   echo "  Seed E2E:  mise run store:seed --docker"
@@ -237,7 +237,7 @@ if [[ "${usage_docker:-false}" == "true" || "${usage_compose:-false}" == "true" 
   url="http://127.0.0.1:${port}"
   identity_json="$(bun apps/difflab-web/scripts/seed-dev-store.ts --docker --bootstrap-identity-json --org "${usage_org:-difflab-dev}")"
   export DIFFLAB_USER_ID="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.userId)')"
-  export DIFFLAB_ORG="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgSlug)')"
+  export DIFFLAB_ORG="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgId)')"
   export DIFFLAB_MODE="cloud"
   export DIFFLAB_API_URL="$url"
   export DIFFLAB_API_TOKEN="${DIFFLAB_API_TOKEN:-difflab-self-hosted-dev-token}"
@@ -245,7 +245,6 @@ if [[ "${usage_docker:-false}" == "true" || "${usage_compose:-false}" == "true" 
     --env local \
     --url "$url" \
     --org "$DIFFLAB_ORG" \
-    --token "$DIFFLAB_API_TOKEN" \
     --session "$session" \
     --mux "$mux" \
     --max-concurrency "$concurrency" \
@@ -301,13 +300,14 @@ if [[ "${usage_docker:-false}" == "true" || "${usage_compose:-false}" == "true" 
   url="http://127.0.0.1:${port}"
   identity_json="$(bun apps/difflab-web/scripts/seed-dev-store.ts --docker --bootstrap-identity-json --org "${usage_org:-difflab-dev}")"
   export DIFFLAB_USER_ID="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.userId)')"
-  export DIFFLAB_ORG="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgSlug)')"
+  export DIFFLAB_ORG="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgId)')"
+  resolved_org_slug="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgSlug)')"
   export DIFFLAB_MODE="cloud"
   export DIFFLAB_API_URL="$url"
   export DIFFLAB_API_TOKEN="${DIFFLAB_API_TOKEN:-difflab-self-hosted-dev-token}"
-  bun apps/difflab-cli/src/index.ts flow go "$flow" --dispatch --workspace "$workspace" --url "$url" --org "$DIFFLAB_ORG" --token "$DIFFLAB_API_TOKEN" "${extra_args[@]}"
-  echo "  Flows UI:  ${url}/${DIFFLAB_ORG}/${workspace}/flows"
-  echo "  Sandboxes: ${url}/${DIFFLAB_ORG}/sandboxes"
+  bun apps/difflab-cli/src/index.ts flow go "$flow" --dispatch --workspace "$workspace" --url "$url" --org "$DIFFLAB_ORG" "${extra_args[@]}"
+  echo "  Flows UI:  ${url}/${resolved_org_slug}/${workspace}/flows"
+  echo "  Sandboxes: ${url}/${resolved_org_slug}/sandboxes"
   exit 0
 fi
 
