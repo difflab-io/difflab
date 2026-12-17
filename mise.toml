@@ -145,7 +145,7 @@ port="${usage_port:-18787}"
 url="http://127.0.0.1:${port}"
 entrypoint="$PWD/apps/difflab-web/build/server.js"
 
-if [[ "${usage_build:-false}" == "true" || ! -f "$entrypoint" ]]; then
+if [[ "${usage_build:-false}" == "true" || ! -f "$entrypoint" ]] || [[ -n "$(find apps/difflab-web/src libs/difflab-db/src libs/difflab-sandbox/src -type f -newer "$entrypoint" -print -quit 2>/dev/null)" ]]; then
   mise run //apps/difflab-web:build
 fi
 
