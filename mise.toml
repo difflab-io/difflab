@@ -529,17 +529,20 @@ depends = ["install"]
 shell = "bash -c"
 usage = '''
 flag "--docker" help="Tear down the Docker Compose stack instead of the local isolated server"
+flag "--port <port>" help="Local dev server port to clean up if orphaned (default: 18787)" default="18787"
 flag "--clean" help="Also close finished ok:/fail: tabs in the isolated mux session"
 flag "--reset" help="Also wipe .tmp/difflab-home (and Compose volumes with --docker) after stopping"
 '''
 run = '''
 set -euo pipefail
 export DIFFLAB_MODE="local"
+port="${usage_port:-18787}"
 down_args=()
 if [[ "${usage_clean:-false}" == "true" ]]; then
   down_args+=(--clean)
 fi
 bun apps/difflab-cli/src/index.ts sandbox down "${down_args[@]}" || true
+pkill -f "$PWD/apps/difflab-cli/src/index.ts sandbox up" 2>/dev/null || true
 
 if [[ "${usage_docker:-false}" == "true" ]]; then
   compose_down_args=(--profile remote-runner down)
@@ -549,6 +552,23 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
   docker compose -f "$PWD/apps/difflab-web/docker-compose.yml" "${compose_down_args[@]}" || true
 else
   bun apps/difflab-cli/src/index.ts server down || true
+  if command -v lsof >/dev/null 2>&1; then
+    orphan_pids="$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null || true)"
+    if [[ -n "$orphan_pids" ]]; then
+      for pid in $orphan_pids; do
+        if ps -p "$pid" -o args= 2>/dev/null | grep -Fq "$PWD/apps/difflab-web/build/server.js"; then
+          kill -TERM "$pid" 2>/dev/null || true
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.2
+          done
+          if kill -0 "$pid" 2>/dev/null; then
+            kill -KILL "$pid" 2>/dev/null || true
+          fi
+        fi
+      done
+    fi
+  fi
 fi
 
 if [[ "${usage_reset:-false}" == "true" ]]; then
