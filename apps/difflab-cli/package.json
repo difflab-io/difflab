@@ -47,6 +47,7 @@
   },
   "devDependencies": {
     "@types/bun": "1.4.2",
+    "diffagent-agent-gateway": "workspace:*",
     "difflab-client-ts": "workspace:*",
     "difflab-config": "workspace:*",
     "difflab-db": "workspace:*",

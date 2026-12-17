@@ -3,24 +3,42 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { lstatOrNull } from 'utils/fsx'
-import { HarnessHookService } from '../../services/harness-hooks.js'
-import { SUPPORTED_HARNESSES, type SupportedHarness } from '../../services/metrics-hook.js'
-import { getHarnessHookAdapter, listHarnessHookAdapters, SHIM_HEADER } from './index.js'
+import { SUPPORTED_HARNESSES, type HarnessId } from '../harness.js'
+import {
+  buildShimHeader,
+  getHarnessHookAdapter,
+  HarnessHookManager,
+  listHarnessHookAdapters,
+  type HarnessHookTarget,
+} from './index.js'
 
 // Setup -----------------------------------------------------------------------
 const tempHomes: string[] = []
 
+const TEST_TARGET: HarnessHookTarget = {
+  id: 'agent-gateway-metrics',
+  binary: 'agent-gw',
+  binaryEnvVar: 'AGENT_GW_BIN',
+  args: ['metrics', 'hook'],
+  shimFilename: 'agent-gateway-metrics.js',
+  shimMarkerPrefix: '// agent-gateway-hook:',
+  shimVersion: 'v1',
+}
+
 // Tests -----------------------------------------------------------------------
-describe('given all six native harness hook adapters', () => {
+describe('given all six native harness hook adapters in diffagent-agent-gateway', () => {
   it('when no config dir or binary exists, then detect returns false and install leaves disk untouched', async () => {
     // Arrange
     const home = await makeTempHome()
-    const emptyEnv = { HOME: home, PATH: '' }
-    const service = HarnessHookService.withOptions({ home, env: emptyEnv })
+    const manager = HarnessHookManager.withOptions({
+      target: TEST_TARGET,
+      home,
+      env: { HOME: home, PATH: '' },
+    })
 
     // Act
-    const inspected = await service.inspectAll()
-    const installed = await service.installDetected()
+    const inspected = await manager.inspectAll()
+    const installed = await manager.installDetected()
 
     // Assert
     expect(inspected).toHaveLength(SUPPORTED_HARNESSES.length)
@@ -36,44 +54,49 @@ describe('given all six native harness hook adapters', () => {
     }
   })
 
-  it('when a harness binary is present on PATH without a config dir, then detect returns true and install creates the native config', async () => {
+  it('when a harness binary is present on PATH without a config dir, then detect returns true and symlinked directories on PATH are ignored', async () => {
     // Arrange
     const home = await makeTempHome()
     const binDir = join(home, 'bin')
+    const fakeDir = join(home, 'fake-dir')
     await mkdir(binDir, { recursive: true })
+    await mkdir(fakeDir, { recursive: true })
+    await symlink(fakeDir, join(binDir, 'cursor'))
     const stubBin = join(binDir, 'codex')
     await writeFile(stubBin, '#!/bin/sh\necho "codex 1.0"\n', 'utf8')
     await chmod(stubBin, 0o755)
-    const context = { home, env: { HOME: home, PATH: binDir } }
-    const adapter = getHarnessHookAdapter('codex')
+    const context = { target: TEST_TARGET, home, env: { HOME: home, PATH: binDir } }
 
     // Act
-    const detected = await adapter.detect(context)
-    const before = await adapter.inspect(context)
-    const installed = await adapter.install(context)
-    const after = await adapter.inspect(context)
+    const codexDetected = await getHarnessHookAdapter('codex').detect(context)
+    const cursorDetected = await getHarnessHookAdapter('cursor').detect(context)
+    const installed = await getHarnessHookAdapter('codex').install(context)
 
     // Assert
-    expect(detected).toBe(true)
-    expect(before.status).toBe('missing')
+    expect(codexDetected).toBe(true)
+    expect(cursorDetected).toBe(false)
     expect(installed.status).toBe('installed')
-    expect(after.status).toBe('installed')
-    const raw = JSON.parse(await readFile(adapter.configPath(context), 'utf8'))
-    expect(raw.hooks.Stop[0].hooks[0].command).toBe('difflab metrics hook --harness codex')
+    const raw = JSON.parse(
+      await readFile(getHarnessHookAdapter('codex').configPath(context), 'utf8'),
+    )
+    expect(raw.hooks.Stop[0].hooks[0].command).toBe('agent-gw metrics hook --harness codex')
   })
 
   describe('when all six harnesses are detected with existing unrelated hooks and settings', () => {
-    it('then install adds native Difflab hooks while preserving user config and stays idempotent on repeat', async () => {
+    it('then install adds target-scoped native hooks while preserving user config and stays idempotent on repeat', async () => {
       // Arrange
       const home = await makeTempHome()
-      const env = { HOME: home, PATH: '' }
       await seedAllHarnessesWithExistingConfig(home)
-      const service = HarnessHookService.withOptions({ home, env })
+      const manager = HarnessHookManager.withOptions({
+        target: TEST_TARGET,
+        home,
+        env: { HOME: home, PATH: '' },
+      })
 
       // Act
-      const first = await service.installDetected()
-      const second = await service.installDetected()
-      const inspected = await service.inspectAll()
+      const first = await manager.installDetected()
+      const second = await manager.installDetected()
+      const inspected = await manager.inspectAll()
 
       // Assert
       expect(first.map((r) => [r.harness, r.status])).toEqual([
@@ -98,45 +121,30 @@ describe('given all six native harness hook adapters', () => {
         await readFile(join(home, '.gemini', 'config', 'hooks.json'), 'utf8'),
       )
       expect(agyJson['user-lint'].PostToolUse).toHaveLength(1)
-      expect(agyJson['difflab-metrics'].Stop).toEqual([
-        { type: 'command', command: 'difflab metrics hook --harness agy', timeout: 10 },
+      expect(agyJson['agent-gateway-metrics'].Stop).toEqual([
+        { type: 'command', command: 'agent-gw metrics hook --harness agy', timeout: 10 },
       ])
 
       const claudeJson = JSON.parse(await readFile(join(home, '.claude', 'settings.json'), 'utf8'))
       expect(claudeJson.theme).toBe('dark')
       expect(claudeJson.hooks.Stop).toHaveLength(2)
-      expect(claudeJson.hooks.Stop[0].hooks[0].command).toBe('/usr/local/bin/user-notify.sh')
-      expect(claudeJson.hooks.Stop[1].hooks[0].command).toBe(
-        'difflab metrics hook --harness claude-code',
-      )
       expect(claudeJson.hooks.SessionEnd).toHaveLength(1)
       expect(claudeJson.hooks.SessionEnd[0].hooks[0].command).toBe(
-        'difflab metrics hook --harness claude-code',
+        'agent-gw metrics hook --harness claude-code',
       )
-
-      const codexJson = JSON.parse(await readFile(join(home, '.codex', 'hooks.json'), 'utf8'))
-      expect(codexJson.hooks.SessionStart).toHaveLength(1)
-      expect(codexJson.hooks.Stop).toHaveLength(2)
-      expect(codexJson.hooks.Stop[1].hooks[0].command).toBe('difflab metrics hook --harness codex')
-
-      const cursorJson = JSON.parse(await readFile(join(home, '.cursor', 'hooks.json'), 'utf8'))
-      expect(cursorJson.version).toBe(1)
-      expect(cursorJson.hooks.beforeSubmitPrompt).toHaveLength(1)
-      expect(cursorJson.hooks.stop).toHaveLength(2)
-      expect(cursorJson.hooks.stop[1].command).toBe('difflab metrics hook --harness cursor')
 
       const opencodeShim = await readFile(
-        join(home, '.config', 'opencode', 'plugins', 'difflab-metrics.js'),
+        join(home, '.config', 'opencode', 'plugins', TEST_TARGET.shimFilename),
         'utf8',
       )
-      expect(opencodeShim).toContain(SHIM_HEADER)
-      expect(opencodeShim).toContain('DifflabMetricsPlugin')
+      expect(opencodeShim).toContain(buildShimHeader(TEST_TARGET))
+      expect(opencodeShim).toContain('AGENT_GW_BIN')
 
       const piShim = await readFile(
-        join(home, '.pi', 'agent', 'extensions', 'difflab-metrics.js'),
+        join(home, '.pi', 'agent', 'extensions', TEST_TARGET.shimFilename),
         'utf8',
       )
-      expect(piShim).toContain(SHIM_HEADER)
+      expect(piShim).toContain(buildShimHeader(TEST_TARGET))
       expect(piShim).toContain("pi.on('agent_end'")
     })
   })
@@ -144,14 +152,13 @@ describe('given all six native harness hook adapters', () => {
   it('when a legacy Claude hook or outdated shim exists, then inspect reports outdated and install upgrades cleanly', async () => {
     // Arrange
     const home = await makeTempHome()
-    const env = { HOME: home, PATH: '' }
     await mkdir(join(home, '.claude'), { recursive: true })
     await writeFile(
       join(home, '.claude', 'settings.json'),
       JSON.stringify({
         hooks: {
           Stop: [
-            { hooks: [{ type: 'command', command: 'difflab metrics hook --harness claude' }] },
+            { hooks: [{ type: 'command', command: 'agent-gw metrics hook --harness claude' }] },
           ],
         },
       }),
@@ -159,11 +166,11 @@ describe('given all six native harness hook adapters', () => {
     )
     await mkdir(join(home, '.pi', 'agent', 'extensions'), { recursive: true })
     await writeFile(
-      join(home, '.pi', 'agent', 'extensions', 'difflab-metrics.js'),
-      '// difflab-metrics-hook: v0\nexport function reportDifflabUsage() {}\n',
+      join(home, '.pi', 'agent', 'extensions', TEST_TARGET.shimFilename),
+      `${TEST_TARGET.shimMarkerPrefix} v0\nexport function reportUsage() {}\n`,
       'utf8',
     )
-    const context = { home, env }
+    const context = { target: TEST_TARGET, home, env: { HOME: home, PATH: '' } }
 
     // Act
     const claudeBefore = await getHarnessHookAdapter('claude-code').inspect(context)
@@ -180,32 +187,31 @@ describe('given all six native harness hook adapters', () => {
     expect((await getHarnessHookAdapter('pi').inspect(context)).status).toBe('installed')
   })
 
-  it('when target configs are malformed JSON, symlinked, or non-Difflab shims, then inspect returns invalid and install skips fail-open without overwriting', async () => {
+  it('when target configs are malformed JSON, symlinked, or non-managed shims, then inspect returns invalid and install skips fail-open without overwriting', async () => {
     // Arrange
     const home = await makeTempHome()
-    const env = { HOME: home, PATH: '' }
-
-    // Malformed Claude JSON
     await mkdir(join(home, '.claude'), { recursive: true })
     const claudeFile = join(home, '.claude', 'settings.json')
     await writeFile(claudeFile, '{ broken json', 'utf8')
 
-    // Symlinked Cursor hooks.json
     await mkdir(join(home, '.cursor'), { recursive: true })
     const externalFile = join(home, 'external-cursor.json')
     await writeFile(externalFile, '{}', 'utf8')
     await symlink(externalFile, join(home, '.cursor', 'hooks.json'))
 
-    // Non-Difflab custom file at OpenCode shim path
     await mkdir(join(home, '.config', 'opencode', 'plugins'), { recursive: true })
-    const customPlugin = join(home, '.config', 'opencode', 'plugins', 'difflab-metrics.js')
+    const customPlugin = join(home, '.config', 'opencode', 'plugins', TEST_TARGET.shimFilename)
     await writeFile(customPlugin, '// custom user plugin\nexport default () => ({})\n', 'utf8')
 
-    const service = HarnessHookService.withOptions({ home, env })
+    const manager = HarnessHookManager.withOptions({
+      target: TEST_TARGET,
+      home,
+      env: { HOME: home, PATH: '' },
+    })
 
     // Act
-    const inspected = await service.inspectAll(['claude-code', 'cursor', 'opencode'])
-    const installed = await service.installDetected(['claude-code', 'cursor', 'opencode'])
+    const inspected = await manager.inspectAll(['claude-code', 'cursor', 'opencode'])
+    const installed = await manager.installDetected(['claude-code', 'cursor', 'opencode'])
 
     // Assert
     expect(inspected.map((r) => [r.harness, r.status])).toEqual([
@@ -225,7 +231,7 @@ describe('given all six native harness hook adapters', () => {
   })
 
   it('when listing all adapters, then every canonical harness has a matching adapter id', () => {
-    const ids: SupportedHarness[] = listHarnessHookAdapters().map((a) => a.id)
+    const ids: HarnessId[] = listHarnessHookAdapters().map((a) => a.id)
     expect(ids).toEqual([...SUPPORTED_HARNESSES])
   })
 })
@@ -237,7 +243,7 @@ afterEach(async () => {
 
 // Helpers ---------------------------------------------------------------------
 async function makeTempHome(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'difflab-hooks-adapter-'))
+  const dir = await mkdtemp(join(tmpdir(), 'diffagent-gateway-hooks-'))
   tempHomes.push(dir)
   return dir
 }

@@ -1,31 +1,32 @@
 import { join } from 'node:path'
+import { detectHarnessPresence } from '../harness.js'
 import {
-  detectHarnessPresence,
+  buildShimHeader,
   hookHome,
   inspectShimFile,
   installShimFile,
-  SHIM_HEADER,
   type HarnessHookAdapter,
   type HarnessHookContext,
-  type HarnessHookInspectResult,
-  type HarnessHookInstallResult,
+  type HarnessHookTarget,
 } from './adapter.js'
-
-// Constants -------------------------------------------------------------------
-const OPENCODE_PLUGIN_FILENAME = 'difflab-metrics.js'
 
 // API -------------------------------------------------------------------------
 /** Render the zero-dependency local ESM plugin shim installed for OpenCode. */
-export function buildOpenCodeShimContent(): string {
+export function buildOpenCodeShimContent(target: HarnessHookTarget): string {
+  const spawnArgs = JSON.stringify([...target.args, '--harness', 'opencode'])
+  const binExpr = target.binaryEnvVar
+    ? `process.env[${JSON.stringify(target.binaryEnvVar)}] || ${JSON.stringify(target.binary)}`
+    : JSON.stringify(target.binary)
+
   return [
-    SHIM_HEADER,
-    '// Auto-generated local Difflab metrics plugin for opencode (zero external packages).',
+    buildShimHeader(target),
+    `// Auto-generated local metrics plugin for opencode (managed by ${target.id}; zero external packages).`,
     "import { spawnSync } from 'node:child_process'",
     '',
-    'export function reportDifflabUsage(payload) {',
+    'export function reportUsage(payload) {',
     '  try {',
-    "    const bin = process.env.DIFFLAB_BIN || 'difflab'",
-    "    spawnSync(bin, ['metrics', 'hook', '--harness', 'opencode'], {",
+    `    const bin = ${binExpr}`,
+    `    spawnSync(bin, ${spawnArgs}, {`,
     '      input: JSON.stringify(payload),',
     "      stdio: ['pipe', 'ignore', 'ignore'],",
     '      timeout: 5000,',
@@ -34,6 +35,8 @@ export function buildOpenCodeShimContent(): string {
     '    // Fail-open so metrics collection never interrupts OpenCode.',
     '  }',
     '}',
+    '',
+    'export const reportDifflabUsage = reportUsage',
     '',
     'export const DifflabMetricsPlugin = async () => {',
     '  const messagesBySession = new Map()',
@@ -78,9 +81,9 @@ export function buildOpenCodeShimContent(): string {
     '            ? [...bucket.values()]',
     '            : [...messagesBySession.values()].flatMap((m) => [...m.values()])',
     '          if (items.length > 0) {',
-    '            reportDifflabUsage({ modelUsage: items })',
+    '            reportUsage({ modelUsage: items })',
     '          } else if (event.properties?.modelUsage || event.properties?.usage) {',
-    '            reportDifflabUsage(event.properties)',
+    '            reportUsage(event.properties)',
     '          }',
     '        }',
     '      } catch {',
@@ -109,34 +112,46 @@ export function buildOpenCodeShimContent(): string {
   ].join('\n')
 }
 
-/** Native usage hook adapter for OpenCode (`~/.config/opencode/plugins/difflab-metrics.js`). */
+/** Native hook adapter for OpenCode (`~/.config/opencode/plugins/<shimFilename>`). */
 export const opencodeHookAdapter: HarnessHookAdapter = {
   id: 'opencode',
   kind: 'local_shim',
 
-  configPath(context = {}) {
-    return join(opencodeConfigDir(context), 'plugins', OPENCODE_PLUGIN_FILENAME)
+  configPath(context) {
+    return join(opencodeConfigDir(context), 'plugins', context.target.shimFilename)
   },
 
-  async detect(context = {}) {
+  async detect(context) {
     return detectHarnessPresence([opencodeConfigDir(context)], ['opencode'], context.env)
   },
 
-  async inspect(context = {}): Promise<HarnessHookInspectResult> {
+  async inspect(context) {
     const file = this.configPath(context)
     const detected = await this.detect(context)
-    return inspectShimFile('opencode', file, detected, buildOpenCodeShimContent())
+    return inspectShimFile(
+      'opencode',
+      file,
+      detected,
+      context.target,
+      buildOpenCodeShimContent(context.target),
+    )
   },
 
-  async install(context = {}): Promise<HarnessHookInstallResult> {
+  async install(context) {
     const file = this.configPath(context)
     const detected = await this.detect(context)
-    return installShimFile('opencode', file, detected, buildOpenCodeShimContent())
+    return installShimFile(
+      'opencode',
+      file,
+      detected,
+      context.target,
+      buildOpenCodeShimContent(context.target),
+    )
   },
 }
 
 // Helpers ---------------------------------------------------------------------
-function opencodeConfigDir(context: HarnessHookContext = {}): string {
+function opencodeConfigDir(context: HarnessHookContext): string {
   if (context.home) {
     return join(hookHome(context), '.config', 'opencode')
   }

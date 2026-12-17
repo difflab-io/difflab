@@ -1,30 +1,31 @@
 import { join } from 'node:path'
+import { detectHarnessPresence } from '../harness.js'
 import {
-  detectHarnessPresence,
+  buildShimHeader,
   hookHome,
   inspectShimFile,
   installShimFile,
-  SHIM_HEADER,
   type HarnessHookAdapter,
-  type HarnessHookInspectResult,
-  type HarnessHookInstallResult,
+  type HarnessHookTarget,
 } from './adapter.js'
-
-// Constants -------------------------------------------------------------------
-const PI_EXTENSION_FILENAME = 'difflab-metrics.js'
 
 // API -------------------------------------------------------------------------
 /** Render the zero-dependency local ESM extension shim installed for Pi coding agent. */
-export function buildPiShimContent(): string {
+export function buildPiShimContent(target: HarnessHookTarget): string {
+  const spawnArgs = JSON.stringify([...target.args, '--harness', 'pi'])
+  const binExpr = target.binaryEnvVar
+    ? `process.env[${JSON.stringify(target.binaryEnvVar)}] || ${JSON.stringify(target.binary)}`
+    : JSON.stringify(target.binary)
+
   return [
-    SHIM_HEADER,
-    '// Auto-generated local Difflab metrics extension for pi (zero external packages).',
+    buildShimHeader(target),
+    `// Auto-generated local metrics extension for pi (managed by ${target.id}; zero external packages).`,
     "import { spawnSync } from 'node:child_process'",
     '',
-    'export function reportDifflabUsage(payload) {',
+    'export function reportUsage(payload) {',
     '  try {',
-    "    const bin = process.env.DIFFLAB_BIN || 'difflab'",
-    "    spawnSync(bin, ['metrics', 'hook', '--harness', 'pi'], {",
+    `    const bin = ${binExpr}`,
+    `    spawnSync(bin, ${spawnArgs}, {`,
     '      input: JSON.stringify(payload),',
     "      stdio: ['pipe', 'ignore', 'ignore'],",
     '      timeout: 5000,',
@@ -34,7 +35,9 @@ export function buildPiShimContent(): string {
     '  }',
     '}',
     '',
-    'export default function difflabMetricsExtension(pi) {',
+    'export const reportDifflabUsage = reportUsage',
+    '',
+    'export default function agentGatewayMetricsExtension(pi) {',
     "  if (!pi || typeof pi.on !== 'function') return",
     "  pi.on('agent_end', (event, ctx) => {",
     '    try {',
@@ -63,9 +66,9 @@ export function buildPiShimContent(): string {
     '        })',
     '      }',
     '      if (modelUsage.length > 0) {',
-    '        reportDifflabUsage({ modelUsage })',
+    '        reportUsage({ modelUsage })',
     '      } else if (event?.modelUsage || event?.usage) {',
-    '        reportDifflabUsage(event)',
+    '        reportUsage(event)',
     '      }',
     '    } catch {',
     '      // Fail-open on unexpected event payloads.',
@@ -109,29 +112,29 @@ export function buildPiShimContent(): string {
   ].join('\n')
 }
 
-/** Native usage hook adapter for Pi coding agent (`~/.pi/agent/extensions/difflab-metrics.js`). */
+/** Native hook adapter for Pi coding agent (`~/.pi/agent/extensions/<shimFilename>`). */
 export const piHookAdapter: HarnessHookAdapter = {
   id: 'pi',
   kind: 'local_shim',
 
-  configPath(context = {}) {
-    return join(hookHome(context), '.pi', 'agent', 'extensions', PI_EXTENSION_FILENAME)
+  configPath(context) {
+    return join(hookHome(context), '.pi', 'agent', 'extensions', context.target.shimFilename)
   },
 
-  async detect(context = {}) {
+  async detect(context) {
     const home = hookHome(context)
     return detectHarnessPresence([join(home, '.pi')], ['pi'], context.env)
   },
 
-  async inspect(context = {}): Promise<HarnessHookInspectResult> {
+  async inspect(context) {
     const file = this.configPath(context)
     const detected = await this.detect(context)
-    return inspectShimFile('pi', file, detected, buildPiShimContent())
+    return inspectShimFile('pi', file, detected, context.target, buildPiShimContent(context.target))
   },
 
-  async install(context = {}): Promise<HarnessHookInstallResult> {
+  async install(context) {
     const file = this.configPath(context)
     const detected = await this.detect(context)
-    return installShimFile('pi', file, detected, buildPiShimContent())
+    return installShimFile('pi', file, detected, context.target, buildPiShimContent(context.target))
   },
 }

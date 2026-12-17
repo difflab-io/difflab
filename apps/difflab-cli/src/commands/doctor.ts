@@ -1,4 +1,4 @@
-import type { HarnessHookInspectResult, HarnessHookInstallResult } from '../agents/hooks/index.js'
+import type { HarnessHookInspectResult, HarnessHookInstallResult } from 'diffagent-agent-gateway'
 import { HarnessHookService } from '../services/harness-hooks.js'
 import { runSetupReport } from '../setup/index.js'
 import { TemplateService } from '../templates/service.js'

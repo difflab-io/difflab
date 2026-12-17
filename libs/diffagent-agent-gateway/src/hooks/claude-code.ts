@@ -1,13 +1,14 @@
 import { join } from 'node:path'
 import { isObject, type JsonObject } from 'utils/fsx'
+import { detectHarnessPresence } from '../harness.js'
 import {
-  detectHarnessPresence,
-  hookCommand,
+  buildHookCommand,
   hookHome,
   inspectJsonHookFile,
   installJsonHookFile,
-  matchDifflabHookCommand,
+  matchHookCommand,
   type HarnessHookAdapter,
+  type HarnessHookTarget,
   type JsonHookObjectInspection,
 } from './adapter.js'
 
@@ -15,16 +16,16 @@ import {
 const CLAUDE_HOOK_EVENTS = ['Stop', 'SessionEnd'] as const
 
 // API -------------------------------------------------------------------------
-/** Native usage hook adapter for Claude Code (`~/.claude/settings.json` `Stop` and `SessionEnd`). */
+/** Native hook adapter for Claude Code (`~/.claude/settings.json` `Stop` and `SessionEnd`). */
 export const claudeCodeHookAdapter: HarnessHookAdapter = {
   id: 'claude-code',
   kind: 'shell_hook',
 
-  configPath(context = {}) {
+  configPath(context) {
     return join(hookHome(context), '.claude', 'settings.json')
   },
 
-  async detect(context = {}) {
+  async detect(context) {
     const home = hookHome(context)
     return detectHarnessPresence(
       [join(home, '.claude'), join(home, '.claude.json')],
@@ -33,25 +34,31 @@ export const claudeCodeHookAdapter: HarnessHookAdapter = {
     )
   },
 
-  async inspect(context = {}) {
+  async inspect(context) {
     const file = this.configPath(context)
-    return inspectJsonHookFile('claude-code', file, await this.detect(context), inspectGroupedHooks)
+    return inspectJsonHookFile('claude-code', file, await this.detect(context), (data, path) =>
+      inspectGroupedHooks(data, path, context.target),
+    )
   },
 
-  async install(context = {}) {
+  async install(context) {
     const file = this.configPath(context)
     return installJsonHookFile(
       'claude-code',
       file,
       await this.detect(context),
-      inspectGroupedHooks,
-      patchGroupedHooks,
+      (data, path) => inspectGroupedHooks(data, path, context.target),
+      (data) => patchGroupedHooks(data, context.target),
     )
   },
 }
 
 // Helpers ---------------------------------------------------------------------
-function inspectGroupedHooks(data: JsonObject, file: string): JsonHookObjectInspection {
+function inspectGroupedHooks(
+  data: JsonObject,
+  file: string,
+  target: HarnessHookTarget,
+): JsonHookObjectInspection {
   const hooks = data.hooks
   if (hooks === undefined) return { status: 'missing' }
   if (!isObject(hooks)) {
@@ -67,7 +74,7 @@ function inspectGroupedHooks(data: JsonObject, file: string): JsonHookObjectInsp
     if (!Array.isArray(list)) {
       return { status: 'invalid', detail: `"hooks.${eventName}" in ${file} must be an array` }
     }
-    const status = inspectEventGroupArray(list)
+    const status = inspectEventGroupArray(list, target)
     if (status === 'exact') exactCount += 1
     else if (status === 'legacy') legacyCount += 1
   }
@@ -82,13 +89,16 @@ function inspectGroupedHooks(data: JsonObject, file: string): JsonHookObjectInsp
   return { status: 'missing' }
 }
 
-function inspectEventGroupArray(groups: unknown[]): 'exact' | 'legacy' | 'missing' {
+function inspectEventGroupArray(
+  groups: unknown[],
+  target: HarnessHookTarget,
+): 'exact' | 'legacy' | 'missing' {
   let hasLegacy = false
   for (const group of groups) {
     if (!isObject(group) || !Array.isArray(group.hooks)) continue
     for (const handler of group.hooks) {
       if (!isObject(handler)) continue
-      const match = matchDifflabHookCommand(handler.command, 'claude-code')
+      const match = matchHookCommand(handler.command, target, 'claude-code')
       if (match === 'exact') return 'exact'
       if (match === 'legacy') hasLegacy = true
     }
@@ -96,13 +106,13 @@ function inspectEventGroupArray(groups: unknown[]): 'exact' | 'legacy' | 'missin
   return hasLegacy ? 'legacy' : 'missing'
 }
 
-function patchGroupedHooks(data: JsonObject): JsonObject {
+function patchGroupedHooks(data: JsonObject, target: HarnessHookTarget): JsonObject {
   const hooks = isObject(data.hooks) ? { ...data.hooks } : {}
-  const command = hookCommand('claude-code')
+  const command = buildHookCommand(target, 'claude-code')
 
   for (const eventName of CLAUDE_HOOK_EVENTS) {
     const existingList = Array.isArray(hooks[eventName]) ? hooks[eventName] : []
-    const status = inspectEventGroupArray(existingList)
+    const status = inspectEventGroupArray(existingList, target)
     if (status === 'exact') continue
 
     if (status === 'legacy') {
@@ -113,7 +123,7 @@ function patchGroupedHooks(data: JsonObject): JsonObject {
           hooks: group.hooks.map((handler) => {
             if (
               isObject(handler) &&
-              matchDifflabHookCommand(handler.command, 'claude-code') === 'legacy'
+              matchHookCommand(handler.command, target, 'claude-code') === 'legacy'
             ) {
               return { ...handler, type: 'command', command }
             }

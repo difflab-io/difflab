@@ -1,38 +1,50 @@
 import { randomUUID } from 'node:crypto'
-import { constants } from 'node:fs'
-import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { delimiter, dirname, join } from 'node:path'
-import { isObject, lstatOrNull, statOrNull, type JsonObject } from 'utils/fsx'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { isObject, lstatOrNull, type JsonObject } from 'utils/fsx'
 import { resolveHomeDirectory } from 'utils/osx'
-import { normalizeHarnessId, type SupportedHarness } from '../../services/metrics-hook.js'
+import { normalizeHarnessId, type HarnessId } from '../harness.js'
 
 // Constants -------------------------------------------------------------------
-/** Marker prefix embedded in auto-generated local harness shims for versioned inspection. */
-export const SHIM_MARKER_PREFIX = '// difflab-metrics-hook:'
-
-/** Current version header embedded in auto-generated local harness shims. */
-export const SHIM_HEADER = `${SHIM_MARKER_PREFIX} v1`
-
-const DIFFLAB_HOOK_CMD_PATTERN = /\bdifflab\s+metrics\s+hook\b.*--harness\s+([a-z0-9_-]+)/i
+const DEFAULT_SHIM_VERSION = 'v1'
 
 // Types -----------------------------------------------------------------------
-/** Context passed when detecting, inspecting, or installing a native harness usage hook. */
-export type HarnessHookContext = {
-  home?: string
-  env?: NodeJS.ProcessEnv
+/** Caller-provided specification of the CLI command and local shim managed across harnesses. */
+export type HarnessHookTarget = {
+  /** Stable hook key used by named-hook configs such as Agy (`"difflab-metrics"`). */
+  readonly id: string
+  /** Binary name invoked by native hooks and local ESM shims (e.g. `"difflab"`). */
+  readonly binary: string
+  /** Optional environment variable overriding `binary` inside local ESM shims (e.g. `"DIFFLAB_BIN"`). */
+  readonly binaryEnvVar?: string
+  /** Leading CLI arguments before `--harness <id>` (e.g. `["metrics", "hook"]`). */
+  readonly args: readonly string[]
+  /** Filename written under OpenCode/Pi plugin/extension directories (e.g. `"difflab-metrics.js"`). */
+  readonly shimFilename: string
+  /** Comment marker prefix identifying managed local shims (e.g. `"// difflab-metrics-hook:"`). */
+  readonly shimMarkerPrefix: string
+  /** Version token appended to `shimMarkerPrefix` (defaults to `"v1"`). */
+  readonly shimVersion?: string
 }
 
-/** Read-only inspection status for one harness usage hook. */
+/** Context passed when detecting, inspecting, or installing a native harness usage hook. */
+export type HarnessHookContext = {
+  readonly target: HarnessHookTarget
+  readonly home?: string
+  readonly env?: NodeJS.ProcessEnv
+}
+
+/** Read-only inspection status for one harness hook. */
 export type HarnessHookInspectStatus =
   'not_detected' | 'missing' | 'installed' | 'outdated' | 'invalid'
 
-/** Outcome of an idempotent install/repair operation for one harness usage hook. */
+/** Outcome of an idempotent install/repair operation for one harness hook. */
 export type HarnessHookInstallStatus =
   'not_detected' | 'installed' | 'existing' | 'updated' | 'skipped_invalid'
 
 /** Structured result returned by `HarnessHookAdapter.inspect`. */
 export type HarnessHookInspectResult = {
-  harness: SupportedHarness
+  harness: HarnessId
   file: string
   detected: boolean
   status: HarnessHookInspectStatus
@@ -41,21 +53,11 @@ export type HarnessHookInspectResult = {
 
 /** Structured result returned by `HarnessHookAdapter.install`. */
 export type HarnessHookInstallResult = {
-  harness: SupportedHarness
+  harness: HarnessId
   file: string
   detected: boolean
   status: HarnessHookInstallStatus
   detail?: string
-}
-
-/** Per-harness adapter owning detection, non-mutating inspection, and idempotent hook installation. */
-export interface HarnessHookAdapter {
-  readonly id: SupportedHarness
-  readonly kind: 'shell_hook' | 'local_shim'
-  configPath(context?: HarnessHookContext): string
-  detect(context?: HarnessHookContext): Promise<boolean>
-  inspect(context?: HarnessHookContext): Promise<HarnessHookInspectResult>
-  install(context?: HarnessHookContext): Promise<HarnessHookInstallResult>
 }
 
 /** Result of inspecting a parsed JSON hook config object. */
@@ -68,58 +70,49 @@ export type JsonHookObjectInspection = {
 export type ReadHookJsonResult =
   { ok: true; exists: boolean; data: JsonObject } | { ok: false; detail: string }
 
+/** Per-harness adapter owning detection, non-mutating inspection, and idempotent hook installation. */
+export interface HarnessHookAdapter {
+  readonly id: HarnessId
+  readonly kind: 'shell_hook' | 'local_shim'
+  configPath(context: HarnessHookContext): string
+  detect(context: HarnessHookContext): Promise<boolean>
+  inspect(context: HarnessHookContext): Promise<HarnessHookInspectResult>
+  install(context: HarnessHookContext): Promise<HarnessHookInstallResult>
+}
+
 // API -------------------------------------------------------------------------
 /** Resolve the home directory for harness hook config files. */
-export function hookHome(context: HarnessHookContext = {}): string {
+export function hookHome(context: Pick<HarnessHookContext, 'home' | 'env'> = {}): string {
   if (context.home) return resolveHomeDirectory(context.home)
   const envHome = context.env?.HOME
   return resolveHomeDirectory(envHome || undefined)
 }
 
-/** Build the canonical shell command executed by native harness hooks. */
-export function hookCommand(harness: SupportedHarness): string {
-  return `difflab metrics hook --harness ${harness}`
+/** Build the canonical shell command executed by native harness hooks for `target` and `harness`. */
+export function buildHookCommand(target: HarnessHookTarget, harness: HarnessId): string {
+  return [target.binary, ...target.args, '--harness', harness].join(' ')
 }
 
-/** Classify whether a command string matches the exact or legacy Difflab metrics hook for `harness`. */
-export function matchDifflabHookCommand(
+/** Build the versioned comment header embedded at the top of generated local ESM shims. */
+export function buildShimHeader(target: HarnessHookTarget): string {
+  return `${target.shimMarkerPrefix} ${target.shimVersion ?? DEFAULT_SHIM_VERSION}`
+}
+
+/** Classify whether a command string matches the exact or legacy hook command for `target` and `harness`. */
+export function matchHookCommand(
   command: unknown,
-  harness: SupportedHarness,
+  target: HarnessHookTarget,
+  harness: HarnessId,
 ): 'exact' | 'legacy' | false {
   if (typeof command !== 'string') return false
   const trimmed = command.trim()
-  if (trimmed === hookCommand(harness)) return 'exact'
-  const match = DIFFLAB_HOOK_CMD_PATTERN.exec(trimmed)
+  if (trimmed === buildHookCommand(target, harness)) return 'exact'
+
+  const prefixParts = [target.binary, ...target.args].map(escapeRegExp).join('\\s+')
+  const pattern = new RegExp(`\\b${prefixParts}\\b.*--harness\\s+([a-z0-9_-]+)`, 'i')
+  const match = pattern.exec(trimmed)
   if (!match?.[1]) return false
   return normalizeHarnessId(match[1]) === harness ? 'legacy' : false
-}
-
-/**
- * Detect whether a coding harness is installed on the host by checking known config paths
- * or executable binaries on `PATH` without spawning interactive CLI processes.
- */
-export async function detectHarnessPresence(
-  configPaths: readonly string[],
-  binaries: readonly string[],
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<boolean> {
-  for (const path of configPaths) {
-    if ((await lstatOrNull(path)) !== null) return true
-  }
-  const pathVar = env.PATH ?? ''
-  if (!pathVar) return false
-  const dirs = pathVar.split(delimiter).filter(Boolean)
-  const exts = process.platform === 'win32' ? ['', '.exe', '.cmd', '.bat'] : ['']
-  for (const dir of dirs) {
-    for (const bin of binaries) {
-      for (const ext of exts) {
-        if (await isExecutableFile(join(dir, `${bin}${ext}`))) {
-          return true
-        }
-      }
-    }
-  }
-  return false
 }
 
 /** Safely read and validate a JSON hook config file without modifying it or following symlinks. */
@@ -174,7 +167,7 @@ export async function writeAtomicTextFile(file: string, content: string): Promis
 
 /** Inspect a JSON-backed native hook config file using a harness-specific object inspector. */
 export async function inspectJsonHookFile(
-  harness: SupportedHarness,
+  harness: HarnessId,
   file: string,
   detected: boolean,
   inspectObject: (data: JsonObject, file: string) => JsonHookObjectInspection,
@@ -191,7 +184,7 @@ export async function inspectJsonHookFile(
 
 /** Idempotently install or upgrade a JSON-backed native hook config file without clobbering invalid files. */
 export async function installJsonHookFile(
-  harness: SupportedHarness,
+  harness: HarnessId,
   file: string,
   detected: boolean,
   inspectObject: (data: JsonObject, file: string) => JsonHookObjectInspection,
@@ -238,9 +231,10 @@ export async function installJsonHookFile(
 
 /** Inspect a local ESM plugin/extension shim file for a detected harness. */
 export async function inspectShimFile(
-  harness: SupportedHarness,
+  harness: HarnessId,
   file: string,
   detected: boolean,
+  target: HarnessHookTarget,
   expectedContent: string,
 ): Promise<HarnessHookInspectResult> {
   if (!detected) {
@@ -271,13 +265,14 @@ export async function inspectShimFile(
     if (content === expectedContent) {
       return { harness, file, detected: true, status: 'installed' }
     }
-    if (content.includes(SHIM_MARKER_PREFIX) || content.includes('difflab metrics hook')) {
+    const baseCommand = [target.binary, ...target.args].join(' ')
+    if (content.includes(target.shimMarkerPrefix) || content.includes(baseCommand)) {
       return {
         harness,
         file,
         detected: true,
         status: 'outdated',
-        detail: `Outdated Difflab metrics shim at ${file}`,
+        detail: `Outdated managed hook shim at ${file}`,
       }
     }
     return {
@@ -285,7 +280,7 @@ export async function inspectShimFile(
       file,
       detected: true,
       status: 'invalid',
-      detail: `Existing custom file at ${file} is not managed by Difflab`,
+      detail: `Existing custom file at ${file} is not managed by ${target.id}`,
     }
   } catch (error) {
     return {
@@ -300,12 +295,13 @@ export async function inspectShimFile(
 
 /** Idempotently install or upgrade a local ESM plugin/extension shim file without clobbering custom files. */
 export async function installShimFile(
-  harness: SupportedHarness,
+  harness: HarnessId,
   file: string,
   detected: boolean,
+  target: HarnessHookTarget,
   expectedContent: string,
 ): Promise<HarnessHookInstallResult> {
-  const inspected = await inspectShimFile(harness, file, detected, expectedContent)
+  const inspected = await inspectShimFile(harness, file, detected, target, expectedContent)
   if (inspected.status === 'not_detected') {
     return { harness, file, detected: false, status: 'not_detected' }
   }
@@ -341,13 +337,6 @@ export async function installShimFile(
 }
 
 // Helpers ---------------------------------------------------------------------
-async function isExecutableFile(filePath: string): Promise<boolean> {
-  try {
-    const info = await statOrNull(filePath)
-    if (!info || !info.isFile()) return false
-    await access(filePath, constants.X_OK)
-    return true
-  } catch {
-    return false
-  }
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

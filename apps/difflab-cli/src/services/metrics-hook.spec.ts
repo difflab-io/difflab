@@ -186,7 +186,7 @@ describe('given difflab metrics hook and harness hook descriptors', () => {
       expect(desc.command).toBe(`difflab metrics hook --harness ${harness}`)
       if (harness === 'opencode' || harness === 'pi') {
         expect(desc.kind).toBe('local_shim')
-        expect(desc.shimContent).toContain(`'--harness', '${harness}'`)
+        expect(desc.shimContent).toContain(`"--harness","${harness}"`)
       } else {
         expect(desc.kind).toBe('shell_hook')
       }

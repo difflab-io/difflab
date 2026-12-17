@@ -120,8 +120,8 @@ flowchart TD
 - `src/logs/` appends locally timestamped lines to `logs.txt` inside an existing plan or review directory.
 - `src/setup/` runs non-mutating readiness checks for `git`, `bun`, `npx`, `gh`/`glab`, templates, global preference hooks, detected native harness usage hooks, and pending taxonomy migrations.
 - `src/commands/doctor.ts` implements `difflab doctor [--fix] [--json]` to inspect machine readiness and idempotently unpack missing templates and install/upgrade native per-harness usage hooks (strictly fail-open).
-- `src/agents/`, `src/agents/hooks/`, and `src/services/harness-hooks.ts` register the `difflab mcp serve` command and native per-harness usage hooks (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`) in local coding agent configuration files.
-- `src/services/metrics-hook.ts` implements fail-open `difflab metrics hook --harness <name>` ingestion, extracting per-model token and cost rows from inline payloads or harness JSONL transcripts into `local.sqlite` (`flow_run_model_usage` and `flow_runs`).
+- `src/agents/` registers the `difflab mcp serve` command in local coding agent configuration files; `src/services/harness-hooks.ts` configures `libs/diffagent-agent-gateway` (`HarnessHookManager`) with Difflab's hook target to inspect and install native per-harness usage hooks (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`).
+- `src/services/metrics-hook.ts` implements fail-open `difflab metrics hook --harness <name>` ingestion, delegating payload and JSONL transcript parsing to `libs/diffagent-agent-gateway` and persisting priced per-model rows into `local.sqlite` (`flow_run_model_usage` and `flow_runs`).
 - `src/commands/server.ts` implements `difflab server up`: it launches the embedded `dist/web/index.js` server on loopback (`127.0.0.1`) with auth disabled and `$DIFFLAB_HOME/local.sqlite` by default, and enables `token` or `oidc` auth and PostgreSQL automatically when the corresponding environment variables are configured.
 
 ### Data and Control Flow
@@ -242,6 +242,7 @@ Plans, reviews, and progress logs currently live only as files under `.difflab/`
 - Dual-dialect database architecture: [../difflab-db/index.md](../difflab-db/index.md)
 - Client library architecture: [../difflab-client-ts/index.md](../difflab-client-ts/index.md)
 - Configuration architecture: [../difflab-config/index.md](../difflab-config/index.md)
+- Coding-agent harness gateway architecture: [../diffagent-agent-gateway/index.md](../diffagent-agent-gateway/index.md)
 - CLI entry point and backend seam: [../../../apps/difflab-cli/src/context.ts](../../../apps/difflab-cli/src/context.ts)
 
 ## Two-Way Sync and Local Profile Derivation
