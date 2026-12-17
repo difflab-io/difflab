@@ -887,7 +887,7 @@ export class SandboxRunnerDaemon {
       const conversationId = exitInfo.conversationId ?? track.conversationId
 
       if (succeeded) {
-        await this.reportJobCompleted(track, conversationId)
+        await this.reportJobCompleted(track, conversationId, exitInfo)
         await this.applyCleanupOnFinish(track, true)
       } else {
         this.jobsFailed += 1
@@ -1056,7 +1056,17 @@ export class SandboxRunnerDaemon {
   private async reportJobCompleted(
     track: ActiveJobTrack,
     conversationId: string | null,
+    exitInfo?: HarnessRunExit,
   ): Promise<void> {
+    const usageFields = {
+      ...(exitInfo?.tokensInput !== undefined ? { tokensInput: exitInfo.tokensInput } : {}),
+      ...(exitInfo?.tokensOutput !== undefined ? { tokensOutput: exitInfo.tokensOutput } : {}),
+      ...(exitInfo?.tokensCached !== undefined ? { tokensCached: exitInfo.tokensCached } : {}),
+      ...(exitInfo?.costUsdMicros !== undefined ? { costUsdMicros: exitInfo.costUsdMicros } : {}),
+      ...(exitInfo?.modelUsage && exitInfo.modelUsage.length > 0
+        ? { modelUsage: exitInfo.modelUsage }
+        : {}),
+    }
     if (this.activeTransport === 'ws' && this.ws?.readyState === WebSocket.OPEN) {
       this.sendWsFrame({
         type: 'job.complete',
@@ -1064,6 +1074,7 @@ export class SandboxRunnerDaemon {
         leaseToken: track.leaseToken,
         ...(track.resultFlowPath ? { resultFlowPath: track.resultFlowPath } : {}),
         ...(conversationId ? { conversationId } : {}),
+        ...usageFields,
       })
       return
     }
@@ -1075,6 +1086,7 @@ export class SandboxRunnerDaemon {
           leaseToken: track.leaseToken,
           ...(track.resultFlowPath ? { resultFlowPath: track.resultFlowPath } : {}),
           ...(conversationId ? { conversationId } : {}),
+          ...usageFields,
         }),
       },
     ).catch(() => null)

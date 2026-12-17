@@ -262,7 +262,7 @@ exec bun apps/difflab-cli/src/index.ts sandbox up \
 '''
 
 [tasks."dev:dispatch"]
-description = "Dispatch a flow to the isolated local dev server (or --docker for Docker Compose) and record it in the UI + mux session"
+description = "Dispatch a real coding-harness flow to the isolated local dev server (or --docker for Docker Compose) and record flow/review/model metrics"
 depends = ["install"]
 shell = "bash -c"
 usage = '''
@@ -271,8 +271,9 @@ flag "--compose" help="Alias for --docker"
 flag "--flow <name>" help="Flow name to dispatch (default: autoreview)" default="autoreview"
 flag "--workspace <key>" help="Workspace key (defaults to E2E when seeded, else DIFFLAB)"
 flag "--port <port>" help="Server port (default: 18787 local, 4878 for --docker)"
-flag "--command <cmd>" help="Shell command for smoke testing (omitted when --prompt is set)"
-flag "--prompt <text>" help="Real agent prompt instead of smoke shell command"
+flag "--prompt <text>" help="Custom prompt passed to the real coding harness (defaults to a real autoreview/flow prompt)"
+flag "--command <cmd>" help="Override with a raw shell command instead of invoking the coding harness"
+flag "--smoke" help="Run a fast shell smoke command instead of invoking a real coding harness"
 flag "--org <slug>" help="With --docker, organization slug (default: difflab-dev)" default="difflab-dev"
 '''
 run = '''
@@ -288,11 +289,15 @@ if [[ -z "$workspace" ]]; then
 fi
 
 extra_args=()
-if [[ -n "${usage_prompt:-}" ]]; then
-  extra_args+=(-p "$usage_prompt")
-else
+if [[ -n "${usage_command:-}" ]]; then
+  extra_args+=(--command "$usage_command")
+elif [[ "${usage_smoke:-false}" == "true" ]]; then
   default_cmd="echo Running ${flow} in \"\$PWD\" on \"\$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo detached)\" && ls -ld .difflab && sleep 2 && echo DIFFLAB_DEV_OK"
-  extra_args+=(--command "${usage_command:-$default_cmd}")
+  extra_args+=(--command "$default_cmd")
+else
+  slug_stamp="$(date -u +%y%m%d-%H%M%S)"
+  default_prompt="Inspect this repository (including git status, recent commits, and any open PRs), write a concise review under .difflab/reviews/${slug_stamp}-${flow}/REVIEW.md with '# Review: ${flow}' and '- **Status:** completed', and record a matching flow summary under .difflab/flows/${slug_stamp}-${flow}/FLOW.md with '# Flow run: ${flow}', '- **Status:** completed', and '- **Job ID:** ' followed by the value of DIFFLAB_JOB_ID from the environment. Keep it brief and factual."
+  extra_args+=(-p "${usage_prompt:-$default_prompt}")
 fi
 
 if [[ "${usage_docker:-false}" == "true" || "${usage_compose:-false}" == "true" ]]; then

@@ -52,11 +52,11 @@ describe('given per-harness configuration for agy, claude, codex, opencode, pi, 
         bin: '/custom/agy',
         args: [
           '--dangerously-skip-permissions',
-          '--print',
           '--output-format',
           'stream-json',
           '--model',
           'pro',
+          '--print',
           'review pr',
         ],
       })
@@ -107,6 +107,43 @@ describe('given per-harness configuration for agy, claude, codex, opencode, pi, 
       expect(formatted).toContain('[step #1 read_file] ...')
       expect(formatted).toContain('[step #1 read_file] done')
       expect(formatted).toContain('[result: completed in 4.2s]')
+    })
+
+    it('then it also parses real agy event-based stream-json frames including token usage', () => {
+      const agy = new AgyHarnessAdapter()
+      const initEv = agy.parseStreamLine(
+        JSON.stringify({ event: 'init', conversation_id: 'real-conv-99' }),
+      )
+      const deltaEv = agy.parseStreamLine(
+        JSON.stringify({
+          event: 'step_update',
+          step_update: {
+            step_index: 1,
+            state: 'ACTIVE',
+            step_type: 'agent_response',
+            text_delta: 'OK',
+          },
+        }),
+      )
+      const resultEv = agy.parseStreamLine(
+        JSON.stringify({
+          event: 'result',
+          result: {
+            conversation_id: 'real-conv-99',
+            status: 'SUCCESS',
+            duration_seconds: 7.9,
+            usage: { input_tokens: 17132, output_tokens: 22, cache_read_tokens: 500 },
+          },
+        }),
+      )
+      expect(initEv).toEqual({ type: 'init', conversationId: 'real-conv-99' })
+      expect(deltaEv).toEqual({ type: 'text_delta', text: 'OK' })
+      expect(resultEv).toEqual({
+        type: 'result',
+        status: 'success',
+        durationSeconds: 7.9,
+        usage: { tokensInput: 17132, tokensOutput: 22, tokensCached: 500 },
+      })
     })
   })
 })

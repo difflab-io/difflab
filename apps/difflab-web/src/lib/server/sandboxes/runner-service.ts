@@ -562,6 +562,19 @@ export class SandboxRunnerService {
       readonly leaseToken: string
       readonly resultFlowPath?: string | null
       readonly conversationId?: string | null
+      readonly tokensInput?: number
+      readonly tokensOutput?: number
+      readonly tokensCached?: number
+      readonly costUsdMicros?: number
+      readonly modelUsage?: ReadonlyArray<{
+        readonly harness: string
+        readonly model: string
+        readonly tokensInput: number
+        readonly tokensOutput: number
+        readonly tokensCached?: number
+        readonly costUsdMicros?: number
+        readonly turns?: number
+      }>
     },
   ): Promise<FlowDispatchJob> {
     const db = await this.getDb()
@@ -576,7 +589,13 @@ export class SandboxRunnerService {
     if (!completed) {
       throw new JobLeaseConflictError()
     }
-    await this.recordDispatchedFlowRunMetric(db, completed, 'succeeded')
+    await this.recordDispatchedFlowRunMetric(db, completed, 'succeeded', {
+      tokensInput: input.tokensInput,
+      tokensOutput: input.tokensOutput,
+      tokensCached: input.tokensCached,
+      costUsdMicros: input.costUsdMicros,
+      modelUsage: input.modelUsage,
+    })
     return completed
   }
 
@@ -608,6 +627,21 @@ export class SandboxRunnerService {
     db: DifflabDb,
     job: FlowDispatchJob,
     status: 'succeeded' | 'failed',
+    usage?: {
+      readonly tokensInput?: number
+      readonly tokensOutput?: number
+      readonly tokensCached?: number
+      readonly costUsdMicros?: number
+      readonly modelUsage?: ReadonlyArray<{
+        readonly harness: string
+        readonly model: string
+        readonly tokensInput: number
+        readonly tokensOutput: number
+        readonly tokensCached?: number
+        readonly costUsdMicros?: number
+        readonly turns?: number
+      }>
+    },
   ): Promise<void> {
     const startedAt = job.startedAt ?? job.createdAt
     const endedAt = job.completedAt ?? new Date().toISOString()
@@ -649,6 +683,8 @@ export class SandboxRunnerService {
         ? job.externalRef
         : null
 
+    const resolvedUsage = await this.resolveUsageCosts(db, usage)
+
     try {
       await db.metrics.recordFlowRuns(job.organizationId, [
         {
@@ -668,6 +704,19 @@ export class SandboxRunnerService {
           externalPrRef,
           externalIssueRef,
           durationMs,
+          ...(resolvedUsage.tokensInput !== undefined
+            ? { tokensInput: resolvedUsage.tokensInput }
+            : {}),
+          ...(resolvedUsage.tokensOutput !== undefined
+            ? { tokensOutput: resolvedUsage.tokensOutput }
+            : {}),
+          ...(resolvedUsage.tokensCached !== undefined
+            ? { tokensCached: resolvedUsage.tokensCached }
+            : {}),
+          ...(resolvedUsage.costUsdMicros !== undefined
+            ? { costUsdMicros: resolvedUsage.costUsdMicros }
+            : {}),
+          ...(resolvedUsage.modelUsage.length > 0 ? { modelUsage: resolvedUsage.modelUsage } : {}),
           startedAt,
           endedAt,
         },
@@ -681,6 +730,88 @@ export class SandboxRunnerService {
         })
         .warn('Failed to record flow_runs attribution metric for dispatched job')
     }
+  }
+
+  private async resolveUsageCosts(
+    db: DifflabDb,
+    usage?: {
+      readonly tokensInput?: number
+      readonly tokensOutput?: number
+      readonly tokensCached?: number
+      readonly costUsdMicros?: number
+      readonly modelUsage?: ReadonlyArray<{
+        readonly harness: string
+        readonly model: string
+        readonly tokensInput: number
+        readonly tokensOutput: number
+        readonly tokensCached?: number
+        readonly costUsdMicros?: number
+        readonly turns?: number
+      }>
+    },
+  ): Promise<{
+    readonly tokensInput?: number
+    readonly tokensOutput?: number
+    readonly tokensCached?: number
+    readonly costUsdMicros?: number
+    readonly modelUsage: Array<{
+      readonly harness: string
+      readonly model: string
+      readonly tokensInput: number
+      readonly tokensOutput: number
+      readonly tokensCached: number
+      readonly costUsdMicros: number
+      readonly calls: number
+    }>
+  }> {
+    if (!usage) return { modelUsage: [] }
+    const enriched: Array<{
+      readonly harness: string
+      readonly model: string
+      readonly tokensInput: number
+      readonly tokensOutput: number
+      readonly tokensCached: number
+      readonly costUsdMicros: number
+      readonly calls: number
+    }> = []
+    for (const row of usage.modelUsage ?? []) {
+      const cached = row.tokensCached ?? 0
+      const estimated =
+        row.costUsdMicros && row.costUsdMicros > 0
+          ? row.costUsdMicros
+          : ((await db.catalog
+              .estimateModelCostUsdMicros({
+                model: row.model,
+                tokensInput: row.tokensInput,
+                tokensOutput: row.tokensOutput,
+                tokensCached: cached,
+              })
+              .catch(() => null)) ?? 0)
+      enriched.push({
+        harness: row.harness,
+        model: row.model,
+        tokensInput: row.tokensInput,
+        tokensOutput: row.tokensOutput,
+        tokensCached: cached,
+        costUsdMicros: estimated,
+        calls: row.turns ?? 1,
+      })
+    }
+    const tokensInput =
+      enriched.length > 0 ? enriched.reduce((sum, r) => sum + r.tokensInput, 0) : usage.tokensInput
+    const tokensOutput =
+      enriched.length > 0
+        ? enriched.reduce((sum, r) => sum + r.tokensOutput, 0)
+        : usage.tokensOutput
+    const tokensCached =
+      enriched.length > 0
+        ? enriched.reduce((sum, r) => sum + r.tokensCached, 0)
+        : usage.tokensCached
+    const costUsdMicros =
+      enriched.length > 0
+        ? enriched.reduce((sum, r) => sum + r.costUsdMicros, 0)
+        : usage.costUsdMicros
+    return { tokensInput, tokensOutput, tokensCached, costUsdMicros, modelUsage: enriched }
   }
 
   /** Mark a runner immediately offline on clean shutdown or WebSocket close. */

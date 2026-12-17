@@ -5508,6 +5508,19 @@ export interface operations {
                     leaseToken: string;
                     resultFlowPath?: string | null;
                     conversationId?: string | null;
+                    tokensInput?: number;
+                    tokensOutput?: number;
+                    tokensCached?: number;
+                    costUsdMicros?: number;
+                    modelUsage?: {
+                        harness: string;
+                        model: string;
+                        tokensInput: number;
+                        tokensOutput: number;
+                        tokensCached?: number;
+                        costUsdMicros?: number;
+                        turns?: number;
+                    }[];
                 };
             };
         };

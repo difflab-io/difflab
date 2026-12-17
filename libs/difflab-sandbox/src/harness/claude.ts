@@ -56,11 +56,28 @@ export class ClaudeHarnessAdapter implements CodingHarnessAdapter {
       if (type === 'result') {
         const status = typeof obj.subtype === 'string' ? obj.subtype : 'completed'
         const durationMs = typeof obj.duration_ms === 'number' ? obj.duration_ms : undefined
+        const rawUsage = obj.usage as Record<string, unknown> | undefined
+        const totalCostUsd = typeof obj.total_cost_usd === 'number' ? obj.total_cost_usd : undefined
+        const modelUsage = obj.modelUsage as Record<string, unknown> | undefined
+        const firstModel = modelUsage ? Object.keys(modelUsage)[0] : undefined
+        const usage =
+          rawUsage && typeof rawUsage === 'object'
+            ? {
+                ...(firstModel ? { model: firstModel } : {}),
+                tokensInput: Number(rawUsage.input_tokens ?? 0),
+                tokensOutput: Number(rawUsage.output_tokens ?? 0),
+                tokensCached: Number(rawUsage.cache_read_input_tokens ?? 0),
+                ...(totalCostUsd !== undefined
+                  ? { costUsdMicros: Math.round(totalCostUsd * 1_000_000) }
+                  : {}),
+              }
+            : undefined
         return {
           type: 'result',
           status,
           durationSeconds:
             durationMs !== undefined ? Math.round((durationMs / 1000) * 10) / 10 : undefined,
+          ...(usage ? { usage } : {}),
         }
       }
       return null
