@@ -682,7 +682,9 @@ export function createProgram(
         return
       }
       write(`Runner: ${snapshot.running ? `online (pid=${snapshot.pidState?.pid})` : 'offline'}`)
-      write(`Session: ${snapshot.userConfig.runner.mux}:${snapshot.userConfig.runner.session}`)
+      write(
+        `Session: ${snapshot.pidState?.muxBackend ?? snapshot.userConfig.runner.mux}:${snapshot.pidState?.muxSession ?? snapshot.userConfig.runner.session}`,
+      )
       write(`Attach: ${snapshot.attachCommand}`)
       write(`Active jobs: ${snapshot.runtimeState?.activeJobs.length ?? 0}`)
     })

@@ -42,9 +42,161 @@ description = "Run fast web and CLI smoke specs"
 depends = ["install"]
 run = "bun test --timeout 30000 e2e/web/workspace-service.spec.ts e2e/cli/help.spec.ts e2e/cli/workspaces.spec.ts"
 
+[tasks."e2e:runner"]
+description = "Run local/cloud sandbox runner daemon, setup, and Sandboxes UI E2E specs"
+depends = ["install", "//apps/difflab-web:build"]
+run = "bun test --timeout 60000 e2e/cli/runner.spec.ts e2e/web/runner.spec.ts e2e/cli/setup.spec.ts"
+
 [tasks."e2e:list"]
 description = "List all end-to-end spec files"
 run = "find e2e/web e2e/cli e2e/migrations -name '*.spec.ts' | sort"
+
+[tasks."dev:up"]
+description = "Start an isolated local Difflab server + runner daemon (.tmp/difflab-home, port 18787, session difflab-flows-dev) without touching global state"
+depends = ["install"]
+shell = "bash -c"
+usage = '''
+flag "--port <port>" help="Local server port (default: 18787)" default="18787"
+flag "--session <name>" help="Isolated mux session name (default: difflab-flows-dev)" default="difflab-flows-dev"
+flag "--mux <backend>" help="Mux backend: herdr|tmux (default: herdr)" default="herdr"
+flag "--max-concurrency <n>" help="Runner concurrency limit (default: 2)" default="2"
+flag "--build" help="Force rebuilding apps/difflab-web before starting"
+flag "--no-runner" help="Start only the isolated server without starting the runner daemon"
+'''
+run = '''
+set -euo pipefail
+port="${usage_port:-18787}"
+session="${usage_session:-difflab-flows-dev}"
+mux="${usage_mux:-herdr}"
+concurrency="${usage_max_concurrency:-2}"
+url="http://127.0.0.1:${port}"
+entrypoint="$PWD/apps/difflab-web/build/server.js"
+
+if [[ "${usage_build:-false}" == "true" || ! -f "$entrypoint" ]]; then
+  mise run //apps/difflab-web:build
+fi
+
+export DIFFLAB_MODE="local"
+export DIFFLAB_WEB_ENTRYPOINT="$entrypoint"
+bun apps/difflab-cli/src/index.ts server up -d --port "$port" --no-open
+
+if [[ "${usage_no_runner:-false}" != "true" ]]; then
+  bun apps/difflab-cli/src/index.ts sandbox up -d \
+    --env local \
+    --url "$url" \
+    --session "$session" \
+    --mux "$mux" \
+    --max-concurrency "$concurrency" \
+    --name "Worktree Dev Runner ($mux)"
+fi
+
+echo ""
+echo "Isolated Difflab dev stack is up (global ~/.difflab and difflab-flows untouched):"
+echo "  Store:     $DIFFLAB_HOME"
+echo "  UI:        ${url}/local/sandboxes"
+echo "  Session:   $session ($mux)"
+echo "  Dispatch:  mise run dev:dispatch"
+echo "  Stop:      mise run dev:down"
+'''
+
+[tasks."dev:runner"]
+description = "Start the isolated runner daemon in the foreground against the dev server (or --compose for Docker Compose)"
+depends = ["install"]
+shell = "bash -c"
+usage = '''
+flag "--port <port>" help="Local dev server port (default: 18787)" default="18787"
+flag "--session <name>" help="Isolated mux session name (default: difflab-flows-dev)" default="difflab-flows-dev"
+flag "--mux <backend>" help="Mux backend: herdr|tmux (default: herdr)" default="herdr"
+flag "--max-concurrency <n>" help="Runner concurrency limit (default: 2)" default="2"
+flag "--compose" help="Connect to the local Docker Compose stack (port 4878) instead of local-only server"
+'''
+run = '''
+set -euo pipefail
+session="${usage_session:-difflab-flows-dev}"
+mux="${usage_mux:-herdr}"
+concurrency="${usage_max_concurrency:-2}"
+if [[ "${usage_compose:-false}" == "true" ]]; then
+  exec mise run //apps/difflab-cli:run -- compose sandbox up \
+    --env local \
+    --session "$session" \
+    --mux "$mux" \
+    --max-concurrency "$concurrency" \
+    --name "Compose Dev Runner ($mux)"
+fi
+url="http://127.0.0.1:${usage_port:-18787}"
+exec mise run //apps/difflab-cli:run -- sandbox up \
+  --env local \
+  --url "$url" \
+  --session "$session" \
+  --mux "$mux" \
+  --max-concurrency "$concurrency" \
+  --name "Worktree Dev Runner ($mux)"
+'''
+
+[tasks."dev:dispatch"]
+description = "Dispatch a test flow to the isolated local dev server (or --compose)"
+depends = ["install"]
+shell = "bash -c"
+usage = '''
+flag "--flow <name>" help="Flow name to dispatch (default: autoreview)" default="autoreview"
+flag "--workspace <key>" help="Workspace key (default: DIFFLAB)" default="DIFFLAB"
+flag "--port <port>" help="Local dev server port (default: 18787)" default="18787"
+flag "--command <cmd>" help="Shell command for smoke testing (default: sleep 3 && echo DIFFLAB_DEV_OK; omitted when --prompt is set)"
+flag "--prompt <text>" help="Real agent prompt instead of smoke shell command"
+flag "--compose" help="Dispatch to the local Docker Compose stack (port 4878)"
+'''
+run = '''
+set -euo pipefail
+flow="${usage_flow:-autoreview}"
+workspace="${usage_workspace:-DIFFLAB}"
+extra_args=()
+if [[ -n "${usage_prompt:-}" ]]; then
+  extra_args+=(-p "$usage_prompt")
+else
+  extra_args+=(--command "${usage_command:-sleep 3 && echo DIFFLAB_DEV_OK}")
+fi
+if [[ "${usage_compose:-false}" == "true" ]]; then
+  exec mise run //apps/difflab-cli:run -- compose flow go "$flow" --dispatch --workspace "$workspace" "${extra_args[@]}"
+fi
+url="http://127.0.0.1:${usage_port:-18787}"
+exec mise run //apps/difflab-cli:run -- flow go "$flow" --dispatch --workspace "$workspace" --url "$url" "${extra_args[@]}"
+'''
+
+[tasks."dev:status"]
+description = "Show isolated dev runner and store status"
+depends = ["install"]
+run = '''
+set -euo pipefail
+echo "Store: $DIFFLAB_HOME"
+if [ -f "$DIFFLAB_HOME/server.json" ]; then
+  echo "Server: $(cat "$DIFFLAB_HOME/server.json")"
+else
+  echo "Server: stopped"
+fi
+DIFFLAB_MODE=local bun apps/difflab-cli/src/index.ts sandbox status
+'''
+
+[tasks."dev:down"]
+description = "Stop the isolated dev runner daemon and local server without touching global processes or ~/.difflab"
+depends = ["install"]
+shell = "bash -c"
+usage = '''
+flag "--clean" help="Also close finished ok:/fail: tabs in the isolated mux session"
+flag "--reset" help="Also wipe .tmp/difflab-home after stopping"
+'''
+run = '''
+set -euo pipefail
+export DIFFLAB_MODE="local"
+down_args=()
+if [[ "${usage_clean:-false}" == "true" ]]; then
+  down_args+=(--clean)
+fi
+bun apps/difflab-cli/src/index.ts sandbox down "${down_args[@]}" || true
+bun apps/difflab-cli/src/index.ts server down || true
+if [[ "${usage_reset:-false}" == "true" ]]; then
+  mise run store:reset
+fi
+'''
 
 [tasks."store:import"]
 description = "Import a read-only snapshot of ~/.difflab into the isolated .tmp/difflab-home store without mutating ~/.difflab"
