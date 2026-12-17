@@ -52,23 +52,96 @@ description = "List all end-to-end spec files"
 run = "find e2e/web e2e/cli e2e/migrations -name '*.spec.ts' | sort"
 
 [tasks."dev:up"]
-description = "Start an isolated local Difflab server + runner daemon (.tmp/difflab-home, port 18787, session difflab-flows-dev) without touching global state"
+description = "Start an isolated Difflab server + runner daemon (.tmp/difflab-home, session difflab-flows-dev) locally or against Docker Compose (--docker)"
 depends = ["install"]
 shell = "bash -c"
 usage = '''
-flag "--port <port>" help="Local server port (default: 18787)" default="18787"
+flag "--docker" help="Start and connect to the Docker Compose cloud stack (apps/difflab-web/docker-compose.yml, port 4878)"
+flag "--remote-runner" help="With --docker, also mint a runner token and start the Compose remote-runner container"
+flag "--port <port>" help="Server port (default: 18787 local, 4878 for --docker)"
 flag "--session <name>" help="Isolated mux session name (default: difflab-flows-dev)" default="difflab-flows-dev"
 flag "--mux <backend>" help="Mux backend: herdr|tmux (default: herdr)" default="herdr"
 flag "--max-concurrency <n>" help="Runner concurrency limit (default: 2)" default="2"
-flag "--build" help="Force rebuilding apps/difflab-web before starting"
-flag "--no-runner" help="Start only the isolated server without starting the runner daemon"
+flag "--org <slug>" help="With --docker, target organization slug (default: difflab-dev)" default="difflab-dev"
+flag "--build" help="Force rebuilding apps/difflab-web (or Docker image with --docker) before starting"
+flag "--no-runner" help="Start only the server/Compose stack without starting the local runner daemon"
 '''
 run = '''
 set -euo pipefail
-port="${usage_port:-18787}"
 session="${usage_session:-difflab-flows-dev}"
 mux="${usage_mux:-herdr}"
 concurrency="${usage_max_concurrency:-2}"
+
+if [[ "${usage_docker:-false}" == "true" ]]; then
+  compose_file="$PWD/apps/difflab-web/docker-compose.yml"
+  port="${usage_port:-${DIFFLAB_WEB_PORT:-4878}}"
+  org_slug="${usage_org:-difflab-dev}"
+  url="http://127.0.0.1:${port}"
+  export DIFFLAB_WEB_PORT="$port"
+
+  compose_up_args=(up -d)
+  if [[ "${usage_build:-false}" == "true" ]] || ! docker image inspect difflab-web:local >/dev/null 2>&1; then
+    compose_up_args+=(--build)
+  fi
+  docker compose -f "$compose_file" "${compose_up_args[@]}"
+
+  echo "Waiting for Docker Compose Difflab server at ${url}/api/health..."
+  ready=false
+  for _ in $(seq 1 60); do
+    if curl -fsS "${url}/api/health" >/dev/null 2>&1; then
+      ready=true
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$ready" != "true" ]]; then
+    echo "Timed out waiting for ${url}/api/health" >&2
+    exit 1
+  fi
+
+  identity_json="$(bun apps/difflab-web/scripts/seed-dev-store.ts --docker --bootstrap-identity-json --org "$org_slug")"
+  export DIFFLAB_USER_ID="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.userId)')"
+  export DIFFLAB_ORG="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgSlug)')"
+  export DIFFLAB_MODE="cloud"
+  export DIFFLAB_API_URL="$url"
+  export DIFFLAB_API_TOKEN="${DIFFLAB_API_TOKEN:-difflab-self-hosted-dev-token}"
+
+  if [[ "${usage_remote_runner:-false}" == "true" ]]; then
+    token_json="$(curl -fsS -X POST "${url}/api/sandboxes/runners/token" \
+      -H "content-type: application/json" \
+      -H "authorization: Bearer ${DIFFLAB_API_TOKEN}" \
+      -H "x-difflab-user: ${DIFFLAB_USER_ID}" \
+      -H "x-difflab-org: ${DIFFLAB_ORG}" \
+      -d "{\"sandboxId\":\"compose-remote-runner\",\"orgSlug\":\"${DIFFLAB_ORG}\"}")"
+    export DIFFLAB_RUNNER_TOKEN="$(printf '%s' "$token_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.token)')"
+    docker compose -f "$compose_file" --profile remote-runner up -d remote-runner
+  fi
+
+  if [[ "${usage_no_runner:-false}" != "true" ]]; then
+    bun apps/difflab-cli/src/index.ts sandbox up -d \
+      --env local \
+      --url "$url" \
+      --org "$DIFFLAB_ORG" \
+      --token "$DIFFLAB_API_TOKEN" \
+      --session "$session" \
+      --mux "$mux" \
+      --max-concurrency "$concurrency" \
+      --name "Compose Dev Runner ($mux)"
+  fi
+
+  echo ""
+  echo "Docker Compose Difflab dev stack is up (global ~/.difflab and difflab-flows untouched):"
+  echo "  Store:     $DIFFLAB_HOME"
+  echo "  UI:        ${url}/${DIFFLAB_ORG}/sandboxes"
+  echo "  Dex login: alice@example.com / password"
+  echo "  Session:   $session ($mux)"
+  echo "  Seed E2E:  mise run store:seed --docker"
+  echo "  Dispatch:  mise run dev:dispatch --docker"
+  echo "  Stop:      mise run dev:down --docker"
+  exit 0
+fi
+
+port="${usage_port:-18787}"
 url="http://127.0.0.1:${port}"
 entrypoint="$PWD/apps/difflab-web/build/server.js"
 
@@ -95,36 +168,92 @@ echo "Isolated Difflab dev stack is up (global ~/.difflab and difflab-flows unto
 echo "  Store:     $DIFFLAB_HOME"
 echo "  UI:        ${url}/local/sandboxes"
 echo "  Session:   $session ($mux)"
+echo "  Seed E2E:  mise run store:seed"
 echo "  Dispatch:  mise run dev:dispatch"
 echo "  Stop:      mise run dev:down"
 '''
 
-[tasks."dev:runner"]
-description = "Start the isolated runner daemon in the foreground against the dev server (or --compose for Docker Compose)"
+[tasks."store:seed"]
+description = "Seed a live E2E workspace linked to difflab-io/difflab-e2e, isolated runner config, bundled flows, and GitHub webhook rules (local or --docker)"
 depends = ["install"]
 shell = "bash -c"
 usage = '''
-flag "--port <port>" help="Local dev server port (default: 18787)" default="18787"
+flag "--docker" help="Seed against the Docker Compose cloud stack (port 4878)"
+flag "--port <port>" help="Server port override (default: 18787 local, 4878 for --docker)"
+flag "--workspace <key>" help="Workspace key to seed (default: E2E)" default="E2E"
+flag "--repo <url>" help="Git repository URL to clone and link (default: https://github.com/difflab-io/difflab-e2e)" default="https://github.com/difflab-io/difflab-e2e"
+flag "--projects-dir <dir>" help="Isolated checkout root (default: .tmp/projects)"
+flag "--session <name>" help="Isolated mux session name (default: difflab-flows-dev)" default="difflab-flows-dev"
+flag "--mux <backend>" help="Mux backend: herdr|tmux (default: herdr)" default="herdr"
+flag "--agent <kind>" help="Preferred coding harness (default: agy)" default="agy"
+flag "--org <slug>" help="With --docker, organization slug (default: difflab-dev)" default="difflab-dev"
+flag "--skip-clone" help="Skip git clone if running offline"
+'''
+run = '''
+set -euo pipefail
+args=(
+  --workspace "${usage_workspace:-E2E}"
+  --repo "${usage_repo:-https://github.com/difflab-io/difflab-e2e}"
+  --session "${usage_session:-difflab-flows-dev}"
+  --mux "${usage_mux:-herdr}"
+  --agent "${usage_agent:-agy}"
+  --org "${usage_org:-difflab-dev}"
+)
+if [[ "${usage_docker:-false}" == "true" ]]; then
+  args+=(--docker)
+fi
+if [[ -n "${usage_port:-}" ]]; then
+  args+=(--port "$usage_port")
+fi
+if [[ -n "${usage_projects_dir:-}" ]]; then
+  args+=(--projects-dir "$usage_projects_dir")
+fi
+if [[ "${usage_skip_clone:-false}" == "true" ]]; then
+  args+=(--skip-clone)
+fi
+exec bun apps/difflab-web/scripts/seed-dev-store.ts "${args[@]}"
+'''
+
+[tasks."dev:runner"]
+description = "Start the isolated runner daemon in the foreground against the dev server (or --docker for Docker Compose)"
+depends = ["install"]
+shell = "bash -c"
+usage = '''
+flag "--docker" help="Connect to the local Docker Compose stack (port 4878)"
+flag "--compose" help="Alias for --docker"
+flag "--port <port>" help="Server port (default: 18787 local, 4878 for --docker)"
 flag "--session <name>" help="Isolated mux session name (default: difflab-flows-dev)" default="difflab-flows-dev"
 flag "--mux <backend>" help="Mux backend: herdr|tmux (default: herdr)" default="herdr"
 flag "--max-concurrency <n>" help="Runner concurrency limit (default: 2)" default="2"
-flag "--compose" help="Connect to the local Docker Compose stack (port 4878) instead of local-only server"
+flag "--org <slug>" help="With --docker, organization slug (default: difflab-dev)" default="difflab-dev"
 '''
 run = '''
 set -euo pipefail
 session="${usage_session:-difflab-flows-dev}"
 mux="${usage_mux:-herdr}"
 concurrency="${usage_max_concurrency:-2}"
-if [[ "${usage_compose:-false}" == "true" ]]; then
-  exec mise run //apps/difflab-cli:run -- compose sandbox up \
+if [[ "${usage_docker:-false}" == "true" || "${usage_compose:-false}" == "true" ]]; then
+  port="${usage_port:-${DIFFLAB_WEB_PORT:-4878}}"
+  url="http://127.0.0.1:${port}"
+  identity_json="$(bun apps/difflab-web/scripts/seed-dev-store.ts --docker --bootstrap-identity-json --org "${usage_org:-difflab-dev}")"
+  export DIFFLAB_USER_ID="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.userId)')"
+  export DIFFLAB_ORG="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgSlug)')"
+  export DIFFLAB_MODE="cloud"
+  export DIFFLAB_API_URL="$url"
+  export DIFFLAB_API_TOKEN="${DIFFLAB_API_TOKEN:-difflab-self-hosted-dev-token}"
+  exec bun apps/difflab-cli/src/index.ts sandbox up \
     --env local \
+    --url "$url" \
+    --org "$DIFFLAB_ORG" \
+    --token "$DIFFLAB_API_TOKEN" \
     --session "$session" \
     --mux "$mux" \
     --max-concurrency "$concurrency" \
     --name "Compose Dev Runner ($mux)"
 fi
 url="http://127.0.0.1:${usage_port:-18787}"
-exec mise run //apps/difflab-cli:run -- sandbox up \
+export DIFFLAB_MODE="local"
+exec bun apps/difflab-cli/src/index.ts sandbox up \
   --env local \
   --url "$url" \
   --session "$session" \
@@ -134,55 +263,92 @@ exec mise run //apps/difflab-cli:run -- sandbox up \
 '''
 
 [tasks."dev:dispatch"]
-description = "Dispatch a test flow to the isolated local dev server (or --compose)"
+description = "Dispatch a flow to the isolated local dev server (or --docker for Docker Compose) and record it in the UI + mux session"
 depends = ["install"]
 shell = "bash -c"
 usage = '''
+flag "--docker" help="Dispatch to the local Docker Compose stack (port 4878)"
+flag "--compose" help="Alias for --docker"
 flag "--flow <name>" help="Flow name to dispatch (default: autoreview)" default="autoreview"
-flag "--workspace <key>" help="Workspace key (default: DIFFLAB)" default="DIFFLAB"
-flag "--port <port>" help="Local dev server port (default: 18787)" default="18787"
-flag "--command <cmd>" help="Shell command for smoke testing (default: sleep 3 && echo DIFFLAB_DEV_OK; omitted when --prompt is set)"
+flag "--workspace <key>" help="Workspace key (defaults to E2E when seeded, else DIFFLAB)"
+flag "--port <port>" help="Server port (default: 18787 local, 4878 for --docker)"
+flag "--command <cmd>" help="Shell command for smoke testing (omitted when --prompt is set)"
 flag "--prompt <text>" help="Real agent prompt instead of smoke shell command"
-flag "--compose" help="Dispatch to the local Docker Compose stack (port 4878)"
+flag "--org <slug>" help="With --docker, organization slug (default: difflab-dev)" default="difflab-dev"
 '''
 run = '''
 set -euo pipefail
 flow="${usage_flow:-autoreview}"
-workspace="${usage_workspace:-DIFFLAB}"
+workspace="${usage_workspace:-}"
+if [[ -z "$workspace" ]]; then
+  if [[ -f "$DIFFLAB_HOME/config.yaml" ]] && grep -qE '^[[:space:]]*E2E:' "$DIFFLAB_HOME/config.yaml"; then
+    workspace="E2E"
+  else
+    workspace="DIFFLAB"
+  fi
+fi
+
 extra_args=()
 if [[ -n "${usage_prompt:-}" ]]; then
   extra_args+=(-p "$usage_prompt")
 else
-  extra_args+=(--command "${usage_command:-sleep 3 && echo DIFFLAB_DEV_OK}")
+  default_cmd="echo Running ${flow} in \"\$PWD\" on \"\$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo detached)\" && ls -ld .difflab && sleep 2 && echo DIFFLAB_DEV_OK"
+  extra_args+=(--command "${usage_command:-$default_cmd}")
 fi
-if [[ "${usage_compose:-false}" == "true" ]]; then
-  exec mise run //apps/difflab-cli:run -- compose flow go "$flow" --dispatch --workspace "$workspace" "${extra_args[@]}"
+
+if [[ "${usage_docker:-false}" == "true" || "${usage_compose:-false}" == "true" ]]; then
+  port="${usage_port:-${DIFFLAB_WEB_PORT:-4878}}"
+  url="http://127.0.0.1:${port}"
+  identity_json="$(bun apps/difflab-web/scripts/seed-dev-store.ts --docker --bootstrap-identity-json --org "${usage_org:-difflab-dev}")"
+  export DIFFLAB_USER_ID="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.userId)')"
+  export DIFFLAB_ORG="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgSlug)')"
+  export DIFFLAB_MODE="cloud"
+  export DIFFLAB_API_URL="$url"
+  export DIFFLAB_API_TOKEN="${DIFFLAB_API_TOKEN:-difflab-self-hosted-dev-token}"
+  bun apps/difflab-cli/src/index.ts flow go "$flow" --dispatch --workspace "$workspace" --url "$url" --org "$DIFFLAB_ORG" --token "$DIFFLAB_API_TOKEN" "${extra_args[@]}"
+  echo "  Flows UI:  ${url}/${DIFFLAB_ORG}/${workspace}/flows"
+  echo "  Sandboxes: ${url}/${DIFFLAB_ORG}/sandboxes"
+  exit 0
 fi
-url="http://127.0.0.1:${usage_port:-18787}"
-exec mise run //apps/difflab-cli:run -- flow go "$flow" --dispatch --workspace "$workspace" --url "$url" "${extra_args[@]}"
+
+port="${usage_port:-18787}"
+url="http://127.0.0.1:${port}"
+export DIFFLAB_MODE="local"
+bun apps/difflab-cli/src/index.ts flow go "$flow" --dispatch --workspace "$workspace" --url "$url" "${extra_args[@]}"
+echo "  Flows UI:  ${url}/local/${workspace}/flows"
+echo "  Sandboxes: ${url}/local/sandboxes"
 '''
 
 [tasks."dev:status"]
-description = "Show isolated dev runner and store status"
+description = "Show isolated dev runner, server (or --docker Compose), and store status"
 depends = ["install"]
+shell = "bash -c"
+usage = '''
+flag "--docker" help="Include Docker Compose container status"
+'''
 run = '''
 set -euo pipefail
 echo "Store: $DIFFLAB_HOME"
-if [ -f "$DIFFLAB_HOME/server.json" ]; then
-  echo "Server: $(cat "$DIFFLAB_HOME/server.json")"
+if [[ "${usage_docker:-false}" == "true" ]]; then
+  docker compose -f "$PWD/apps/difflab-web/docker-compose.yml" --profile remote-runner ps
 else
-  echo "Server: stopped"
+  if [[ -f "$DIFFLAB_HOME/server.json" ]]; then
+    echo "Server: $(cat "$DIFFLAB_HOME/server.json")"
+  else
+    echo "Server: stopped"
+  fi
 fi
 DIFFLAB_MODE=local bun apps/difflab-cli/src/index.ts sandbox status
 '''
 
 [tasks."dev:down"]
-description = "Stop the isolated dev runner daemon and local server without touching global processes or ~/.difflab"
+description = "Stop the isolated dev runner daemon and local server (or --docker Compose stack) without touching global processes or ~/.difflab"
 depends = ["install"]
 shell = "bash -c"
 usage = '''
+flag "--docker" help="Tear down the Docker Compose stack instead of the local isolated server"
 flag "--clean" help="Also close finished ok:/fail: tabs in the isolated mux session"
-flag "--reset" help="Also wipe .tmp/difflab-home after stopping"
+flag "--reset" help="Also wipe .tmp/difflab-home (and Compose volumes with --docker) after stopping"
 '''
 run = '''
 set -euo pipefail
@@ -192,7 +358,17 @@ if [[ "${usage_clean:-false}" == "true" ]]; then
   down_args+=(--clean)
 fi
 bun apps/difflab-cli/src/index.ts sandbox down "${down_args[@]}" || true
-bun apps/difflab-cli/src/index.ts server down || true
+
+if [[ "${usage_docker:-false}" == "true" ]]; then
+  compose_down_args=(--profile remote-runner down)
+  if [[ "${usage_reset:-false}" == "true" ]]; then
+    compose_down_args+=(-v)
+  fi
+  docker compose -f "$PWD/apps/difflab-web/docker-compose.yml" "${compose_down_args[@]}" || true
+else
+  bun apps/difflab-cli/src/index.ts server down || true
+fi
+
 if [[ "${usage_reset:-false}" == "true" ]]; then
   mise run store:reset
 fi
