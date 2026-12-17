@@ -220,10 +220,15 @@ export class SandboxService {
     readonly closedWindows: string[]
   }> {
     const paths = resolveDifflabPaths(this.home, this.env)
+    const pidState = await readRunnerPidState(paths.root)
     const result = await stopDetachedRunner(paths.root)
     let closedWindows: string[] = []
     if (options.clean) {
-      const cleaned = await this.clean({ removeWorktrees: false })
+      const cleaned = await this.clean({
+        removeWorktrees: false,
+        muxBackend: pidState?.muxBackend,
+        session: pidState?.muxSession,
+      })
       closedWindows = cleaned.closedWindows
     }
     return { ...result, closedWindows }
@@ -275,16 +280,23 @@ export class SandboxService {
   }
 
   /** Close finished `ok:` / `fail:` mux tabs and optionally remove their Git worktrees. */
-  async clean(options: { readonly removeWorktrees?: boolean } = {}): Promise<{
+  async clean(
+    options: {
+      readonly removeWorktrees?: boolean
+      readonly muxBackend?: MuxBackend
+      readonly session?: string
+    } = {},
+  ): Promise<{
     readonly closedWindows: string[]
   }> {
     const paths = resolveDifflabPaths(this.home, this.env)
+    const pidState = await readRunnerPidState(paths.root)
     const userConfig = await readUserConfig(paths.root, { env: this.env }).catch(() =>
       defaultUserConfig(),
     )
     return await cleanFinishedRunnerWindows({
-      muxBackend: userConfig.runner.mux,
-      session: userConfig.runner.session,
+      muxBackend: options.muxBackend ?? pidState?.muxBackend ?? userConfig.runner.mux,
+      session: options.session ?? pidState?.muxSession ?? userConfig.runner.session,
       homeRoot: paths.root,
       removeWorktrees: options.removeWorktrees,
     })
