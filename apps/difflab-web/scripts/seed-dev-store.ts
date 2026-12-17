@@ -101,6 +101,7 @@ export async function runSeedDevStore(argv: readonly string[]): Promise<void> {
     auth.headers,
     options.workspaceKey,
     canonicalRepoUrl,
+    auth.orgSlug,
   )
 
   printSeedSummary({
@@ -234,7 +235,7 @@ async function buildDockerAuthContext(orgSlugInput: string): Promise<TargetAuthC
     headers: {
       authorization: `Bearer ${token}`,
       'x-difflab-user': identity.userId,
-      'x-difflab-org': identity.orgSlug,
+      'x-difflab-org': identity.orgId,
     },
     ownerSegment: identity.orgSlug,
     userId: identity.userId,
@@ -398,15 +399,21 @@ async function ensureSeededGithubWebhook(
   headers: Record<string, string>,
   workspaceKey: string,
   canonicalRepoUrl: string,
+  orgSlug?: string,
 ): Promise<{
   readonly integrationId: string
   readonly webhookUrl: string
   readonly signingSecret?: string
   readonly verified: boolean
 }> {
-  const listRes = await fetch(`${apiUrl}/api/webhooks/integrations`, { headers })
+  const listUrl = orgSlug
+    ? `${apiUrl}/api/webhooks/integrations?orgSlug=${encodeURIComponent(orgSlug)}`
+    : `${apiUrl}/api/webhooks/integrations`
+  const listRes = await fetch(listUrl, { headers })
   if (!listRes.ok) {
-    throw new Error(`Failed to list webhook integrations (HTTP ${listRes.status})`)
+    throw new Error(
+      `Failed to list webhook integrations (HTTP ${listRes.status}): ${await listRes.text()}`,
+    )
   }
   const listed = (await listRes.json()) as { integrations: WebhookIntegrationEntry[] }
   const githubEntry = listed.integrations.find((item) => item.integration.provider === 'github')
@@ -419,6 +426,7 @@ async function ensureSeededGithubWebhook(
       method: 'POST',
       headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify({
+        ...(orgSlug ? { orgSlug } : {}),
         provider: 'github',
         mode: 'manual_webhook',
         externalAccountId: deriveOwnerRepo(canonicalRepoUrl),

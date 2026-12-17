@@ -373,6 +373,7 @@ export class SandboxService {
 
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     if (token) headers.authorization = `Bearer ${token}`
+    if (orgSlug) headers['x-difflab-org'] = orgSlug
     if (this.env.DIFFLAB_USER_ID?.trim()) {
       headers['x-difflab-user'] = this.env.DIFFLAB_USER_ID.trim()
     }

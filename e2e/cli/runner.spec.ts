@@ -1600,7 +1600,6 @@ describeHosted('given Mode 3: hosted difflab-io deployment', () => {
 
   afterAll(async () => {
     await localDaemon?.stop()
-    killTmuxSession(localTmuxSession)
     await ctx?.cleanup()
   })
 

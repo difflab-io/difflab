@@ -48,7 +48,7 @@ services:
   s3-init:
     image: difflab-web:local
     pull_policy: never
-    working_dir: /app/apps/difflab-web
+    working_dir: /app/libs/difflab-storage
     network_mode: service:rustfs
     depends_on:
       rustfs:
