@@ -28,6 +28,13 @@ type HerdrWorkspaceRecord = {
   path?: string
   root?: string
   active?: boolean
+  focused?: boolean
+  worktree?: {
+    checkout_path?: string
+    repo_root?: string
+    repo_name?: string
+    is_linked_worktree?: boolean
+  }
 }
 
 // API -------------------------------------------------------------------------
@@ -42,13 +49,41 @@ export class HerdrMuxAdapter implements MuxAdapter {
     this.fallbackToShell = options.fallbackToShell ?? true
   }
 
-  /** Ensure the dedicated `herdr` session exists and is started. */
+  /** Ensure the dedicated `herdr` named session server is running and accepting socket commands. */
   async ensureSession(session: string, cwd: string): Promise<void> {
     const safe = normalizeMuxSession(session)
     try {
-      await this.runCommand('herdr', ['session', 'start', '--name', safe, '--cwd', cwd])
+      await this.runCommand('herdr', ['--session', safe, 'workspace', 'list'])
+      return
     } catch {
-      // Session may already be running or managed by an existing herdrcore daemon.
+      // Named session server is not running yet; launch it headless below.
+    }
+
+    if (this.runCommand !== defaultMuxCommandRunner) {
+      try {
+        await this.runCommand('herdr', ['--session', safe, 'server'])
+      } catch {
+        // Injected mock may not handle server startup.
+      }
+      return
+    }
+
+    const child = spawn('herdr', ['--session', safe, 'server'], {
+      cwd,
+      detached: true,
+      stdio: 'ignore',
+    })
+    child.unref()
+
+    const deadline = Date.now() + 4_000
+    while (Date.now() < deadline) {
+      await sleep(150)
+      try {
+        await this.runCommand('herdr', ['--session', safe, 'workspace', 'list'])
+        return
+      } catch {
+        // Wait for session socket readiness.
+      }
     }
   }
 
@@ -109,19 +144,47 @@ export class HerdrMuxAdapter implements MuxAdapter {
             '--label',
             label,
             '--no-focus',
+            '--trust-repository',
           ]
-          const { stdout } = await this.runCommand('herdr', wtArgs)
-          const parsed = parseHerdrCreateResult(stdout)
-          targetId = parsed.workspaceId || label
-          worktreeCwd = parsed.cwd || worktreeCwd
-          paneId = parsed.paneId
+          let parsed: { workspaceId: string; paneId: string | null; cwd: string | null } | null =
+            null
+          try {
+            const { stdout } = await this.runCommand('herdr', wtArgs)
+            const candidate = parseHerdrCreateResult(stdout)
+            if (candidate.workspaceId) {
+              parsed = candidate
+            }
+          } catch {
+            // Fall back to a plain Herdr workspace tab below if worktree creation fails.
+          }
+          if (parsed) {
+            targetId = parsed.workspaceId
+            worktreeCwd = parsed.cwd || worktreeCwd
+            paneId = parsed.paneId
+          } else {
+            const { stdout } = await this.runCommand('herdr', [
+              '--session',
+              safeSession,
+              'workspace',
+              'create',
+              '--label',
+              label,
+              '--cwd',
+              input.cwd,
+              '--no-focus',
+            ])
+            const wsParsed = parseHerdrCreateResult(stdout)
+            targetId = wsParsed.workspaceId || label
+            worktreeCwd = wsParsed.cwd || input.cwd
+            paneId = wsParsed.paneId
+          }
         } else {
           const { stdout } = await this.runCommand('herdr', [
             '--session',
             safeSession,
             'workspace',
             'create',
-            '--name',
+            '--label',
             label,
             '--cwd',
             input.cwd,
@@ -138,7 +201,7 @@ export class HerdrMuxAdapter implements MuxAdapter {
           safeSession,
           'workspace',
           'create',
-          '--name',
+          '--label',
           label,
           '--cwd',
           input.cwd,
@@ -247,7 +310,15 @@ export class HerdrMuxAdapter implements MuxAdapter {
   async removeWorktree(session: string, targetId: string): Promise<void> {
     if (targetId.startsWith('shell:')) return
     const safeSession = normalizeMuxSession(session)
-    await this.runCommand('herdr', ['--session', safeSession, 'worktree', 'remove', targetId])
+    await this.runCommand('herdr', [
+      '--session',
+      safeSession,
+      'worktree',
+      'remove',
+      '--workspace',
+      targetId,
+      '--trust-repository',
+    ])
   }
 
   /** Build the interactive attach command (`herdr session attach <session>`). */
@@ -261,7 +332,7 @@ export class HerdrMuxAdapter implements MuxAdapter {
     const scriptPath = `/tmp/difflab-${safe}.sh`
     const encoded = Buffer.from(command, 'utf8').toString('base64')
     const cwdExpr = cwd === '$HOME' ? '"$HOME"' : shellQuote(cwd)
-    return `printf '%s' ${shellQuote(encoded)} | base64 -d > ${scriptPath} && chmod 700 ${scriptPath} && cd ${cwdExpr} && (command -v herdr >/dev/null 2>&1 && herdr session start --name ${safe} --cwd ${cwdExpr} >/dev/null 2>&1 || true) && nohup bash -l ${scriptPath} >/tmp/${safe}.log 2>&1 &`
+    return `printf '%s' ${shellQuote(encoded)} | base64 -d > ${scriptPath} && chmod 700 ${scriptPath} && cd ${cwdExpr} && (command -v herdr >/dev/null 2>&1 && (herdr --session ${safe} workspace list >/dev/null 2>&1 || nohup herdr --session ${safe} server >/tmp/${safe}-herdr.log 2>&1 &) || true) && nohup bash -l ${scriptPath} >/tmp/${safe}.log 2>&1 &`
   }
 
   private async ensureParentProjectWorkspace(
@@ -278,12 +349,15 @@ export class HerdrMuxAdapter implements MuxAdapter {
       ])
       const existing = parseHerdrWorkspaces(stdout).find(
         (ws) =>
+          ws.worktree?.checkout_path === repoRoot ||
+          ws.worktree?.repo_root === repoRoot ||
           ws.cwd === repoRoot ||
           ws.path === repoRoot ||
           ws.root === repoRoot ||
+          ws.label === repoName ||
           ws.name === repoName,
       )
-      const existingId = existing?.id ?? existing?.workspace_id
+      const existingId = existing?.workspace_id ?? existing?.id
       if (existingId) return existingId
     } catch {
       // Workspace list may fail on a brand new session; proceed to create.
@@ -294,7 +368,7 @@ export class HerdrMuxAdapter implements MuxAdapter {
       safeSession,
       'workspace',
       'create',
-      '--name',
+      '--label',
       repoName,
       '--cwd',
       repoRoot,
@@ -331,7 +405,15 @@ function parseHerdrCreateResult(stdout: string): {
         pane_id?: string
         cwd?: string
         path?: string
-        workspace?: { id?: string; cwd?: string; path?: string }
+        worktree?: { checkout_path?: string }
+        pane?: { pane_id?: string; id?: string }
+        workspace?: {
+          id?: string
+          workspace_id?: string
+          cwd?: string
+          path?: string
+          worktree?: { checkout_path?: string }
+        }
       }
       id?: string
       workspace_id?: string
@@ -341,10 +423,19 @@ function parseHerdrCreateResult(stdout: string): {
     }
     const r = parsed.result ?? parsed
     const ws = 'workspace' in r ? r.workspace : undefined
+    const pane = 'pane' in r ? r.pane : undefined
+    const wt = 'worktree' in r ? r.worktree : undefined
     return {
-      workspaceId: r.workspace_id ?? r.id ?? ws?.id ?? '',
-      paneId: r.pane_id ?? null,
-      cwd: r.cwd ?? r.path ?? ws?.cwd ?? ws?.path ?? null,
+      workspaceId: r.workspace_id ?? ws?.workspace_id ?? r.id ?? ws?.id ?? '',
+      paneId: r.pane_id ?? pane?.pane_id ?? pane?.id ?? null,
+      cwd:
+        wt?.checkout_path ??
+        ws?.worktree?.checkout_path ??
+        r.cwd ??
+        r.path ??
+        ws?.cwd ??
+        ws?.path ??
+        null,
     }
   } catch {
     return { workspaceId: '', paneId: null, cwd: null }
@@ -384,4 +475,8 @@ async function spawnDetachedShell(
     stdio: 'ignore',
   })
   child.unref()
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 }

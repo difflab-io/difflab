@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, hostname } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import {
   defaultUserConfig,
   readUserConfig,
@@ -1110,10 +1110,11 @@ export class SandboxRunnerDaemon {
     if (mapped) {
       const resolved = expandTilde(mapped)
       if (existsSync(resolved)) {
+        const repoRoot = resolvePrimaryRepoRoot(resolved)
         return {
           cwd: resolved,
-          repoRoot: existsSync(join(resolved, '.git')) ? resolved : undefined,
-          repoName: basename(resolved),
+          repoRoot,
+          repoName: basename(repoRoot ?? resolved),
         }
       }
     }
@@ -1122,7 +1123,8 @@ export class SandboxRunnerDaemon {
       const repoName = deriveRepoNameFromUrl(job.repoUrl)
       const targetDir = join(this.projectsDir, repoName)
       if (existsSync(join(targetDir, '.git'))) {
-        return { cwd: targetDir, repoRoot: targetDir, repoName }
+        const repoRoot = resolvePrimaryRepoRoot(targetDir) ?? targetDir
+        return { cwd: targetDir, repoRoot, repoName: basename(repoRoot) }
       }
       if (!existsSync(targetDir)) {
         await mkdir(this.projectsDir, { recursive: true })
@@ -1134,10 +1136,11 @@ export class SandboxRunnerDaemon {
     }
 
     const fallbackCwd = resolve(this.options.cwd ?? process.cwd())
+    const repoRoot = resolvePrimaryRepoRoot(fallbackCwd)
     return {
       cwd: fallbackCwd,
-      repoRoot: existsSync(join(fallbackCwd, '.git')) ? fallbackCwd : undefined,
-      repoName: basename(fallbackCwd),
+      repoRoot,
+      repoName: basename(repoRoot ?? fallbackCwd),
     }
   }
 
@@ -1361,6 +1364,32 @@ function expandTilde(pathStr: string): string {
   if (pathStr === '~') return homedir()
   if (pathStr.startsWith('~/')) return join(homedir(), pathStr.slice(2))
   return resolve(pathStr)
+}
+
+function resolvePrimaryRepoRoot(dir: string): string | undefined {
+  const dotGit = join(dir, '.git')
+  if (!existsSync(dotGit)) return undefined
+  try {
+    const info = statSync(dotGit)
+    if (info.isDirectory()) return dir
+    if (info.isFile()) {
+      const content = readFileSync(dotGit, 'utf8')
+      const match = /^gitdir:\s*(.+)$/m.exec(content)
+      if (match?.[1]) {
+        const gitDir = resolve(dir, match[1].trim())
+        const worktreesIdx = gitDir.lastIndexOf('/.git/worktrees/')
+        if (worktreesIdx > 0) {
+          return gitDir.slice(0, worktreesIdx)
+        }
+        if (basename(gitDir) === '.git') {
+          return dirname(gitDir)
+        }
+      }
+    }
+  } catch {
+    // Fall back to dir if .git inspection fails.
+  }
+  return dir
 }
 
 function deriveRepoNameFromUrl(repoUrl: string): string {
