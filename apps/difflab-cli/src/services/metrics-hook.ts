@@ -1,92 +1,103 @@
+import {
+  extractRawHarnessUsage,
+  normalizeHarnessId,
+  parseRawHarnessUsagePayload,
+  SUPPORTED_HARNESSES,
+  type HarnessId,
+  type HarnessUsageData,
+} from 'diffagent-agent-gateway'
 import { loadDifflabConfig, resolveDifflabPaths } from 'difflab-config'
-import { DifflabDb, ModelPricingCatalogModel, type ModelPricingCatalogEntry } from 'difflab-db'
+import {
+  DifflabDb,
+  FlowRunModelUsageModel,
+  ModelPricingCatalogModel,
+  type FlowRunModelUsageInput,
+  type ModelPricingCatalogEntry,
+} from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
 
 // Constants -------------------------------------------------------------------
-/** Microdollars per US dollar (`$1.00 = 1,000,000` micros); integer storage avoids floating-point drift on sub-cent LLM token costs. */
-const USD_MICROS_PER_DOLLAR = 1_000_000
-
-/** Harnesses supported by `difflab metrics hook --harness <name>`. */
-export const SUPPORTED_HARNESSES = ['agy', 'claude', 'codex', 'opencode', 'pi', 'cursor'] as const
+export { SUPPORTED_HARNESSES }
 
 // Types -----------------------------------------------------------------------
-/** Supported coding-agent harness identifier. */
-export type SupportedHarness = (typeof SUPPORTED_HARNESSES)[number]
+/** Supported canonical coding-agent harness identifier. */
+export type SupportedHarness = HarnessId
 
-/** Extracted token and USD spend fields from a harness hook payload. */
+/** Extracted aggregate and per-model token and USD spend fields from a harness hook payload. */
 export type ParsedHarnessUsage = {
   tokensInput: number | null
   tokensOutput: number | null
   tokensCached: number | null
   costUsdMicros: number | null
+  modelUsage: FlowRunModelUsageInput[]
+}
+
+/** Options for extracting usage metadata from a harness hook stdin payload and optional transcript. */
+export type ExtractHarnessUsageOptions = {
+  raw: string
+  harness: SupportedHarness
+  catalogEntries?: readonly ModelPricingCatalogEntry[]
+}
+
+/** Options for running the fail-open `difflab metrics hook` handler. */
+export type RunMetricsHookOptions = {
+  harness: SupportedHarness | string
+  flowRunId?: string
+  home?: string
+  stdinText?: string
+}
+
+type ModelBucket = {
+  harness: SupportedHarness | null
+  model: string
+  tokensInput: number
+  tokensOutput: number
+  tokensCached: number
+  costUsdMicros: number
+  calls: number
 }
 
 // API -------------------------------------------------------------------------
-/** Parse usage metadata from a harness JSON hook payload (tolerant of common provider shapes). */
+export { normalizeHarnessId }
+
+/** Parse usage metadata from a harness JSON hook payload and apply Difflab pricing estimates. */
 export function parseHarnessUsagePayload(
   raw: string,
   catalogEntries?: readonly ModelPricingCatalogEntry[],
+  harness?: SupportedHarness,
 ): ParsedHarnessUsage | null {
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  try {
-    const parsed = JSON.parse(trimmed) as Record<string, unknown>
-    const usage = (parsed.usage as Record<string, unknown> | undefined) ?? parsed
+  const parsed = parseRawHarnessUsagePayload(raw, harness)
+  if (!parsed) return null
+  return toDifflabFlowUsage(parsed, catalogEntries)
+}
 
-    const tokensInput = readNonNegativeInt(
-      usage.tokensInput ?? usage.input_tokens ?? usage.prompt_tokens,
-    )
-    const tokensOutput = readNonNegativeInt(
-      usage.tokensOutput ?? usage.output_tokens ?? usage.completion_tokens,
-    )
-    const tokensCached = readNonNegativeInt(
-      usage.tokensCached ?? usage.cache_read_input_tokens ?? usage.cached_tokens,
-    )
-    const model =
-      typeof usage.model === 'string'
-        ? usage.model
-        : typeof parsed.model === 'string'
-          ? parsed.model
-          : null
-    const explicitCostUsdMicros =
-      readNonNegativeInt(usage.costUsdMicros ?? usage.cost_usd_micros) ??
-      readUsdToMicros(usage.costUsd ?? usage.cost_usd ?? parsed.total_cost_usd)
-    const costUsdMicros =
-      explicitCostUsdMicros ??
-      (model && (tokensInput !== null || tokensOutput !== null)
-        ? ModelPricingCatalogModel.estimateCostUsdMicros({
-            model,
-            tokensInput: tokensInput ?? 0,
-            tokensOutput: tokensOutput ?? 0,
-            tokensCached: tokensCached ?? 0,
-            catalogEntries,
-          })
-        : null)
-
-    if (
-      tokensInput === null &&
-      tokensOutput === null &&
-      tokensCached === null &&
-      costUsdMicros === null
-    ) {
-      return null
-    }
-    return { tokensInput, tokensOutput, tokensCached, costUsdMicros }
-  } catch {
-    return null
-  }
+/**
+ * Extract aggregate and per-model usage metadata from a harness hook stdin payload and optional
+ * JSONL transcript, normalizing model names and estimating missing USD costs from the catalog.
+ */
+export async function extractHarnessUsage(
+  options: ExtractHarnessUsageOptions,
+): Promise<ParsedHarnessUsage | null> {
+  const parsed = await extractRawHarnessUsage({
+    raw: options.raw,
+    harness: options.harness,
+  })
+  if (!parsed) return null
+  return toDifflabFlowUsage(parsed, options.catalogEntries)
 }
 
 /**
  * Fail-open handler for `difflab metrics hook --harness <name> [--flow-run-id <uuid>]`.
  * Always exits cleanly when usage is missing so hooks never block a developer's harness.
  */
-export async function runMetricsHook(options: {
-  harness: SupportedHarness
-  flowRunId?: string
-  home?: string
-  stdinText?: string
-}): Promise<{ attached: boolean; flowRunId: string | null }> {
+export async function runMetricsHook(
+  options: RunMetricsHookOptions,
+): Promise<{ attached: boolean; flowRunId: string | null }> {
+  const harness = normalizeHarnessId(options.harness)
+  if (!harness) {
+    return { attached: false, flowRunId: null }
+  }
+
   const payloadText = options.stdinText !== undefined ? options.stdinText : await readStdinIfPiped()
   if (!payloadText.trim()) {
     return { attached: false, flowRunId: null }
@@ -104,13 +115,21 @@ export async function runMetricsHook(options: {
   try {
     db = await DifflabDb.open({ mode: 'local', stateDir: paths.root })
     const pricingCatalog = await db.catalog.listModelPricing()
-    const usage = parseHarnessUsagePayload(payloadText, pricingCatalog)
+    const usage = await extractHarnessUsage({
+      raw: payloadText,
+      harness,
+      catalogEntries: pricingCatalog,
+    })
     if (!usage) {
       return { attached: false, flowRunId: null }
     }
     const updated = await db.sqliteMetrics?.attachUsage({
       flowRunId: options.flowRunId,
-      ...usage,
+      tokensInput: usage.tokensInput,
+      tokensOutput: usage.tokensOutput,
+      tokensCached: usage.tokensCached,
+      costUsdMicros: usage.costUsdMicros,
+      modelUsage: usage.modelUsage.length > 0 ? usage.modelUsage : undefined,
     })
     return { attached: Boolean(updated), flowRunId: updated?.id ?? null }
   } catch {
@@ -123,19 +142,95 @@ export async function runMetricsHook(options: {
 }
 
 // Helpers ---------------------------------------------------------------------
-function readNonNegativeInt(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
-    return Math.round(value)
+/** Bridge harness-agnostic `HarnessUsageData` to Difflab's model-name normalization and SQLite pricing catalog. */
+function toDifflabFlowUsage(
+  raw: HarnessUsageData,
+  catalogEntries?: readonly ModelPricingCatalogEntry[],
+): ParsedHarnessUsage | null {
+  if (raw.modelUsage.length > 0) {
+    const buckets = new Map<string, ModelBucket>()
+    for (const item of raw.modelUsage) {
+      const model = FlowRunModelUsageModel.shortModelName(item.rawModel)
+      if (!model) continue
+      const costUsdMicros =
+        item.costUsdMicros ??
+        ModelPricingCatalogModel.estimateCostUsdMicros({
+          model,
+          tokensInput: item.tokensInput,
+          tokensOutput: item.tokensOutput,
+          tokensCached: item.tokensCached,
+          catalogEntries,
+        }) ??
+        0
+      const key = `${item.harness ?? ''}::${model}`
+      const existing = buckets.get(key)
+      if (existing) {
+        existing.tokensInput += item.tokensInput
+        existing.tokensOutput += item.tokensOutput
+        existing.tokensCached += item.tokensCached
+        existing.costUsdMicros += costUsdMicros
+        existing.calls += item.calls
+      } else {
+        buckets.set(key, {
+          harness: item.harness,
+          model,
+          tokensInput: item.tokensInput,
+          tokensOutput: item.tokensOutput,
+          tokensCached: item.tokensCached,
+          costUsdMicros,
+          calls: item.calls,
+        })
+      }
+    }
+    if (buckets.size > 0) {
+      const modelUsage: FlowRunModelUsageInput[] = [...buckets.values()].map((b) => ({
+        harness: b.harness,
+        model: b.model,
+        tokensInput: b.tokensInput,
+        tokensOutput: b.tokensOutput,
+        tokensCached: b.tokensCached,
+        costUsdMicros: b.costUsdMicros,
+        calls: b.calls,
+      }))
+      const summary = FlowRunModelUsageModel.summarize(modelUsage)!
+      return {
+        tokensInput: summary.tokensInput,
+        tokensOutput: summary.tokensOutput,
+        tokensCached: summary.tokensCached,
+        costUsdMicros: summary.costUsdMicros,
+        modelUsage,
+      }
+    }
   }
-  return null
-}
 
-/** Convert a non-negative USD amount into integer microdollars (`1 USD = 1,000,000` micros). */
-function readUsdToMicros(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
-    return Math.round(value * USD_MICROS_PER_DOLLAR)
+  const costUsdMicros =
+    raw.costUsdMicros ??
+    (raw.rawModel && (raw.tokensInput !== null || raw.tokensOutput !== null)
+      ? ModelPricingCatalogModel.estimateCostUsdMicros({
+          model: FlowRunModelUsageModel.shortModelName(raw.rawModel),
+          tokensInput: raw.tokensInput ?? 0,
+          tokensOutput: raw.tokensOutput ?? 0,
+          tokensCached: raw.tokensCached ?? 0,
+          catalogEntries,
+        })
+      : null)
+
+  if (
+    raw.tokensInput === null &&
+    raw.tokensOutput === null &&
+    raw.tokensCached === null &&
+    costUsdMicros === null
+  ) {
+    return null
   }
-  return null
+
+  return {
+    tokensInput: raw.tokensInput,
+    tokensOutput: raw.tokensOutput,
+    tokensCached: raw.tokensCached,
+    costUsdMicros,
+    modelUsage: [],
+  }
 }
 
 async function readStdinIfPiped(): Promise<string> {
