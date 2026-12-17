@@ -1,9 +1,10 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb } from 'difflab-db'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
+import { createGitRepository } from '../common/fixtures.js'
 import {
   buildCleanEnv,
   CLI_ENTRYPOINT,
@@ -16,6 +17,7 @@ import {
 // Setup -----------------------------------------------------------------------
 const RUNNER_OUTPUTS = join(OUTPUTS_ROOT, 'runner')
 const DEV_ENCRYPTION_KEY = 'difflab-web-e2e-encryption-key-32bytes!'
+const TEST_REPO_URL = 'https://github.com/difflab-io/difflab-e2e'
 
 const SELF_HOSTED = {
   url: process.env.E2E_SELF_HOSTED_URL?.trim().replace(/\/+$/, '') ?? '',
@@ -60,18 +62,30 @@ describe('given Mode 2: local-only server Sandboxes UI (Playwright)', () => {
   let page: Page
   let daemon: SpawnedDaemon | null = null
   let daemonHome = ''
+  let tmuxSession = ''
 
   beforeAll(async () => {
     await mkdir(screenshotsDir, { recursive: true })
     await mkdir(tracesDir, { recursive: true })
 
     ctx = await createE2EContext('web', 'runner', 'mode-local')
-    daemonHome = join(ctx.rootDir, 'daemon-home')
-    await mkdir(daemonHome, { recursive: true })
+    daemonHome = ctx.difflabHome
+    const repoDir = await createGitRepository(ctx.workspaceDir, {
+      subpath: 'difflab-e2e',
+      originUrl: TEST_REPO_URL,
+    })
+    tmuxSession = `difflab-web-e2e-${Date.now().toString(36).slice(-5)}`
+    await writeRunnerConfigYaml(daemonHome, {
+      mux: 'tmux',
+      session: tmuxSession,
+      projectsDir: ctx.workspaceDir,
+      worktreesDir: join(ctx.rootDir, 'worktrees'),
+      repos: { DIFFLAB: repoDir },
+    })
 
     const db = await DifflabDb.open({ mode: 'local', stateDir: ctx.difflabHome })
     await db.localProfile.ensureLocalProfile({ name: 'Sid', email: 'sid@example.com' })
-    await db.workspaces.createWorkspace('DIFFLAB', 'Difflab', [])
+    await db.workspaces.createWorkspace('DIFFLAB', 'Difflab', [TEST_REPO_URL])
     await db.close()
 
     server = await ctx.startApiServer({
@@ -90,6 +104,13 @@ describe('given Mode 2: local-only server Sandboxes UI (Playwright)', () => {
 
   afterAll(async () => {
     await daemon?.stop()
+    if (tmuxSession) {
+      try {
+        execFileSync('tmux', ['kill-session', '-t', tmuxSession], { stdio: 'ignore' })
+      } catch {
+        // Tmux or session may not exist.
+      }
+    }
     await browserContext?.tracing
       .stop({ path: join(tracesDir, 'mode-local.zip') })
       .catch(() => undefined)
@@ -192,6 +213,26 @@ describe('given Mode 2: local-only server Sandboxes UI (Playwright)', () => {
       path: join(screenshotsDir, 'sandboxes-active-local-completed.png'),
       fullPage: true,
     })
+
+    // 4b. Open /sid/DIFFLAB/flows and verify the dispatched flow run + logs rendered in the Flows UI
+    const shortId = dispatched.job.id
+      .replaceAll(/[^a-zA-Z0-9]/g, '')
+      .slice(0, 8)
+      .toLowerCase()
+    await page.goto(`${server.serverUrl}/sid/DIFFLAB/flows`, { waitUntil: 'networkidle' })
+    await page.waitForSelector('text=Flow run: autoreview', { timeout: 10_000 })
+    const flowsText = await page.locator('body').innerText()
+    expect(flowsText).toContain('Flow run: autoreview')
+    expect(flowsText.toLowerCase()).toContain('completed')
+    const flowArtifacts = await fetchJson<{
+      artifacts: Array<{ slug: string; status: string | null }>
+    }>(`${server.serverUrl}/api/workspaces/DIFFLAB/artifacts?kind=flow`)
+    expect(flowArtifacts.artifacts.some((a) => a.slug.includes(`autoreview-${shortId}`))).toBe(true)
+    await page.screenshot({
+      path: join(screenshotsDir, 'flows-after-local-dispatch.png'),
+      fullPage: true,
+    })
+    await page.goto(`${server.serverUrl}/sid/sandboxes`, { waitUntil: 'networkidle' })
 
     // 5. Stop daemon -> click Refresh -> offline
     await daemon.stop()
@@ -683,4 +724,29 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 }
 
-void writeFile
+async function writeRunnerConfigYaml(
+  homeDir: string,
+  config: {
+    readonly mux: 'herdr' | 'tmux'
+    readonly session: string
+    readonly projectsDir: string
+    readonly worktreesDir: string
+    readonly repos: Record<string, string>
+  },
+): Promise<void> {
+  await mkdir(homeDir, { recursive: true })
+  const repoLines = Object.entries(config.repos)
+    .map(([key, value]) => `    ${key}: ${JSON.stringify(value)}`)
+    .join('\n')
+  const content = [
+    'runner:',
+    `  mux: ${config.mux}`,
+    `  session: ${config.session}`,
+    `  projectsDir: ${JSON.stringify(config.projectsDir)}`,
+    `  worktreesDir: ${JSON.stringify(config.worktreesDir)}`,
+    '  repos:',
+    repoLines,
+    '',
+  ].join('\n')
+  await writeFile(join(homeDir, 'config.yaml'), content, 'utf8')
+}

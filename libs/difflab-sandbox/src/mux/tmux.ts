@@ -95,7 +95,7 @@ export class TmuxMuxAdapter implements MuxAdapter {
         windowName,
         '-c',
         worktreeCwd,
-        `bash -lc ${shellQuote(fullCommand)}`,
+        `bash -lc ${shellQuote(`cd ${shellQuote(worktreeCwd)} && ${fullCommand}`)}`,
       ])
       const targetId = stdout.trim() || windowName
       await this.runCommand('tmux', ['set-option', '-t', targetId, 'remain-on-exit', 'on'])
