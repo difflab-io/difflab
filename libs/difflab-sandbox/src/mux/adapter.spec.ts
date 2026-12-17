@@ -69,7 +69,7 @@ describe('given HerdrMuxAdapter and TmuxMuxAdapter', () => {
           (c) =>
             c.file === 'herdr' &&
             c.args.join(' ') ===
-              '--session difflab-flows workspace create --name difflab --cwd /Users/dev/Projects/difflab --no-focus',
+              '--session difflab-flows workspace create --label difflab --cwd /Users/dev/Projects/difflab --no-focus',
         ),
       ).toBe(true)
       expect(
@@ -77,7 +77,7 @@ describe('given HerdrMuxAdapter and TmuxMuxAdapter', () => {
           (c) =>
             c.file === 'herdr' &&
             c.args.join(' ') ===
-              '--session difflab-flows worktree create --workspace ws-parent-1 --branch difflab/autoreview-pr42 --base main --label autoreview-pr42 --no-focus',
+              '--session difflab-flows worktree create --workspace ws-parent-1 --branch difflab/autoreview-pr42 --base main --label autoreview-pr42 --no-focus --trust-repository',
         ),
       ).toBe(true)
       expect(
