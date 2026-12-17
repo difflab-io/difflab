@@ -2,6 +2,6 @@ export {
   extractRawHarnessUsage,
   parseRawHarnessUsagePayload,
   type ExtractHarnessUsageOptions,
-  type ParsedRawHarnessUsage,
-  type RawModelUsageRecord,
+  type HarnessUsageData,
+  type ModelUsageData,
 } from './parser.js'

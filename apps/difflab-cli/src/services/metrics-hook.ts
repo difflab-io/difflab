@@ -4,7 +4,7 @@ import {
   parseRawHarnessUsagePayload,
   SUPPORTED_HARNESSES,
   type HarnessId,
-  type ParsedRawHarnessUsage,
+  type HarnessUsageData,
 } from 'diffagent-agent-gateway'
 import { loadDifflabConfig, resolveDifflabPaths } from 'difflab-config'
 import {
@@ -68,7 +68,7 @@ export function parseHarnessUsagePayload(
 ): ParsedHarnessUsage | null {
   const parsed = parseRawHarnessUsagePayload(raw, harness)
   if (!parsed) return null
-  return enrichRawUsage(parsed, catalogEntries)
+  return toDifflabFlowUsage(parsed, catalogEntries)
 }
 
 /**
@@ -83,7 +83,7 @@ export async function extractHarnessUsage(
     harness: options.harness,
   })
   if (!parsed) return null
-  return enrichRawUsage(parsed, options.catalogEntries)
+  return toDifflabFlowUsage(parsed, options.catalogEntries)
 }
 
 /**
@@ -142,8 +142,9 @@ export async function runMetricsHook(
 }
 
 // Helpers ---------------------------------------------------------------------
-function enrichRawUsage(
-  raw: ParsedRawHarnessUsage,
+/** Bridge harness-agnostic `HarnessUsageData` to Difflab's model-name normalization and SQLite pricing catalog. */
+function toDifflabFlowUsage(
+  raw: HarnessUsageData,
   catalogEntries?: readonly ModelPricingCatalogEntry[],
 ): ParsedHarnessUsage | null {
   if (raw.modelUsage.length > 0) {

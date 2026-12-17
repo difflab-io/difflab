@@ -15,7 +15,7 @@ import {
   REPLAY_HARNESSES,
   type ExpectedModelUsageRow,
   type ReplayHarness,
-} from './fixtures/harness-replays.js'
+} from '../common/harness-replays.js'
 
 // Setup -----------------------------------------------------------------------
 let activeCtx: E2ETestContext | null = null

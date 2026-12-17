@@ -2,7 +2,7 @@
 
 ## Overview
 
-`libs/diffagent-agent-gateway` is an unpublished local workspace library that isolates coding-agent harness integrations (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`) from Difflab-specific runtime and persistence code. Today it owns harness identification, fast host detection, native hook/shim installation and inspection, and harness-agnostic token/cost payload and JSONL transcript extraction. It is designed to grow to own agent-specific delegation (for deterministic E2E testing) and AG-UI chat adapters, and to be extracted cleanly into the `diffagent` repository without carrying Difflab database, config, or CLI dependencies. Publishing this package to npm, managing Difflab SQLite/PostgreSQL storage, and pricing-catalog lookups are out of scope.
+`libs/diffagent-agent-gateway` is an unpublished local workspace library that isolates coding-agent harness integrations (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`) from Difflab-specific runtime and persistence code. Today it owns harness identification, fast host detection, native hook/shim installation and inspection, normalized session/log capture, and harness-agnostic token/cost payload and JSONL transcript extraction. It is designed to grow to own agent-specific delegation (for deterministic E2E testing) and AG-UI chat adapters, and to be extracted cleanly into the `diffagent` repository without carrying Difflab database, config, or CLI dependencies. Publishing this package to npm, managing Difflab SQLite/PostgreSQL storage, and pricing-catalog lookups are out of scope.
 
 ## Requirement
 
@@ -10,7 +10,7 @@
 
 - Detect installed coding harnesses (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`) on a host using config paths and `PATH` executable checks without launching interactive binaries.
 - Inspect and idempotently install or upgrade native hook entries and zero-dependency local ESM shims for any caller-supplied `HarnessHookTarget` (`binary`, `args`, `id`, `shimFilename`, `shimMarkerPrefix`), preserving unrelated user settings and existing hooks.
-- Extract normalized per-model token counts and optional explicit USD costs from inline hook JSON payloads and harness-native JSONL transcripts (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`).
+- Extract normalized session metadata, turn/tool log entries (`HarnessSessionData`, `HarnessSessionLogEntry`), and per-model token counts and optional explicit USD costs (`ModelUsageData`, `HarnessUsageData`) from inline hook JSON payloads and harness-native JSONL transcripts (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`).
 - Provide clean extension seams for future harness-specific delegation runners and AG-UI chat transports so consumers (`difflab-cli`, `diffagent`, and E2E suites) depend on one shared contract.
 
 ### Non-Functional
@@ -33,6 +33,7 @@ flowchart TD
   subgraph Gateway["libs/diffagent-agent-gateway (private local module)"]
     Harness["src/harness.ts (SUPPORTED_HARNESSES, normalizeHarnessId, detectHarnessPresence)"]
     Hooks["src/hooks/ (HarnessHookManager + 6 per-harness adapters)"]
+    Session["src/session/ (extractHarnessSession, parseHarnessSessionPayload)"]
     Usage["src/usage/ (extractRawHarnessUsage, parseRawHarnessUsagePayload)"]
     FutureDel["Future: src/delegation/ (harness runners for E2E)"]
     FutureAgui["Future: src/agui/ (AG-UI chat adapters)"]
@@ -45,13 +46,16 @@ flowchart TD
   end
 
   CLI -->|"HarnessHookTarget (difflab)"| Hooks
-  CLI -->|"raw usage -> difflab-db pricing & SQLite"| Usage
+  CLI -->|"HarnessUsageData -> difflab-db pricing & SQLite"| Usage
   FutureDiffagent -.-> Hooks
+  FutureDiffagent -.-> Session
   FutureDiffagent -.-> FutureDel
   FutureDiffagent -.-> FutureAgui
   Hooks --> Harness
   Hooks --> JsonCfg
   Hooks --> Shims
+  Session --> Usage
+  Session --> Transcripts
   Usage --> Harness
   Usage --> Transcripts
 ```
@@ -60,8 +64,9 @@ flowchart TD
 - `src/hooks/adapter.ts` defines `HarnessHookTarget`, `HarnessHookAdapter`, `HarnessHookContext`, safe JSON reading (`readHookJsonConfig`), atomic file writing (`writeAtomicJsonFile`, `writeAtomicTextFile`), and shared JSON/shim inspect and install helpers.
 - `src/hooks/{agy,claude-code,codex,cursor,opencode,pi}.ts` implement one native adapter per coding harness (`~/.gemini/config/hooks.json`, `~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.cursor/hooks.json`, `~/.config/opencode/plugins/<shim>`, `~/.pi/agent/extensions/<shim>`).
 - `src/hooks/manager.ts` exposes `HarnessHookManager` (`withOptions`, `inspectAll`, `installDetected`, `buildDescriptor`) as the fail-open orchestrator over the adapter registry.
-- `src/usage/parser.ts` extracts raw per-model token and cost records from inline hook JSON and harness-specific JSONL transcripts (Claude Code assistant frames deduplicated by message ID, Codex `turn_context`/`token_count` with cached-input subtraction, Agy `usageMetadata`, Cursor, OpenCode, and Pi).
-- `src/index.ts`, `src/hooks/index.ts`, and `src/usage/index.ts` contain pure re-exports only.
+- `src/session/parser.ts` extracts normalized session metadata (`sessionId`, `hookEvent`, `cwd`, `workspacePaths`, timestamps, turn and tool-call counts), bounded `HarnessSessionLogEntry[]` logs, and attached `HarnessUsageData` from hook payloads and JSONL transcripts.
+- `src/usage/parser.ts` extracts per-model `ModelUsageData` and `HarnessUsageData` from inline hook JSON and harness-specific JSONL transcripts (Claude Code assistant frames deduplicated by message ID, Codex `turn_context`/`token_count` with cached-input subtraction, Agy `usageMetadata`, Cursor, OpenCode, and Pi).
+- `src/index.ts`, `src/hooks/index.ts`, `src/session/index.ts`, and `src/usage/index.ts` contain pure re-exports only.
 
 ### Data and Control Flow
 
@@ -90,8 +95,8 @@ sequenceDiagram
   end
 
   Disk-->>Consumer: Harness fires hook / shim with stdin JSON
-  Consumer->>Parser: extractRawHarnessUsage({ raw, harness })
-  Parser-->>Consumer: ParsedRawHarnessUsage (or null fail-open)
+  Consumer->>Parser: extractHarnessSession / extractRawHarnessUsage
+  Parser-->>Consumer: HarnessSessionData / HarnessUsageData (or null fail-open)
   Consumer->>Consumer: Apply domain pricing catalog & persist
 ```
 
@@ -101,9 +106,10 @@ sequenceDiagram
 
 | Subpath | Contents |
 | :-- | :-- |
-| `diffagent-agent-gateway` | Full re-export of harness registry, hooks manager/adapters, and usage parsers. |
+| `diffagent-agent-gateway` | Full re-export of harness registry, hooks manager/adapters, session/log capture, and usage parsers. |
 | `diffagent-agent-gateway/hooks` | `HarnessHookTarget`, `HarnessHookAdapter`, `HarnessHookManager`, per-harness adapters, and shim builders. |
-| `diffagent-agent-gateway/usage` | `extractRawHarnessUsage`, `parseRawHarnessUsagePayload`, `RawModelUsageRecord`, `ParsedRawHarnessUsage`. |
+| `diffagent-agent-gateway/session` | `extractHarnessSession`, `parseHarnessSessionPayload`, `HarnessSessionData`, `HarnessSessionLogEntry`. |
+| `diffagent-agent-gateway/usage` | `extractRawHarnessUsage`, `parseRawHarnessUsagePayload`, `ModelUsageData`, `HarnessUsageData`. |
 
 #### Core Types
 
@@ -129,7 +135,7 @@ export interface HarnessHookAdapter {
   install(context: HarnessHookContext): Promise<HarnessHookInstallResult>
 }
 
-export type RawModelUsageRecord = {
+export type ModelUsageData = {
   harness: HarnessId | null
   rawModel: string
   tokensInput: number
@@ -137,6 +143,30 @@ export type RawModelUsageRecord = {
   tokensCached: number
   costUsdMicros: number | null
   calls: number
+}
+
+export type HarnessSessionLogEntry = {
+  timestamp: string | null
+  role: 'user' | 'assistant' | 'tool' | 'system'
+  model: string | null
+  text: string | null
+  toolName: string | null
+}
+
+export type HarnessSessionData = {
+  harness: HarnessId
+  sessionId: string | null
+  hookEvent: string | null
+  cwd: string | null
+  workspacePaths: string[]
+  transcriptPath: string | null
+  startedAt: string | null
+  endedAt: string | null
+  humanTurns: number
+  assistantTurns: number
+  toolCalls: number
+  entries: HarnessSessionLogEntry[]
+  usage: HarnessUsageData | null
 }
 ```
 

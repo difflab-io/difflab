@@ -11,6 +11,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./hooks": "./src/hooks/index.ts",
+    "./session": "./src/session/index.ts",
     "./usage": "./src/usage/index.ts"
   },
   "scripts": {

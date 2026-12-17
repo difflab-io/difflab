@@ -9,8 +9,8 @@ const USD_MICROS_PER_DOLLAR = 1_000_000
 const MAX_TRANSCRIPT_BYTES = 20 * 1024 * 1024
 
 // Types -----------------------------------------------------------------------
-/** Harness-agnostic per-model token and optional explicit cost record extracted from a hook payload or transcript. */
-export type RawModelUsageRecord = {
+/** Harness-agnostic per-model token and optional explicit cost data extracted from a hook payload or transcript. */
+export type ModelUsageData = {
   harness: HarnessId | null
   rawModel: string
   tokensInput: number
@@ -20,14 +20,14 @@ export type RawModelUsageRecord = {
   calls: number
 }
 
-/** Extracted raw aggregate and per-model usage metadata before consumer-specific model normalization or pricing lookup. */
-export type ParsedRawHarnessUsage = {
+/** Extracted aggregate and per-model usage data before consumer-specific model normalization or pricing lookup. */
+export type HarnessUsageData = {
   tokensInput: number | null
   tokensOutput: number | null
   tokensCached: number | null
   costUsdMicros: number | null
   rawModel: string | null
-  modelUsage: RawModelUsageRecord[]
+  modelUsage: ModelUsageData[]
 }
 
 /** Options for extracting usage metadata from a harness hook stdin payload and optional JSONL transcript. */
@@ -38,7 +38,7 @@ export type ExtractHarnessUsageOptions = {
 
 type TranscriptParseState = {
   harness: HarnessId
-  records: RawModelUsageRecord[]
+  items: ModelUsageData[]
   activeModel: string | null
   codexCumulative: {
     model: string
@@ -60,11 +60,11 @@ type TranscriptParseState = {
 }
 
 // API -------------------------------------------------------------------------
-/** Parse raw token and cost metadata from a harness JSON hook payload (tolerant of common provider shapes). */
+/** Parse raw token and cost data from a harness JSON hook payload (tolerant of common provider shapes). */
 export function parseRawHarnessUsagePayload(
   raw: string,
   harness?: HarnessId,
-): ParsedRawHarnessUsage | null {
+): HarnessUsageData | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
   try {
@@ -77,13 +77,13 @@ export function parseRawHarnessUsagePayload(
 }
 
 /**
- * Extract raw aggregate and per-model usage metadata from a harness hook stdin payload,
+ * Extract aggregate and per-model usage data from a harness hook stdin payload,
  * reading referenced JSONL transcript files (`transcript_path` / `transcriptPath` / `rollout_path`)
  * when inline per-model usage is absent.
  */
 export async function extractRawHarnessUsage(
   options: ExtractHarnessUsageOptions,
-): Promise<ParsedRawHarnessUsage | null> {
+): Promise<HarnessUsageData | null> {
   const trimmed = options.raw.trim()
   if (!trimmed) return null
 
@@ -119,7 +119,7 @@ export async function extractRawHarnessUsage(
 function parseUsageObject(
   parsed: Record<string, unknown>,
   harness?: HarnessId,
-): ParsedRawHarnessUsage | null {
+): HarnessUsageData | null {
   const rawList = Array.isArray(parsed.modelUsage)
     ? parsed.modelUsage
     : Array.isArray(parsed.models)
@@ -127,7 +127,7 @@ function parseUsageObject(
       : null
 
   if (rawList && rawList.length > 0) {
-    const records: RawModelUsageRecord[] = []
+    const items: ModelUsageData[] = []
     for (const item of rawList) {
       if (!isObject(item)) continue
       const rawModel = readModelName(item) ?? readModelName(parsed)
@@ -138,7 +138,7 @@ function parseUsageObject(
         null
       const extracted = readUsageFields(item, parsed)
       if (!hasAnyMetric(extracted)) continue
-      records.push({
+      items.push({
         harness: itemHarness,
         rawModel,
         tokensInput: extracted.tokensInput ?? 0,
@@ -148,8 +148,8 @@ function parseUsageObject(
         calls: readPositiveInt(item.calls) ?? 1,
       })
     }
-    if (records.length > 0) {
-      return summarizeRawRecords(records)
+    if (items.length > 0) {
+      return summarizeUsageData(items)
     }
   }
 
@@ -168,7 +168,7 @@ function parseUsageObject(
     return null
   }
 
-  const modelUsage: RawModelUsageRecord[] = []
+  const modelUsage: ModelUsageData[] = []
   if (rawModel && harness) {
     modelUsage.push({
       harness,
@@ -195,7 +195,7 @@ async function parseTranscriptFile(
   filePath: string,
   harness: HarnessId,
   fallbackModel: string | null,
-): Promise<ParsedRawHarnessUsage | null> {
+): Promise<HarnessUsageData | null> {
   try {
     const info = await lstatOrNull(filePath)
     if (!info || !info.isFile() || info.size > MAX_TRANSCRIPT_BYTES) return null
@@ -204,7 +204,7 @@ async function parseTranscriptFile(
 
     const state: TranscriptParseState = {
       harness,
-      records: [],
+      items: [],
       activeModel: fallbackModel,
       codexCumulative: null,
       seenMessageIds: new Map(),
@@ -220,7 +220,7 @@ async function parseTranscriptFile(
     }
 
     flushTranscriptState(state)
-    return state.records.length > 0 ? summarizeRawRecords(state.records) : null
+    return state.items.length > 0 ? summarizeUsageData(state.items) : null
   } catch {
     return null
   }
@@ -273,7 +273,7 @@ function handleCodexTokenEvent(obj: Record<string, unknown>, state: TranscriptPa
     const out = readNonNegativeInt(last.output_tokens) ?? 0
     const uncachedIn = Math.max(0, rawIn - cached)
     if (uncachedIn > 0 || out > 0 || cached > 0) {
-      state.records.push({
+      state.items.push({
         harness: state.harness,
         rawModel: model,
         tokensInput: uncachedIn,
@@ -328,7 +328,7 @@ function handleMessageUsageEvent(
       costUsdMicros: extracted.costUsdMicros,
     })
   } else {
-    state.records.push({
+    state.items.push({
       harness: state.harness,
       rawModel,
       tokensInput: extracted.tokensInput ?? 0,
@@ -348,7 +348,7 @@ function handleGenericUsageEvent(obj: Record<string, unknown>, state: Transcript
   if (!rawModel || rawModel === '<synthetic>') return
   const extracted = readUsageFields(turnUsage, obj)
   if (!hasAnyMetric(extracted)) return
-  state.records.push({
+  state.items.push({
     harness: state.harness,
     rawModel,
     tokensInput: extracted.tokensInput ?? 0,
@@ -361,7 +361,7 @@ function handleGenericUsageEvent(obj: Record<string, unknown>, state: Transcript
 
 function flushTranscriptState(state: TranscriptParseState): void {
   for (const item of state.seenMessageIds.values()) {
-    state.records.push({
+    state.items.push({
       harness: state.harness,
       rawModel: item.model,
       tokensInput: item.tokensInput,
@@ -372,11 +372,11 @@ function flushTranscriptState(state: TranscriptParseState): void {
     })
   }
 
-  if (state.records.length === 0 && state.codexCumulative) {
+  if (state.items.length === 0 && state.codexCumulative) {
     const cum = state.codexCumulative
     const uncachedIn = Math.max(0, cum.input - cum.cached)
     if (uncachedIn > 0 || cum.output > 0 || cum.cached > 0) {
-      state.records.push({
+      state.items.push({
         harness: state.harness,
         rawModel: cum.model,
         tokensInput: uncachedIn,
@@ -389,19 +389,19 @@ function flushTranscriptState(state: TranscriptParseState): void {
   }
 }
 
-function summarizeRawRecords(records: RawModelUsageRecord[]): ParsedRawHarnessUsage {
+function summarizeUsageData(items: ModelUsageData[]): HarnessUsageData {
   let tokensInput = 0
   let tokensOutput = 0
   let tokensCached = 0
   let costSum = 0
   let hasAllExplicitCosts = true
 
-  for (const rec of records) {
-    tokensInput += rec.tokensInput
-    tokensOutput += rec.tokensOutput
-    tokensCached += rec.tokensCached
-    if (rec.costUsdMicros !== null) {
-      costSum += rec.costUsdMicros
+  for (const item of items) {
+    tokensInput += item.tokensInput
+    tokensOutput += item.tokensOutput
+    tokensCached += item.tokensCached
+    if (item.costUsdMicros !== null) {
+      costSum += item.costUsdMicros
     } else {
       hasAllExplicitCosts = false
     }
@@ -412,8 +412,8 @@ function summarizeRawRecords(records: RawModelUsageRecord[]): ParsedRawHarnessUs
     tokensOutput,
     tokensCached,
     costUsdMicros: hasAllExplicitCosts ? costSum : null,
-    rawModel: records.length === 1 ? records[0]!.rawModel : null,
-    modelUsage: records,
+    rawModel: items.length === 1 ? items[0]!.rawModel : null,
+    modelUsage: items,
   }
 }
 
