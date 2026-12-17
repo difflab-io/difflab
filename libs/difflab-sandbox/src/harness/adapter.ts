@@ -78,13 +78,38 @@ export type HarnessExecInput = {
   readonly config: CodingHarnessEntryConfig
 }
 
+/** Normalized token/cost usage summary for one model within a harness run. */
+export type HarnessModelUsage = {
+  readonly harness: string
+  readonly model: string
+  readonly tokensInput: number
+  readonly tokensOutput: number
+  readonly tokensCached: number
+  readonly costUsdMicros: number
+  readonly turns: number
+}
+
+/** Optional token usage emitted inside a `result` stream event. */
+export type HarnessResultUsage = {
+  readonly model?: string
+  readonly tokensInput: number
+  readonly tokensOutput: number
+  readonly tokensCached: number
+  readonly costUsdMicros?: number
+}
+
 /** Normalized stream event emitted while parsing coding harness JSON output. */
 export type HarnessStreamEvent =
   | { readonly type: 'init'; readonly conversationId: string }
   | { readonly type: 'text_delta'; readonly text: string }
   | { readonly type: 'step_start'; readonly stepIndex: number; readonly stepType: string }
   | { readonly type: 'step_done'; readonly stepIndex: number; readonly stepType: string }
-  | { readonly type: 'result'; readonly status: string; readonly durationSeconds?: number }
+  | {
+      readonly type: 'result'
+      readonly status: string
+      readonly durationSeconds?: number
+      readonly usage?: HarnessResultUsage
+    }
 
 /** Contract implemented by each coding harness adapter (`agy`, `claude`, `codex`, `opencode`, `pi`, `cursor`). */
 export interface CodingHarnessAdapter {

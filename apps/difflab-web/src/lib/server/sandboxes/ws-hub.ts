@@ -65,12 +65,27 @@ const jobHeartbeatFrameSchema = z.strictObject({
   muxWindow: z.string().min(1).nullable().optional(),
 })
 
+const jobModelUsageSchema = z.strictObject({
+  harness: z.string().min(1),
+  model: z.string().min(1),
+  tokensInput: z.number().int().min(0),
+  tokensOutput: z.number().int().min(0),
+  tokensCached: z.number().int().min(0).optional(),
+  costUsdMicros: z.number().int().min(0).optional(),
+  turns: z.number().int().min(1).optional(),
+})
+
 const jobCompleteFrameSchema = z.strictObject({
   type: z.literal('job.complete'),
   jobId: z.string().min(1),
   leaseToken: z.string().min(1),
   resultFlowPath: z.string().nullable().optional(),
   conversationId: z.string().min(1).nullable().optional(),
+  tokensInput: z.number().int().min(0).optional(),
+  tokensOutput: z.number().int().min(0).optional(),
+  tokensCached: z.number().int().min(0).optional(),
+  costUsdMicros: z.number().int().min(0).optional(),
+  modelUsage: z.array(jobModelUsageSchema).optional(),
 })
 
 const jobFailFrameSchema = z.strictObject({
@@ -373,6 +388,11 @@ export class SandboxRunnerWsHub implements RunnerWsNotifier {
           leaseToken: frame.leaseToken,
           resultFlowPath: frame.resultFlowPath,
           conversationId: frame.conversationId,
+          tokensInput: frame.tokensInput,
+          tokensOutput: frame.tokensOutput,
+          tokensCached: frame.tokensCached,
+          costUsdMicros: frame.costUsdMicros,
+          modelUsage: frame.modelUsage,
         })
         entry.activeJobs = Math.max(0, entry.activeJobs - 1)
         this.sendFrame(entry.socket, { type: 'job.ack', jobId: job.id, status: job.status })

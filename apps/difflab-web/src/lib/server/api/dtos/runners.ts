@@ -283,11 +283,27 @@ export const heartbeatJobResponseSchema = z.strictObject({
   syncToken: z.string().optional(),
 })
 
+/** Per-model token/cost usage item reported by a runner on job completion. */
+export const jobModelUsageInputSchema = z.strictObject({
+  harness: z.string().min(1),
+  model: z.string().min(1),
+  tokensInput: z.number().int().min(0),
+  tokensOutput: z.number().int().min(0),
+  tokensCached: z.number().int().min(0).optional(),
+  costUsdMicros: z.number().int().min(0).optional(),
+  turns: z.number().int().min(1).optional(),
+})
+
 /** Request schema for HTTP fallback `POST /api/sandboxes/runners/jobs/:jobId/complete`. */
 export const completeJobRequestSchema = z.strictObject({
   leaseToken: z.string().min(1),
   resultFlowPath: z.string().nullable().optional(),
   conversationId: z.string().nullable().optional(),
+  tokensInput: z.number().int().min(0).optional(),
+  tokensOutput: z.number().int().min(0).optional(),
+  tokensCached: z.number().int().min(0).optional(),
+  costUsdMicros: z.number().int().min(0).optional(),
+  modelUsage: z.array(jobModelUsageInputSchema).optional(),
 })
 
 /** Request schema for HTTP fallback `POST /api/sandboxes/runners/jobs/:jobId/fail`. */
