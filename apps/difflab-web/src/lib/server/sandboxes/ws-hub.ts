@@ -75,7 +75,7 @@ const jobModelUsageSchema = z.strictObject({
   turns: z.number().int().min(1).optional(),
 })
 
-const jobCompleteFrameSchema = z.strictObject({
+const jobCompleteFrameSchema = z.object({
   type: z.literal('job.complete'),
   jobId: z.string().min(1),
   leaseToken: z.string().min(1),
