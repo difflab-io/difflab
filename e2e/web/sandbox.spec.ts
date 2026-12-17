@@ -48,7 +48,7 @@ describe('When a user opens and edits sandbox settings', () => {
       browser = await chromium.launch()
       context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
       page = await context.newPage()
-      await page.goto(`${serverUrl}/sid/sandboxes`, { waitUntil: 'networkidle' })
+      await page.goto(`${serverUrl}/sid/sandboxes?tab=config`, { waitUntil: 'networkidle' })
       await page.screenshot({ path: join(ctx.rootDir, 'sandboxes-initial.png') })
     }, 30_000)
 

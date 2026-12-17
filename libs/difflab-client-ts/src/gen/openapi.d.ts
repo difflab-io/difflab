@@ -311,6 +311,261 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sandboxes/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Load org-level online developer workstations, remote sandboxes, nested running flows, unassigned jobs, and policy */
+        get: operations["getSandboxesOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/policy/{orgSlug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save organization sandbox configuration (mise.toml, remote harness defaults, lease windows, and localInterruptionPolicy) */
+        put: operations["updateSandboxPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueue a flow job with local-first routing and optional remote sandbox fallback */
+        post: operations["dispatchFlowJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/dispatch/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect the current status and metadata of a dispatched flow job */
+        get: operations["getDispatchJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/dispatch/{jobId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Requeue an interrupted or failed dispatch job (optionally onto a remote sandbox) */
+        post: operations["retryDispatchJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List local and remote sandbox runners registered under an organization */
+        get: operations["listSandboxRunners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/runners/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mint a scoped sandbox_runner JWT restricted strictly to /api/sandboxes/runners/* */
+        post: operations["mintSandboxRunnerToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/runners/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** HTTP fallback runner registration for proxy-restricted environments */
+        post: operations["registerSandboxRunner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/runners/{runnerId}/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** HTTP fallback runner presence heartbeat */
+        post: operations["heartbeatSandboxRunner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/runners/{runnerId}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** HTTP fallback atomic job claim for proxy-restricted or serverless environments */
+        post: operations["claimSandboxRunnerJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/runners/{runnerId}/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** HTTP fallback clean runner disconnect */
+        post: operations["disconnectSandboxRunner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/runners/jobs/{jobId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** HTTP fallback job start notification */
+        post: operations["startRunnerJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/runners/jobs/{jobId}/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** HTTP fallback job lease renewal */
+        post: operations["heartbeatRunnerJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/runners/jobs/{jobId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** HTTP fallback job completion notification */
+        post: operations["completeRunnerJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sandboxes/runners/jobs/{jobId}/fail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** HTTP fallback job failure notification */
+        post: operations["failRunnerJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sandboxes/acquire": {
         parameters: {
             query?: never;
@@ -408,6 +663,160 @@ export interface paths {
         /** Save an organization workstation mise.toml and optional fnox.toml (no plaintext secrets) */
         put: operations["upsertOrgWorkstationConfig"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhooks/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receive and verify an inbound GitHub webhook delivery */
+        post: operations["ingestGithubWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhooks/github/{integrationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receive and verify an inbound GitHub webhook delivery for a specific integration */
+        post: operations["ingestGithubIntegrationWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhooks/linear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receive and verify an inbound Linear webhook delivery */
+        post: operations["ingestLinearWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhooks/linear/{integrationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receive and verify an inbound Linear webhook delivery for a specific integration */
+        post: operations["ingestLinearIntegrationWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhooks/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List webhook integrations, trigger rules, and recent deliveries for an organization */
+        get: operations["listWebhookIntegrations"];
+        put?: never;
+        /** Create a GitHub or Linear webhook integration and return its show-once secret */
+        post: operations["createWebhookIntegration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhooks/integrations/{id}/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an event-to-flow trigger rule to a webhook integration */
+        post: operations["createWebhookTriggerRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhooks/integrations/{id}/rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a trigger rule from a webhook integration */
+        delete: operations["deleteWebhookTriggerRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhooks/integrations/{id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List recent deliveries received by a webhook integration */
+        get: operations["listWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhooks/integrations/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a self-signed synthetic ping through the real verifier to prove webhook hearing */
+        post: operations["testWebhookIntegration"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3237,6 +3646,2161 @@ export interface operations {
             };
         };
     };
+    getSandboxesOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sandboxes overview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        organizationId: string;
+                        organizationSlug: string;
+                        connectedWorkstations: {
+                            /** @enum {string} */
+                            kind: "workstation" | "sandbox";
+                            id: string;
+                            displayName: string;
+                            ownerLabel: string | null;
+                            status: string;
+                            runnerId: string | null;
+                            sandboxId: string | null;
+                            providerKind: string | null;
+                            muxBackend: ("herdr" | "tmux") | null;
+                            muxSession: string | null;
+                            defaultHarness: string | null;
+                            activeJobs: number;
+                            maxConcurrency: number;
+                            lastHeartbeatAt: string | null;
+                            runningFlows: {
+                                id: string;
+                                organizationId: string;
+                                workspaceId: string | null;
+                                workspaceKey: string;
+                                targetUserId: string;
+                                requestedByUserId: string;
+                                flowRunId: string;
+                                parentFlowRunId: string | null;
+                                /** @enum {string} */
+                                executorType: "human" | "bot";
+                                executorId: string;
+                                attributedUserId: string | null;
+                                externalAuthorRef: string | null;
+                                repoUrl: string | null;
+                                repoSlug: string | null;
+                                flowName: string;
+                                prompt: string | null;
+                                command: string | null;
+                                /** @enum {string} */
+                                sourceKind: "web" | "cli" | "webhook" | "ticket";
+                                externalRef: string | null;
+                                /** @enum {string} */
+                                executionTarget: "auto" | "local" | "remote";
+                                /** @enum {string} */
+                                assignedTarget: "local" | "remote";
+                                targetSandboxId: string | null;
+                                workstationConfigSha256: string | null;
+                                runnerId: string | null;
+                                sandboxSessionId: string | null;
+                                muxBackend: ("herdr" | "tmux") | null;
+                                muxSession: string | null;
+                                muxWindow: string | null;
+                                harnessKind: string | null;
+                                conversationId: string | null;
+                                /** @enum {string} */
+                                status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                                attemptCount: number;
+                                maxAttempts: number;
+                                errorMessage: string | null;
+                                resultFlowPath: string | null;
+                                createdAt: string;
+                                startedAt: string | null;
+                                completedAt: string | null;
+                                updatedAt: string;
+                            }[];
+                        }[];
+                        activeSandboxes: {
+                            /** @enum {string} */
+                            kind: "workstation" | "sandbox";
+                            id: string;
+                            displayName: string;
+                            ownerLabel: string | null;
+                            status: string;
+                            runnerId: string | null;
+                            sandboxId: string | null;
+                            providerKind: string | null;
+                            muxBackend: ("herdr" | "tmux") | null;
+                            muxSession: string | null;
+                            defaultHarness: string | null;
+                            activeJobs: number;
+                            maxConcurrency: number;
+                            lastHeartbeatAt: string | null;
+                            runningFlows: {
+                                id: string;
+                                organizationId: string;
+                                workspaceId: string | null;
+                                workspaceKey: string;
+                                targetUserId: string;
+                                requestedByUserId: string;
+                                flowRunId: string;
+                                parentFlowRunId: string | null;
+                                /** @enum {string} */
+                                executorType: "human" | "bot";
+                                executorId: string;
+                                attributedUserId: string | null;
+                                externalAuthorRef: string | null;
+                                repoUrl: string | null;
+                                repoSlug: string | null;
+                                flowName: string;
+                                prompt: string | null;
+                                command: string | null;
+                                /** @enum {string} */
+                                sourceKind: "web" | "cli" | "webhook" | "ticket";
+                                externalRef: string | null;
+                                /** @enum {string} */
+                                executionTarget: "auto" | "local" | "remote";
+                                /** @enum {string} */
+                                assignedTarget: "local" | "remote";
+                                targetSandboxId: string | null;
+                                workstationConfigSha256: string | null;
+                                runnerId: string | null;
+                                sandboxSessionId: string | null;
+                                muxBackend: ("herdr" | "tmux") | null;
+                                muxSession: string | null;
+                                muxWindow: string | null;
+                                harnessKind: string | null;
+                                conversationId: string | null;
+                                /** @enum {string} */
+                                status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                                attemptCount: number;
+                                maxAttempts: number;
+                                errorMessage: string | null;
+                                resultFlowPath: string | null;
+                                createdAt: string;
+                                startedAt: string | null;
+                                completedAt: string | null;
+                                updatedAt: string;
+                            }[];
+                        }[];
+                        unassignedJobs: {
+                            id: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            workspaceKey: string;
+                            targetUserId: string;
+                            requestedByUserId: string;
+                            flowRunId: string;
+                            parentFlowRunId: string | null;
+                            /** @enum {string} */
+                            executorType: "human" | "bot";
+                            executorId: string;
+                            attributedUserId: string | null;
+                            externalAuthorRef: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            flowName: string;
+                            prompt: string | null;
+                            command: string | null;
+                            /** @enum {string} */
+                            sourceKind: "web" | "cli" | "webhook" | "ticket";
+                            externalRef: string | null;
+                            /** @enum {string} */
+                            executionTarget: "auto" | "local" | "remote";
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            targetSandboxId: string | null;
+                            workstationConfigSha256: string | null;
+                            runnerId: string | null;
+                            sandboxSessionId: string | null;
+                            muxBackend: ("herdr" | "tmux") | null;
+                            muxSession: string | null;
+                            muxWindow: string | null;
+                            harnessKind: string | null;
+                            conversationId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            attemptCount: number;
+                            maxAttempts: number;
+                            errorMessage: string | null;
+                            resultFlowPath: string | null;
+                            createdAt: string;
+                            startedAt: string | null;
+                            completedAt: string | null;
+                            updatedAt: string;
+                        }[];
+                        activeJobs: {
+                            id: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            workspaceKey: string;
+                            targetUserId: string;
+                            requestedByUserId: string;
+                            flowRunId: string;
+                            parentFlowRunId: string | null;
+                            /** @enum {string} */
+                            executorType: "human" | "bot";
+                            executorId: string;
+                            attributedUserId: string | null;
+                            externalAuthorRef: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            flowName: string;
+                            prompt: string | null;
+                            command: string | null;
+                            /** @enum {string} */
+                            sourceKind: "web" | "cli" | "webhook" | "ticket";
+                            externalRef: string | null;
+                            /** @enum {string} */
+                            executionTarget: "auto" | "local" | "remote";
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            targetSandboxId: string | null;
+                            workstationConfigSha256: string | null;
+                            runnerId: string | null;
+                            sandboxSessionId: string | null;
+                            muxBackend: ("herdr" | "tmux") | null;
+                            muxSession: string | null;
+                            muxWindow: string | null;
+                            harnessKind: string | null;
+                            conversationId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            attemptCount: number;
+                            maxAttempts: number;
+                            errorMessage: string | null;
+                            resultFlowPath: string | null;
+                            createdAt: string;
+                            startedAt: string | null;
+                            completedAt: string | null;
+                            updatedAt: string;
+                        }[];
+                        policy: {
+                            organizationId: string;
+                            miseToml: string;
+                            fnoxToml: string | null;
+                            harnessConfigJson: string | null;
+                            presenceLeaseMs: number;
+                            localJobLeaseMs: number;
+                            remoteJobLeaseMs: number;
+                            /** @enum {string} */
+                            localInterruptionPolicy: "mark-interrupted" | "failover-remote";
+                            sha256: string;
+                            updatedByUserId: string | null;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                        workstation: {
+                            id: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            miseToml: string;
+                            fnoxToml: string | null;
+                            sha256: string;
+                            updatedByUserId: string | null;
+                            createdAt: string;
+                            updatedAt: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Organization not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    updateSandboxPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    miseToml: string;
+                    fnoxToml?: string | null;
+                    harnessConfigJson?: string | null;
+                    presenceLeaseMs?: number;
+                    localJobLeaseMs?: number;
+                    remoteJobLeaseMs?: number;
+                    /** @enum {string} */
+                    localInterruptionPolicy?: "mark-interrupted" | "failover-remote";
+                };
+            };
+        };
+        responses: {
+            /** @description Saved sandbox policy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        policy: {
+                            organizationId: string;
+                            miseToml: string;
+                            fnoxToml: string | null;
+                            harnessConfigJson: string | null;
+                            presenceLeaseMs: number;
+                            localJobLeaseMs: number;
+                            remoteJobLeaseMs: number;
+                            /** @enum {string} */
+                            localInterruptionPolicy: "mark-interrupted" | "failover-remote";
+                            sha256: string;
+                            updatedByUserId: string | null;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid policy payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Organization not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    dispatchFlowJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    orgSlug?: string;
+                    workspaceKey: string;
+                    flowName: string;
+                    prompt?: string | null;
+                    command?: string | null;
+                    repoUrl?: string | null;
+                    repoSlug?: string | null;
+                    targetUserId?: string | null;
+                    /** @enum {string} */
+                    sourceKind?: "web" | "cli" | "webhook" | "ticket";
+                    externalRef?: string | null;
+                    parentFlowRunId?: string | null;
+                    /** @enum {string} */
+                    executionTarget?: "auto" | "local" | "remote";
+                    muxBackend?: ("herdr" | "tmux") | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Dispatched flow job and routing decision */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: {
+                            id: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            workspaceKey: string;
+                            targetUserId: string;
+                            requestedByUserId: string;
+                            flowRunId: string;
+                            parentFlowRunId: string | null;
+                            /** @enum {string} */
+                            executorType: "human" | "bot";
+                            executorId: string;
+                            attributedUserId: string | null;
+                            externalAuthorRef: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            flowName: string;
+                            prompt: string | null;
+                            command: string | null;
+                            /** @enum {string} */
+                            sourceKind: "web" | "cli" | "webhook" | "ticket";
+                            externalRef: string | null;
+                            /** @enum {string} */
+                            executionTarget: "auto" | "local" | "remote";
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            targetSandboxId: string | null;
+                            workstationConfigSha256: string | null;
+                            runnerId: string | null;
+                            sandboxSessionId: string | null;
+                            muxBackend: ("herdr" | "tmux") | null;
+                            muxSession: string | null;
+                            muxWindow: string | null;
+                            harnessKind: string | null;
+                            conversationId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            attemptCount: number;
+                            maxAttempts: number;
+                            errorMessage: string | null;
+                            resultFlowPath: string | null;
+                            createdAt: string;
+                            startedAt: string | null;
+                            completedAt: string | null;
+                            updatedAt: string;
+                        };
+                        routing: {
+                            /** @enum {string} */
+                            target: "local" | "remote";
+                            /** @enum {string} */
+                            reason: "local_online" | "local_offline" | "local_at_capacity" | "forced_local" | "forced_remote" | "queued_waiting_for_local_runner";
+                            runnerId?: string;
+                            sandboxId?: string;
+                            sandboxSessionId?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Organization or workspace not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Remote sandbox provider unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    getDispatchJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dispatch job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: {
+                            id: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            workspaceKey: string;
+                            targetUserId: string;
+                            requestedByUserId: string;
+                            flowRunId: string;
+                            parentFlowRunId: string | null;
+                            /** @enum {string} */
+                            executorType: "human" | "bot";
+                            executorId: string;
+                            attributedUserId: string | null;
+                            externalAuthorRef: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            flowName: string;
+                            prompt: string | null;
+                            command: string | null;
+                            /** @enum {string} */
+                            sourceKind: "web" | "cli" | "webhook" | "ticket";
+                            externalRef: string | null;
+                            /** @enum {string} */
+                            executionTarget: "auto" | "local" | "remote";
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            targetSandboxId: string | null;
+                            workstationConfigSha256: string | null;
+                            runnerId: string | null;
+                            sandboxSessionId: string | null;
+                            muxBackend: ("herdr" | "tmux") | null;
+                            muxSession: string | null;
+                            muxWindow: string | null;
+                            harnessKind: string | null;
+                            conversationId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            attemptCount: number;
+                            maxAttempts: number;
+                            errorMessage: string | null;
+                            resultFlowPath: string | null;
+                            createdAt: string;
+                            startedAt: string | null;
+                            completedAt: string | null;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Dispatch job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    retryDispatchJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    assignedTarget?: "local" | "remote";
+                };
+            };
+        };
+        responses: {
+            /** @description Requeued dispatch job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: {
+                            id: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            workspaceKey: string;
+                            targetUserId: string;
+                            requestedByUserId: string;
+                            flowRunId: string;
+                            parentFlowRunId: string | null;
+                            /** @enum {string} */
+                            executorType: "human" | "bot";
+                            executorId: string;
+                            attributedUserId: string | null;
+                            externalAuthorRef: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            flowName: string;
+                            prompt: string | null;
+                            command: string | null;
+                            /** @enum {string} */
+                            sourceKind: "web" | "cli" | "webhook" | "ticket";
+                            externalRef: string | null;
+                            /** @enum {string} */
+                            executionTarget: "auto" | "local" | "remote";
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            targetSandboxId: string | null;
+                            workstationConfigSha256: string | null;
+                            runnerId: string | null;
+                            sandboxSessionId: string | null;
+                            muxBackend: ("herdr" | "tmux") | null;
+                            muxSession: string | null;
+                            muxWindow: string | null;
+                            harnessKind: string | null;
+                            conversationId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            attemptCount: number;
+                            maxAttempts: number;
+                            errorMessage: string | null;
+                            resultFlowPath: string | null;
+                            createdAt: string;
+                            startedAt: string | null;
+                            completedAt: string | null;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Job is not retryable */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Dispatch job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listSandboxRunners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sandbox runners */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runners: {
+                            id: string;
+                            organizationId: string;
+                            userId: string | null;
+                            sandboxId: string | null;
+                            /** @enum {string} */
+                            environment: "local" | "remote";
+                            runnerKey: string;
+                            displayName: string;
+                            /** @enum {string} */
+                            muxBackend: "herdr" | "tmux";
+                            muxSession: string;
+                            defaultHarness: string | null;
+                            maxConcurrency: number;
+                            activeJobs: number;
+                            workstationConfigSha256: string | null;
+                            /** @enum {string} */
+                            status: "online" | "draining" | "offline";
+                            lastHeartbeatAt: string;
+                            leaseExpiresAt: string;
+                            createdAt: string;
+                            updatedAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Organization not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    mintSandboxRunnerToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    orgSlug?: string;
+                    sandboxId: string;
+                    ttlSeconds?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Scoped runner token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        token: string;
+                        expiresAt: string;
+                        sandboxId: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    registerSandboxRunner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    orgSlug?: string;
+                    /** @enum {string} */
+                    environment: "local" | "remote";
+                    runnerKey: string;
+                    displayName: string;
+                    sandboxId?: string | null;
+                    /** @enum {string} */
+                    muxBackend: "herdr" | "tmux";
+                    muxSession?: string;
+                    defaultHarness?: string | null;
+                    maxConcurrency: number;
+                    workstationConfigSha256?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Registered runner */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runner: {
+                            id: string;
+                            organizationId: string;
+                            userId: string | null;
+                            sandboxId: string | null;
+                            /** @enum {string} */
+                            environment: "local" | "remote";
+                            runnerKey: string;
+                            displayName: string;
+                            /** @enum {string} */
+                            muxBackend: "herdr" | "tmux";
+                            muxSession: string;
+                            defaultHarness: string | null;
+                            maxConcurrency: number;
+                            activeJobs: number;
+                            workstationConfigSha256: string | null;
+                            /** @enum {string} */
+                            status: "online" | "draining" | "offline";
+                            lastHeartbeatAt: string;
+                            leaseExpiresAt: string;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                        heartbeatIntervalMs: number;
+                        presenceLeaseTtlMs: number;
+                        jobLeaseTtlMs: number;
+                        maxSocketLifetimeMs: number;
+                    };
+                };
+            };
+            /** @description Invalid payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    heartbeatSandboxRunner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    activeJobs?: number;
+                    /** @enum {string} */
+                    status?: "online" | "draining" | "offline";
+                    workstationConfigSha256?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated runner */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runner: {
+                            id: string;
+                            organizationId: string;
+                            userId: string | null;
+                            sandboxId: string | null;
+                            /** @enum {string} */
+                            environment: "local" | "remote";
+                            runnerKey: string;
+                            displayName: string;
+                            /** @enum {string} */
+                            muxBackend: "herdr" | "tmux";
+                            muxSession: string;
+                            defaultHarness: string | null;
+                            maxConcurrency: number;
+                            activeJobs: number;
+                            workstationConfigSha256: string | null;
+                            /** @enum {string} */
+                            status: "online" | "draining" | "offline";
+                            lastHeartbeatAt: string;
+                            leaseExpiresAt: string;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        error: unknown[];
+                        data: unknown;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Runner not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    claimSandboxRunnerJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Claimed job or empty poll result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: {
+                            id: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            workspaceKey: string;
+                            targetUserId: string;
+                            requestedByUserId: string;
+                            flowRunId: string;
+                            parentFlowRunId: string | null;
+                            /** @enum {string} */
+                            executorType: "human" | "bot";
+                            executorId: string;
+                            attributedUserId: string | null;
+                            externalAuthorRef: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            flowName: string;
+                            prompt: string | null;
+                            command: string | null;
+                            /** @enum {string} */
+                            sourceKind: "web" | "cli" | "webhook" | "ticket";
+                            externalRef: string | null;
+                            /** @enum {string} */
+                            executionTarget: "auto" | "local" | "remote";
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            targetSandboxId: string | null;
+                            workstationConfigSha256: string | null;
+                            runnerId: string | null;
+                            sandboxSessionId: string | null;
+                            muxBackend: ("herdr" | "tmux") | null;
+                            muxSession: string | null;
+                            muxWindow: string | null;
+                            harnessKind: string | null;
+                            conversationId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            attemptCount: number;
+                            maxAttempts: number;
+                            errorMessage: string | null;
+                            resultFlowPath: string | null;
+                            createdAt: string;
+                            startedAt: string | null;
+                            completedAt: string | null;
+                            updatedAt: string;
+                        } | null;
+                        leaseToken: string | null;
+                        leaseExpiresAt: string | null;
+                        syncToken?: string;
+                        nextPollMs: number;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Runner not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    disconnectSandboxRunner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected runner */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runner: {
+                            id: string;
+                            organizationId: string;
+                            userId: string | null;
+                            sandboxId: string | null;
+                            /** @enum {string} */
+                            environment: "local" | "remote";
+                            runnerKey: string;
+                            displayName: string;
+                            /** @enum {string} */
+                            muxBackend: "herdr" | "tmux";
+                            muxSession: string;
+                            defaultHarness: string | null;
+                            maxConcurrency: number;
+                            activeJobs: number;
+                            workstationConfigSha256: string | null;
+                            /** @enum {string} */
+                            status: "online" | "draining" | "offline";
+                            lastHeartbeatAt: string;
+                            leaseExpiresAt: string;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Runner not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    startRunnerJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    leaseToken: string;
+                    muxBackend?: ("herdr" | "tmux") | null;
+                    muxSession?: string | null;
+                    muxWindow?: string | null;
+                    harnessKind?: string | null;
+                    conversationId?: string | null;
+                    sandboxSessionId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Running job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: {
+                            id: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            workspaceKey: string;
+                            targetUserId: string;
+                            requestedByUserId: string;
+                            flowRunId: string;
+                            parentFlowRunId: string | null;
+                            /** @enum {string} */
+                            executorType: "human" | "bot";
+                            executorId: string;
+                            attributedUserId: string | null;
+                            externalAuthorRef: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            flowName: string;
+                            prompt: string | null;
+                            command: string | null;
+                            /** @enum {string} */
+                            sourceKind: "web" | "cli" | "webhook" | "ticket";
+                            externalRef: string | null;
+                            /** @enum {string} */
+                            executionTarget: "auto" | "local" | "remote";
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            targetSandboxId: string | null;
+                            workstationConfigSha256: string | null;
+                            runnerId: string | null;
+                            sandboxSessionId: string | null;
+                            muxBackend: ("herdr" | "tmux") | null;
+                            muxSession: string | null;
+                            muxWindow: string | null;
+                            harnessKind: string | null;
+                            conversationId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            attemptCount: number;
+                            maxAttempts: number;
+                            errorMessage: string | null;
+                            resultFlowPath: string | null;
+                            createdAt: string;
+                            startedAt: string | null;
+                            completedAt: string | null;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        error: unknown[];
+                        data: unknown;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Stale lease token */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    heartbeatRunnerJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    leaseToken: string;
+                    conversationId?: string | null;
+                    muxWindow?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Renewed job lease */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        leaseExpiresAt: string;
+                        syncToken?: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        error: unknown[];
+                        data: unknown;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Stale lease token */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    completeRunnerJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    leaseToken: string;
+                    resultFlowPath?: string | null;
+                    conversationId?: string | null;
+                    tokensInput?: number;
+                    tokensOutput?: number;
+                    tokensCached?: number;
+                    costUsdMicros?: number;
+                    modelUsage?: {
+                        harness: string;
+                        model: string;
+                        tokensInput: number;
+                        tokensOutput: number;
+                        tokensCached?: number;
+                        costUsdMicros?: number;
+                        turns?: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Completed job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: {
+                            id: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            workspaceKey: string;
+                            targetUserId: string;
+                            requestedByUserId: string;
+                            flowRunId: string;
+                            parentFlowRunId: string | null;
+                            /** @enum {string} */
+                            executorType: "human" | "bot";
+                            executorId: string;
+                            attributedUserId: string | null;
+                            externalAuthorRef: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            flowName: string;
+                            prompt: string | null;
+                            command: string | null;
+                            /** @enum {string} */
+                            sourceKind: "web" | "cli" | "webhook" | "ticket";
+                            externalRef: string | null;
+                            /** @enum {string} */
+                            executionTarget: "auto" | "local" | "remote";
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            targetSandboxId: string | null;
+                            workstationConfigSha256: string | null;
+                            runnerId: string | null;
+                            sandboxSessionId: string | null;
+                            muxBackend: ("herdr" | "tmux") | null;
+                            muxSession: string | null;
+                            muxWindow: string | null;
+                            harnessKind: string | null;
+                            conversationId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            attemptCount: number;
+                            maxAttempts: number;
+                            errorMessage: string | null;
+                            resultFlowPath: string | null;
+                            createdAt: string;
+                            startedAt: string | null;
+                            completedAt: string | null;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        error: unknown[];
+                        data: unknown;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Stale lease token */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    failRunnerJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    leaseToken: string;
+                    errorMessage: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Failed job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: {
+                            id: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            workspaceKey: string;
+                            targetUserId: string;
+                            requestedByUserId: string;
+                            flowRunId: string;
+                            parentFlowRunId: string | null;
+                            /** @enum {string} */
+                            executorType: "human" | "bot";
+                            executorId: string;
+                            attributedUserId: string | null;
+                            externalAuthorRef: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            flowName: string;
+                            prompt: string | null;
+                            command: string | null;
+                            /** @enum {string} */
+                            sourceKind: "web" | "cli" | "webhook" | "ticket";
+                            externalRef: string | null;
+                            /** @enum {string} */
+                            executionTarget: "auto" | "local" | "remote";
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            targetSandboxId: string | null;
+                            workstationConfigSha256: string | null;
+                            runnerId: string | null;
+                            sandboxSessionId: string | null;
+                            muxBackend: ("herdr" | "tmux") | null;
+                            muxSession: string | null;
+                            muxWindow: string | null;
+                            harnessKind: string | null;
+                            conversationId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            attemptCount: number;
+                            maxAttempts: number;
+                            errorMessage: string | null;
+                            resultFlowPath: string | null;
+                            createdAt: string;
+                            startedAt: string | null;
+                            completedAt: string | null;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        error: unknown[];
+                        data: unknown;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Stale lease token */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
     acquireSandbox: {
         parameters: {
             query?: never;
@@ -3987,6 +6551,870 @@ export interface operations {
                 };
             };
             /** @description Organization not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    ingestGithubWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ping verified or duplicate delivery */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "verified_ping" | "dispatched" | "ignored" | "duplicate";
+                        duplicate?: boolean;
+                        deliveryId: string;
+                        dispatchJobIds: string[];
+                    };
+                };
+            };
+            /** @description Event dispatched or ignored */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "verified_ping" | "dispatched" | "ignored" | "duplicate";
+                        duplicate?: boolean;
+                        deliveryId: string;
+                        dispatchJobIds: string[];
+                    };
+                };
+            };
+            /** @description Invalid HMAC signature */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    ingestGithubIntegrationWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integrationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ping verified or duplicate delivery */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "verified_ping" | "dispatched" | "ignored" | "duplicate";
+                        duplicate?: boolean;
+                        deliveryId: string;
+                        dispatchJobIds: string[];
+                    };
+                };
+            };
+            /** @description Event dispatched or ignored */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "verified_ping" | "dispatched" | "ignored" | "duplicate";
+                        duplicate?: boolean;
+                        deliveryId: string;
+                        dispatchJobIds: string[];
+                    };
+                };
+            };
+            /** @description Invalid HMAC signature */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    ingestLinearWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ping verified or duplicate delivery */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "verified_ping" | "dispatched" | "ignored" | "duplicate";
+                        duplicate?: boolean;
+                        deliveryId: string;
+                        dispatchJobIds: string[];
+                    };
+                };
+            };
+            /** @description Event dispatched or ignored */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "verified_ping" | "dispatched" | "ignored" | "duplicate";
+                        duplicate?: boolean;
+                        deliveryId: string;
+                        dispatchJobIds: string[];
+                    };
+                };
+            };
+            /** @description Invalid signature or expired timestamp */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    ingestLinearIntegrationWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                integrationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ping verified or duplicate delivery */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "verified_ping" | "dispatched" | "ignored" | "duplicate";
+                        duplicate?: boolean;
+                        deliveryId: string;
+                        dispatchJobIds: string[];
+                    };
+                };
+            };
+            /** @description Event dispatched or ignored */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "verified_ping" | "dispatched" | "ignored" | "duplicate";
+                        duplicate?: boolean;
+                        deliveryId: string;
+                        dispatchJobIds: string[];
+                    };
+                };
+            };
+            /** @description Invalid signature or expired timestamp */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listWebhookIntegrations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Webhook integrations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        integrations: {
+                            integration: {
+                                id: string;
+                                organizationId: string;
+                                workspaceId: string | null;
+                                /** @enum {string} */
+                                provider: "github" | "linear";
+                                /** @enum {string} */
+                                mode: "app_oauth" | "manual_webhook";
+                                externalAccountId: string | null;
+                                verifiedAt: string | null;
+                                lastDeliveryAt: string | null;
+                                lastEventType: string | null;
+                                /** @enum {string} */
+                                status: "pending" | "active" | "disabled";
+                                createdAt: string;
+                                updatedAt: string;
+                            };
+                            rules: {
+                                id: string;
+                                integrationId: string;
+                                organizationId: string;
+                                workspaceId: string | null;
+                                workspaceKey: string;
+                                eventType: string;
+                                filterJson: string | null;
+                                flowName: string;
+                                /** @enum {string} */
+                                executionTarget: "auto" | "local" | "remote";
+                                targetUserId: string | null;
+                                enabled: boolean;
+                                createdAt: string;
+                                updatedAt: string;
+                            }[];
+                            deliveries: {
+                                id: string;
+                                organizationId: string;
+                                integrationId: string;
+                                /** @enum {string} */
+                                provider: "github" | "linear";
+                                deliveryKey: string;
+                                eventType: string;
+                                externalRef: string | null;
+                                /** @enum {string} */
+                                status: "received" | "verified_ping" | "dispatched" | "ignored" | "failed";
+                                dispatchJobId: string | null;
+                                errorMessage: string | null;
+                                receivedAt: string;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createWebhookIntegration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    orgSlug?: string;
+                    /** @enum {string} */
+                    provider: "github" | "linear";
+                    /** @enum {string} */
+                    mode?: "app_oauth" | "manual_webhook";
+                    workspaceId?: string | null;
+                    externalAccountId?: string | null;
+                    signingSecret?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created webhook integration */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        integration: {
+                            id: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            /** @enum {string} */
+                            provider: "github" | "linear";
+                            /** @enum {string} */
+                            mode: "app_oauth" | "manual_webhook";
+                            externalAccountId: string | null;
+                            verifiedAt: string | null;
+                            lastDeliveryAt: string | null;
+                            lastEventType: string | null;
+                            /** @enum {string} */
+                            status: "pending" | "active" | "disabled";
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                        webhookUrl: string;
+                        signingSecret: string;
+                    };
+                };
+            };
+            /** @description Invalid payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createWebhookTriggerRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    workspaceKey: string;
+                    eventType: string;
+                    filterJson?: string | null;
+                    flowName: string;
+                    /** @enum {string} */
+                    executionTarget?: "auto" | "local" | "remote";
+                    targetUserId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Created trigger rule */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rule: {
+                            id: string;
+                            integrationId: string;
+                            organizationId: string;
+                            workspaceId: string | null;
+                            workspaceKey: string;
+                            eventType: string;
+                            filterJson: string | null;
+                            flowName: string;
+                            /** @enum {string} */
+                            executionTarget: "auto" | "local" | "remote";
+                            targetUserId: string | null;
+                            enabled: boolean;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Integration not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    deleteWebhookTriggerRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted confirmation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Integration not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    listWebhookDeliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Webhook deliveries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deliveries: {
+                            id: string;
+                            organizationId: string;
+                            integrationId: string;
+                            /** @enum {string} */
+                            provider: "github" | "linear";
+                            deliveryKey: string;
+                            eventType: string;
+                            externalRef: string | null;
+                            /** @enum {string} */
+                            status: "received" | "verified_ping" | "dispatched" | "ignored" | "failed";
+                            dispatchJobId: string | null;
+                            errorMessage: string | null;
+                            receivedAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Integration not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    testWebhookIntegration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verified ping delivery */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        verified: true;
+                        delivery: {
+                            id: string;
+                            organizationId: string;
+                            integrationId: string;
+                            /** @enum {string} */
+                            provider: "github" | "linear";
+                            deliveryKey: string;
+                            eventType: string;
+                            externalRef: string | null;
+                            /** @enum {string} */
+                            status: "received" | "verified_ping" | "dispatched" | "ignored" | "failed";
+                            dispatchJobId: string | null;
+                            errorMessage: string | null;
+                            receivedAt: string;
+                        };
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "invalid_argument" | "unauthenticated" | "forbidden" | "not_found" | "already_exists" | "not_implemented" | "upgrade_required" | "internal";
+                            message: string;
+                            minClientVersion?: string;
+                            supportedApiVersions?: string[];
+                            latestClientVersion?: string;
+                            upgradeCommand?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Integration not found */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -12,7 +12,17 @@ import { DifflabConfigError, InvalidRepoConfig } from './errors.js'
 
 // Constants -------------------------------------------------------------------
 const REPO_CONFIG_FILE = 'difflab.yaml'
+const USER_CONFIG_FILE = 'config.yaml'
 const CREDENTIALS_FILE = 'credentials.json'
+
+/** Default dedicated multiplexer session name for dispatched Difflab flows. */
+export const DEFAULT_FLOWS_SESSION = 'difflab-flows'
+
+/** Default base directory where local runner repositories live. */
+export const DEFAULT_PROJECTS_DIR = '~/Projects'
+
+/** Default base directory where tmux Git worktrees are created. */
+export const DEFAULT_WORKTREES_DIR = '~/.difflab/worktrees'
 
 /** Default remote Difflab API URL targeted by the CLI unless overridden or in local mode. */
 export const DEFAULT_DIFFLAB_API_URL = 'https://app.difflab.io'
@@ -40,6 +50,109 @@ export const workspaceKeySchema = z
 
 /** @deprecated Temporary alias for `workspaceKeySchema` (removed in DIFF-333). */
 export const projectKeySchema = workspaceKeySchema
+
+/** Supported runner execution environments (`auto` detects `remote` inside provisioned sandboxes). */
+export const runnerEnvironmentSchema = z.enum(['auto', 'local', 'remote'])
+
+/** Supported local/remote terminal multiplexer backends. */
+export const runnerMuxSchema = z.enum(['herdr', 'tmux'])
+
+/** Supported coding harness identifiers (`auto` picks the first installed CLI). */
+export const codingHarnessKindSchema = z.enum([
+  'auto',
+  'agy',
+  'claude',
+  'codex',
+  'opencode',
+  'pi',
+  'cursor',
+])
+
+/** Permission modes passed to coding harness CLIs. */
+export const harnessPermissionModeSchema = z.enum(['bypass', 'full-auto', 'default'])
+
+/** Output stream formats emitted by coding harness CLIs. */
+export const harnessOutputFormatSchema = z.enum(['stream-json', 'json', 'text'])
+
+/** Post-turn handoff behavior after an autonomous flow finishes in a persistent tab. */
+export const harnessPostRunModeSchema = z.enum(['resume-interactive', 'exit'])
+
+/** Cleanup actions for completed tabs/windows inside `difflab-flows`. */
+export const runnerCleanupActionSchema = z.enum(['close', 'keep-recent', 'keep'])
+
+/** Policy applied when an in-flight local job lease expires while the laptop is offline. */
+export const localInterruptionPolicySchema = z.enum(['mark-interrupted', 'failover-remote'])
+
+/** Zod schema for `runner.cleanup` retention settings in `$DIFFLAB_HOME/config.yaml`. */
+export const runnerCleanupConfigSchema = z.strictObject({
+  onSuccess: runnerCleanupActionSchema.default('keep-recent'),
+  onFailure: runnerCleanupActionSchema.default('keep'),
+  maxRetainedWindows: z.number().int().min(0).default(5),
+  jobLogRetentionDays: z.number().int().min(1).default(7),
+})
+
+/** Zod schema for per-harness CLI configuration overrides in `$DIFFLAB_HOME/config.yaml`. */
+export const codingHarnessEntryConfigSchema = z.strictObject({
+  binary: z.string().min(1).optional(),
+  permissionMode: harnessPermissionModeSchema.optional(),
+  outputFormat: harnessOutputFormatSchema.optional(),
+  postRun: harnessPostRunModeSchema.optional(),
+  model: z.string().min(1).optional(),
+  extraArgs: z.array(z.string()).default([]),
+})
+
+/** Zod schema for the `harnesses` section of `$DIFFLAB_HOME/config.yaml`. */
+export const codingHarnessesConfigSchema = z.strictObject({
+  default: codingHarnessKindSchema.default('auto'),
+  agy: codingHarnessEntryConfigSchema.optional(),
+  claude: codingHarnessEntryConfigSchema.optional(),
+  codex: codingHarnessEntryConfigSchema.optional(),
+  opencode: codingHarnessEntryConfigSchema.optional(),
+  pi: codingHarnessEntryConfigSchema.optional(),
+  cursor: codingHarnessEntryConfigSchema.optional(),
+})
+
+/** Zod schema for the `runner` section of `$DIFFLAB_HOME/config.yaml`. */
+export const runnerConfigSchema = z.strictObject({
+  environment: runnerEnvironmentSchema.default('auto'),
+  maxConcurrency: z.number().int().min(1, 'maxConcurrency must be an integer >= 1').default(2),
+  mux: runnerMuxSchema.default('herdr'),
+  session: z.string().min(1).default(DEFAULT_FLOWS_SESSION),
+  projectsDir: z.string().min(1).default(DEFAULT_PROJECTS_DIR),
+  worktreesDir: z.string().min(1).default(DEFAULT_WORKTREES_DIR),
+  agent: codingHarnessKindSchema.default('auto'),
+  cleanup: runnerCleanupConfigSchema.default({
+    onSuccess: 'keep-recent',
+    onFailure: 'keep',
+    maxRetainedWindows: 5,
+    jobLogRetentionDays: 7,
+  }),
+  repos: z.record(z.string(), z.string().min(1)).default({}),
+})
+
+/** Zod schema for user-level `$DIFFLAB_HOME/config.yaml` (`schemaVersion: 1`). */
+export const userConfigSchema = z.strictObject({
+  schemaVersion: z.literal(1).default(1),
+  runner: runnerConfigSchema.default({
+    environment: 'auto',
+    maxConcurrency: 2,
+    mux: 'herdr',
+    session: DEFAULT_FLOWS_SESSION,
+    projectsDir: DEFAULT_PROJECTS_DIR,
+    worktreesDir: DEFAULT_WORKTREES_DIR,
+    agent: 'auto',
+    cleanup: {
+      onSuccess: 'keep-recent',
+      onFailure: 'keep',
+      maxRetainedWindows: 5,
+      jobLogRetentionDays: 7,
+    },
+    repos: {},
+  }),
+  harnesses: codingHarnessesConfigSchema.default({
+    default: 'auto',
+  }),
+})
 
 /** Zod schema validating all Difflab environment variables in one pass. */
 export const difflabEnvSchema = z.object({
@@ -71,6 +184,22 @@ export const difflabEnvSchema = z.object({
   PORT: optionalText
     .transform((value) => (value === undefined ? undefined : Number(value)))
     .pipe(portNumberSchema.optional()),
+  DIFFLAB_ENCRYPTION_KEY: optionalText,
+  GITHUB_WEBHOOK_SECRET: optionalText,
+  LINEAR_WEBHOOK_SECRET: optionalText,
+  DIFFLAB_RUNNER_TOKEN: optionalText,
+  DIFFLAB_RUNNER_WS_URL: optionalText,
+  DIFFLAB_RUNNER_ENVIRONMENT: optionalText.pipe(runnerEnvironmentSchema.optional()),
+  DIFFLAB_RUNNER_MAX_CONCURRENCY: optionalText
+    .transform((value) => (value === undefined ? undefined : Number(value)))
+    .pipe(z.number().int().min(1, 'DIFFLAB_RUNNER_MAX_CONCURRENCY must be >= 1').optional()),
+  DIFFLAB_RUNNER_MUX: optionalText.pipe(runnerMuxSchema.optional()),
+  DIFFLAB_RUNNER_SESSION: optionalText,
+  DIFFLAB_RUNNER_PROJECTS_DIR: optionalText,
+  DIFFLAB_RUNNER_WORKTREES_DIR: optionalText,
+  DIFFLAB_RUNNER_AGENT: optionalText.pipe(codingHarnessKindSchema.optional()),
+  DIFFLAB_HARNESS_DEFAULT: optionalText.pipe(codingHarnessKindSchema.optional()),
+  DIFFLAB_HARNESS_POST_RUN: optionalText.pipe(harnessPostRunModeSchema.optional()),
 })
 
 /** Zod schema for legacy `schemaVersion: 1` `difflab.yaml` manifests (`project.id`). */
@@ -150,6 +279,60 @@ export type OidcAuthConfig = {
 /** CLI OIDC session credentials persisted in `~/.difflab/credentials.json`. */
 export type StoredCredentials = z.infer<typeof storedCredentialsSchema>
 
+/** Runner execution environment mode (`auto`, `local`, or `remote`). */
+export type RunnerEnvironment = z.infer<typeof runnerEnvironmentSchema>
+
+/** Terminal multiplexer backend selected for runner execution (`herdr` or `tmux`). */
+export type RunnerMux = z.infer<typeof runnerMuxSchema>
+
+/** Coding harness identifier (`auto`, `agy`, `claude`, `codex`, `opencode`, `pi`, or `cursor`). */
+export type CodingHarnessKind = z.infer<typeof codingHarnessKindSchema>
+
+/** Permission mode passed to coding harness CLIs. */
+export type HarnessPermissionMode = z.infer<typeof harnessPermissionModeSchema>
+
+/** Structured or plain output format emitted by coding harness CLIs. */
+export type HarnessOutputFormat = z.infer<typeof harnessOutputFormatSchema>
+
+/** Post-turn handoff mode for persistent tabs (`resume-interactive` or `exit`). */
+export type HarnessPostRunMode = z.infer<typeof harnessPostRunModeSchema>
+
+/** Cleanup retention action for finished tabs/windows in `difflab-flows`. */
+export type RunnerCleanupAction = z.infer<typeof runnerCleanupActionSchema>
+
+/** Policy applied when a local job lease expires while the workstation is offline. */
+export type LocalInterruptionPolicy = z.infer<typeof localInterruptionPolicySchema>
+
+/** Resolved `runner.cleanup` configuration from `$DIFFLAB_HOME/config.yaml`. */
+export type RunnerCleanupConfig = z.infer<typeof runnerCleanupConfigSchema>
+
+/** Per-harness CLI override entry from `$DIFFLAB_HOME/config.yaml`. */
+export type CodingHarnessEntryConfig = z.infer<typeof codingHarnessEntryConfigSchema>
+
+/** Resolved `harnesses` configuration block from `$DIFFLAB_HOME/config.yaml`. */
+export type CodingHarnessesConfig = z.infer<typeof codingHarnessesConfigSchema>
+
+/** Resolved `runner` configuration block from `$DIFFLAB_HOME/config.yaml`. */
+export type RunnerConfig = z.infer<typeof runnerConfigSchema>
+
+/** Resolved user-level `$DIFFLAB_HOME/config.yaml` configuration. */
+export type UserConfig = z.infer<typeof userConfigSchema>
+
+/** Partial user configuration input accepted by `writeUserConfig`. */
+export type UserConfigInput = {
+  readonly schemaVersion?: 1
+  readonly runner?: Partial<Omit<RunnerConfig, 'cleanup' | 'repos'>> & {
+    readonly cleanup?: Partial<RunnerCleanupConfig>
+    readonly repos?: Record<string, string>
+  }
+  readonly harnesses?: Partial<CodingHarnessesConfig>
+}
+
+/** Options controlling `readUserConfig` environment overrides. */
+export type ReadUserConfigOptions = {
+  readonly env?: NodeJS.ProcessEnv
+}
+
 /** Resolved filesystem paths under a Difflab state root directory. */
 export type DifflabPaths = {
   root: string
@@ -159,6 +342,7 @@ export type DifflabPaths = {
   database: string
   legacyDatabase: string
   credentials: string
+  userConfig: string
 }
 
 /** Remote HTTP JSON API target derived from environment variables. */
@@ -259,6 +443,7 @@ export function loadDifflabConfig(options: DifflabConfigLoadOptions = {}): Diffl
       database: join(root, 'local.sqlite'),
       legacyDatabase: join(root, 'difflab.sqlite'),
       credentials: join(root, CREDENTIALS_FILE),
+      userConfig: join(root, USER_CONFIG_FILE),
     },
     host: parsed.HOST ?? '127.0.0.1',
     port: parsed.PORT ?? (mode === 'local' ? 0 : 8787),
@@ -420,6 +605,93 @@ export async function writeRepoConfig(
   return file
 }
 
+/** Return the expected path to `config.yaml` inside Difflab state root `root`. */
+export function userConfigPath(root: string): string {
+  return join(root, USER_CONFIG_FILE)
+}
+
+/** Return a fresh validated default `UserConfig` matching `$DIFFLAB_HOME/config.yaml` defaults. */
+export function defaultUserConfig(): UserConfig {
+  return userConfigSchema.parse({})
+}
+
+/** Load and validate `$DIFFLAB_HOME/config.yaml` via `c12` and apply `DIFFLAB_RUNNER_*` / `DIFFLAB_HARNESS_*` overrides. */
+export async function readUserConfig(
+  root: string,
+  options: ReadUserConfigOptions = {},
+): Promise<UserConfig> {
+  const file = userConfigPath(root)
+  const env = options.env ?? process.env
+  let raw: unknown = {}
+
+  if (await lstatOrNull(file)) {
+    try {
+      const loaded = await loadConfig({
+        cwd: root,
+        configFile: USER_CONFIG_FILE,
+        rcFile: false,
+        globalRc: false,
+        packageJson: false,
+        dotenv: false,
+      })
+      raw = loaded.config ?? {}
+    } catch (error) {
+      throw new DifflabConfigError(`Invalid config.yaml (${file}): malformed YAML`, {
+        cause: error,
+      })
+    }
+  }
+
+  const baseResult = tryValidate(userConfigSchema, raw)
+  if (!baseResult.ok) {
+    throw new DifflabConfigError(`Invalid config.yaml (${file}): ${baseResult.error}`, {
+      cause: baseResult.cause,
+    })
+  }
+
+  return applyUserConfigEnvOverrides(baseResult.data, env)
+}
+
+/** Validate and atomically write `$DIFFLAB_HOME/config.yaml` under `root`, merging omitted defaults. */
+export async function writeUserConfig(root: string, config: UserConfigInput): Promise<UserConfig> {
+  const mergedInput = {
+    schemaVersion: 1 as const,
+    runner: {
+      ...defaultUserConfig().runner,
+      ...config.runner,
+      cleanup: {
+        ...defaultUserConfig().runner.cleanup,
+        ...config.runner?.cleanup,
+      },
+      repos: {
+        ...config.runner?.repos,
+      },
+    },
+    harnesses: {
+      ...defaultUserConfig().harnesses,
+      ...config.harnesses,
+    },
+  }
+  const result = tryValidate(userConfigSchema, mergedInput)
+  if (!result.ok) {
+    throw new DifflabConfigError(`Invalid config.yaml: ${result.error}`, {
+      cause: result.cause,
+    })
+  }
+  await mkdir(root, { recursive: true, mode: 0o700 })
+  const file = userConfigPath(root)
+  const tempFile = `${file}.tmp.${process.pid}.${Date.now()}`
+  const body = stringify(result.data)
+  try {
+    await writeFile(tempFile, body, { encoding: 'utf8', mode: 0o644 })
+    await rename(tempFile, file)
+  } catch (error) {
+    await rm(tempFile, { force: true }).catch(() => undefined)
+    throw error
+  }
+  return result.data
+}
+
 /** Return the expected path to `credentials.json` inside Difflab state root `root`. */
 export function credentialsPath(root: string): string {
   return join(root, CREDENTIALS_FILE)
@@ -490,6 +762,65 @@ export async function deleteStoredCredentials(root: string): Promise<boolean> {
 }
 
 // Helpers ---------------------------------------------------------------------
+function applyUserConfigEnvOverrides(base: UserConfig, env: NodeJS.ProcessEnv): UserConfig {
+  const envPatch: Record<string, unknown> = {}
+  const runnerOverrides: Record<string, unknown> = { ...base.runner }
+  const harnessesOverrides: Record<string, unknown> = { ...base.harnesses }
+
+  if (env.DIFFLAB_RUNNER_ENVIRONMENT?.trim()) {
+    runnerOverrides.environment = env.DIFFLAB_RUNNER_ENVIRONMENT.trim()
+  }
+  if (env.DIFFLAB_RUNNER_MAX_CONCURRENCY?.trim()) {
+    const parsedMax = Number(env.DIFFLAB_RUNNER_MAX_CONCURRENCY.trim())
+    runnerOverrides.maxConcurrency = parsedMax
+  }
+  if (env.DIFFLAB_RUNNER_MUX?.trim()) {
+    runnerOverrides.mux = env.DIFFLAB_RUNNER_MUX.trim()
+  }
+  if (env.DIFFLAB_RUNNER_SESSION?.trim()) {
+    runnerOverrides.session = env.DIFFLAB_RUNNER_SESSION.trim()
+  }
+  if (env.DIFFLAB_RUNNER_PROJECTS_DIR?.trim()) {
+    runnerOverrides.projectsDir = env.DIFFLAB_RUNNER_PROJECTS_DIR.trim()
+  }
+  if (env.DIFFLAB_RUNNER_WORKTREES_DIR?.trim()) {
+    runnerOverrides.worktreesDir = env.DIFFLAB_RUNNER_WORKTREES_DIR.trim()
+  }
+  if (env.DIFFLAB_RUNNER_AGENT?.trim()) {
+    runnerOverrides.agent = env.DIFFLAB_RUNNER_AGENT.trim()
+    harnessesOverrides.default = env.DIFFLAB_RUNNER_AGENT.trim()
+  }
+  if (env.DIFFLAB_HARNESS_DEFAULT?.trim()) {
+    harnessesOverrides.default = env.DIFFLAB_HARNESS_DEFAULT.trim()
+    runnerOverrides.agent = env.DIFFLAB_HARNESS_DEFAULT.trim()
+  }
+  if (env.DIFFLAB_HARNESS_POST_RUN?.trim()) {
+    const postRun = env.DIFFLAB_HARNESS_POST_RUN.trim()
+    const targetHarness =
+      typeof harnessesOverrides.default === 'string' && harnessesOverrides.default !== 'auto'
+        ? harnessesOverrides.default
+        : 'agy'
+    const existingEntry =
+      typeof harnessesOverrides[targetHarness] === 'object' && harnessesOverrides[targetHarness]
+        ? (harnessesOverrides[targetHarness] as Record<string, unknown>)
+        : {}
+    harnessesOverrides[targetHarness] = { ...existingEntry, postRun }
+  }
+
+  envPatch.schemaVersion = base.schemaVersion
+  envPatch.runner = runnerOverrides
+  envPatch.harnesses = harnessesOverrides
+
+  const validated = tryValidate(userConfigSchema, envPatch)
+  if (!validated.ok) {
+    throw new DifflabConfigError(
+      `Invalid Difflab runner environment overrides: ${validated.error}`,
+      { cause: validated.cause },
+    )
+  }
+  return validated.data
+}
+
 function resolveStorageConfig(parsed: DifflabEnv): ArtifactStorageConfig {
   const provider: StorageProviderKind = parsed.DIFFLAB_STORAGE_PROVIDER ?? 'none'
   if (provider === 'none') {

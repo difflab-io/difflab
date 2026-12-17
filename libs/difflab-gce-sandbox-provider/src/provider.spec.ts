@@ -1,0 +1,256 @@
+import { describe, expect, it } from 'bun:test'
+import {
+  SANDBOX_PROVIDER_SIGNATURE_HEADER,
+  signSandboxProviderPayload,
+  type ProviderAcquireInput,
+} from 'difflab-sandbox'
+import { GceSandboxProvider } from './provider.js'
+import { createGceSandboxProviderHandler } from './server.js'
+
+// Setup -----------------------------------------------------------------------
+type RecordedGceCall = {
+  method: string
+  url: string
+  body: Record<string, unknown> | null
+}
+
+const sampleAcquireInput: ProviderAcquireInput = {
+  orgId: 'org-1',
+  orgSlug: 'acme',
+  workspaceKey: 'DIFFLAB',
+  userId: 'user-alice',
+  instanceName: 'difflab-acme-user-alice',
+  mergedMiseToml: '[tools]\nbun = "1.4.2"\n',
+  fnoxToml: null,
+  muxBackend: 'herdr',
+  muxSession: 'difflab-flows',
+  runnerToken: 'runner-jwt-secret-1',
+  apiUrl: 'https://app.difflab.io',
+  wsUrl: 'wss://app.difflab.io/api/sandboxes/runners/ws',
+}
+
+// Tests -----------------------------------------------------------------------
+describe('given GceSandboxProvider with a mocked GCE Compute Engine API', () => {
+  describe('when acquiring a new sandbox with runnerToken, apiUrl, wsUrl, and mergedMiseToml', () => {
+    it('then it creates the GCE VM with the configured machineType, idleShutdownMinutes, and runner metadata keys and returns ProviderAcquireResult', async () => {
+      // Arrange
+      const calls: RecordedGceCall[] = []
+      const fetchImpl = createMockGceFetch(calls, { existingInstance: null })
+      const provider = GceSandboxProvider.withOptions({
+        project: 'difflab-prod',
+        zone: 'us-central1-a',
+        machineType: 'e2-standard-4',
+        idleShutdownMinutes: 45,
+        accessToken: 'fake-gcp-token',
+        fetchImpl,
+      })
+
+      // Act
+      const result = await provider.acquire(sampleAcquireInput)
+
+      // Assert
+      expect(result.externalId).toBe('gce:difflab-prod:us-central1-a:difflab-acme-user-alice')
+      expect(result.instanceName).toBe('difflab-acme-user-alice')
+      expect(result.status).toBe('bootstrapping')
+      expect(result.attachCommand).toBe('herdr session attach difflab-flows')
+
+      const createCall = calls.find((c) => c.method === 'POST' && c.url.endsWith('/instances'))
+      expect(createCall).toBeDefined()
+      expect(createCall?.body?.machineType).toBe('zones/us-central1-a/machineTypes/e2-standard-4')
+      const metadata = createCall?.body?.metadata as
+        { items?: Array<{ key: string; value: string }> } | undefined
+      const items = metadata?.items ?? []
+      const metaMap = new Map(items.map((item) => [item.key, item.value]))
+      expect(metaMap.get('difflab-runner-token')).toBe('runner-jwt-secret-1')
+      expect(metaMap.get('difflab-api-url')).toBe('https://app.difflab.io')
+      expect(metaMap.get('difflab-ws-url')).toBe('wss://app.difflab.io/api/sandboxes/runners/ws')
+      expect(metaMap.get('difflab-mise-toml')).toContain('bun = "1.4.2"')
+      expect(metaMap.get('difflab-idle-shutdown-minutes')).toBe('45')
+    })
+  })
+
+  describe('when acquiring an existing stopped GCE VM', () => {
+    it('then it updates VM metadata with the rotated runnerToken and starts the instance without recreating the disk', async () => {
+      // Arrange
+      const calls: RecordedGceCall[] = []
+      const fetchImpl = createMockGceFetch(calls, {
+        existingInstance: {
+          name: 'difflab-acme-user-alice',
+          status: 'TERMINATED',
+          metadata: {
+            fingerprint: 'fp-123',
+            items: [
+              { key: 'custom-user-key', value: 'keep-me' },
+              { key: 'difflab-runner-token', value: 'old-token' },
+            ],
+          },
+        },
+      })
+      const provider = GceSandboxProvider.withOptions({
+        project: 'difflab-prod',
+        zone: 'us-central1-a',
+        accessToken: 'fake-gcp-token',
+        fetchImpl,
+      })
+
+      // Act
+      const result = await provider.acquire({
+        ...sampleAcquireInput,
+        runnerToken: 'rotated-runner-token-2',
+      })
+
+      // Assert
+      expect(result.status).toBe('bootstrapping')
+      expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/instances'))).toBe(false)
+      const setMeta = calls.find((c) => c.url.endsWith('/setMetadata'))
+      expect(setMeta?.body?.fingerprint).toBe('fp-123')
+      const items = (setMeta?.body?.items as Array<{ key: string; value: string }>) ?? []
+      const metaMap = new Map(items.map((item) => [item.key, item.value]))
+      expect(metaMap.get('custom-user-key')).toBe('keep-me')
+      expect(metaMap.get('difflab-runner-token')).toBe('rotated-runner-token-2')
+      expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/start'))).toBe(true)
+    })
+  })
+
+  describe('when checking status of a running, terminated, or missing VM', () => {
+    it('then it maps GCE states to ready, stopped, or missing', async () => {
+      // Arrange
+      const runningProvider = GceSandboxProvider.withOptions({
+        project: 'p',
+        zone: 'z',
+        accessToken: 'tok',
+        fetchImpl: createMockGceFetch([], { existingInstance: { status: 'RUNNING' } }),
+      })
+      const stoppedProvider = GceSandboxProvider.withOptions({
+        project: 'p',
+        zone: 'z',
+        accessToken: 'tok',
+        fetchImpl: createMockGceFetch([], { existingInstance: { status: 'TERMINATED' } }),
+      })
+      const missingProvider = GceSandboxProvider.withOptions({
+        project: 'p',
+        zone: 'z',
+        accessToken: 'tok',
+        fetchImpl: createMockGceFetch([], { existingInstance: null }),
+      })
+
+      // Act & Assert
+      expect(await runningProvider.status('gce:p:z:vm-1')).toBe('ready')
+      expect(await stoppedProvider.status('gce:p:z:vm-1')).toBe('stopped')
+      expect(await missingProvider.status('gce:p:z:vm-1')).toBe('missing')
+    })
+  })
+
+  describe('when releasing an externalId', () => {
+    it('then it stops the GCE VM without deleting its persistent disk', async () => {
+      // Arrange
+      const calls: RecordedGceCall[] = []
+      const provider = GceSandboxProvider.withOptions({
+        project: 'difflab-prod',
+        zone: 'us-central1-a',
+        accessToken: 'tok',
+        fetchImpl: createMockGceFetch(calls, { existingInstance: { status: 'RUNNING' } }),
+      })
+
+      // Act
+      await provider.release('gce:difflab-prod:us-central1-a:difflab-acme-user-alice')
+
+      // Assert
+      expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/stop'))).toBe(true)
+      expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    })
+  })
+})
+
+describe('given createGceSandboxProviderHandler mounted behind HMAC verification', () => {
+  it('when POST /acquire carries an invalid x-difflab-signature, then it returns 401 without calling GCE', async () => {
+    // Arrange
+    const calls: RecordedGceCall[] = []
+    const handler = createGceSandboxProviderHandler({
+      signingSecret: 'super-secret-key',
+      providerOptions: {
+        project: 'difflab-prod',
+        zone: 'us-central1-a',
+        accessToken: 'tok',
+        fetchImpl: createMockGceFetch(calls, { existingInstance: null }),
+      },
+    })
+
+    // Act
+    const response = await handler(
+      new Request('http://localhost/acquire', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [SANDBOX_PROVIDER_SIGNATURE_HEADER]: 'sha256=deadbeef',
+        },
+        body: JSON.stringify(sampleAcquireInput),
+      }),
+    )
+
+    // Assert
+    expect(response.status).toBe(401)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('when POST /acquire carries a valid x-difflab-signature, then it invokes GceSandboxProvider.acquire and returns JSON', async () => {
+    // Arrange
+    const calls: RecordedGceCall[] = []
+    const secret = 'super-secret-key'
+    const handler = createGceSandboxProviderHandler({
+      signingSecret: secret,
+      providerOptions: {
+        project: 'difflab-prod',
+        zone: 'us-central1-a',
+        accessToken: 'tok',
+        fetchImpl: createMockGceFetch(calls, { existingInstance: null }),
+      },
+    })
+    const rawBody = JSON.stringify(sampleAcquireInput)
+
+    // Act
+    const response = await handler(
+      new Request('http://localhost/acquire', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [SANDBOX_PROVIDER_SIGNATURE_HEADER]: signSandboxProviderPayload(rawBody, secret),
+        },
+        body: rawBody,
+      }),
+    )
+
+    // Assert
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as { externalId: string; status: string }
+    expect(body.externalId).toBe('gce:difflab-prod:us-central1-a:difflab-acme-user-alice')
+    expect(body.status).toBe('bootstrapping')
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/instances'))).toBe(true)
+  })
+})
+
+// Helpers ---------------------------------------------------------------------
+function createMockGceFetch(
+  calls: RecordedGceCall[],
+  state: { existingInstance: Record<string, unknown> | null },
+): typeof fetch {
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    const method = init?.method ?? 'GET'
+    const body =
+      typeof init?.body === 'string' && init.body.trim().length > 0
+        ? (JSON.parse(init.body) as Record<string, unknown>)
+        : null
+    calls.push({ method, url, body })
+
+    if (method === 'GET' && url.includes('/instances/')) {
+      if (!state.existingInstance) {
+        return new Response(JSON.stringify({ error: { code: 404 } }), { status: 404 })
+      }
+      return new Response(JSON.stringify(state.existingInstance), { status: 200 })
+    }
+
+    return new Response(JSON.stringify({ status: 'RUNNING', name: 'op-1' }), { status: 200 })
+  }) as typeof fetch
+}

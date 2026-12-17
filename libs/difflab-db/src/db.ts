@@ -13,9 +13,11 @@ import { createCatalogQueries } from './queries/catalog.js'
 import { createGitRemoteQueries } from './queries/git-remotes.js'
 import { createLocalProfileQueries } from './queries/local-profile.js'
 import { createOrganizationQueries } from './queries/organizations.js'
+import { createSandboxRunnerQueries } from './queries/sandbox-runners.js'
 import { createSandboxQueries } from './queries/sandboxes.js'
 import { createTeamQueries } from './queries/teams.js'
 import { createUserQueries } from './queries/users.js'
+import { createWebhookQueries } from './queries/webhooks.js'
 import { createWorkspaceQueries } from './queries/workspaces.js'
 import type { DifflabDatabase } from './schema/index.js'
 import type { MetricsStore } from './stores/metrics-store.js'
@@ -40,6 +42,7 @@ export type OpenDifflabDbOptions = {
 // API -------------------------------------------------------------------------
 /** Dual-dialect Difflab database client grouping workspaces, Git remotes, organizations, teams, and users queries. */
 export class DifflabDb {
+  readonly dialect: DatabaseConfig['dialect']
   readonly workspaces: ReturnType<typeof createWorkspaceQueries>
   readonly gitRemotes: ReturnType<typeof createGitRemoteQueries>
   readonly localProfile: ReturnType<typeof createLocalProfileQueries>
@@ -50,11 +53,14 @@ export class DifflabDb {
   readonly sqliteMetrics: SqliteMetricsStore | null
   readonly organizations: ReturnType<typeof createOrganizationQueries>
   readonly sandboxes: ReturnType<typeof createSandboxQueries>
+  readonly sandboxRunners: ReturnType<typeof createSandboxRunnerQueries>
   readonly teams: ReturnType<typeof createTeamQueries>
   readonly users: ReturnType<typeof createUserQueries>
+  readonly webhooks: ReturnType<typeof createWebhookQueries>
   private readonly kysely: Kysely<DifflabDatabase>
 
   private constructor(kysely: Kysely<DifflabDatabase>, dialect: DatabaseConfig['dialect']) {
+    this.dialect = dialect
     this.kysely = kysely
     this.workspaces = createWorkspaceQueries(kysely, dialect)
     this.gitRemotes = createGitRemoteQueries(kysely)
@@ -67,8 +73,10 @@ export class DifflabDb {
     this.metrics = sqliteStore ?? new PostgresMetricsStore(kysely)
     this.organizations = createOrganizationQueries(kysely, dialect)
     this.sandboxes = createSandboxQueries(kysely, dialect)
+    this.sandboxRunners = createSandboxRunnerQueries(kysely, dialect)
     this.teams = createTeamQueries(kysely, dialect)
     this.users = createUserQueries(kysely, dialect)
+    this.webhooks = createWebhookQueries(kysely)
   }
 
   /** Resolve a `DatabaseConfig` from `DATABASE_URL` or `DIFFLAB_HOME`. */
@@ -230,7 +238,11 @@ async function connectSqlite(
 function connectPg(connectionString: string): Kysely<DifflabDatabase> {
   // Parse PostgreSQL INT8 / BIGINT (OID 20) as JS numbers instead of strings for metrics counters.
   pg.types.setTypeParser(20, (value) => Number(value))
-  const pool = new pg.Pool({ connectionString })
+  const rawMax = Number(process.env.DIFFLAB_PG_POOL_MAX)
+  const pool = new pg.Pool({
+    connectionString,
+    ...(Number.isInteger(rawMax) && rawMax > 0 ? { max: rawMax } : {}),
+  })
   return new Kysely<DifflabDatabase>({
     dialect: new PostgresDialect({ pool }),
     plugins: [new CamelCasePlugin()],

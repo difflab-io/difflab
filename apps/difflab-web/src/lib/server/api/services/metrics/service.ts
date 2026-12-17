@@ -367,6 +367,9 @@ export class MetricsService {
         }
       }
 
+      // Dispatched sandbox jobs already record an authoritative bot-attributed flow_runs row via markJobCompleted.
+      if (/^-\s+\*\*Job ID:\*\*\s*\S+/m.test(flowMd)) continue
+
       toInsert.push(
         parseFlowArtifactToRunInput({
           workspaceKey: record.workspaceKey,

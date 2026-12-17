@@ -24,6 +24,8 @@ export type UpsertWorkstationConfigInput = {
   readonly workspaceId?: string | null
   readonly miseToml: string
   readonly fnoxToml?: string | null
+  readonly harnessConfigJson?: string | null
+  readonly runnerPolicyJson?: string | null
   readonly updatedByUserId?: string | null
 }
 
@@ -88,6 +90,8 @@ export function createSandboxQueries(
       const orgId = validateOrganizationId(input.organizationId)
       const workspaceId = input.workspaceId ?? null
       const fnoxToml = input.fnoxToml ?? null
+      const harnessConfigJson = input.harnessConfigJson ?? null
+      const runnerPolicyJson = input.runnerPolicyJson ?? null
       const sha256 = hashWorkstationConfig(input.miseToml, fnoxToml)
       const now = new Date().toISOString()
 
@@ -98,6 +102,12 @@ export function createSandboxQueries(
           .set({
             miseToml: input.miseToml,
             fnoxToml,
+            harnessConfigJson:
+              input.harnessConfigJson !== undefined
+                ? harnessConfigJson
+                : existing.harnessConfigJson,
+            runnerPolicyJson:
+              input.runnerPolicyJson !== undefined ? runnerPolicyJson : existing.runnerPolicyJson,
             sha256,
             updatedByUserId: input.updatedByUserId ?? null,
             updatedAt: now,
@@ -114,6 +124,8 @@ export function createSandboxQueries(
         workspaceId,
         miseToml: input.miseToml,
         fnoxToml,
+        harnessConfigJson,
+        runnerPolicyJson,
         sha256,
         updatedByUserId: input.updatedByUserId ?? null,
         createdAt: now,
@@ -133,6 +145,32 @@ export function createSandboxQueries(
         .where('status', '!=', 'terminated')
         .executeTakeFirst()
       return row ? SandboxModel.parse(row) : null
+    },
+
+    async listActiveSandboxes(organizationId: string): Promise<Sandbox[]> {
+      if (dialect !== 'postgres') return []
+      const orgId = validateOrganizationId(organizationId)
+      const rows = await db
+        .selectFrom('sandboxes')
+        .selectAll()
+        .where('organizationId', '=', orgId)
+        .where('status', '!=', 'terminated')
+        .orderBy('updatedAt', 'desc')
+        .execute()
+      return rows.map((row) => SandboxModel.parse(row))
+    },
+
+    async listActiveSessions(organizationId: string): Promise<SandboxSession[]> {
+      if (dialect !== 'postgres') return []
+      const orgId = validateOrganizationId(organizationId)
+      const rows = await db
+        .selectFrom('sandbox_sessions')
+        .selectAll()
+        .where('organizationId', '=', orgId)
+        .where('status', '=', 'active')
+        .orderBy('createdAt', 'desc')
+        .execute()
+      return rows.map((row) => SandboxSessionModel.parse(row))
     },
 
     async findUserSandbox(organizationId: string, userId: string): Promise<Sandbox | null> {

@@ -2,21 +2,21 @@
 
 ## Intent
 
-Review a change and address grounded local findings. Remote review is opt-in; merge is not supported by this flow.
+Review a change with `difflab-review new` and publish remote PR review findings when authorized. Addressing findings is decoupled into the separate `autoaddress` flow so review and address metrics are captured independently.
 
 ## Inputs
 
-| Name  | Required | Default | Description               |
-| ----- | -------- | ------- | ------------------------- |
-| input | yes      | —       | Change or diff to review. |
+| Name  | Required | Default | Description                      |
+| ----- | -------- | ------- | -------------------------------- |
+| input | yes      | —       | Change, branch, or PR to review. |
 
 ## Flags
 
 | Flag | Default | Capability | Effect |
 | --- | --- | --- | --- |
-| --local | false | local | Omit remote review. |
-| --remote-review | false | remote-review | Select remote review and address steps; each requires separate explicit forge and write authorization before acting. |
-| --commit | false | local-commit | No effect unless a declared commit-capable procedure is later added and separately authorized. |
+| --local | false | local | Review locally without publishing remote PR comments. |
+| --remote-review | false | remote-review | Ensure draft PR exists via `/pr draft`, run remote `difflab-review new`, and publish inline findings with explicit forge authorization. |
+| --commit | false | local-commit | No effect unless a commit-capable step is separately authorized. |
 
 ## Steps
 
@@ -28,38 +28,28 @@ Review a change and address grounded local findings. Remote review is opt-in; me
 - Requires: local
 - Receives: `{{input}}`
 - Produces: `review_path`
-- Instructions: Review the change locally and return a verified REVIEW.md path.
+- Instructions: Run `difflab-review new --local` on the change and return the verified `REVIEW.md` path without modifying code or publishing remote comments.
 
-### 2. remote-review
+### 2. ensure-draft-pr
+
+- Handler: `pr draft`
+- When: `--remote-review`
+- Unless: `--local`
+- Requires: remote-review
+- Receives: `{{input}}`
+- Produces: `pr_url`
+- Instructions: With explicit forge authorization, reuse the open PR or open a draft PR via `/pr draft` for the target branch without merging.
+
+### 3. remote-review
 
 - Handler: `review new`
 - When: `--remote-review`
 - Unless: `--local`
 - Requires: remote-review
-- Receives: `{{input}}`
+- Receives: `{{steps.ensure-draft-pr.pr_url}}`
 - Produces: `review_path`
-- Instructions: Follow review new's remote checks and inline publication rules only with separate explicit authorization; do not merge.
-
-### 3. address-local
-
-- Handler: `review address --local`
-- When: always
-- Unless: `--remote-review`
-- Requires: local
-- Receives: `{{steps.local-review.review_path}}`
-- Produces: `addressed_diff_ref`
-- Instructions: Address verified local requests only; report the diff reference. Follow review address permissions.
-
-### 4. address-remote
-
-- Handler: `review address`
-- When: `--remote-review`
-- Unless: `--local`
-- Requires: remote-review
-- Receives: `{{steps.remote-review.review_path}}`
-- Produces: `addressed_diff_ref`
-- Instructions: Read the actual PR threads and address verified requests using the remote review address workflow. Before editing, require separate explicit authorization to commit, push, reply or resolve threads; if any needed authorization is absent, block rather than running locally or guessing. Never merge.
+- Instructions: Run `difflab-review new` against the PR and publish grounded inline review findings with explicit forge authorization; do not edit code or merge.
 
 ## Contract
 
-Each selected address step depends only on its matching selected review step. `--local --remote-review` is contradictory; reject it. Merge is not a step: a merge request blocks until an independently supported and authorized workflow exists.
+`autoreview` only reviews changes and publishes review findings; addressing findings runs in the separate `autoaddress` flow so `flow_runs` metrics remain independent. `--local --remote-review` is contradictory and must be rejected. Merge is never supported by this flow.

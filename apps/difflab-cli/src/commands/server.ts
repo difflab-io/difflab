@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadDifflabConfig } from 'difflab-config'
@@ -62,6 +63,9 @@ export async function runDifflabServerUp(options: RunServerUpOptions): Promise<v
 
   const host = options.host?.trim() || env.HOST?.trim() || '127.0.0.1'
   const port = options.port && options.port > 0 ? options.port : await findFreePort(host)
+  if (options.port && options.port > 0) {
+    await assertPortAvailable(host, port)
+  }
   const url = `http://${host}:${port}`
   const entrypoint = env.DIFFLAB_WEB_ENTRYPOINT?.trim() || resolveEmbeddedWebEntrypoint()
 
@@ -167,6 +171,9 @@ export async function runDifflabServerDown(options: RunServerDownOptions): Promi
 function resolveEmbeddedWebEntrypoint(): string {
   const currentDir = dirname(fileURLToPath(import.meta.url))
   const candidates = [
+    join(currentDir, 'web', 'server.js'),
+    join(currentDir, '..', '..', 'dist', 'web', 'server.js'),
+    join(currentDir, '..', '..', '..', 'difflab-web', 'build', 'server.js'),
     join(currentDir, 'web', 'index.js'),
     join(currentDir, '..', '..', 'dist', 'web', 'index.js'),
     join(currentDir, '..', '..', '..', 'difflab-web', 'build', 'index.js'),
@@ -216,4 +223,24 @@ function isProcessAlive(pid: number): boolean {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
+}
+
+function assertPortAvailable(host: string, port: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer()
+    probe.once('error', (error: NodeJS.ErrnoException) => {
+      if (error.code === 'EADDRINUSE') {
+        reject(
+          new Error(
+            `Port ${port} on ${host} is already in use. Stop the existing server or choose a different --port.`,
+          ),
+        )
+        return
+      }
+      reject(error)
+    })
+    probe.listen(port, host, () => {
+      probe.close(() => resolve())
+    })
+  })
 }

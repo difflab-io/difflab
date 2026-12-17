@@ -6,8 +6,8 @@ import { isoTimestampSchema, organizationIdSchema } from './common.js'
 /** Supported user-selectable terminal multiplexer backends. */
 export const muxBackendSchema = z.enum(['herdr', 'tmux'])
 
-/** Supported declarative remote sandbox provider kinds. */
-export const sandboxProviderKindSchema = z.enum(['gce', 'ssh-pool', 'webhook', 'script'])
+/** Supported declarative sandbox provider kinds (including local workstations). */
+export const sandboxProviderKindSchema = z.enum(['local', 'gce', 'ssh-pool', 'webhook', 'script'])
 
 /** Lifecycle status of a provisioned or bound remote sandbox host. */
 export const sandboxStatusSchema = z.enum([
@@ -28,6 +28,8 @@ export const workstationConfigSchema = z.strictObject({
   workspaceId: z.string().min(1).nullable().default(null),
   miseToml: z.string(),
   fnoxToml: z.string().nullable().default(null),
+  harnessConfigJson: z.string().nullable().default(null),
+  runnerPolicyJson: z.string().nullable().default(null),
   sha256: z.string().min(1),
   updatedByUserId: z.string().min(1).nullable().default(null),
   createdAt: isoTimestampSchema,

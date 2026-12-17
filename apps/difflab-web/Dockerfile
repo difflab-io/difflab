@@ -13,4 +13,4 @@ ENV HOST=0.0.0.0
 ENV PORT=8787
 EXPOSE 8787
 
-CMD ["bun", "apps/difflab-web/build/index.js"]
+CMD ["bun", "apps/difflab-web/build/server.js"]

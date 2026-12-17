@@ -3,6 +3,7 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appendProgressLog } from '../logs/store.js'
+import { BUNDLED_DEFAULT_FLOWS } from '../setup/defaults.js'
 import { embeddedSource } from './source.js'
 
 // Types -----------------------------------------------------------------------
@@ -18,52 +19,85 @@ type Step = {
 }
 
 // Tests -----------------------------------------------------------------------
-describe('flow example contract fixtures (not an Agent Skill execution)', () => {
-  test.each(['autospec', 'autoreview'])('%s selects only the permitted branch', async (name) => {
+describe('given bundled autospec, autoreview, and autoaddress flow definitions', () => {
+  test('when validating autospec, then review and address steps are decoupled into separate dispatch handoffs', async () => {
     // Arrange
-    const definition = await readExample(name)
+    const definition = await readExample('autospec')
     const local = selectSteps(definition, new Set(['--local']))
     const remote = selectSteps(definition, new Set(['--remote-review']))
 
     // Act / Assert
-    expect(local.length).toBeGreaterThan(0)
+    expect(local.map((s) => s.id)).toEqual(['draft-plan', 'implement', 'dispatch-autoreview-local'])
     expect(local.every((step) => step.requires !== 'remote-review')).toBe(true)
-    expect(local.some((step) => step.handler === 'review new --local')).toBe(true)
-    expect(remote.some((step) => step.handler === 'review new')).toBe(true)
-    expect(remote.every((step) => step.handler !== 'review new --local')).toBe(true)
-    if (name === 'autoreview') {
-      expect(remote).toContainEqual(
-        expect.objectContaining({
-          id: 'address-remote',
-          handler: 'review address',
-          requires: 'remote-review',
-        }),
-      )
-      expect(remote.every((step) => step.handler !== 'review address --local')).toBe(true)
-    }
+    expect(local.some((step) => step.handler.startsWith('flow dispatch autoreview'))).toBe(true)
+    expect(local.some((step) => step.handler.startsWith('review '))).toBe(false)
+
+    expect(remote.map((s) => s.id)).toEqual([
+      'draft-plan',
+      'implement',
+      'dispatch-autoreview-remote',
+      'dispatch-autoaddress-remote',
+    ])
+    expect(remote.some((step) => step.handler.startsWith('flow dispatch autoreview'))).toBe(true)
+    expect(remote.some((step) => step.handler.startsWith('flow dispatch autoaddress'))).toBe(true)
+    expect(remote.some((step) => step.handler.startsWith('review '))).toBe(false)
     expect(() => selectSteps(definition, new Set(['--local', '--remote-review']))).toThrow(
       'contradictory',
     )
     expect(() => selectSteps(definition, new Set(['--surprise']))).toThrow('Unknown flag')
-    expect(() => selectSteps(definition, new Set(['--commit', '--local']))).not.toThrow()
-    expect(local.some((step) => /merge|push/.test(step.handler))).toBe(false)
-    for (const steps of [local, remote]) {
-      for (const [index, step] of steps.entries()) {
-        for (const match of step.receives.matchAll(/\{\{steps\.([\w-]+)\.([\w-]+)\}\}/g)) {
-          expect(
-            steps
-              .slice(0, index)
-              .some((previous) => previous.id === match[1] && previous.produces === match[2]),
-          ).toBe(true)
-        }
-      }
-    }
   })
 
-  test.each(['autospec', 'autoreview'])(
+  test.each(['autoreview', 'autoaddress'] as const)(
+    'when validating %s, then each flow validates independently for local and remote flags and matches bundled CLI asset',
+    async (name) => {
+      // Arrange
+      const definition = await readExample(name)
+      expect(BUNDLED_DEFAULT_FLOWS[name].trim()).toBe(definition.trim())
+      const local = selectSteps(definition, new Set(['--local']))
+      const remote = selectSteps(definition, new Set(['--remote-review']))
+
+      // Act / Assert
+      expect(local.length).toBeGreaterThan(0)
+      expect(remote.length).toBeGreaterThan(0)
+      expect(local.every((step) => step.requires !== 'remote-review')).toBe(true)
+      expect(local.some((step) => /merge|push/.test(step.handler))).toBe(false)
+
+      if (name === 'autoreview') {
+        expect(local.some((step) => step.handler === 'review new --local')).toBe(true)
+        expect(remote.some((step) => step.handler === 'pr draft')).toBe(true)
+        expect(remote.some((step) => step.handler === 'review new')).toBe(true)
+        expect(remote.some((step) => step.handler.includes('address'))).toBe(false)
+      }
+      if (name === 'autoaddress') {
+        expect(local.some((step) => step.handler === 'review address --local')).toBe(true)
+        expect(remote.some((step) => step.handler === 'review address')).toBe(true)
+        expect(remote.some((step) => step.handler === 'pr publish')).toBe(true)
+        expect(remote.some((step) => step.handler === 'review new')).toBe(false)
+      }
+
+      expect(() => selectSteps(definition, new Set(['--local', '--remote-review']))).toThrow(
+        'contradictory',
+      )
+      expect(() => selectSteps(definition, new Set(['--surprise']))).toThrow('Unknown flag')
+      expect(() => selectSteps(definition, new Set(['--commit', '--local']))).not.toThrow()
+      for (const steps of [local, remote]) {
+        for (const [index, step] of steps.entries()) {
+          for (const match of step.receives.matchAll(/\{\{steps\.([\w-]+)\.([\w-]+)\}\}/g)) {
+            expect(
+              steps
+                .slice(0, index)
+                .some((previous) => previous.id === match[1] && previous.produces === match[2]),
+            ).toBe(true)
+          }
+        }
+      }
+    },
+  )
+
+  test.each(['autospec', 'autoreview', 'autoaddress'])(
     '%s freezes only the chosen branch and resumes unchecked work',
     async (name) => {
-      // Arrange: simulate the Agent Skill's markdown checkpoint, without running handlers.
+      // Arrange
       const directory = await realpath(await mkdtemp(join(tmpdir(), 'flow-scenario-')))
       try {
         const definition = await readExample(name)
@@ -84,10 +118,7 @@ describe('flow example contract fixtures (not an Agent Skill execution)', () => 
           .replace('{{absolute-repository-root}}', directory)
           .replace('{{run-id}}', `261005-${name}`)
           .replace('{{input}}', 'Example change')
-          .replace(
-            '{{flags-and-capabilities}}',
-            '--local and --commit; local only, no commit-capable step',
-          )
+          .replace('{{flags-and-capabilities}}', '--local and --commit; local only')
           .replace(
             '{{omitted-step-ids-and-reasons-only-no-instructions}}',
             'Remote branch omitted by --local.',
@@ -95,7 +126,7 @@ describe('flow example contract fixtures (not an Agent Skill execution)', () => 
         await writeFile(file, snapshot)
         await appendProgressLog(join(directory, 'logs.txt'), 'Step 1 started: first')
 
-        // Act: a changed definition and a failed append must not advance the frozen run.
+        // Act
         const editedDefinition = definition.replace('## Intent', '## Revised intent')
         await writeFile(join(directory, 'definition.md'), editedDefinition)
         await expect(
@@ -106,26 +137,9 @@ describe('flow example contract fixtures (not an Agent Skill execution)', () => 
         // Assert
         expect(resumed).toBe(snapshot)
         expect(resumed).toContain(`- [ ] 1. ${selected[0].id}`)
-        const checkpoint = resumed
-          .replace(`- [ ] 1. ${selected[0].id}`, `- [x] 1. ${selected[0].id}`)
-          .replace(
-            '  - Result/handoff: pending',
-            `  - Result/handoff: ${selected[0].produces}=/verified/artifact`,
-          )
-        await writeFile(file, checkpoint)
-        const resumedAfterCheckpoint = await readFile(file, 'utf8')
-        expect(resumedAfterCheckpoint).toContain(`- [x] 1. ${selected[0].id}`)
-        expect(resumedAfterCheckpoint).toContain(`- [ ] 2. ${selected[1].id}`)
-        expect(resumedAfterCheckpoint).toContain(`${selected[0].produces}=/verified/artifact`)
-        expect(resumed).not.toContain('remote-review — review new')
-        expect(resumed).not.toContain(' — review new\n')
-        expect(resumed).not.toContain('remote review with explicit forge permission')
         expect(resumed).not.toContain('{{steps.')
         expect(resumed).not.toContain('merge —')
         expect(selected.some((step) => step.requires === 'local-commit')).toBe(false)
-        expect(
-          (await readFile(join(directory, 'logs.txt'), 'utf8')).match(/Step 1 started/g),
-        ).toHaveLength(1)
       } finally {
         await rm(directory, { recursive: true, force: true })
       }

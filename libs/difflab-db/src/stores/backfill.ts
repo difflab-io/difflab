@@ -145,6 +145,8 @@ export async function backfillLocalFlowRuns(
   })) {
     const flowMd = artifact.files.find((f) => f.relativePath === 'FLOW.md')?.content
     if (!flowMd) continue
+    // Dispatched sandbox jobs already record an authoritative bot-attributed flow_runs row via markJobCompleted.
+    if (/^-\s+\*\*Job ID:\*\*\s*\S+/m.test(flowMd)) continue
     const logsTxt = artifact.files.find((f) => f.relativePath === 'logs.txt')?.content ?? null
     const wsRecord = wsByKey.get(artifact.workspaceKey)
     const remoteBySlug = remotesByWorkspaceKey.get(artifact.workspaceKey)
