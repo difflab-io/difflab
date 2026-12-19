@@ -9,9 +9,13 @@ import {
   PlanArtifact,
   ReviewArtifact,
   RootCauseArtifact,
+  baseArtifactFrontmatterSchema,
+  parseArtifactMarkdownMeta,
+  parseFrontmatter,
   splitLeadingFrontmatter,
 } from './index.js'
 import { TemplateService } from './service.js'
+import { embeddedSource } from './source.js'
 
 // Setup -----------------------------------------------------------------------
 let directory: Awaited<ReturnType<typeof createTempDirectory>>
@@ -95,6 +99,56 @@ describe('scaffold -> parse round-trip parity', () => {
           expect(value).not.toMatch(/\{\{[^}]+\}\}/)
           expect(value).not.toMatch(/^\[[^\]()]+\]$/)
         }
+      }
+    })
+
+    it('when ADR, PRD, exploration, and PoC templates and bundled examples are parsed, then YAML frontmatter parses with zero errors and zero leaked placeholders', async () => {
+      // Arrange
+      const documentTemplates = [
+        { template: 'architecture-decision-record', dir: 'adr/0001-sample', file: 'ADR.md' },
+        { template: 'product-requirements-document', dir: 'prd/sample', file: 'PRD.md' },
+        { template: 'exploration-summary', dir: 'explore/sample', file: 'SUMMARY.md' },
+        { template: 'exploration-research', dir: 'explore/sample/research', file: 'angle.md' },
+        { template: 'exploration-proposal', dir: 'explore/sample/proposals', file: 'option.md' },
+        { template: 'poc-readme', dir: 'poc/sample', file: 'README.md' },
+      ] as const
+      const frontmatterExamples = [
+        'examples/plan-feature.md',
+        'examples/plan-migration.md',
+        'examples/review-change.md',
+        'examples/adr-storage.md',
+        'examples/prd-onboarding.md',
+      ] as const
+
+      // Act / Assert
+      for (const entry of documentTemplates) {
+        const path = await service.scaffoldFromTemplate(entry.template, cwd, entry.dir, entry.file)
+        const raw = await readFile(path, 'utf8')
+        const split = splitLeadingFrontmatter(raw)
+        const fm = parseFrontmatter(raw, baseArtifactFrontmatterSchema)
+        const meta = parseArtifactMarkdownMeta(raw, entry.template)
+
+        expect(split.hasFrontmatter).toBe(true)
+        expect(split.frontmatterError).toBeNull()
+        expect(fm).not.toBeNull()
+        expect(meta.title).toBe(entry.template)
+        for (const value of [meta.title, meta.status].filter((v): v is string => v !== null)) {
+          expect(value).not.toMatch(/\{\{[^}]+\}\}/)
+          expect(value).not.toMatch(/^\[[^\]()]+\]$/)
+        }
+      }
+
+      for (const exampleKey of frontmatterExamples) {
+        const raw = await embeddedSource.read(exampleKey)
+        const split = splitLeadingFrontmatter(raw)
+        const fm = parseFrontmatter(raw, baseArtifactFrontmatterSchema)
+        const meta = parseArtifactMarkdownMeta(raw, exampleKey)
+
+        expect(split.hasFrontmatter).toBe(true)
+        expect(split.frontmatterError).toBeNull()
+        expect(fm).not.toBeNull()
+        expect(typeof fm?.title).toBe('string')
+        expect(meta.title).toBe(fm?.title ?? '')
       }
     })
 

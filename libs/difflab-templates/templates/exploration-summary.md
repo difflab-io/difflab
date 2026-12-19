@@ -1,9 +1,12 @@
-# Exploration: {{topic}}
+---
+title: '{{topic}}'
+status: research in progress
+started: '{{YYYY-MM-DD}}'
+updated: '{{YYYY-MM-DD}}'
+scope: '{{question-and-constraints}}'
+---
 
-- **Status:** research in progress
-- **Started:** {{YYYY-MM-DD}}
-- **Updated:** {{YYYY-MM-DD}}
-- **Scope:** {{question and constraints}}
+# Exploration: {{topic}}
 
 ## Question
 

@@ -1,8 +1,11 @@
-# [User outcome or product change]
+---
+title: '{{title}}'
+status: draft
+owner: '{{person-or-team}}'
+date: '{{YYYY-MM-DD}}'
+---
 
-- **Status:** draft
-- **Owner:** [person or team]
-- **Date:** [YYYY-MM-DD]
+# [User outcome or product change]
 
 ## Summary
 

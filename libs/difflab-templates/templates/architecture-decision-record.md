@@ -1,8 +1,11 @@
-# [Decision: problem and chosen solution]
+---
+title: '{{title}}'
+status: proposed
+deciders: '{{people-or-team}}'
+date: '{{YYYY-MM-DD}}'
+---
 
-- **Status:** proposed
-- **Deciders:** [people or team]
-- **Date:** [YYYY-MM-DD]
+# [Decision: problem and chosen solution]
 
 ## Context and Problem Statement
 

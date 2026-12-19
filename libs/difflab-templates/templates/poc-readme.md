@@ -1,4 +1,5 @@
 ---
+title: '{{name}}'
 base_commit: '{{full SHA of origin/main at branch creation}}'
 ---
 

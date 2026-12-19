@@ -1,8 +1,11 @@
-# Research: {{angle}}
+---
+title: '{{angle}}'
+exploration: '{{topic}}'
+researched: '{{YYYY-MM-DD}}'
+scope: '{{angle-and-constraints}}'
+---
 
-- **Exploration:** {{topic}}
-- **Researched:** {{YYYY-MM-DD}}
-- **Scope:** {{angle and constraints}}
+# Research: {{angle}}
 
 ## Existing approaches and prior art
 

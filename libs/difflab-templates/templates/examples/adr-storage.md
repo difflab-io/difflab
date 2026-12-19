@@ -1,8 +1,11 @@
-# Use object storage for user exports
+---
+title: Use object storage for user exports
+status: accepted
+deciders: Platform team
+date: '2026-01-14'
+---
 
-- **Status:** accepted
-- **Deciders:** Platform team
-- **Date:** 2026-01-14
+# Use object storage for user exports
 
 ## Context and Problem Statement
 

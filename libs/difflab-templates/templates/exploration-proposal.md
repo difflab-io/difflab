@@ -1,7 +1,10 @@
-# Proposal: {{distinct approach}}
+---
+title: '{{distinct-approach}}'
+exploration: '{{topic}}'
+status: option, not a decision
+---
 
-- **Exploration:** {{topic}}
-- **Status:** option, not a decision
+# Proposal: {{distinct approach}}
 
 ## Fit
 
