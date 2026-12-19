@@ -1,10 +1,10 @@
 import { defineArtifact } from './artifact.js'
+import { parseCommonArtifactHeader } from './common.js'
 import {
   cleanOptionalValue,
   cleanTemplateText,
   extractBulletItems,
   extractMarkdownSection,
-  parseArtifactMarkdownMeta,
   splitLeadingFrontmatter,
 } from './markdown.js'
 
@@ -33,34 +33,22 @@ export type ParsedImportedArtifact = {
 /** Parse an `imported-artifact.md` document into structured frontmatter provenance and original content. */
 export function parseImportedArtifact(input: ImportedArtifactInput): ParsedImportedArtifact {
   const { frontmatter, body } = splitLeadingFrontmatter(input.markdown)
-  const meta = parseArtifactMarkdownMeta(body, input.slug ?? '')
-  const title = cleanTemplateText(meta.title) ?? input.slug ?? ''
-
-  const imported = frontmatter.imported?.toLowerCase() === 'true'
-  const importedFrom = cleanOptionalValue(frontmatter.imported_from)
-  const legacySource = cleanOptionalValue(frontmatter.legacy_source)
-  const legacyRepo = cleanOptionalValue(frontmatter.legacy_repo)
-  const legacySlug = cleanOptionalValue(frontmatter.legacy_slug)
-  const legacyDate = cleanOptionalValue(frontmatter.legacy_date)
-  const importedAt = cleanOptionalValue(frontmatter.imported_at)
+  const header = parseCommonArtifactHeader(body, { slug: input.slug })
 
   const compatSection = extractMarkdownSection(body, 'Compatibility notes')
-  const compatibilityNotes = extractBulletItems(compatSection)
-
   const originalSection = extractMarkdownSection(body, 'Original content')
-  const originalContent = cleanTemplateText(originalSection) ?? ''
 
   return {
-    title,
-    imported,
-    importedFrom,
-    legacySource,
-    legacyRepo,
-    legacySlug,
-    legacyDate,
-    importedAt,
-    compatibilityNotes,
-    originalContent,
+    title: header.title,
+    imported: frontmatter.imported?.toLowerCase() === 'true',
+    importedFrom: cleanOptionalValue(frontmatter.imported_from),
+    legacySource: cleanOptionalValue(frontmatter.legacy_source),
+    legacyRepo: cleanOptionalValue(frontmatter.legacy_repo),
+    legacySlug: cleanOptionalValue(frontmatter.legacy_slug),
+    legacyDate: cleanOptionalValue(frontmatter.legacy_date),
+    importedAt: cleanOptionalValue(frontmatter.imported_at),
+    compatibilityNotes: extractBulletItems(compatSection),
+    originalContent: cleanTemplateText(originalSection) ?? '',
   }
 }
 

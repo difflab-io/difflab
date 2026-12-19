@@ -1,4 +1,5 @@
 import { defineArtifact } from './artifact.js'
+import { extractEnumField, parseCommonArtifactHeader } from './common.js'
 import {
   cleanOptionalValue,
   cleanTemplateText,
@@ -7,13 +8,13 @@ import {
 } from './markdown.js'
 
 // Constants -------------------------------------------------------------------
-const REVIEW_TITLE_PATTERN = /^#\s+Review:\s*(.+)$/m
+const REVIEW_MODES = ['normal', 'adversarial'] as const
 const CHANGE_REQUEST_HEADING_PATTERN = /^###\s+(.+)$/gm
 const STATUS_LINE_PATTERN = /^-\s+\*\*Status:\*\*\s*(.+)$/im
 
 // Types -----------------------------------------------------------------------
 /** Supported review modes declared by the canonical `code-review.md` template. */
-export type ReviewMode = 'normal' | 'adversarial'
+export type ReviewMode = (typeof REVIEW_MODES)[number]
 
 /** Raw contents of a Difflab `REVIEW.md` artifact. */
 export type ReviewArtifactInput = {
@@ -46,14 +47,14 @@ export type ParsedReviewArtifact = {
 // API -------------------------------------------------------------------------
 /** Parse a `REVIEW.md` document into structured review metadata, change request counts, and findings counts. */
 export function parseReviewArtifact(input: ReviewArtifactInput): ParsedReviewArtifact {
-  const titleMatch = REVIEW_TITLE_PATTERN.exec(input.reviewMd)
-  const title = cleanTemplateText(titleMatch?.[1]) ?? input.slug ?? ''
-
+  const header = parseCommonArtifactHeader(input.reviewMd, {
+    slug: input.slug,
+    titlePrefix: 'Review',
+  })
   const revision = cleanOptionalValue(extractMetadataField(input.reviewMd, 'Revision'))
   const intent = cleanOptionalValue(extractMetadataField(input.reviewMd, 'Intent'))
   const reviewer = cleanOptionalValue(extractMetadataField(input.reviewMd, 'Reviewer'))
-  const rawMode = cleanOptionalValue(extractMetadataField(input.reviewMd, 'Mode'))?.toLowerCase()
-  const mode: ReviewMode | null = rawMode === 'normal' || rawMode === 'adversarial' ? rawMode : null
+  const mode = extractEnumField(input.reviewMd, 'Mode', REVIEW_MODES)
 
   const changeRequestsSection = extractMarkdownSection(input.reviewMd, 'Change Requests')
   const requestCounts = countChangeRequests(changeRequestsSection)
@@ -62,7 +63,7 @@ export function parseReviewArtifact(input: ReviewArtifactInput): ParsedReviewArt
   const findings = countFindings(findingsSection)
 
   return {
-    title,
+    title: header.title,
     revision,
     intent,
     reviewer,

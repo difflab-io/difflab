@@ -2,7 +2,11 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { lstatOrNull } from 'utils/fsx'
-import { createE2EContext, type E2ETestContext } from '../common/test-harness.js'
+import {
+  CLI_DIST_ENTRYPOINT,
+  createE2EContext,
+  type E2ETestContext,
+} from '../common/test-harness.js'
 
 // Setup -----------------------------------------------------------------------
 let activeCtx: E2ETestContext | null = null
@@ -30,6 +34,27 @@ describe('when running template commands', () => {
     expect(await lstatOrNull(join(ctx.difflabHome, 'local.sqlite'))).toBeNull()
     expect(
       await lstatOrNull(join(ctx.difflabHome, 'templates', 'spec-driven-plan.md')),
+    ).not.toBeNull()
+  })
+
+  it('built dist/index.js should list and install bundled templates from difflab-templates', async () => {
+    // Arrange
+    const ctx = await openContext('templates-list--built-dist-installs-bundled-templates')
+
+    // Act
+    const result = await ctx.runCli(['templates', 'list'], {
+      entrypoint: CLI_DIST_ENTRYPOINT,
+    })
+
+    // Assert
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout).toContain('spec-driven-plan —')
+    expect(result.stdout).toContain('flow-instance —')
+    expect(
+      await lstatOrNull(join(ctx.difflabHome, 'templates', 'spec-driven-plan.md')),
+    ).not.toBeNull()
+    expect(
+      await lstatOrNull(join(ctx.difflabHome, 'templates', 'code-review-rubric.yaml')),
     ).not.toBeNull()
   })
 

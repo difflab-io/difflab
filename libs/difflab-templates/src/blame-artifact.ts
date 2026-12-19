@@ -1,20 +1,14 @@
 import { defineArtifact } from './artifact.js'
-import { extractIssueRef } from './flow-artifact.js'
-import {
-  cleanOptionalValue,
-  cleanTemplateText,
-  extractFirstUrl,
-  extractMarkdownSection,
-  extractMetadataField,
-} from './markdown.js'
+import { extractEnumField, extractUrlOrValueField, parseCommonArtifactHeader } from './common.js'
+import { cleanOptionalValue, extractMarkdownSection, extractMetadataField } from './markdown.js'
 
 // Constants -------------------------------------------------------------------
-const BLAME_TITLE_PATTERN = /^#\s+Blame:\s*(.+)$/m
+const BLAME_CONFIDENCES = ['high', 'medium', 'low'] as const
 const AFFECTED_FILE_PATTERN = /^-\s+`([^`]+)`/
 
 // Types -----------------------------------------------------------------------
 /** Confidence rating recorded in a `BLAME.md` attribution report. */
-export type BlameConfidence = 'high' | 'medium' | 'low'
+export type BlameConfidence = (typeof BLAME_CONFIDENCES)[number]
 
 /** Raw contents of a Difflab `BLAME.md` artifact. */
 export type BlameArtifactInput = {
@@ -39,49 +33,27 @@ export type ParsedBlameArtifact = {
 // API -------------------------------------------------------------------------
 /** Parse a `BLAME.md` report into structured regression attribution fields and affected file paths. */
 export function parseBlameArtifact(input: BlameArtifactInput): ParsedBlameArtifact {
-  const titleMatch = BLAME_TITLE_PATTERN.exec(input.blameMd)
-  const title = cleanTemplateText(titleMatch?.[1]) ?? input.slug ?? ''
-
-  const status = cleanTemplateText(extractMetadataField(input.blameMd, 'Status'))
-  const date = cleanOptionalValue(extractMetadataField(input.blameMd, 'Date'))
-
-  const issueField = cleanOptionalValue(extractMetadataField(input.blameMd, 'Issue'))
-  const issueRef = issueField
-    ? (extractIssueRef(issueField, null, input.slug ?? null) ?? issueField)
-    : null
-
-  const rawConfidence = cleanOptionalValue(
-    extractMetadataField(input.blameMd, 'Confidence'),
-  )?.toLowerCase()
-  const confidence: BlameConfidence | null =
-    rawConfidence === 'high' || rawConfidence === 'medium' || rawConfidence === 'low'
-      ? rawConfidence
-      : null
-
-  const blamedCommit = cleanOptionalValue(extractMetadataField(input.blameMd, 'Blamed commit'))
-  const prRaw = cleanOptionalValue(extractMetadataField(input.blameMd, 'Originating PR'))
-  const originatingPr = extractFirstUrl(prRaw) ?? prRaw
-  const originatingFlowRunId = cleanOptionalValue(
-    extractMetadataField(input.blameMd, 'Originating flow run'),
-  )
-  const originatingAuthor = cleanOptionalValue(
-    extractMetadataField(input.blameMd, 'Originating author'),
-  )
-
+  const header = parseCommonArtifactHeader(input.blameMd, {
+    slug: input.slug,
+    titlePrefix: 'Blame',
+  })
   const affectedSection = extractMarkdownSection(input.blameMd, 'Affected files and symbols')
-  const affectedFiles = extractAffectedFiles(affectedSection)
 
   return {
-    title,
-    status,
-    date,
-    issueRef,
-    confidence,
-    blamedCommit,
-    originatingPr,
-    originatingFlowRunId,
-    originatingAuthor,
-    affectedFiles,
+    title: header.title,
+    status: header.status,
+    date: header.date,
+    issueRef: header.issueRef,
+    confidence: extractEnumField(input.blameMd, 'Confidence', BLAME_CONFIDENCES),
+    blamedCommit: cleanOptionalValue(extractMetadataField(input.blameMd, 'Blamed commit')),
+    originatingPr: extractUrlOrValueField(input.blameMd, 'Originating PR'),
+    originatingFlowRunId: cleanOptionalValue(
+      extractMetadataField(input.blameMd, 'Originating flow run'),
+    ),
+    originatingAuthor: cleanOptionalValue(
+      extractMetadataField(input.blameMd, 'Originating author'),
+    ),
+    affectedFiles: extractAffectedFiles(affectedSection),
   }
 }
 

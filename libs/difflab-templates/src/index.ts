@@ -13,6 +13,13 @@ export {
   type ParsedBlameArtifact,
 } from './blame-artifact.js'
 export {
+  extractIssueRef,
+  parseCommonArtifactHeader,
+  parseSlugDateIso,
+  type CommonArtifactHeader,
+  type CommonArtifactHeaderOptions,
+} from './common.js'
+export {
   DifflabTemplateError,
   TemplateDestinationExistsError,
   TemplateError,
@@ -21,10 +28,8 @@ export {
 } from './errors.js'
 export {
   extractHandoffPrUrl,
-  extractIssueRef,
   FlowArtifact,
   parseFlowArtifact,
-  parseSlugDateIso,
   type FlowArtifactInput,
   type ParsedFlowArtifact,
 } from './flow-artifact.js'

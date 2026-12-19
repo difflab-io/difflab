@@ -1,5 +1,6 @@
 import { defineArtifact } from './artifact.js'
-import { cleanOptionalValue, cleanTemplateText, extractMetadataField } from './markdown.js'
+import { extractIssueRef, parseCommonArtifactHeader, parseSlugDateIso } from './common.js'
+import { cleanOptionalValue, extractMetadataField } from './markdown.js'
 import { parseLogTimestamps } from './progress-log.js'
 
 // Constants -------------------------------------------------------------------
@@ -8,28 +9,7 @@ const PR_URL_PATTERN =
   /https:\/\/(?:github\.com\/[^\s"'`)>,]+\/pull\/\d+|gitlab\.com\/[^\s"'`)>,]+\/-\/merge_requests\/\d+)/i
 const PR_HANDOFF_PATTERN =
   /pr_url\s*[:=]\s*["']?(https:\/\/(?:github\.com\/[^\s"'`)>,]+\/pull\/\d+|gitlab\.com\/[^\s"'`)>,]+\/-\/merge_requests\/\d+))["']?/i
-const ISSUE_REF_PATTERN = /\b([A-Z]{2,10}-\d+)\b/g
-const IGNORED_ISSUE_PREFIXES = new Set([
-  'SHA',
-  'UTF',
-  'ISO',
-  'RFC',
-  'HTTP',
-  'TLS',
-  'SSL',
-  'AES',
-  'RSA',
-  'OIDC',
-  'HTML',
-  'CSS',
-  'JSON',
-  'YAML',
-  'UUID',
-  'POSIX',
-  'ASCII',
-])
 const BRANCH_PATTERN = /(?:\*\*Branch:\*\*|\bbranch\s*[:=])\s*["'`]?([a-zA-Z0-9._/-]+)["'`]?/gi
-const LOWERCASE_TEAM_ISSUE_PATTERN = /(?:^|[^a-z0-9])((?:diff|clo|hype|read|oh)-\d+)\b/i
 
 // Types -----------------------------------------------------------------------
 /** Raw contents of a single flow run artifact directory (`FLOW.md` plus optional `logs.txt`). */
@@ -63,11 +43,14 @@ export type ParsedFlowArtifact = {
 // API -------------------------------------------------------------------------
 /** Parse a `FLOW.md` artifact (and optional sibling `logs.txt`) into structured metadata fields. */
 export function parseFlowArtifact(input: FlowArtifactInput): ParsedFlowArtifact {
-  const titleMatch = /^#\s+Flow run:\s*(.+)$/m.exec(input.flowMd)
   const slugFlowName = input.slug.replace(SLUG_DATE_PATTERN, '').split('-')[0] || 'flow'
-  const rawFlowName = cleanTemplateText(titleMatch?.[1]) ?? slugFlowName
-
-  const rawStatus = cleanTemplateText(extractMetadataField(input.flowMd, 'Status')) ?? ''
+  const header = parseCommonArtifactHeader(input.flowMd, {
+    slug: input.slug,
+    titlePrefix: 'Flow run',
+    fallbackTitle: slugFlowName,
+  })
+  const rawFlowName = header.title
+  const rawStatus = header.status ?? ''
 
   const revMatch = /^-\s+\*\*Definition SHA-256:\*\*\s*([0-9a-f]+)/im.exec(input.flowMd)
   const flowRev = revMatch?.[1]?.trim() ?? null
@@ -80,12 +63,14 @@ export function parseFlowArtifact(input: FlowArtifactInput): ParsedFlowArtifact 
     extractMetadataField(input.flowMd, 'Compatibility notes'),
   )
 
-  let branchName: string | null = null
-  for (const match of input.flowMd.matchAll(BRANCH_PATTERN)) {
-    const candidate = cleanOptionalValue(match[1])
-    if (candidate && candidate.toLowerCase() !== 'auto') {
-      branchName = candidate
-      break
+  let branchName = header.branchName
+  if (!branchName) {
+    for (const match of input.flowMd.matchAll(BRANCH_PATTERN)) {
+      const candidate = cleanOptionalValue(match[1])
+      if (candidate && candidate.toLowerCase() !== 'auto') {
+        branchName = candidate
+        break
+      }
     }
   }
 
@@ -164,36 +149,6 @@ export function extractHandoffPrUrl(flowMd: string): string | null {
   return null
 }
 
-/** Extract the first non-technical issue identifier (`TEAM-123`) from text, branch name, or slug. */
-export function extractIssueRef(
-  text: string,
-  branchName: string | null = null,
-  slug: string | null = null,
-): string | null {
-  for (const match of text.matchAll(ISSUE_REF_PATTERN)) {
-    const token = match[1]
-    if (!token) continue
-    const prefix = token.split('-')[0] ?? ''
-    if (IGNORED_ISSUE_PREFIXES.has(prefix)) continue
-    return token
-  }
-  for (const candidate of [branchName, slug, text]) {
-    if (!candidate) continue
-    const m = LOWERCASE_TEAM_ISSUE_PATTERN.exec(candidate)
-    if (m?.[1]) return m[1].toUpperCase()
-  }
-  return null
-}
-
-/** Parse a leading `YYMMDD-` slug prefix into a noon-UTC ISO timestamp, or `null` if absent. */
-export function parseSlugDateIso(slug: string): string | null {
-  const match = SLUG_DATE_PATTERN.exec(slug)
-  if (!match) return null
-  const [, yy, mm, dd] = match
-  const iso = `20${yy}-${mm}-${dd}T12:00:00.000Z`
-  return Number.isNaN(Date.parse(iso)) ? null : iso
-}
-
 /**
  * First-class `FLOW.md` + `logs.txt` artifact contract built with `defineArtifact`.
  * Parses once into a queryable document exposing `data` plus semantic helper methods.
@@ -215,4 +170,5 @@ export const FlowArtifact = defineArtifact({
   },
 })
 
+export { extractIssueRef, parseSlugDateIso } from './common.js'
 export { parseLogTimestamps } from './progress-log.js'

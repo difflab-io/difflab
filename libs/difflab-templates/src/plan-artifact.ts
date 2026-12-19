@@ -1,12 +1,6 @@
 import { defineArtifact } from './artifact.js'
-import { extractIssueRef, parseSlugDateIso } from './flow-artifact.js'
-import {
-  cleanOptionalValue,
-  cleanTemplateText,
-  extractMarkdownSection,
-  extractMetadataField,
-  parseArtifactMarkdownMeta,
-} from './markdown.js'
+import { parseCommonArtifactHeader, parseSlugDateIso } from './common.js'
+import { cleanTemplateText, extractMarkdownSection } from './markdown.js'
 import { parseProgressLog } from './progress-log.js'
 
 // Constants -------------------------------------------------------------------
@@ -42,15 +36,10 @@ export type ParsedPlanArtifact = {
 // API -------------------------------------------------------------------------
 /** Parse a `PLAN.md` document (and optional sibling `logs.txt`) into structured metadata and task counts. */
 export function parsePlanArtifact(input: PlanArtifactInput): ParsedPlanArtifact {
-  const meta = parseArtifactMarkdownMeta(input.planMd, input.slug ?? '')
-  const title = cleanTemplateText(meta.title) ?? input.slug ?? ''
-  const status = cleanTemplateText(meta.status)
-  const branchName = cleanOptionalValue(extractMetadataField(input.planMd, 'Branch'))
-  const issueLine = cleanOptionalValue(extractMetadataField(input.planMd, 'Issue'))
-  const issueRef =
-    (issueLine ? extractIssueRef(issueLine, branchName, input.slug ?? null) : null) ??
-    extractIssueRef(input.planMd, branchName, input.slug ?? null)
-
+  const header = parseCommonArtifactHeader(input.planMd, {
+    slug: input.slug,
+    fallbackIssueFromBody: true,
+  })
   const phasesSection = extractMarkdownSection(input.planMd, 'Phases') ?? ''
   const phasesTotal = [...phasesSection.matchAll(PHASE_HEADING_PATTERN)].length
   const counts = countPhaseTasks(phasesSection)
@@ -58,14 +47,12 @@ export function parsePlanArtifact(input: PlanArtifactInput): ParsedPlanArtifact 
   const progressLog = parseProgressLog(input.logsTxt ?? '')
   const slugIso = input.slug ? parseSlugDateIso(input.slug) : null
   const startedAt = progressLog.startedAt ?? slugIso ?? input.fallbackDateIso ?? null
-  const endedAt = progressLog.endedAt
-  const durationMs = progressLog.durationMs
 
   return {
-    title,
-    status,
-    branchName,
-    issueRef,
+    title: header.title,
+    status: header.status,
+    branchName: header.branchName,
+    issueRef: header.issueRef,
     phasesTotal,
     tasksTotal: counts.tasksTotal,
     tasksCompleted: counts.tasksCompleted,
@@ -73,8 +60,8 @@ export function parsePlanArtifact(input: PlanArtifactInput): ParsedPlanArtifact 
     validationTasksCompleted: counts.validationTasksCompleted,
     logTimestamps: progressLog.timestamps,
     startedAt,
-    endedAt,
-    durationMs,
+    endedAt: progressLog.endedAt,
+    durationMs: progressLog.durationMs,
   }
 }
 

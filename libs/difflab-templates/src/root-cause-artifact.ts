@@ -1,20 +1,23 @@
 import { defineArtifact } from './artifact.js'
-import { extractIssueRef } from './flow-artifact.js'
+import {
+  extractEnumField,
+  extractIssueRef,
+  extractUrlOrValueField,
+  parseCommonArtifactHeader,
+} from './common.js'
 import {
   cleanOptionalValue,
-  cleanTemplateText,
   extractBulletItems,
-  extractFirstUrl,
   extractMarkdownSection,
   extractMetadataField,
 } from './markdown.js'
 
 // Constants -------------------------------------------------------------------
-const ROOT_CAUSE_TITLE_PATTERN = /^#\s+Root cause:\s*(.+)$/m
+const RECOMMENDED_SCOPES = ['minimal-fix', 'escalate-to-autospec'] as const
 
 // Types -----------------------------------------------------------------------
 /** Recommended remediation scope declared in `ROOTCAUSE.md`. */
-export type RootCauseRecommendedScope = 'minimal-fix' | 'escalate-to-autospec'
+export type RootCauseRecommendedScope = (typeof RECOMMENDED_SCOPES)[number]
 
 /** Raw contents of a Difflab `ROOTCAUSE.md` artifact. */
 export type RootCauseArtifactInput = {
@@ -40,56 +43,33 @@ export type ParsedRootCauseArtifact = {
 // API -------------------------------------------------------------------------
 /** Parse a `ROOTCAUSE.md` document into structured provenance, escalation scope, and verification criteria. */
 export function parseRootCauseArtifact(input: RootCauseArtifactInput): ParsedRootCauseArtifact {
-  const titleMatch = ROOT_CAUSE_TITLE_PATTERN.exec(input.rootCauseMd)
-  const title = cleanTemplateText(titleMatch?.[1]) ?? input.slug ?? ''
-
-  const status = cleanTemplateText(extractMetadataField(input.rootCauseMd, 'Status'))
-  const date = cleanOptionalValue(extractMetadataField(input.rootCauseMd, 'Date'))
-
-  const issueField = cleanOptionalValue(extractMetadataField(input.rootCauseMd, 'Issue'))
-  const issueRef = issueField
-    ? (extractIssueRef(issueField, null, input.slug ?? null) ?? issueField)
-    : null
-
-  const blameArtifactPath = cleanOptionalValue(
-    extractMetadataField(input.rootCauseMd, 'Blame artifact'),
-  )
-  const originatingCommit = cleanOptionalValue(
-    extractMetadataField(input.rootCauseMd, 'Originating commit'),
-  )
-  const prRaw = cleanOptionalValue(extractMetadataField(input.rootCauseMd, 'Originating PR'))
-  const originatingPr = extractFirstUrl(prRaw) ?? prRaw
-
+  const header = parseCommonArtifactHeader(input.rootCauseMd, {
+    slug: input.slug,
+    titlePrefix: 'Root cause',
+  })
   const ticketRaw = cleanOptionalValue(
     extractMetadataField(input.rootCauseMd, 'Originating ticket'),
   )
-  const originatingTicket = ticketRaw ? (extractIssueRef(ticketRaw) ?? ticketRaw) : null
-
-  const originatingFlowOrPlan = cleanOptionalValue(
-    extractMetadataField(input.rootCauseMd, 'Originating flow / plan'),
-  )
-
-  const rawScope = cleanOptionalValue(
-    extractMetadataField(input.rootCauseMd, 'Recommended scope'),
-  )?.toLowerCase()
-  const recommendedScope: RootCauseRecommendedScope | null =
-    rawScope === 'minimal-fix' || rawScope === 'escalate-to-autospec' ? rawScope : null
-
   const verificationSection = extractMarkdownSection(input.rootCauseMd, 'Verification criteria')
-  const verificationCriteria = extractBulletItems(verificationSection)
 
   return {
-    title,
-    status,
-    date,
-    issueRef,
-    blameArtifactPath,
-    originatingCommit,
-    originatingPr,
-    originatingTicket,
-    originatingFlowOrPlan,
-    recommendedScope,
-    verificationCriteria,
+    title: header.title,
+    status: header.status,
+    date: header.date,
+    issueRef: header.issueRef,
+    blameArtifactPath: cleanOptionalValue(
+      extractMetadataField(input.rootCauseMd, 'Blame artifact'),
+    ),
+    originatingCommit: cleanOptionalValue(
+      extractMetadataField(input.rootCauseMd, 'Originating commit'),
+    ),
+    originatingPr: extractUrlOrValueField(input.rootCauseMd, 'Originating PR'),
+    originatingTicket: ticketRaw ? (extractIssueRef(ticketRaw) ?? ticketRaw) : null,
+    originatingFlowOrPlan: cleanOptionalValue(
+      extractMetadataField(input.rootCauseMd, 'Originating flow / plan'),
+    ),
+    recommendedScope: extractEnumField(input.rootCauseMd, 'Recommended scope', RECOMMENDED_SCOPES),
+    verificationCriteria: extractBulletItems(verificationSection),
   }
 }
 

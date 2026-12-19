@@ -44,7 +44,8 @@ flowchart LR
 - `templates/` stores the canonical Markdown and YAML document templates plus 10 reference examples under `templates/examples/`.
 - `src/artifact.ts` defines `defineArtifact` and its `ArtifactDefinition` / `ParsedArtifactDocument` contracts (with a `TODO(DIFF-386)` hook for optional YAML frontmatter extraction and Zod validation).
 - `src/errors.ts` defines the `DifflabTemplateError` base class and `TemplateError`, `UnknownTemplateError`, `TemplateSourceError`, and `TemplateDestinationExistsError`.
-- `src/markdown.ts` centralizes shared pure Markdown helpers (`splitLeadingFrontmatter`, `parseArtifactMarkdownMeta`, `extractMetadataField`, `extractMarkdownSection`, `extractBulletItems`, `isTemplatePlaceholder`, `cleanTemplateText`, `cleanOptionalValue`, `extractFirstUrl`).
+- `src/common.ts` centralizes shared artifact header parsing (`parseCommonArtifactHeader`, `extractEnumField`, `extractUrlOrValueField`, `extractIssueRef`, `parseSlugDateIso`) for fields common across templates (`title`, `status`, `date`, `branchName`, `issueRef`).
+- `src/markdown.ts` centralizes shared pure Markdown primitives (`splitLeadingFrontmatter`, `parseArtifactMarkdownMeta`, `extractMetadataField`, `extractMarkdownSection`, `extractBulletItems`, `isTemplatePlaceholder`, `cleanTemplateText`, `cleanOptionalValue`, `extractFirstUrl`).
 - `src/progress-log.ts` defines `ProgressLogArtifact`, `parseProgressLog`, and `parseLogTimestamps` for `logs.txt`.
 - `src/flow-artifact.ts`, `src/plan-artifact.ts`, `src/review-artifact.ts`, `src/blame-artifact.ts`, `src/root-cause-artifact.ts`, and `src/imported-artifact.ts` define one `defineArtifact` contract per artifact kind.
 - `src/source.ts` (`difflab-templates/source`) declares the template `catalog` and `embeddedSource` via Bun `with { type: 'text' }` imports (plus `src/templates.d.ts` ambient module declarations).
