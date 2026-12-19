@@ -52,6 +52,7 @@ const RECONNECT_PROACTIVE_MARGIN_MS = 15_000
 /** Dispatch job payload delivered by `/api/sandboxes/runners/ws` or `/claim`. */
 export type DaemonDispatchJob = {
   readonly id: string
+  readonly flowRunId?: string | null
   readonly organizationId: string
   readonly workspaceKey: string
   readonly flowName: string
@@ -735,6 +736,7 @@ export class SandboxRunnerDaemon {
   ): Record<string, string> {
     const jobEnv: Record<string, string> = {
       DIFFLAB_JOB_ID: job.id,
+      ...(job.flowRunId?.trim() ? { DIFFLAB_FLOW_RUN_ID: job.flowRunId.trim() } : {}),
       DIFFLAB_FLOW_NAME: job.flowName,
       DIFFLAB_WORKSPACE_KEY: workspaceKey,
       DIFFLAB_HOME: this.homeRoot,

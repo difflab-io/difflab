@@ -2,6 +2,7 @@ import {
   DEFAULT_LOCAL_JOB_LEASE_MS,
   DEFAULT_REMOTE_JOB_LEASE_MS,
   DEFAULT_RUNNER_PRESENCE_LEASE_MS,
+  FlowRunModelUsageModel,
   OrganizationNotFoundError,
   WorkspaceNotFoundError,
   WorkspaceValidationError,
@@ -775,21 +776,23 @@ export class SandboxRunnerService {
       readonly calls: number
     }> = []
     for (const row of usage.modelUsage ?? []) {
+      const normalizedModel = FlowRunModelUsageModel.shortModelName(row.model) || row.model
+      const normalizedHarness = row.harness === 'claude' ? 'claude-code' : row.harness
       const cached = row.tokensCached ?? 0
       const estimated =
         row.costUsdMicros && row.costUsdMicros > 0
           ? row.costUsdMicros
           : ((await db.catalog
               .estimateModelCostUsdMicros({
-                model: row.model,
+                model: normalizedModel,
                 tokensInput: row.tokensInput,
                 tokensOutput: row.tokensOutput,
                 tokensCached: cached,
               })
               .catch(() => null)) ?? 0)
       enriched.push({
-        harness: row.harness,
-        model: row.model,
+        harness: normalizedHarness,
+        model: normalizedModel,
         tokensInput: row.tokensInput,
         tokensOutput: row.tokensOutput,
         tokensCached: cached,

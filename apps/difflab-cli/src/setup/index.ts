@@ -346,6 +346,24 @@ export async function runSetupInstall(
       written.push(target)
       write(`[written] ${target}`)
     }
+
+    // 5. Install native per-harness usage hooks for any detected coding harnesses (fail-open).
+    const hookResults = await HarnessHookService.withOptions({
+      home: options.home,
+      env,
+    })
+      .installDetected()
+      .catch(() => [])
+    for (const item of hookResults) {
+      if (item.status === 'installed' || item.status === 'updated') {
+        written.push(item.file)
+        write(`[${item.status}] ${item.harness} usage hook (${item.file})`)
+      } else if (item.status === 'existing') {
+        skipped.push(item.file)
+      } else if (item.status === 'skipped_invalid') {
+        write(`[warn] ${item.harness} usage hook skipped (${item.detail ?? item.file})`)
+      }
+    }
   }
 
   return { configPath: cfgPath, written, skipped }

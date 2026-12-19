@@ -9,7 +9,7 @@ import {
   getHarnessAdapter,
   type HarnessCommandSpec,
 } from './adapter.js'
-import { HarnessOrchestrator } from './orchestrator.js'
+import { HarnessOrchestrator, type HarnessRunExit } from './orchestrator.js'
 
 // Setup -----------------------------------------------------------------------
 const tempDirs: string[] = []
@@ -268,6 +268,129 @@ describe('given ephemeral mode (--ephemeral / --once) or postRun exit', () => {
     }
     expect(exitJson.exitCode).toBe(0)
     expect(exitJson.conversationId).toBe('sess-ephem-1')
+  })
+})
+
+describe('given orchestrated harness runs capturing usage via native hooks or gateway transcript parsing', () => {
+  it('when a native hook writes hook-usage.json into DIFFLAB_JOB_DIR, then exit.json prefers the hook snapshot with canonical harness IDs', async () => {
+    // Arrange
+    const dir = await createTempDir()
+    const fakeClaude = join(dir, 'fake-claude-hook.sh')
+    await writeFile(
+      fakeClaude,
+      [
+        '#!/usr/bin/env bash',
+        'echo \'{"type":"system","subtype":"init","session_id":"sess-hook-1"}\'',
+        'cat <<EOF > "$DIFFLAB_JOB_DIR/hook-usage.json"',
+        '{"harness":"claude","tokensInput":6000,"tokensOutput":900,"tokensCached":1500,"costUsdMicros":32000,"modelUsage":[{"harness":"claude","model":"claude-sonnet-4-6","tokensInput":6000,"tokensOutput":900,"tokensCached":1500,"costUsdMicros":32000,"turns":3}]}',
+        'EOF',
+        'echo \'{"type":"result","subtype":"success","duration_ms":900}\'',
+      ].join('\n'),
+      'utf8',
+    )
+    await chmod(fakeClaude, 0o755)
+
+    const jobDir = join(dir, 'job-hook')
+    const defaults = defaultUserConfig().harnesses
+    const orchestrator = HarnessOrchestrator.create()
+
+    // Act
+    const result = await orchestrator.run({
+      jobId: 'job-hook',
+      harness: 'claude',
+      harnessesConfig: {
+        ...defaults,
+        claude: { ...DEFAULT_HARNESS_ENTRIES.claude, binary: fakeClaude },
+      },
+      prompt: 'test',
+      jobDir,
+      cwd: dir,
+      ephemeral: true,
+      writeOutput: () => {},
+      runSync: async () => {},
+    })
+
+    // Assert
+    const exitJson = JSON.parse(await readFile(result.exitPath, 'utf8')) as HarnessRunExit
+    expect(exitJson.tokensInput).toBe(6000)
+    expect(exitJson.tokensOutput).toBe(900)
+    expect(exitJson.tokensCached).toBe(1500)
+    expect(exitJson.costUsdMicros).toBe(32_000)
+    expect(exitJson.modelUsage).toEqual([
+      {
+        harness: 'claude-code',
+        model: 'claude-sonnet-4-6',
+        tokensInput: 6000,
+        tokensOutput: 900,
+        tokensCached: 1500,
+        costUsdMicros: 32_000,
+        turns: 3,
+      },
+    ])
+  })
+
+  it('when no hook snapshot exists, then exit.json aggregates per-model usage from events.jsonl via diffagent-agent-gateway', async () => {
+    // Arrange
+    const dir = await createTempDir()
+    const fakeClaude = join(dir, 'fake-claude-events.sh')
+    await writeFile(
+      fakeClaude,
+      [
+        '#!/usr/bin/env bash',
+        'echo \'{"type":"system","subtype":"init","session_id":"sess-events-1"}\'',
+        'echo \'{"type":"assistant","message":{"id":"msg-1","model":"claude-sonnet-4-6","usage":{"input_tokens":1200,"output_tokens":300,"cache_read_input_tokens":400}}}\'',
+        'echo \'{"type":"assistant","message":{"id":"msg-2","model":"claude-haiku-4-5","usage":{"input_tokens":500,"output_tokens":100,"cache_read_input_tokens":0}}}\'',
+        'echo \'{"type":"result","subtype":"success","duration_ms":1100}\'',
+      ].join('\n'),
+      'utf8',
+    )
+    await chmod(fakeClaude, 0o755)
+
+    const jobDir = join(dir, 'job-events')
+    const defaults = defaultUserConfig().harnesses
+    const orchestrator = HarnessOrchestrator.create()
+
+    // Act
+    const result = await orchestrator.run({
+      jobId: 'job-events',
+      harness: 'claude',
+      harnessesConfig: {
+        ...defaults,
+        claude: { ...DEFAULT_HARNESS_ENTRIES.claude, binary: fakeClaude },
+      },
+      prompt: 'test',
+      jobDir,
+      cwd: dir,
+      ephemeral: true,
+      writeOutput: () => {},
+      runSync: async () => {},
+    })
+
+    // Assert
+    const exitJson = JSON.parse(await readFile(result.exitPath, 'utf8')) as HarnessRunExit
+    expect(exitJson.tokensInput).toBe(1700)
+    expect(exitJson.tokensOutput).toBe(400)
+    expect(exitJson.tokensCached).toBe(400)
+    expect(exitJson.modelUsage).toEqual([
+      {
+        harness: 'claude-code',
+        model: 'claude-sonnet-4-6',
+        tokensInput: 1200,
+        tokensOutput: 300,
+        tokensCached: 400,
+        costUsdMicros: 0,
+        turns: 1,
+      },
+      {
+        harness: 'claude-code',
+        model: 'claude-haiku-4-5',
+        tokensInput: 500,
+        tokensOutput: 100,
+        tokensCached: 0,
+        costUsdMicros: 0,
+        turns: 1,
+      },
+    ])
   })
 })
 

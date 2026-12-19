@@ -3,6 +3,13 @@ import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
+  extractHarnessTranscriptUsage,
+  normalizeHarnessId,
+  resolveAgyTranscriptPath,
+  type HarnessId,
+  type HarnessUsageData,
+} from 'diffagent-agent-gateway'
+import {
   defaultUserConfig,
   type CodingHarnessEntryConfig,
   type CodingHarnessesConfig,
@@ -142,7 +149,11 @@ export class HarnessOrchestrator {
       : adapter.buildExecCommand({ prompt, config: entryConfig })
 
     const writeOut = options.writeOutput ?? ((chunk: string) => process.stdout.write(chunk))
-    const childEnv = options.env ? { ...process.env, ...options.env } : process.env
+    const childEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      ...options.env,
+      DIFFLAB_JOB_DIR: options.jobDir,
+    }
 
     const exitCode = await new Promise<number>((resolveExit, reject) => {
       const child = spawn(spec.bin, [...spec.args], {
@@ -233,30 +244,33 @@ export class HarnessOrchestrator {
       }
     }
 
-    // 2. Collect per-model token usage (from agy transcript when available, falling back to stream result usage).
+    // 2. Collect per-model token usage (native hook snapshot -> gateway transcript/events -> stream result).
     const capturedUsage = usageState.result
+    const hookSnapshot = await readJobHookUsageSnapshot(options.jobDir)
     const modelUsage = await collectHarnessModelUsage({
       harnessKind,
       conversationId,
+      eventsPath,
+      hookSnapshot,
       resultUsage: capturedUsage,
       homeDir: childEnv.HOME || homedir(),
     })
     const tokensInput =
       modelUsage.length > 0
         ? modelUsage.reduce((acc, row) => acc + row.tokensInput, 0)
-        : capturedUsage?.tokensInput
+        : (hookSnapshot?.tokensInput ?? capturedUsage?.tokensInput)
     const tokensOutput =
       modelUsage.length > 0
         ? modelUsage.reduce((acc, row) => acc + row.tokensOutput, 0)
-        : capturedUsage?.tokensOutput
+        : (hookSnapshot?.tokensOutput ?? capturedUsage?.tokensOutput)
     const tokensCached =
       modelUsage.length > 0
         ? modelUsage.reduce((acc, row) => acc + row.tokensCached, 0)
-        : capturedUsage?.tokensCached
+        : (hookSnapshot?.tokensCached ?? capturedUsage?.tokensCached)
     const costUsdMicros =
       modelUsage.length > 0
         ? modelUsage.reduce((acc, row) => acc + row.costUsdMicros, 0)
-        : capturedUsage?.costUsdMicros
+        : (hookSnapshot?.costUsdMicros ?? capturedUsage?.costUsdMicros)
 
     // 3. Write exit.json so the daemon records completion and frees the concurrency slot immediately.
     const exitPayload: HarnessRunExit = {
@@ -346,24 +360,67 @@ async function runDefaultSyncCommand(
   })
 }
 
+type JobHookUsageFile = {
+  readonly tokensInput?: number
+  readonly tokensOutput?: number
+  readonly tokensCached?: number
+  readonly costUsdMicros?: number
+  readonly modelUsage?: HarnessModelUsage[]
+}
+
+async function readJobHookUsageSnapshot(jobDir: string): Promise<JobHookUsageFile | null> {
+  const raw = await readFile(join(jobDir, 'hook-usage.json'), 'utf8').catch(() => null)
+  if (!raw?.trim()) return null
+  try {
+    const parsed = JSON.parse(raw) as JobHookUsageFile
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
 async function collectHarnessModelUsage(args: {
   readonly harnessKind: ResolvedHarnessKind
   readonly conversationId: string | null
+  readonly eventsPath: string
+  readonly hookSnapshot: JobHookUsageFile | null
   readonly resultUsage: HarnessResultUsage | null
   readonly homeDir: string
 }): Promise<HarnessModelUsage[]> {
-  if (args.harnessKind === 'agy' && args.conversationId) {
-    const transcriptUsage = await readAgyTranscriptModelUsage(args.homeDir, args.conversationId)
-    if (transcriptUsage.length > 0) return transcriptUsage
+  if (args.hookSnapshot?.modelUsage && args.hookSnapshot.modelUsage.length > 0) {
+    return args.hookSnapshot.modelUsage.map((row) => ({
+      ...row,
+      harness: normalizeHarnessId(row.harness) ?? row.harness,
+    }))
   }
+
+  const canonicalHarness: HarnessId = normalizeHarnessId(args.harnessKind) ?? 'agy'
+
+  if (args.harnessKind === 'agy' && args.conversationId) {
+    const transcriptUsage = await extractHarnessTranscriptUsage({
+      filePath: resolveAgyTranscriptPath(args.homeDir, args.conversationId),
+      harness: canonicalHarness,
+    })
+    const rows = aggregateGatewayModelUsage(transcriptUsage, canonicalHarness)
+    if (rows.length > 0) return rows
+  }
+
+  const eventsUsage = await extractHarnessTranscriptUsage({
+    filePath: args.eventsPath,
+    harness: canonicalHarness,
+    fallbackModel: args.resultUsage?.model ?? null,
+  })
+  const eventRows = aggregateGatewayModelUsage(eventsUsage, canonicalHarness)
+  if (eventRows.length > 0) return eventRows
+
   if (args.resultUsage) {
     const total =
       args.resultUsage.tokensInput + args.resultUsage.tokensOutput + args.resultUsage.tokensCached
     if (total > 0) {
       return [
         {
-          harness: args.harnessKind,
-          model: args.resultUsage.model || `${args.harnessKind}-default`,
+          harness: canonicalHarness,
+          model: args.resultUsage.model || `${canonicalHarness}-default`,
           tokensInput: args.resultUsage.tokensInput,
           tokensOutput: args.resultUsage.tokensOutput,
           tokensCached: args.resultUsage.tokensCached,
@@ -376,62 +433,39 @@ async function collectHarnessModelUsage(args: {
   return []
 }
 
-async function readAgyTranscriptModelUsage(
-  homeDir: string,
-  conversationId: string,
-): Promise<HarnessModelUsage[]> {
-  const transcriptPath = join(
-    homeDir,
-    '.gemini',
-    'antigravity-cli',
-    'brain',
-    conversationId,
-    '.system_generated',
-    'logs',
-    'transcript.jsonl',
-  )
-  const raw = await readFile(transcriptPath, 'utf8').catch(() => null)
-  if (!raw) return []
-
-  const buckets = new Map<
-    string,
-    { tokensInput: number; tokensOutput: number; tokensCached: number; turns: number }
-  >()
-  for (const line of raw.split('\n')) {
-    if (!line.trim()) continue
-    try {
-      const obj = JSON.parse(line) as Record<string, unknown>
-      const model = typeof obj.model === 'string' ? obj.model.trim() : ''
-      const tokensInput = Number(obj.input_tokens ?? 0)
-      const tokensOutput = Number(obj.output_tokens ?? 0)
-      const tokensCached = Number(obj.cache_read_tokens ?? 0)
-      if (!model || tokensInput + tokensOutput + tokensCached <= 0) continue
-      const prev = buckets.get(model) ?? {
-        tokensInput: 0,
-        tokensOutput: 0,
-        tokensCached: 0,
-        turns: 0,
-      }
-      buckets.set(model, {
-        tokensInput: prev.tokensInput + tokensInput,
-        tokensOutput: prev.tokensOutput + tokensOutput,
-        tokensCached: prev.tokensCached + tokensCached,
-        turns: prev.turns + 1,
+function aggregateGatewayModelUsage(
+  usage: HarnessUsageData | null,
+  defaultHarness: HarnessId,
+): HarnessModelUsage[] {
+  if (!usage || usage.modelUsage.length === 0) return []
+  const buckets = new Map<string, HarnessModelUsage>()
+  for (const item of usage.modelUsage) {
+    const harness = item.harness ?? defaultHarness
+    const key = `${harness}::${item.rawModel}`
+    const prev = buckets.get(key)
+    if (prev) {
+      buckets.set(key, {
+        harness,
+        model: item.rawModel,
+        tokensInput: prev.tokensInput + item.tokensInput,
+        tokensOutput: prev.tokensOutput + item.tokensOutput,
+        tokensCached: prev.tokensCached + item.tokensCached,
+        costUsdMicros: prev.costUsdMicros + (item.costUsdMicros ?? 0),
+        turns: prev.turns + item.calls,
       })
-    } catch {
-      // Ignore malformed lines.
+    } else {
+      buckets.set(key, {
+        harness,
+        model: item.rawModel,
+        tokensInput: item.tokensInput,
+        tokensOutput: item.tokensOutput,
+        tokensCached: item.tokensCached,
+        costUsdMicros: item.costUsdMicros ?? 0,
+        turns: item.calls,
+      })
     }
   }
-
-  return [...buckets.entries()].map(([model, usage]) => ({
-    harness: 'agy',
-    model,
-    tokensInput: usage.tokensInput,
-    tokensOutput: usage.tokensOutput,
-    tokensCached: usage.tokensCached,
-    costUsdMicros: 0,
-    turns: usage.turns,
-  }))
+  return [...buckets.values()]
 }
 
 async function spawnInteractiveCommand(

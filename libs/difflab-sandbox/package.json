@@ -21,6 +21,7 @@
     "test": "bun test"
   },
   "dependencies": {
+    "diffagent-agent-gateway": "workspace:*",
     "difflab-config": "workspace:*",
     "difflab-db": "workspace:*",
     "utils": "workspace:*",
