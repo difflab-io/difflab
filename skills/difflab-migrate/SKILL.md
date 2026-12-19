@@ -22,8 +22,9 @@ Apply guides in chronological order from the store's current state to the target
 
 ## Safety boundaries
 
-- Never modify files in `~/.difflab` (or `$DIFFLAB_HOME`), `difflab.yaml`, or `.difflab` before presenting a dry-run inventory and getting explicit user confirmation.
-- Never overwrite or delete user backups. Create or confirm a backup before editing any historical Markdown artifact.
+- Always take and verify a full timestamped backup of the existing store (`$DIFFLAB_HOME`, for example `cp -a ~/.difflab ~/.difflab-backup-YYMMDD-HHMMSS`) before running any migration command or editing any file. Stop immediately if the backup fails or cannot be verified.
+- Never modify files in `~/.difflab` (or `$DIFFLAB_HOME`), `difflab.yaml`, or `.difflab` before presenting a dry-run inventory, creating the verified backup, and getting explicit user confirmation.
+- Never skip the backup step, never overwrite or delete an existing backup, and always include the exact rollback command in the report.
 - Never rewrite files that already contain valid leading YAML frontmatter, plain Markdown files without legacy metadata bullets, `logs.txt`, `rubric.yaml`, `revisions/*.md`, or global flow definitions.
 - Preserve original file modification timestamps (`mtime`) and all body prose, headings, callouts, checklists, and per-finding status lines verbatim.
 - Keep CLI `difflab migrate` restricted to deterministic taxonomy, manifest, symlink, and SQLite upgrades; handle Markdown artifact edits through the audited workflow in `references/workflows/migrate.md`.

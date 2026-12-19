@@ -1,6 +1,6 @@
 # Workflow: migrate
 
-Follow these steps in order. Do not edit any file until Step 4 receives explicit user confirmation.
+Follow these steps in order. Do not modify the store until Step 3 receives explicit user confirmation and Step 4 completes a verified backup.
 
 ## 1. Detect current state (read-only)
 
@@ -27,25 +27,32 @@ Present a concise summary table before modifying anything:
 
 Show at least one concrete before/after diff preview for each artifact kind that will change. Ask the user to confirm:
 
-1. Creating a read-only backup snapshot of the target store directory (for example `~/.difflab-backup-YYMMDD-HHMMSS`).
+1. Creating a full timestamped backup of the entire existing store (for example `cp -a ~/.difflab ~/.difflab-backup-YYMMDD-HHMMSS`, preserving symlinks, permissions, `local.sqlite*`, and timestamps).
 2. The exact scope to migrate (single repo, single workspace, or all workspaces).
 
-Wait for explicit confirmation. Stop if the user requests dry-run only.
+Wait for explicit confirmation. Stop if the user requests dry-run only or declines a backup.
 
-## 4. Apply migration incrementally
+## 4. Create verified backup (mandatory)
 
-1. Run any deterministic CLI taxonomy step first when `v0.17-to-v0.18.md` applies (`difflab migrate`), then verify `difflab migrate --check` reports zero taxonomy findings.
-2. Create the confirmed backup copy before editing any Markdown artifact.
-3. Upgrade one artifact kind or repository at a time following the exact field mapping tables and quoting rules in the selected guide:
+Before running `difflab migrate` or editing any file:
+
+1. Pick a unique timestamped backup path outside `$DIFFLAB_HOME` that does not already exist (for example `BACKUP="$HOME/.difflab-backup-$(date +%y%m%d-%H%M%S)"`). Never overwrite an existing backup.
+2. Copy the existing store with symlinks and timestamps preserved (`cp -a "$DIFFLAB_HOME" "$BACKUP"`). When migrating a repository manifest inside a checkout, also back up `difflab.yaml` if uncommitted.
+3. Verify the backup exists and is non-empty (`test -d "$BACKUP"` and compare `du -sh "$DIFFLAB_HOME" "$BACKUP"` and Markdown file counts). Abort immediately if verification fails.
+
+## 5. Apply migration incrementally
+
+1. Run any deterministic CLI taxonomy step first when `v0.17-to-v0.18.md` applies (`difflab migrate`), then verify `difflab migrate --check` reports zero taxonomy findings. Note that running `difflab migrate` inside a Git repository also upgrades `difflab.yaml` and `.difflab` in that checkout; run from a non-repo directory if upgrading only `$DIFFLAB_HOME`.
+2. Upgrade one artifact kind or repository at a time following the exact field mapping tables and quoting rules in the selected guide:
    - Skip files that already have valid YAML frontmatter or have no legacy header metadata bullets.
-   - Remove only the migrated header `- **Key:** Value` bullets above the first `## ` heading. Keep all H1 headings, callouts, `## ` sections, checklists, and per-finding bullets verbatim.
+   - Remove only the migrated header metadata bullets above the first `## ` heading. Keep all H1 headings, callouts, non-canonical preamble bullets, `## ` sections, checklists, and per-finding bullets verbatim.
    - Quote YAML scalars that contain `: `, ` #`, leading special characters, or template syntax.
    - Restore each updated file's original `atime` and `mtime` immediately after writing so chronological ordering stays intact.
-4. Show a concise diff sample after the first batch if the user requested staged review before continuing.
+3. Show a concise diff sample after the first batch if the user requested staged review before continuing.
 
-## 5. Verify parity and report
+## 6. Verify parity and report
 
 1. Confirm every migrated file parses cleanly with valid YAML frontmatter and zero lost body sections or changed `mtime`.
 2. Re-run detection from Step 2 and confirm zero eligible legacy artifacts remain in the selected scope (idempotency check).
 3. Run `difflab migrate --check` and, when local SQLite or remote sync is in use, verify local backfill / `difflab sync --dry-run` produces matching titles, statuses, branches, PR URLs, and issue keys.
-4. Report exact counts (`migrated`, `already-frontmatter`, `untouched`), backup path, verification command results, and any files skipped for manual inspection.
+4. Report exact counts (`migrated`, `already-frontmatter`, `untouched`), the verified backup path, the exact rollback command (`mv "$DIFFLAB_HOME" "${DIFFLAB_HOME}.failed" && cp -a "$BACKUP" "$DIFFLAB_HOME"`), verification results, and any files skipped for manual inspection.
