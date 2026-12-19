@@ -26,7 +26,7 @@ export type SetupHookRenderOptions = {
 /** Render the `on-request-worktree/HOOK.md` hook tailored to the user's preferred mux and coding harness. */
 export function renderWorktreeHook(options: SetupHookRenderOptions): string {
   const session = options.session?.trim() || 'difflab-flows'
-  const projectsDir = options.projectsDir?.trim() || '~/Projects'
+  const projectsDir = options.projectsDir?.trim() || '~/.difflab/checkouts'
   const muxInstructions =
     options.mux === 'herdr'
       ? [

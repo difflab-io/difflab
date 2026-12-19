@@ -148,7 +148,7 @@ function parseSeedOptions(argv: readonly string[]): SeedOptions {
   const mux: MuxBackend = values.mux === 'tmux' ? 'tmux' : 'herdr'
   const agent = parseHarnessKind(values.agent)
   const projectsDir = resolve(
-    values['projects-dir']?.trim() || join(process.cwd(), '.tmp/projects'),
+    values['projects-dir']?.trim() || join(resolveDifflabPaths().root, 'checkouts'),
   )
 
   return {

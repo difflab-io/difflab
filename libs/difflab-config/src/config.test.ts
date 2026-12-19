@@ -385,7 +385,7 @@ describe('given stored CLI credentials in credentials.json', () => {
 
 describe('given local user configuration in $DIFFLAB_HOME/config.yaml', () => {
   describe('when config.yaml is absent', () => {
-    it('then defaults resolve to environment=auto, maxConcurrency=2, mux=herdr, session=difflab-flows, and projectsDir=~/Projects', async () => {
+    it('then defaults resolve to environment=auto, maxConcurrency=2, mux=herdr, session=difflab-flows, and projectsDir=~/.difflab/checkouts', async () => {
       // Arrange
       const stateRoot = join(temp, 'user-cfg-defaults')
 
@@ -398,7 +398,7 @@ describe('given local user configuration in $DIFFLAB_HOME/config.yaml', () => {
       expect(config.runner.maxConcurrency).toBe(2)
       expect(config.runner.mux).toBe('herdr')
       expect(config.runner.session).toBe('difflab-flows')
-      expect(config.runner.projectsDir).toBe('~/Projects')
+      expect(config.runner.projectsDir).toBe('~/.difflab/checkouts')
       expect(config.harnesses.default).toBe('auto')
     })
 

@@ -288,7 +288,7 @@ flowchart TD
 
   subgraph Local["Developer Laptop (local mode)"]
     LD["libs/difflab-sandbox: SandboxRunnerDaemon\n(User OIDC JWT + libs/difflab-config)"]
-    LMux["difflab-flows in ~/Projects + HarnessOrchestrator"]
+    LMux["difflab-flows in ~/.difflab/checkouts + HarnessOrchestrator"]
     LD --> LMux
   end
 
@@ -320,7 +320,7 @@ A multiplexer is a tool that manages terminal sessions and windows (`herdr` or `
 
 ```mermaid
 flowchart TD
-  Assign["job.assign received"] --> Repo["Resolve parent repo\n(config override or ~/Projects/repo)"]
+  Assign["job.assign received"] --> Repo["Resolve parent repo\n(config override or ~/.difflab/checkouts/repo)"]
   Repo --> MuxPick{"Mux backend?"}
 
   MuxPick -->|"herdr (default)"| HerdrWT["Parent project in difflab-flows\nNested Git worktree workspace (no focus)"]
@@ -396,7 +396,7 @@ flowchart TD
   Dev -->|"Direct mux attach"| Session["difflab-flows session"]
   CLI --> Session
 
-  Session --> Herdr["herdr: ~/Projects/repo -> nested Git worktree"]
+  Session --> Herdr["herdr: ~/.difflab/checkouts/repo -> nested Git worktree"]
   Session --> Tmux["tmux: detached repo/label window -> Git worktree"]
 
   Herdr --> Exit["Flow exits -> label ok: or fail:"]
@@ -404,13 +404,13 @@ flowchart TD
 
   Exit -->|"Success"| Retain["Keep 5 newest ok: tabs\nClose older ok: tabs automatically"]
   Exit -->|"Failure"| KeepFail["Keep fail: tabs open\nNever close automatically"]
-  Retain --> Clean["difflab sandbox clean\nCloses finished tabs and prunes old logs\n--worktrees deletes worktrees only (never ~/Projects)"]
+  Retain --> Clean["difflab sandbox clean\nCloses finished tabs and prunes old logs\n--worktrees deletes worktrees only (never user ~/Projects)"]
   KeepFail --> Clean
 ```
 
 - Developers inspect active and finished runs from `/<owner>/sandboxes` (two topbar tabs like Metrics: `Active` and `Sandbox Config`), the CLI, or directly inside `difflab-flows`.
 - The `Active` tab groups running flows directly under each online sandbox and developer machine so teams see what flow runs where. Workspace and repository filtering follow in [DIFF-375](https://linear.app/cloudvoyant/issue/DIFF-375/hierarchical-organization-settings-overridable-at-workspace-and).
-- Cleanup closes finished tabs and prunes old logs, and it never deletes primary repositories under `~/Projects`.
+- Cleanup closes finished tabs and prunes old logs, and it never touches human repositories under `~/Projects` (Difflab keeps its own isolated clones under `~/.difflab/checkouts`).
 
 ### 5. Inbound GitHub and Linear Webhooks
 

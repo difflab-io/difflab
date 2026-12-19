@@ -18,8 +18,8 @@ const CREDENTIALS_FILE = 'credentials.json'
 /** Default dedicated multiplexer session name for dispatched Difflab flows. */
 export const DEFAULT_FLOWS_SESSION = 'difflab-flows'
 
-/** Default base directory where local runner repositories live. */
-export const DEFAULT_PROJECTS_DIR = '~/Projects'
+/** Default base directory where Difflab-owned runner repository checkouts live (isolated from user checkouts). */
+export const DEFAULT_PROJECTS_DIR = '~/.difflab/checkouts'
 
 /** Default base directory where tmux Git worktrees are created. */
 export const DEFAULT_WORKTREES_DIR = '~/.difflab/worktrees'

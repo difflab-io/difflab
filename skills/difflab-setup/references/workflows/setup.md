@@ -6,7 +6,7 @@
    - Multiplexer: `herdr` (default) or `tmux`.
    - Coding harness: `agy`, `claude`, `codex`, `opencode`, `pi`, or `auto`.
    - Local runner concurrency limit (default `2`).
-   - Base projects directory for repository checkouts (default `~/Projects`).
+   - Base checkouts directory for Difflab-owned repository clones (default `~/.difflab/checkouts`).
    - Whether to install default `autoreview` and `autoaddress` flows and generated hooks.
 4. Show the exact `difflab setup --install ...` command you plan to run and wait for approval.
 5. Run:

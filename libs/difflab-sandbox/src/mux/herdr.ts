@@ -377,12 +377,23 @@ export class HerdrMuxAdapter implements MuxAdapter {
       params.branchName,
     )
     if (existingPath) {
-      return await this.openExistingBranchWorktree(
+      const reused = await this.openExistingBranchWorktree(
         params.safeSession,
         params.parentId,
         existingPath,
         params.label,
       )
+      logger.debug(
+        'Reusing existing branch worktree in mux session: backend={backend} session={session} branch={branchName} target={targetId} cwd={worktreeCwd}',
+        {
+          backend: this.backend,
+          session: params.safeSession,
+          branchName: params.branchName,
+          worktreeCwd: reused.worktreeCwd,
+          targetId: reused.targetId,
+        },
+      )
+      return reused
     }
 
     const branchState = await resolveGitBranchState(
@@ -416,9 +427,21 @@ export class HerdrMuxAdapter implements MuxAdapter {
       const { stdout } = await this.runCommand('herdr', wtArgs)
       const parsed = parseHerdrCreateResult(stdout)
       if (parsed.workspaceId) {
+        const worktreeCwd = parsed.cwd || params.defaultWorktreeCwd
+        logger.debug(
+          'Created branch worktree in mux session: backend={backend} session={session} branch={branchName} state={branchState} target={targetId} cwd={worktreeCwd}',
+          {
+            backend: this.backend,
+            session: params.safeSession,
+            branchName: params.branchName,
+            branchState,
+            worktreeCwd,
+            targetId: parsed.workspaceId,
+          },
+        )
         return {
           targetId: parsed.workspaceId,
-          worktreeCwd: parsed.cwd || params.defaultWorktreeCwd,
+          worktreeCwd,
           paneId: parsed.paneId,
         }
       }

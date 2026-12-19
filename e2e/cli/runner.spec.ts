@@ -1,5 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { createHmac } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
@@ -287,7 +288,13 @@ describe('given Mode 2: local-only Difflab server (SQLite + WebSocket runner hub
     localDaemon = null
 
     const emptyHome = join(ctx.rootDir, 'once-empty-home')
-    await mkdir(emptyHome, { recursive: true })
+    await writeRunnerConfigYaml(emptyHome, {
+      mux: 'tmux',
+      session: `${localTmuxSession}-once`,
+      projectsDir: join(emptyHome, 'checkouts'),
+      worktreesDir: join(emptyHome, 'worktrees'),
+      repos: { DIFFLAB: join(ctx.workspaceDir, 'difflab-e2e') },
+    })
 
     // Act 1: empty queue -> claim_timeout exit 0
     const emptyRes = await ctx.runCli(
@@ -343,6 +350,7 @@ describe('given Mode 2: local-only Difflab server (SQLite + WebSocket runner hub
     )
 
     // Assert
+    killTmuxSession(`${localTmuxSession}-once`)
     expect(emptyRes.exitCode).toBe(0)
     expect(emptyRes.stdout).toContain('reason=claim_timeout')
     expect(onceRes.exitCode).toBe(0)
@@ -1256,6 +1264,251 @@ describeRealHerdr(
     }, 35_000)
   },
 )
+
+describe('given strict Difflab checkout isolation and same-branch queueing', () => {
+  const modeDir = join(RUNNER_OUTPUTS, 'branch-isolation-and-queue')
+  const apiOutDir = join(modeDir, 'api')
+  const logsOutDir = join(modeDir, 'logs')
+  const daemonLogFile = join(logsOutDir, 'daemon-debug.log')
+
+  let ctx: E2ETestContext
+  let server: RunningApiServer
+  let daemon: SpawnedDaemon | null = null
+  let tmuxSession = ''
+  let daemonHome = ''
+  let bareOrigin = ''
+  let userCheckout = ''
+
+  beforeAll(async () => {
+    ctx = await createE2EContext('cli', 'runner', 'branch-isolation-and-queue')
+    await mkdir(apiOutDir, { recursive: true })
+    await mkdir(logsOutDir, { recursive: true })
+
+    // Create a bare origin repo and a separate human checkout on feature/diff-555 with uncommitted edits.
+    bareOrigin = join(ctx.rootDir, 'demo-repo.git')
+    userCheckout = join(ctx.rootDir, 'user-projects', 'demo-repo')
+    await mkdir(join(ctx.rootDir, 'user-projects'), { recursive: true })
+    execFileSync('git', ['init', '--bare', '-b', 'main', bareOrigin], { stdio: 'ignore' })
+    execFileSync('git', ['clone', bareOrigin, userCheckout], { stdio: 'ignore' })
+    execFileSync('git', ['-C', userCheckout, 'config', 'user.email', 'dev@example.com'])
+    execFileSync('git', ['-C', userCheckout, 'config', 'user.name', 'Dev User'])
+    await writeFile(join(userCheckout, 'README.md'), '# Demo\n', 'utf8')
+    execFileSync('git', ['-C', userCheckout, 'add', '.'])
+    execFileSync('git', ['-C', userCheckout, 'commit', '-m', 'init main'], { stdio: 'ignore' })
+    execFileSync('git', ['-C', userCheckout, 'push', '-u', 'origin', 'main'], { stdio: 'ignore' })
+
+    execFileSync('git', ['-C', userCheckout, 'checkout', '-b', 'feature/diff-555'], {
+      stdio: 'ignore',
+    })
+    await writeFile(join(userCheckout, 'feature.txt'), 'feature-diff-555-content\n', 'utf8')
+    execFileSync('git', ['-C', userCheckout, 'add', 'feature.txt'])
+    execFileSync('git', ['-C', userCheckout, 'commit', '-m', 'add feature-diff-555'], {
+      stdio: 'ignore',
+    })
+    execFileSync('git', ['-C', userCheckout, 'push', '-u', 'origin', 'feature/diff-555'], {
+      stdio: 'ignore',
+    })
+    // Leave local uncommitted work in the human checkout that must never be disturbed.
+    await writeFile(join(userCheckout, 'dirty.txt'), 'USER_UNCOMMITTED_WORK\n', 'utf8')
+
+    daemonHome = join(ctx.rootDir, 'isolated-daemon-home')
+    tmuxSession = `difflab-iso-${process.pid}-${Date.now().toString(36)}`
+    await mkdir(daemonHome, { recursive: true })
+    // Configure mux/session only — intentionally leave projectsDir/worktreesDir at defaults
+    // (~/.difflab/checkouts & ~/.difflab/worktrees -> scoped to DIFFLAB_HOME) and NO repos mapping.
+    await writeFile(
+      join(daemonHome, 'config.yaml'),
+      ['runner:', '  mux: tmux', `  session: ${tmuxSession}`, '  maxConcurrency: 2', ''].join('\n'),
+      'utf8',
+    )
+
+    const db = await DifflabDb.open({ mode: 'local', stateDir: ctx.difflabHome })
+    try {
+      await db.localProfile.ensureLocalProfile({ name: 'Sid', email: 'sid@example.com' })
+      await db.workspaces.createWorkspace('DEMO', 'Demo Isolation Workspace')
+    } finally {
+      await db.close()
+    }
+
+    server = await ctx.startApiServer({
+      mode: 'local',
+      env: {
+        DIFFLAB_ENCRYPTION_KEY: DEV_ENCRYPTION_KEY,
+        SESSION_SECRET: 'local-runner-e2e-session-secret-32chars',
+      },
+    })
+    daemon = spawnRunnerDaemon({
+      apiUrl: server.serverUrl,
+      difflabHome: daemonHome,
+      cwd: userCheckout,
+      args: [
+        'sandbox',
+        'up',
+        '--env',
+        'local',
+        '--url',
+        server.serverUrl,
+        '--mux',
+        'tmux',
+        '--session',
+        tmuxSession,
+        '--max-concurrency',
+        '2',
+        '--name',
+        'Isolated Checkout Runner',
+      ],
+      logFile: daemonLogFile,
+    })
+
+    await waitForCondition(async () => {
+      const ov = await fetchJson<{
+        connectedWorkstations: Array<{ status: string; displayName: string }>
+      }>(`${server.serverUrl}/api/sandboxes/overview`)
+      return ov.connectedWorkstations.some(
+        (w) => w.status === 'online' && w.displayName === 'Isolated Checkout Runner',
+      )
+    }, 15_000)
+  }, 45_000)
+
+  afterAll(async () => {
+    await daemon?.stop()
+    killTmuxSession(tmuxSession)
+    await ctx?.cleanup()
+  })
+
+  it('when two flows dispatch concurrently on the same PR branch, then Difflab runs in isolated <DIFFLAB_HOME>/checkouts, queues job 2 behind job 1, reuses the branch worktree, and proves all steps in debug logs', async () => {
+    // Arrange
+    const timelineFile = join(apiOutDir, 'timeline.jsonl')
+    await rm(timelineFile, { force: true })
+
+    const makeTimelineCommand = (label: string, sleepSec: number): string =>
+      [
+        `START_MS="$(bun -e 'console.log(Date.now())')"`,
+        `BRANCH="$(git rev-parse --abbrev-ref HEAD)"`,
+        `HAS_FEATURE="$(test -f feature.txt && echo yes || echo no)"`,
+        `HAS_DIRTY="$(test -f dirty.txt && echo yes || echo no)"`,
+        `printf '{"event":"start","label":"%s","ts":%s,"pwd":"%s","branch":"%s","hasFeature":"%s","hasDirty":"%s"}\\n' ${JSON.stringify(label)} "$START_MS" "$PWD" "$BRANCH" "$HAS_FEATURE" "$HAS_DIRTY" >> ${JSON.stringify(timelineFile)}`,
+        ...(sleepSec > 0 ? [`sleep ${sleepSec}`] : []),
+        `END_MS="$(bun -e 'console.log(Date.now())')"`,
+        `printf '{"event":"end","label":"%s","ts":%s,"pwd":"%s","branch":"%s"}\\n' ${JSON.stringify(label)} "$END_MS" "$PWD" "$BRANCH" >> ${JSON.stringify(timelineFile)}`,
+      ].join(' && ')
+
+    // Act — dispatch job 1 (holds feature/diff-555 for 2s) and immediately dispatch job 2 on the same branch
+    const job1Res = await fetchJson<{ job: { id: string; branchName: string | null } }>(
+      `${server.serverUrl}/api/sandboxes/dispatch`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          workspaceKey: 'DEMO',
+          flowName: 'autospec',
+          repoUrl: bareOrigin,
+          branchName: 'feature/diff-555',
+          command: makeTimelineCommand('job1', 2),
+        }),
+      },
+    )
+    const job2Res = await fetchJson<{ job: { id: string; branchName: string | null } }>(
+      `${server.serverUrl}/api/sandboxes/dispatch`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          workspaceKey: 'DEMO',
+          flowName: 'autoreview',
+          repoUrl: bareOrigin,
+          branchName: 'feature/diff-555',
+          command: makeTimelineCommand('job2', 0),
+        }),
+      },
+    )
+
+    expect(job1Res.job.branchName).toBe('feature/diff-555')
+    expect(job2Res.job.branchName).toBe('feature/diff-555')
+
+    const [t1, t2] = await Promise.all([
+      waitForJobTerminal(server.serverUrl, job1Res.job.id, {}, 30_000),
+      waitForJobTerminal(server.serverUrl, job2Res.job.id, {}, 30_000),
+    ])
+    expect(t1.status).toBe('completed')
+    expect(t2.status).toBe('completed')
+
+    // Assert — parse per-job timeline and verify strict checkout isolation + FIFO branch serialization
+    const rawTimeline = await readFile(timelineFile, 'utf8')
+    const entries = rawTimeline
+      .trim()
+      .split('\n')
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            event: 'start' | 'end'
+            label: string
+            ts: number
+            pwd: string
+            branch: string
+            hasFeature?: string
+            hasDirty?: string
+          },
+      )
+    const job1Start = entries.find((e) => e.label === 'job1' && e.event === 'start')
+    const job1End = entries.find((e) => e.label === 'job1' && e.event === 'end')
+    const job2Start = entries.find((e) => e.label === 'job2' && e.event === 'start')
+    const job2End = entries.find((e) => e.label === 'job2' && e.event === 'end')
+
+    expect(job1Start).toBeDefined()
+    expect(job1End).toBeDefined()
+    expect(job2Start).toBeDefined()
+    expect(job2End).toBeDefined()
+
+    // 1. Both ran on exact branch feature/diff-555 from isolated checkouts/worktrees (never user-projects)
+    const isolatedCheckoutDir = join(daemonHome, 'checkouts', 'demo-repo')
+    const isolatedWorktreesRoot = join(daemonHome, 'worktrees', 'demo-repo')
+    expect(existsSync(join(isolatedCheckoutDir, '.git'))).toBe(true)
+    expect(job1Start?.branch).toBe('feature/diff-555')
+    expect(job2Start?.branch).toBe('feature/diff-555')
+    expect(job1Start?.hasFeature).toBe('yes')
+    expect(job2Start?.hasFeature).toBe('yes')
+    expect(job1Start?.hasDirty).toBe('no')
+    expect(job2Start?.hasDirty).toBe('no')
+    expect(job1Start?.pwd.startsWith(isolatedWorktreesRoot)).toBe(true)
+    expect(job1Start?.pwd.startsWith(userCheckout)).toBe(false)
+
+    // 2. Job 2 waited strictly until Job 1 finished and reused Job 1's isolated worktree
+    expect(job2Start!.ts).toBeGreaterThanOrEqual(job1End!.ts)
+    expect(job2Start?.pwd).toBe(job1Start?.pwd)
+
+    // 3. Human checkout and dirty uncommitted work remain 100% untouched
+    expect(await readFile(join(userCheckout, 'dirty.txt'), 'utf8')).toBe('USER_UNCOMMITTED_WORK\n')
+    expect(
+      execFileSync('git', ['-C', userCheckout, 'rev-parse', '--abbrev-ref', 'HEAD'], {
+        encoding: 'utf8',
+      }).trim(),
+    ).toBe('feature/diff-555')
+
+    // 4. Retained daemon debug log proves isolated checkout, branch lock queueing, dequeue, and worktree reuse
+    await waitForCondition(async () => {
+      const logText = await readFile(daemonLogFile, 'utf8').catch(() => '')
+      return logText.includes('Reusing existing branch worktree in mux session')
+    }, 5_000)
+    const daemonDebugLog = await readFile(daemonLogFile, 'utf8')
+    expect(daemonDebugLog).toContain('Resolved isolated Difflab checkout')
+    expect(daemonDebugLog).toContain('Resolved job branch and lock key')
+    expect(daemonDebugLog).toContain('Queued flow on busy branch until active run finishes')
+    expect(daemonDebugLog).toContain('Dequeued flow for branch after active run finished')
+    expect(daemonDebugLog).toContain('Reusing existing branch worktree in mux session')
+    expect(daemonDebugLog).toContain('Launched flow in isolated mux target')
+
+    await writeJsonArtifact(join(apiOutDir, 'verification-summary.json'), {
+      isolatedCheckoutDir,
+      isolatedWorktreesRoot,
+      userCheckout,
+      job1Id: job1Res.job.id,
+      job2Id: job2Res.job.id,
+      timeline: entries,
+      daemonDebugLogFile: daemonLogFile,
+    })
+  }, 45_000)
+})
 
 const describeSelfHosted = SELF_HOSTED.enabled ? describe : describe.skip
 

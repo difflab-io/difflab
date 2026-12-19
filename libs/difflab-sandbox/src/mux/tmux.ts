@@ -78,6 +78,15 @@ export class TmuxMuxAdapter implements MuxAdapter {
       )
       if (existingPath) {
         worktreeCwd = existingPath
+        logger.debug(
+          'Reusing existing branch worktree in mux session: backend={backend} session={session} branch={branchName} cwd={worktreeCwd}',
+          {
+            backend: this.backend,
+            session: safeSession,
+            branchName: cleanBranch,
+            worktreeCwd,
+          },
+        )
       } else {
         const safeFolder = baseLabel.replaceAll(/[^a-zA-Z0-9._-]+/g, '-')
         worktreeCwd = input.worktreePath ?? join(this.worktreesDir, repoName ?? 'repo', safeFolder)
@@ -92,6 +101,16 @@ export class TmuxMuxAdapter implements MuxAdapter {
         )
         try {
           await this.runCommand('git', gitArgs)
+          logger.debug(
+            'Created branch worktree in mux session: backend={backend} session={session} branch={branchName} state={branchState} cwd={worktreeCwd}',
+            {
+              backend: this.backend,
+              session: safeSession,
+              branchName: cleanBranch,
+              branchState,
+              worktreeCwd,
+            },
+          )
         } catch (error) {
           logger.debug('git worktree add returned non-zero (may already exist)', {
             repoRoot,

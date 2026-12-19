@@ -197,6 +197,142 @@ describe('given SandboxRunnerDaemon with multiple flows targeting the same branc
       await rm(tempRoot, { recursive: true, force: true })
     }
   })
+
+  it('when no runner.repos override is set, then the daemon clones and fetches into <DIFFLAB_HOME>/checkouts/<repo> isolated from user checkouts', async () => {
+    // Arrange
+    const tempRoot = await mkdtemp(join(tmpdir(), 'difflab-daemon-checkouts-'))
+    const bareOrigin = join(tempRoot, 'demo-repo.git')
+    const userCheckout = join(tempRoot, 'user-projects', 'demo-repo')
+    const difflabHome = join(tempRoot, 'difflab-home')
+    try {
+      await execFileAsync('git', ['init', '--bare', '-b', 'main', bareOrigin])
+      await execFileAsync('git', ['clone', bareOrigin, userCheckout])
+      await execFileAsync('git', ['-C', userCheckout, 'config', 'user.email', 'dev@example.com'])
+      await execFileAsync('git', ['-C', userCheckout, 'config', 'user.name', 'Dev'])
+      await writeFile(join(userCheckout, 'README.md'), '# Demo\n', 'utf8')
+      await execFileAsync('git', ['-C', userCheckout, 'add', '.'])
+      await execFileAsync('git', ['-C', userCheckout, 'commit', '-m', 'init'])
+      await execFileAsync('git', ['-C', userCheckout, 'push', '-u', 'origin', 'main'])
+
+      const launched: Array<{ repoRoot?: string; branchName?: string }> = []
+      const fakeMux: MuxAdapter = {
+        backend: 'herdr',
+        async ensureSession() {},
+        async launchCommand() {},
+        async launchWindow(input: MuxLaunchWindowInput): Promise<MuxLaunchWindowResult> {
+          const jobId = input.env?.DIFFLAB_JOB_ID ?? ''
+          const jobHome = input.env?.DIFFLAB_HOME ?? difflabHome
+          launched.push({ repoRoot: input.repoRoot, branchName: input.branchName })
+          await writeFile(
+            join(jobHome, 'runners', 'jobs', jobId, 'exit.json'),
+            JSON.stringify({ exitCode: 0, completedAt: new Date().toISOString() }),
+            'utf8',
+          )
+          return {
+            backend: 'herdr',
+            session: input.session,
+            windowName: input.windowName,
+            targetId: `ws-${jobId}`,
+            worktreeCwd: input.repoRoot ?? input.cwd,
+            attachCommand: `herdr session attach ${input.session}`,
+          }
+        },
+        async listWindows() {
+          return []
+        },
+        async renameWindow() {},
+        async closeWindow() {},
+        attachCommand(session) {
+          return `herdr session attach ${session}`
+        },
+        remoteLaunchShellCommand(_session, command) {
+          return command
+        },
+      }
+      const fetchImpl: typeof fetch = (async () =>
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })) as unknown as typeof fetch
+
+      const daemon = await SandboxRunnerDaemon.create({
+        apiUrl: 'http://127.0.0.1:18787',
+        env: { DIFFLAB_HOME: difflabHome },
+        userConfig: defaultUserConfig(),
+        muxAdapter: fakeMux,
+        fetchImpl,
+      })
+
+      const startAssigned = (
+        daemon as unknown as {
+          startAssignedJob: (job: DaemonDispatchJob, leaseToken: string) => Promise<void>
+        }
+      ).startAssignedJob.bind(daemon)
+
+      // Act 1 — first job clones into <DIFFLAB_HOME>/checkouts/demo-repo
+      await startAssigned(
+        {
+          id: 'job-clone-1',
+          organizationId: 'local',
+          workspaceKey: 'DEMO',
+          flowName: 'autospec',
+          repoUrl: bareOrigin,
+          branchName: 'main',
+          assignedTarget: 'local',
+          command: 'echo first',
+        },
+        'lease-clone-1',
+      )
+
+      // User creates and pushes a new PR branch from their own separate checkout
+      await execFileAsync('git', ['-C', userCheckout, 'checkout', '-b', 'feature/diff-555'])
+      await writeFile(join(userCheckout, 'feature.txt'), 'hello\n', 'utf8')
+      await execFileAsync('git', ['-C', userCheckout, 'add', '.'])
+      await execFileAsync('git', ['-C', userCheckout, 'commit', '-m', 'add feature'])
+      await execFileAsync('git', ['-C', userCheckout, 'push', '-u', 'origin', 'feature/diff-555'])
+
+      // Wait for job-clone-1 to finalize before dispatching second job
+      const wait1 = Date.now() + 3_000
+      while (Date.now() < wait1) {
+        await new Promise((r) => setTimeout(r, 50))
+        const active = (daemon as unknown as { activeJobs: Map<string, unknown> }).activeJobs
+        if (active.size === 0) break
+      }
+
+      // Act 2 — second job reuses <DIFFLAB_HOME>/checkouts/demo-repo and fetches origin/feature/diff-555
+      await startAssigned(
+        {
+          id: 'job-fetch-2',
+          organizationId: 'local',
+          workspaceKey: 'DEMO',
+          flowName: 'autoreview',
+          repoUrl: bareOrigin,
+          branchName: 'feature/diff-555',
+          assignedTarget: 'local',
+          command: 'echo review',
+        },
+        'lease-fetch-2',
+      )
+      await daemon.stop('shutdown')
+
+      // Assert — isolated checkout under DIFFLAB_HOME/checkouts/demo-repo has origin/feature/diff-555
+      const expectedCheckout = join(difflabHome, 'checkouts', 'demo-repo')
+      expect(launched).toEqual([
+        { repoRoot: expectedCheckout, branchName: 'main' },
+        { repoRoot: expectedCheckout, branchName: 'feature/diff-555' },
+      ])
+      const { stdout: refOut } = await execFileAsync('git', [
+        '-C',
+        expectedCheckout,
+        'show-ref',
+        '--verify',
+        'refs/remotes/origin/feature/diff-555',
+      ])
+      expect(refOut).toContain('refs/remotes/origin/feature/diff-555')
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true })
+    }
+  })
 })
 
 // Helpers ---------------------------------------------------------------------

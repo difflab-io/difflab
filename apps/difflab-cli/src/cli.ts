@@ -200,7 +200,10 @@ export function createProgram(
     .option('--mux <backend>', 'Preferred multiplexer: herdr|tmux')
     .option('--agent <kind>', 'Preferred coding harness: auto|agy|claude|codex|opencode|pi|cursor')
     .option('--max-concurrency <n>', 'Local runner concurrency limit')
-    .option('--projects-dir <dir>', 'Base directory for repository checkouts (default ~/Projects)')
+    .option(
+      '--projects-dir <dir>',
+      'Base directory for Difflab-owned repository checkouts (default ~/.difflab/checkouts)',
+    )
     .option('--flows', 'Install bundled autoreview and autoaddress flows', false)
     .option('--hooks', 'Install tailored on-request-worktree and on-remote-delegation hooks', false)
     .option('--force', 'Overwrite existing customized flows and hooks', false)

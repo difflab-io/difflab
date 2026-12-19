@@ -5,6 +5,8 @@ import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, hostname } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import {
+  DEFAULT_PROJECTS_DIR,
+  DEFAULT_WORKTREES_DIR,
   defaultUserConfig,
   readUserConfig,
   resolveDifflabPaths,
@@ -240,6 +242,7 @@ export class SandboxRunnerDaemon {
   private readonly activeJobs = new Map<string, ActiveJobTrack>()
   private readonly activeBranchJobs = new Map<string, string>()
   private readonly queuedBranchJobs = new Map<string, QueuedBranchJob[]>()
+  private readonly checkoutLocks = new Map<string, Promise<void>>()
   private readonly completedHistory: RunnerRuntimeState['completedJobs'] = []
   private readonly recentOkWindows: Array<{ targetId: string; windowName: string }> = []
   private resolveRunLoop: (() => void) | null = null
@@ -274,8 +277,18 @@ export class SandboxRunnerDaemon {
     this.muxSession = sanitizeMuxSessionName(
       options.muxSession ?? loadedUserConfig.runner.session ?? DIFFLAB_FLOWS_SESSION,
     )
-    this.projectsDir = expandTilde(options.projectsDir ?? loadedUserConfig.runner.projectsDir)
-    this.worktreesDir = expandTilde(options.worktreesDir ?? loadedUserConfig.runner.worktreesDir)
+    this.projectsDir = resolveHomeScopedDir(
+      options.projectsDir ?? loadedUserConfig.runner.projectsDir,
+      DEFAULT_PROJECTS_DIR,
+      this.homeRoot,
+      'checkouts',
+    )
+    this.worktreesDir = resolveHomeScopedDir(
+      options.worktreesDir ?? loadedUserConfig.runner.worktreesDir,
+      DEFAULT_WORKTREES_DIR,
+      this.homeRoot,
+      'worktrees',
+    )
     this.mux =
       options.muxAdapter ??
       createMuxAdapter(this.muxBackend, {
@@ -632,10 +645,36 @@ export class SandboxRunnerDaemon {
   ): Promise<void> {
     if (this.activeJobs.has(job.id) || this.isJobQueuedOnBranch(job.id)) return
 
-    const repoInfo = await this.resolveJobRepository(job)
+    let repoInfo: {
+      readonly cwd: string
+      readonly repoRoot?: string
+      readonly repoName?: string
+      readonly repoSlug?: string
+    }
+    try {
+      repoInfo = await this.resolveJobRepository(job)
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      await this.reportJobFailed(job.id, leaseToken, `Repository checkout failed: ${msg}`)
+      this.jobsProcessed += 1
+      this.jobsFailed += 1
+      if (this.once) await this.stop('job_failed')
+      return
+    }
     const branchName = repoInfo.repoRoot ? resolveJobBranchName(job) : undefined
     const branchLockKey =
       repoInfo.repoRoot && branchName ? `${repoInfo.repoRoot}::${branchName}` : null
+
+    logger.debug(
+      'Resolved job branch and lock key: job={jobId} flow={flowName} branch={branchName} repo={repoRoot}',
+      {
+        jobId: job.id,
+        flowName: job.flowName,
+        branchName: branchName ?? 'none',
+        branchLockKey,
+        repoRoot: repoInfo.repoRoot ?? 'none',
+      },
+    )
 
     if (branchLockKey && this.activeBranchJobs.has(branchLockKey)) {
       this.enqueueBranchJob({ job, leaseToken, syncToken, branchName: branchName!, branchLockKey })
@@ -738,6 +777,18 @@ export class SandboxRunnerDaemon {
       resolveDone,
     }
     this.activeJobs.set(job.id, track)
+    logger.debug(
+      'Launched flow in isolated mux target: job={jobId} flow={flowName} branch={branchName} session={session} target={targetId} cwd={worktreeCwd}',
+      {
+        jobId: job.id,
+        flowName: job.flowName,
+        branchName: branchName ?? 'none',
+        session: launch.session,
+        targetId: launch.targetId,
+        windowName: launch.windowName,
+        worktreeCwd: launch.worktreeCwd,
+      },
+    )
     await this.persistRuntimeState('online')
 
     await this.reportJobStarted(track, harnessKind)
@@ -1311,13 +1362,16 @@ export class SandboxRunnerDaemon {
     this.queuedBranchJobs.set(input.branchLockKey, queue)
 
     const activeJobId = this.activeBranchJobs.get(input.branchLockKey) ?? null
-    logger.info('Queued flow on busy branch until active run finishes', {
-      jobId: input.job.id,
-      flowName: input.job.flowName,
-      branchName: input.branchName,
-      activeJobId,
-      queueDepth: queue.length,
-    })
+    logger.info(
+      'Queued flow on busy branch until active run finishes: job={jobId} flow={flowName} branch={branchName} activeJob={activeJobId} queueDepth={queueDepth}',
+      {
+        jobId: input.job.id,
+        flowName: input.job.flowName,
+        branchName: input.branchName,
+        activeJobId,
+        queueDepth: queue.length,
+      },
+    )
     this.emit('job.queued_branch', {
       jobId: input.job.id,
       branchName: input.branchName,
@@ -1362,6 +1416,22 @@ export class SandboxRunnerDaemon {
       clearInterval(next.heartbeatTimer)
       next.heartbeatTimer = null
     }
+    logger.info(
+      'Dequeued flow for branch after active run finished: job={jobId} finishedJob={finishedJobId} flow={flowName} branch={branchName} remaining={remainingQueueDepth}',
+      {
+        jobId: next.job.id,
+        finishedJobId,
+        flowName: next.job.flowName,
+        branchName: next.branchName,
+        remainingQueueDepth: queue.length,
+      },
+    )
+    this.emit('job.dequeued_branch', {
+      jobId: next.job.id,
+      finishedJobId,
+      branchName: next.branchName,
+      remainingQueueDepth: queue.length,
+    })
     void this.startAssignedJob(next.job, next.leaseToken, next.syncToken)
   }
 
@@ -1394,7 +1464,12 @@ export class SandboxRunnerDaemon {
       : await readUserConfig(this.homeRoot, { env: this.env }).catch(() => this.userConfig)
     const projectsDir = this.options.projectsDir
       ? this.projectsDir
-      : expandTilde(liveConfig.runner.projectsDir)
+      : resolveHomeScopedDir(
+          liveConfig.runner.projectsDir,
+          DEFAULT_PROJECTS_DIR,
+          this.homeRoot,
+          'checkouts',
+        )
     const mapped =
       liveConfig.runner.repos[job.workspaceKey] ??
       liveConfig.runner.repos[job.workspaceKey.toUpperCase()]
@@ -1402,6 +1477,16 @@ export class SandboxRunnerDaemon {
       const resolved = expandTilde(mapped)
       if (existsSync(resolved)) {
         const repoRoot = resolvePrimaryRepoRoot(resolved)
+        const isolatedCheckout = resolved.startsWith(projectsDir)
+        if (repoRoot && isolatedCheckout) {
+          await tryGitFetch(repoRoot)
+        }
+        logger.debug('Resolved configured runner repo mapping', {
+          jobId: job.id,
+          workspaceKey: job.workspaceKey,
+          repoRoot: repoRoot ?? resolved,
+          isolatedCheckout,
+        })
         return {
           cwd: resolved,
           repoRoot,
@@ -1412,29 +1497,57 @@ export class SandboxRunnerDaemon {
     }
 
     if (job.repoUrl?.trim()) {
-      const repoName = deriveRepoNameFromUrl(job.repoUrl)
+      const repoUrl = job.repoUrl.trim()
+      const repoName = deriveRepoNameFromUrl(repoUrl)
       const targetDir = join(projectsDir, repoName)
-      if (existsSync(join(targetDir, '.git'))) {
-        const repoRoot = resolvePrimaryRepoRoot(targetDir) ?? targetDir
-        return {
-          cwd: targetDir,
-          repoRoot,
-          repoName: basename(repoRoot),
-          repoSlug: resolveJobRepoSlug(job, repoRoot),
-        }
-      }
-      if (!existsSync(targetDir)) {
-        await mkdir(projectsDir, { recursive: true })
-        const cloned = await tryGitClone(job.repoUrl, targetDir)
-        if (cloned) {
+      return await this.withCheckoutLock(targetDir, async () => {
+        if (existsSync(join(targetDir, '.git'))) {
+          const repoRoot = resolvePrimaryRepoRoot(targetDir) ?? targetDir
+          const fetched = await tryGitFetch(repoRoot)
+          logger.debug(
+            'Resolved isolated Difflab checkout: job={jobId} action={action} checkout={checkoutDir} repoUrl={repoUrl}',
+            {
+              jobId: job.id,
+              repoUrl,
+              checkoutDir: repoRoot,
+              projectsDir,
+              action: fetched ? 'fetched' : 'reused',
+            },
+          )
           return {
             cwd: targetDir,
-            repoRoot: targetDir,
-            repoName,
-            repoSlug: resolveJobRepoSlug(job, targetDir),
+            repoRoot,
+            repoName: basename(repoRoot),
+            repoSlug: resolveJobRepoSlug(job, repoRoot),
           }
         }
-      }
+        if (existsSync(targetDir)) {
+          await rm(targetDir, { recursive: true, force: true })
+        }
+        await mkdir(projectsDir, { recursive: true })
+        const cloned = await tryGitClone(repoUrl, targetDir)
+        if (!cloned) {
+          throw new Error(
+            `Failed to clone ${repoUrl} into isolated checkout ${targetDir} (refusing to fall back to user cwd)`,
+          )
+        }
+        logger.debug(
+          'Resolved isolated Difflab checkout: job={jobId} action={action} checkout={checkoutDir} repoUrl={repoUrl}',
+          {
+            jobId: job.id,
+            repoUrl,
+            checkoutDir: targetDir,
+            projectsDir,
+            action: 'cloned',
+          },
+        )
+        return {
+          cwd: targetDir,
+          repoRoot: targetDir,
+          repoName,
+          repoSlug: resolveJobRepoSlug(job, targetDir),
+        }
+      })
     }
 
     const fallbackCwd = resolve(this.options.cwd ?? process.cwd())
@@ -1444,6 +1557,25 @@ export class SandboxRunnerDaemon {
       repoRoot,
       repoName: basename(repoRoot ?? fallbackCwd),
       repoSlug: resolveJobRepoSlug(job, repoRoot ?? fallbackCwd),
+    }
+  }
+
+  private async withCheckoutLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const previous = this.checkoutLocks.get(key) ?? Promise.resolve()
+    let release!: () => void
+    const current = new Promise<void>((res) => {
+      release = res
+    })
+    const chained = previous.then(() => current)
+    this.checkoutLocks.set(key, chained)
+    await previous
+    try {
+      return await fn()
+    } finally {
+      release()
+      if (this.checkoutLocks.get(key) === chained) {
+        this.checkoutLocks.delete(key)
+      }
     }
   }
 
@@ -1832,10 +1964,59 @@ function buildCommandFlowFinishLines(input: {
 
 async function tryGitClone(repoUrl: string, targetDir: string): Promise<boolean> {
   return await new Promise<boolean>((resolveClone) => {
-    const child = spawn('git', ['clone', repoUrl, targetDir], { stdio: 'ignore' })
-    child.on('error', () => resolveClone(false))
-    child.on('exit', (code) => resolveClone(code === 0))
+    const child = spawn('git', ['clone', repoUrl, targetDir], {
+      stdio: 'ignore',
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    })
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM')
+      resolveClone(false)
+    }, 30_000)
+    if (typeof timer.unref === 'function') timer.unref()
+    child.on('error', () => {
+      clearTimeout(timer)
+      resolveClone(false)
+    })
+    child.on('exit', (code) => {
+      clearTimeout(timer)
+      resolveClone(code === 0)
+    })
   })
+}
+
+async function tryGitFetch(repoRoot: string): Promise<boolean> {
+  return await new Promise<boolean>((resolveFetch) => {
+    const child = spawn('git', ['-C', repoRoot, 'fetch', '--prune', 'origin'], {
+      stdio: 'ignore',
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    })
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM')
+      resolveFetch(false)
+    }, 15_000)
+    if (typeof timer.unref === 'function') timer.unref()
+    child.on('error', () => {
+      clearTimeout(timer)
+      resolveFetch(false)
+    })
+    child.on('exit', (code) => {
+      clearTimeout(timer)
+      resolveFetch(code === 0)
+    })
+  })
+}
+
+function resolveHomeScopedDir(
+  configured: string,
+  defaultValue: string,
+  homeRoot: string,
+  subdir: string,
+): string {
+  const trimmed = configured.trim()
+  if (!trimmed || trimmed === defaultValue) {
+    return join(homeRoot, subdir)
+  }
+  return expandTilde(trimmed)
 }
 
 async function pruneExpiredJobLogs(jobsRoot: string, retentionDays: number): Promise<void> {
