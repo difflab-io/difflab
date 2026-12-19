@@ -10,6 +10,7 @@ import {
   FlowRunModel,
   type FlowRun,
 } from 'difflab-db'
+import { parseArtifactMarkdownMeta } from 'difflab-templates'
 import { lstatOrNull } from 'utils/fsx'
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 import { DifflabError } from '../errors.js'
@@ -424,14 +425,13 @@ export class ArtifactSyncService {
       const primaryDoc = KIND_DIRS.find((k) => k.kind === kind)!.primaryDoc
       const primaryFile = files.find((f) => f.relativePath === primaryDoc)
       const primaryText = primaryFile ? primaryFile.bytes.toString('utf8') : ''
-      const titleMatch = primaryText.match(/^#\s+(.+)$/m)
-      const statusMatch = primaryText.match(/^-\s+\*\*Status:\*\*\s*(.+)$/im)
+      const meta = parseArtifactMarkdownMeta(primaryText, slug)
 
       artifactsToCommit.push({
         kind,
         slug,
-        title: titleMatch?.[1]?.trim() || slug,
-        status: statusMatch?.[1]?.trim() || null,
+        title: meta.title,
+        status: meta.status,
         files: files.map((f) => ({
           relativePath: f.relativePath,
           sha256: f.sha256,

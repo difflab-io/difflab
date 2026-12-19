@@ -1,14 +1,42 @@
-import { defineArtifact } from './artifact.js'
-import { extractEnumField, extractUrlOrValueField, parseCommonArtifactHeader } from './common.js'
-import { cleanOptionalValue, extractMarkdownSection, extractMetadataField } from './markdown.js'
+import type { z } from 'zod'
+import { defineArtifact, type ArtifactParseContext } from './artifact.js'
+import {
+  baseArtifactFrontmatterSchema,
+  extractBodyEnumField,
+  extractBodyUrlOrValueField,
+  parseCommonArtifactHeader,
+} from './common.js'
+import {
+  cleanOptionalValue,
+  createFrontmatterEnumSchema,
+  extractBodyMarkdownSection,
+  extractBodyMetadataField,
+  extractFirstUrl,
+  frontmatterOptionalSchema,
+  parseLeadingFrontmatter,
+} from './markdown.js'
 
 // Constants -------------------------------------------------------------------
-const BLAME_CONFIDENCES = ['high', 'medium', 'low'] as const
+const BLAME_CONFIDENCES: readonly BlameConfidence[] = ['high', 'medium', 'low']
 const AFFECTED_FILE_PATTERN = /^-\s+`([^`]+)`/
+
+/** Zod schema validating leading YAML frontmatter for `BLAME.md` artifacts. */
+export const blameFrontmatterSchema = baseArtifactFrontmatterSchema
+  .pick({ title: true, status: true, date: true, issue: true })
+  .extend({
+    confidence: createFrontmatterEnumSchema<BlameConfidence>(BLAME_CONFIDENCES),
+    blamed_commit: frontmatterOptionalSchema,
+    originating_pr: frontmatterOptionalSchema,
+    originating_flow_run: frontmatterOptionalSchema,
+    originating_author: frontmatterOptionalSchema,
+  })
 
 // Types -----------------------------------------------------------------------
 /** Confidence rating recorded in a `BLAME.md` attribution report. */
-export type BlameConfidence = (typeof BLAME_CONFIDENCES)[number]
+export type BlameConfidence = 'high' | 'medium' | 'low'
+
+/** Validated YAML frontmatter shape for `BLAME.md` artifacts. */
+export type BlameFrontmatter = z.infer<typeof blameFrontmatterSchema>
 
 /** Raw contents of a Difflab `BLAME.md` artifact. */
 export type BlameArtifactInput = {
@@ -32,37 +60,58 @@ export type ParsedBlameArtifact = {
 
 // API -------------------------------------------------------------------------
 /** Parse a `BLAME.md` report into structured regression attribution fields and affected file paths. */
-export function parseBlameArtifact(input: BlameArtifactInput): ParsedBlameArtifact {
-  const header = parseCommonArtifactHeader(input.blameMd, {
+export function parseBlameArtifact(
+  input: BlameArtifactInput,
+  context?: ArtifactParseContext<typeof blameFrontmatterSchema>,
+): ParsedBlameArtifact {
+  const { split, frontmatter: fm } =
+    context ?? parseLeadingFrontmatter(input.blameMd, blameFrontmatterSchema)
+  const { body } = split
+  const header = parseCommonArtifactHeader(body, {
     slug: input.slug,
     titlePrefix: 'Blame',
+    frontmatter: fm,
+    alreadySplit: true,
   })
-  const affectedSection = extractMarkdownSection(input.blameMd, 'Affected files and symbols')
+
+  const confidence = fm?.confidence ?? extractBodyEnumField(body, 'Confidence', BLAME_CONFIDENCES)
+  const blamedCommit =
+    fm?.blamed_commit ?? cleanOptionalValue(extractBodyMetadataField(body, 'Blamed commit'))
+  const originatingPr = fm?.originating_pr
+    ? (extractFirstUrl(fm.originating_pr) ?? fm.originating_pr)
+    : extractBodyUrlOrValueField(body, 'Originating PR')
+  const originatingFlowRunId =
+    fm?.originating_flow_run ??
+    cleanOptionalValue(extractBodyMetadataField(body, 'Originating flow run'))
+  const originatingAuthor =
+    fm?.originating_author ??
+    cleanOptionalValue(extractBodyMetadataField(body, 'Originating author'))
+
+  const affectedSection = extractBodyMarkdownSection(body, 'Affected files and symbols')
+  const affectedFiles = extractAffectedFiles(affectedSection)
 
   return {
     title: header.title,
     status: header.status,
     date: header.date,
     issueRef: header.issueRef,
-    confidence: extractEnumField(input.blameMd, 'Confidence', BLAME_CONFIDENCES),
-    blamedCommit: cleanOptionalValue(extractMetadataField(input.blameMd, 'Blamed commit')),
-    originatingPr: extractUrlOrValueField(input.blameMd, 'Originating PR'),
-    originatingFlowRunId: cleanOptionalValue(
-      extractMetadataField(input.blameMd, 'Originating flow run'),
-    ),
-    originatingAuthor: cleanOptionalValue(
-      extractMetadataField(input.blameMd, 'Originating author'),
-    ),
-    affectedFiles: extractAffectedFiles(affectedSection),
+    confidence,
+    blamedCommit,
+    originatingPr,
+    originatingFlowRunId,
+    originatingAuthor,
+    affectedFiles,
   }
 }
 
 /**
  * First-class `BLAME.md` artifact contract built with `defineArtifact`.
- * Parses once into a queryable document exposing `data` plus attribution query helpers.
+ * Parses once into a queryable document exposing `data`, validated `frontmatter`, and attribution query helpers.
  */
 export const BlameArtifact = defineArtifact({
   name: 'blame',
+  frontmatterSchema: blameFrontmatterSchema,
+  getMarkdown: (input: BlameArtifactInput) => input.blameMd,
   parse: parseBlameArtifact,
   methods: {
     /** Return true when the blame report resolved a commit, PR, or originating flow run. */

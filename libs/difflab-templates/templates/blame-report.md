@@ -1,13 +1,16 @@
-# Blame: {{title}}
+---
+title: '{{title}}'
+status: in progress
+date: '{{YYYY-MM-DD}}'
+issue: '{{issue-key-or-url}}'
+confidence: '{{high | medium | low}}'
+blamed_commit: '{{commit-sha-or-none}}'
+originating_pr: '{{pr-ref-or-none}}'
+originating_flow_run: '{{flow-run-id-or-none}}'
+originating_author: '{{author-or-bot-or-unknown}}'
+---
 
-- **Status:** in progress
-- **Date:** {{YYYY-MM-DD}}
-- **Issue:** {{issue-key-or-url}}
-- **Confidence:** {{high | medium | low}}
-- **Blamed commit:** {{commit-sha-or-none}}
-- **Originating PR:** {{pr-ref-or-none}}
-- **Originating flow run:** {{flow-run-id-or-none}}
-- **Originating author:** {{author-or-bot-or-unknown}}
+# Blame: {{title}}
 
 ## Symptom
 

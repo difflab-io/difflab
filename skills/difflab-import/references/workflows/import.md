@@ -25,7 +25,7 @@ Before writing any file or database record, present a concise table showing:
 - Source path and artifact count by type (flows, plans, reviews).
 - Target Difflab workspace and repository mapping.
 - Canonical flow mapping (`autospec`, `autoplan`, `autoreview`, `autofix`, `automerge`, `autoblame`, or a named custom flow) using `references/format-mapping.md`.
-- Every normalization rule and compatibility gap that will be recorded in `Compatibility notes` (for example normalized status text, missing step timestamps, missing PR links, or renamed repositories).
+- Every normalization rule and compatibility gap that will be recorded in YAML frontmatter `compatibility_notes` (for example normalized status text, missing step timestamps, missing PR links, or renamed repositories).
 - Whether standalone plans or reviews stay as `PLAN.md` / `REVIEW.md` artifacts (recommended, so flow run counts stay authentic) or map to a flow run.
 
 Wait for the user to confirm or adjust the mapping.
@@ -34,8 +34,8 @@ Wait for the user to confirm or adjust the mapping.
 
 Always instantiate target files from the installed Difflab import templates via MCP `scaffold` (or `difflab templates scaffold <name> ...` when MCP is unavailable) so imported artifacts keep one consistent provenance format. Run `template_list` or `difflab templates list` first if unsure which templates are installed.
 
-1. For each confirmed flow run, scaffold `FLOW.md` from the `imported-flow` template under `~/.difflab/workspaces/<WORKSPACE>/<repoSlug>/flows/<YYMMDD>-<sourceTag>-<slug>/FLOW.md` (using `$DIFFLAB_HOME` if set). Fill the template placeholders from the source run following the normalization rules in `references/format-mapping.md`.
-2. For each confirmed standalone artifact (`PLAN.md`, `REVIEW.md`, `BLAME.md`, or `ROOTCAUSE.md`), scaffold from the `imported-artifact` template under `plans/`, `reviews/`, `blames/`, or `rootcauses/<YYMMDD>-<sourceTag>-<slug>/` (always leading with the artifact's original `YYMMDD-` date prefix so lists sort chronologically). Fill the provenance frontmatter, record any compatibility notes, and preserve the original content verbatim without rewriting history.
+1. For each confirmed flow run, scaffold `FLOW.md` from the `imported-flow` template under `~/.difflab/workspaces/<WORKSPACE>/<repoSlug>/flows/<YYMMDD>-<sourceTag>-<slug>/FLOW.md` (using `$DIFFLAB_HOME` if set). Fill the YAML frontmatter (`title`, `flow`, `status`, `started`, `ended`, `branch`, `issue`, `pr`, `imported: true`, `imported_from`, `legacy_source`, `compatibility_notes`) and steps from the source run following the normalization rules in `references/format-mapping.md`.
+2. For each confirmed standalone artifact (`PLAN.md`, `REVIEW.md`, `BLAME.md`, or `ROOTCAUSE.md`), scaffold from the `imported-artifact` template under `plans/`, `reviews/`, `blames/`, or `rootcauses/<YYMMDD>-<sourceTag>-<slug>/` (always leading with the artifact's original `YYMMDD-` date prefix so lists sort chronologically). Fill the YAML provenance frontmatter (including `title` and `compatibility_notes`) and preserve the original content verbatim without rewriting history.
 3. Preserve the original historical file modification timestamps on every imported file and directory so imported items keep their real dates. Never overwrite an existing native artifact.
 4. Ensure target workspaces and Git remotes exist in Difflab (`~/.difflab/local.sqlite` or the configured remote server).
 

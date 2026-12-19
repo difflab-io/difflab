@@ -10,6 +10,104 @@ import {
 
 // Tests -----------------------------------------------------------------------
 describe('parseFlowArtifact', () => {
+  describe('given a frontmatter-backed native FLOW.md and logs.txt pair', () => {
+    const flowMd = [
+      '---',
+      'title: DIFF-386 YAML frontmatter run',
+      'flow: autospec',
+      'status: completed',
+      'definition: /Users/dev/.difflab/flows/autospec.md',
+      'definition_sha256: eb88e37563a628773a7d701c4f71249e',
+      'repository: /Users/dev/difflab',
+      'run_id: 261219-autospec',
+      'branch: feature/diff-386',
+      'issue: DIFF-386',
+      'pr: https://github.com/difflab-io/difflab/pull/36',
+      '---',
+      '',
+      '## Steps',
+      '',
+      '- [x] 1. plan — plan new',
+      '- [x] 2. implement — plan go',
+      '- [ ] 3. merge — pr merge',
+    ].join('\n')
+    const logsTxt = ['[261219 10:00:00]: started flow', '[261219 10:15:30]: finished step 2'].join(
+      '\n',
+    )
+
+    it('when parsed, then frontmatter title, flow, and step counts are extracted without requiring an H1 heading prefix', () => {
+      // Act
+      const doc = FlowArtifact.parse({
+        slug: '261219-custom-slug',
+        flowMd,
+        logsTxt,
+      })
+
+      // Assert
+      expect(doc.frontmatter).toMatchObject({
+        title: 'DIFF-386 YAML frontmatter run',
+        flow: 'autospec',
+        status: 'completed',
+        definition_sha256: 'eb88e37563a628773a7d701c4f71249e',
+        run_id: '261219-autospec',
+        branch: 'feature/diff-386',
+        issue: 'DIFF-386',
+        pr: 'https://github.com/difflab-io/difflab/pull/36',
+      })
+      expect(doc.data.title).toBe('DIFF-386 YAML frontmatter run')
+      expect(doc.data.rawFlowName).toBe('autospec')
+      expect(doc.data.rawStatus).toBe('completed')
+      expect(doc.data.flowRev).toBe('eb88e37563a628773a7d701c4f71249e')
+      expect(doc.data.branchName).toBe('feature/diff-386')
+      expect(doc.data.externalIssueRef).toBe('DIFF-386')
+      expect(doc.data.externalPrRef).toBe('https://github.com/difflab-io/difflab/pull/36')
+      expect(doc.data.stepsTotal).toBe(3)
+      expect(doc.data.stepsCompleted).toBe(2)
+      expect(doc.data.implementChecked).toBe(true)
+      expect(doc.data.durationMs).toBe(930_000)
+    })
+  })
+
+  describe('given a frontmatter-backed imported FLOW.md with YAML compatibility_notes list', () => {
+    const flowMd = [
+      '---',
+      'status: Completed',
+      'started: 2026-06-05T14:00:00Z',
+      'ended: 2026-06-05T14:20:00Z',
+      'branch: fix/clo-12',
+      'issue: CLO-12',
+      'pr: https://gitlab.com/acme/repo/-/merge_requests/42',
+      'imported: true',
+      'imported_from: codevoyant',
+      "legacy_source: '~/.codevoyant/plans/260605-bug.md'",
+      'compatibility_notes:',
+      '  - missing token log',
+      '  - estimated timestamps',
+      '---',
+      '',
+      '# Flow run: autoblame',
+    ].join('\n')
+
+    it('when parsed, then imported provenance, YAML list notes, and timestamps match legacy parity', () => {
+      // Act
+      const doc = FlowArtifact.parse({
+        slug: '260605-autoblame-clo-12',
+        flowMd,
+      })
+
+      // Assert
+      expect(doc.frontmatter?.imported).toBe(true)
+      expect(doc.data.importedFrom).toBe('codevoyant')
+      expect(doc.data.legacySourcePath).toBe('~/.codevoyant/plans/260605-bug.md')
+      expect(doc.data.compatibilityNotes).toEqual(['missing token log', 'estimated timestamps'])
+      expect(doc.data.externalPrRef).toBe('https://gitlab.com/acme/repo/-/merge_requests/42')
+      expect(doc.data.externalIssueRef).toBe('CLO-12')
+      expect(doc.data.branchName).toBe('fix/clo-12')
+      expect(doc.data.durationMs).toBe(1_200_000)
+      expect(doc.isImported()).toBe(true)
+    })
+  })
+
   describe('given a complete FLOW.md and logs.txt pair', () => {
     const flowMd = [
       '# Flow run: autospec',
@@ -141,6 +239,24 @@ describe('artifact parsing helpers', () => {
     expect(parsed.importedFrom).toBeNull()
     expect(parsed.legacySourcePath).toBeNull()
     expect(parsed.compatibilityNotes).toEqual([])
+  })
+
+  it('falls back to body Result/handoff PR URL when frontmatter pr is a non-URL placeholder like pending', () => {
+    const flowMd = [
+      '---',
+      'status: completed',
+      'pr: pending',
+      '---',
+      '',
+      '# Flow run: autospec',
+      '',
+      '- [x] 1. remote-review — Result/handoff: pr_url=https://github.com/difflab-io/difflab/pull/36',
+    ].join('\n')
+
+    const doc = FlowArtifact.parse({ slug: '261219-autospec', flowMd })
+
+    expect(doc.data.externalPrRef).toBe('https://github.com/difflab-io/difflab/pull/36')
+    expect(extractHandoffPrUrl(flowMd)).toBe('https://github.com/difflab-io/difflab/pull/36')
   })
 
   it('skips branch = auto in earlier receives lines to extract the resolved handoff branch', () => {

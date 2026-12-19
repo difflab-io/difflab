@@ -15,7 +15,7 @@
    - Focused regression test that fails before the fix and passes after.
    - Explicit out-of-scope items that must not be touched during `autofix`.
    - Escalation check: mark `minimal-fix` when the fix stays localized, or `escalate-to-autospec` when it requires architectural, public API, or schema changes.
-8. Scaffold `ROOTCAUSE.md` via MCP `scaffold({name:"root-cause",cwd:<absolute-root>,path:".difflab/rootcauses/YYMMDD-{issueId}-{shortDesc}",filename:"ROOTCAUSE.md"})` (or `difflab templates scaffold root-cause ...` if MCP is unavailable). Fill every required heading (including originating commit, PR, ticket, and flow/plan links), set `Status` to `complete` (or `blocked` if unreproducible), and return the verified absolute `ROOTCAUSE.md` path.
+8. Scaffold `ROOTCAUSE.md` via MCP `scaffold({name:"root-cause",cwd:<absolute-root>,path:".difflab/rootcauses/YYMMDD-{issueId}-{shortDesc}",filename:"ROOTCAUSE.md"})` (or `difflab templates scaffold root-cause ...` if MCP is unavailable). Fill the YAML frontmatter (`title`, `status`, `date`, `issue`, `blame_artifact`, `originating_commit`, `originating_pr`, `originating_ticket`, `originating_flow_or_plan`, `recommended_scope`) and every required heading, setting `status: complete` (or `blocked` if unreproducible), and return the verified absolute `ROOTCAUSE.md` path.
 
 ## Dry run
 

@@ -1,14 +1,34 @@
-import { defineArtifact } from './artifact.js'
-import { parseCommonArtifactHeader } from './common.js'
+import type { z } from 'zod'
+import { defineArtifact, type ArtifactParseContext } from './artifact.js'
 import {
-  cleanOptionalValue,
+  baseArtifactFrontmatterSchema,
+  importProvenanceFrontmatterSchema,
+  parseCommonArtifactHeader,
+} from './common.js'
+import {
   cleanTemplateText,
+  extractBodyMarkdownSection,
   extractBulletItems,
-  extractMarkdownSection,
-  splitLeadingFrontmatter,
+  frontmatterOptionalSchema,
+  parseLeadingFrontmatter,
 } from './markdown.js'
 
+// Constants -------------------------------------------------------------------
+/** Zod schema validating leading YAML frontmatter for `imported-artifact.md` wrappers. */
+export const importedArtifactFrontmatterSchema = baseArtifactFrontmatterSchema
+  .pick({ title: true })
+  .extend({
+    ...importProvenanceFrontmatterSchema.shape,
+    legacy_repo: frontmatterOptionalSchema,
+    legacy_slug: frontmatterOptionalSchema,
+    legacy_date: frontmatterOptionalSchema,
+    imported_at: frontmatterOptionalSchema,
+  })
+
 // Types -----------------------------------------------------------------------
+/** Validated YAML frontmatter shape for `imported-artifact.md` wrappers. */
+export type ImportedArtifactFrontmatter = z.infer<typeof importedArtifactFrontmatterSchema>
+
 /** Raw contents of a wrapped legacy artifact created from `imported-artifact.md`. */
 export type ImportedArtifactInput = {
   slug?: string
@@ -31,33 +51,58 @@ export type ParsedImportedArtifact = {
 
 // API -------------------------------------------------------------------------
 /** Parse an `imported-artifact.md` document into structured frontmatter provenance and original content. */
-export function parseImportedArtifact(input: ImportedArtifactInput): ParsedImportedArtifact {
-  const { frontmatter, body } = splitLeadingFrontmatter(input.markdown)
-  const header = parseCommonArtifactHeader(body, { slug: input.slug })
+export function parseImportedArtifact(
+  input: ImportedArtifactInput,
+  context?: ArtifactParseContext<typeof importedArtifactFrontmatterSchema>,
+): ParsedImportedArtifact {
+  const { split, frontmatter: fm } =
+    context ?? parseLeadingFrontmatter(input.markdown, importedArtifactFrontmatterSchema)
+  const { body } = split
+  const header = parseCommonArtifactHeader(body, {
+    slug: input.slug,
+    frontmatter: fm,
+    alreadySplit: true,
+  })
 
-  const compatSection = extractMarkdownSection(body, 'Compatibility notes')
-  const originalSection = extractMarkdownSection(body, 'Original content')
+  const imported = fm?.imported === true
+  const importedFrom = fm?.imported_from ?? null
+  const legacySource = fm?.legacy_source ?? null
+  const legacyRepo = fm?.legacy_repo ?? null
+  const legacySlug = fm?.legacy_slug ?? null
+  const legacyDate = fm?.legacy_date ?? null
+  const importedAt = fm?.imported_at ?? null
+
+  const compatSection = extractBodyMarkdownSection(body, 'Compatibility notes')
+  const compatibilityNotes =
+    fm && fm.compatibility_notes.length > 0
+      ? fm.compatibility_notes
+      : extractBulletItems(compatSection)
+
+  const originalSection = extractBodyMarkdownSection(body, 'Original content')
+  const originalContent = cleanTemplateText(originalSection) ?? ''
 
   return {
     title: header.title,
-    imported: frontmatter.imported?.toLowerCase() === 'true',
-    importedFrom: cleanOptionalValue(frontmatter.imported_from),
-    legacySource: cleanOptionalValue(frontmatter.legacy_source),
-    legacyRepo: cleanOptionalValue(frontmatter.legacy_repo),
-    legacySlug: cleanOptionalValue(frontmatter.legacy_slug),
-    legacyDate: cleanOptionalValue(frontmatter.legacy_date),
-    importedAt: cleanOptionalValue(frontmatter.imported_at),
-    compatibilityNotes: extractBulletItems(compatSection),
-    originalContent: cleanTemplateText(originalSection) ?? '',
+    imported,
+    importedFrom,
+    legacySource,
+    legacyRepo,
+    legacySlug,
+    legacyDate,
+    importedAt,
+    compatibilityNotes,
+    originalContent,
   }
 }
 
 /**
  * First-class `imported-artifact.md` contract built with `defineArtifact`.
- * Parses once into a queryable document exposing `data` plus provenance helpers.
+ * Parses once into a queryable document exposing `data`, validated `frontmatter`, and provenance helpers.
  */
 export const ImportedArtifact = defineArtifact({
   name: 'imported-artifact',
+  frontmatterSchema: importedArtifactFrontmatterSchema,
+  getMarkdown: (input: ImportedArtifactInput) => input.markdown,
   parse: parseImportedArtifact,
   methods: {
     /** Return true when one or more migration compatibility notes were recorded. */

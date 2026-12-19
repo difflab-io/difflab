@@ -77,6 +77,37 @@ describe('given a localStore opened on a workspaces directory', () => {
     expect(flows[0]?.files.map((f) => f.relativePath)).toEqual(['FLOW.md', 'logs.txt'])
   })
 
+  it('returns identical title and status summaries for frontmatter and legacy Markdown-body artifacts', async () => {
+    const fmDir = join(rootDir, 'MAIN', 'github.com--org--repo', 'plans', '261219-fm-plan')
+    const legacyDir = join(rootDir, 'MAIN', 'github.com--org--repo', 'plans', '261219-legacy-plan')
+    await mkdir(fmDir, { recursive: true })
+    await mkdir(legacyDir, { recursive: true })
+    await writeFile(
+      join(fmDir, 'PLAN.md'),
+      '---\nstatus: completed\nbranch: feature/diff-386\n---\n\n# Parity Plan\n\nBody.\n',
+      'utf8',
+    )
+    await writeFile(
+      join(legacyDir, 'PLAN.md'),
+      '# Parity Plan\n\n- **Status:** completed\n- **Branch:** feature/diff-386\n\nBody.\n',
+      'utf8',
+    )
+
+    const store = localStore.open(rootDir)
+    const summaries = await store.listArtifacts('MAIN', { kind: 'plan', status: 'completed' })
+    const bySlug = new Map(summaries.map((item) => [item.slug, item]))
+
+    expect(summaries).toHaveLength(2)
+    expect(bySlug.get('261219-fm-plan')).toMatchObject({
+      title: 'Parity Plan',
+      status: 'completed',
+    })
+    expect(bySlug.get('261219-legacy-plan')).toMatchObject({
+      title: 'Parity Plan',
+      status: 'completed',
+    })
+  })
+
   it('returns empty results when workspace directory does not exist', async () => {
     const store = localStore.open(rootDir)
     expect(await store.listArtifacts('MISSING')).toEqual([])

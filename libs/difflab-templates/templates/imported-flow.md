@@ -1,16 +1,22 @@
+---
+title: '{{title}}'
+flow: '{{canonical-flow-name}}'
+status: '{{Completed | Running | Failed | Cancelled}}'
+started: '{{ISO-8601-UTC-start}}'
+ended: '{{ISO-8601-UTC-end-or-none}}'
+branch: '{{git-branch-or-none}}'
+issue: '{{tracker-key-or-none}}'
+pr: '{{full-pr-or-mr-url-or-none}}'
+imported: true
+imported_from: '{{short-source-slug}}'
+legacy_source: '{{read-only-original-path}}'
+compatibility_notes:
+  - '{{normalizations-missing-fields-or-none}}'
+---
+
 # Flow run: {{canonical-flow-name}}
 
-> [!NOTE] Imported from legacy `{{source-name}}`. Metadata was normalized to Difflab `FLOW.md` format; see compatibility notes below.
-
-- **Status:** {{Completed | Running | Failed | Cancelled}}
-- **Started:** {{ISO-8601-UTC-start}}
-- **Ended:** {{ISO-8601-UTC-end-or-none}}
-- **Branch:** {{git-branch-or-none}}
-- **Issue:** {{tracker-key-or-none}}
-- **PR:** {{full-pr-or-mr-url-or-none}}
-- **Imported from:** {{short-source-slug}}
-- **Legacy source:** {{read-only-original-path}}
-- **Compatibility notes:** {{semicolon-separated-normalizations-and-missing-fields}}
+> [!NOTE] Imported from legacy `{{source-name}}`. Metadata was normalized to Difflab `FLOW.md` format; see `compatibility_notes` in frontmatter.
 
 ## Steps
 

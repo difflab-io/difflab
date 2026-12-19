@@ -1,8 +1,11 @@
-# Preserve sources beside wiki pages
+---
+title: Preserve sources beside wiki pages
+status: draft
+branch: feature/sources
+issue: none
+---
 
-- **Status:** draft
-- **Branch:** feature/sources
-- **Issue:** none
+# Preserve sources beside wiki pages
 
 ## Intent
 

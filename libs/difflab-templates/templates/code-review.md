@@ -1,9 +1,12 @@
-# Review: [change or pull request]
+---
+title: '{{title}}'
+revision: '{{commit-or-diff}}'
+intent: '{{stated-objective-and-source}}'
+reviewer: '{{actual-model-identity}}'
+mode: '{{normal | adversarial}}'
+---
 
-- **Revision:** [commit or diff]
-- **Intent:** [stated objective and source]
-- **Reviewer:** [actual model identity]
-- **Mode:** [normal/adversarial]
+# Review: [change or pull request]
 
 [Apply `/difflab-writing-style` and `/difflab-bdd`. Use short sentences, active voice, and familiar words throughout. Keep section assessments brief and link to findings instead of repeating them. Keep detailed criterion coverage in rubric.yaml. Apply AGENTS.md and named style guides. Informal conventions are context, not requirements. Flag material antipatterns even when existing code shares them.]
 

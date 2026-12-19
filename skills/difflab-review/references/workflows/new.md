@@ -24,7 +24,7 @@ Run the entire review in the current single agent without subagents or backgroun
    - `applicable-file`: record one result per matching file, and tag function findings with `locations` (`file:start-end`), `symbol`, and `finding`.
 4. For `Reliability/Testing`, apply `/difflab-bdd` to map the behavior flowchart from the user or caller perspective. Prioritize `e2e` over `integration` over `unit` with human-verifiable outputs. If tests are flat or duplicate converged branches, propose a `[M/A/D/R]` BDD tree (`given`, `when`, `then`).
 5. For `Documentation`, apply `/difflab-writing-style` and flag walls of text, non-domain terms, or prose replaceable by a diagram or tree. Under `documentation.requirements`, flag `FR` or `NFR` prefixes and internal implementation specifications inside `Requirement` and `Requirements` sections. Require observable behavior and performance, security, cost, isolation, and reliability characteristics from a client or end-user perspective.
-6. Fill `REVIEW.md` using `/difflab-writing-style`. Write each finding once under `## Change Requests`, and link it from `## Findings` and section assessments.
+6. Fill `REVIEW.md` using `/difflab-writing-style`. Record `title`, `revision`, `intent`, `reviewer`, and `mode` in YAML frontmatter. Write each finding once under `## Change Requests`, and link it from `## Findings` and section assessments.
 
 ## 3. Format findings and comments
 
