@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
@@ -178,6 +178,57 @@ describe('given difflab metrics hook and harness hook descriptors', () => {
       stdinText: '',
     })
     expect(result).toEqual({ attached: false, flowRunId: null })
+  })
+
+  it('when DIFFLAB_JOB_DIR is set without local.sqlite, then runMetricsHook writes hook-usage.json for the orchestrator', async () => {
+    // Arrange
+    const jobDir = await mkdtemp(join(tmpdir(), 'difflab-hook-job-'))
+    const emptyHome = await mkdtemp(join(tmpdir(), 'difflab-hook-no-db-'))
+    try {
+      // Act
+      const result = await runMetricsHook({
+        harness: 'claude-code',
+        home: emptyHome,
+        env: { DIFFLAB_JOB_DIR: jobDir },
+        stdinText: JSON.stringify({
+          modelUsage: [
+            {
+              model: 'anthropic/claude-sonnet-4-6-20250514',
+              tokensInput: 4000,
+              tokensOutput: 800,
+              tokensCached: 1200,
+              costUsdMicros: 25_000,
+              calls: 2,
+            },
+          ],
+        }),
+      })
+
+      // Assert
+      expect(result).toEqual({ attached: false, flowRunId: null })
+      const snapshot = JSON.parse(await readFile(join(jobDir, 'hook-usage.json'), 'utf8')) as {
+        harness: string
+        tokensInput: number
+        tokensOutput: number
+        tokensCached: number
+        costUsdMicros: number
+        modelUsage: Array<{ harness: string; model: string; turns: number }>
+      }
+      expect(snapshot.harness).toBe('claude-code')
+      expect(snapshot.tokensInput).toBe(4000)
+      expect(snapshot.tokensOutput).toBe(800)
+      expect(snapshot.tokensCached).toBe(1200)
+      expect(snapshot.costUsdMicros).toBe(25_000)
+      expect(snapshot.modelUsage).toHaveLength(1)
+      expect(snapshot.modelUsage[0]).toMatchObject({
+        harness: 'claude-code',
+        model: 'claude-sonnet-4.6',
+        turns: 2,
+      })
+    } finally {
+      await rm(jobDir, { recursive: true, force: true })
+      await rm(emptyHome, { recursive: true, force: true })
+    }
   })
 
   it('when building hook descriptors for all 6 harnesses, then each invokes difflab metrics hook with zero external packages', () => {

@@ -637,7 +637,8 @@ export function createProgram(
       }
       await runMetricsHook({
         harness,
-        flowRunId: flags.flowRunId,
+        flowRunId: flags.flowRunId ?? process.env.DIFFLAB_FLOW_RUN_ID,
+        jobDir: process.env.DIFFLAB_JOB_DIR,
         home: options.home,
       })
     })

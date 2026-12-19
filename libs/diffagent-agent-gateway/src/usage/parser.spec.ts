@@ -1,8 +1,13 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'bun:test'
-import { extractRawHarnessUsage, parseRawHarnessUsagePayload } from './parser.js'
+import {
+  extractHarnessTranscriptUsage,
+  extractRawHarnessUsage,
+  parseRawHarnessUsagePayload,
+  resolveAgyTranscriptPath,
+} from './parser.js'
 
 // Setup -----------------------------------------------------------------------
 const tempDirs: string[] = []
@@ -75,6 +80,49 @@ describe('given diffagent-agent-gateway usage and transcript parsers', () => {
         calls: 1,
       },
     ])
+  })
+
+  it('when parsing an Agy hook payload with conversationId, then top-level transcript tokens and cache_read_tokens are extracted', async () => {
+    // Arrange
+    const homeDir = await makeTempDir()
+    const transcriptPath = resolveAgyTranscriptPath(homeDir, 'conv-agy-1')
+    await mkdir(dirname(transcriptPath), { recursive: true })
+    await writeFile(
+      transcriptPath,
+      `${[
+        JSON.stringify({
+          model: 'gemini-2.5-pro',
+          input_tokens: 17_132,
+          output_tokens: 22,
+          cache_read_tokens: 500,
+        }),
+        JSON.stringify({
+          model: 'gemini-2.5-pro',
+          input_tokens: 8_000,
+          output_tokens: 180,
+          cache_read_tokens: 250,
+        }),
+      ].join('\n')}\n`,
+      'utf8',
+    )
+
+    // Act
+    const fromHook = await extractRawHarnessUsage({
+      harness: 'agy',
+      homeDir,
+      raw: JSON.stringify({ conversationId: 'conv-agy-1' }),
+    })
+    const direct = await extractHarnessTranscriptUsage({
+      filePath: transcriptPath,
+      harness: 'agy',
+    })
+
+    // Assert
+    expect(fromHook?.tokensInput).toBe(25_132)
+    expect(fromHook?.tokensOutput).toBe(202)
+    expect(fromHook?.tokensCached).toBe(750)
+    expect(fromHook?.modelUsage).toHaveLength(2)
+    expect(direct?.tokensInput).toBe(25_132)
   })
 
   it('when given empty or invalid payloads, then parsers return null fail-open', async () => {

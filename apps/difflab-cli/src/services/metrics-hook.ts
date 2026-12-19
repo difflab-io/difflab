@@ -1,3 +1,5 @@
+import { mkdir, rename, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import {
   extractRawHarnessUsage,
   normalizeHarnessId,
@@ -14,10 +16,11 @@ import {
   type FlowRunModelUsageInput,
   type ModelPricingCatalogEntry,
 } from 'difflab-db'
-import { lstatOrNull } from 'utils/fsx'
+import { lstatOrNull, readTextOrNull } from 'utils/fsx'
 
 // Constants -------------------------------------------------------------------
 export { SUPPORTED_HARNESSES }
+const HOOK_USAGE_FILENAME = 'hook-usage.json'
 
 // Types -----------------------------------------------------------------------
 /** Supported canonical coding-agent harness identifier. */
@@ -36,6 +39,7 @@ export type ParsedHarnessUsage = {
 export type ExtractHarnessUsageOptions = {
   raw: string
   harness: SupportedHarness
+  homeDir?: string
   catalogEntries?: readonly ModelPricingCatalogEntry[]
 }
 
@@ -43,8 +47,29 @@ export type ExtractHarnessUsageOptions = {
 export type RunMetricsHookOptions = {
   harness: SupportedHarness | string
   flowRunId?: string
+  jobDir?: string
   home?: string
+  env?: NodeJS.ProcessEnv
   stdinText?: string
+}
+
+/** Per-model usage snapshot written to `<DIFFLAB_JOB_DIR>/hook-usage.json` for orchestrated runner jobs. */
+export type JobHookUsageSnapshot = {
+  harness: SupportedHarness
+  updatedAt: string
+  tokensInput?: number
+  tokensOutput?: number
+  tokensCached?: number
+  costUsdMicros?: number
+  modelUsage: Array<{
+    harness: SupportedHarness
+    model: string
+    tokensInput: number
+    tokensOutput: number
+    tokensCached: number
+    costUsdMicros: number
+    turns: number
+  }>
 }
 
 type ModelBucket = {
@@ -81,6 +106,7 @@ export async function extractHarnessUsage(
   const parsed = await extractRawHarnessUsage({
     raw: options.raw,
     harness: options.harness,
+    homeDir: options.homeDir,
   })
   if (!parsed) return null
   return toDifflabFlowUsage(parsed, options.catalogEntries)
@@ -98,14 +124,30 @@ export async function runMetricsHook(
     return { attached: false, flowRunId: null }
   }
 
+  const env = options.env ?? process.env
   const payloadText = options.stdinText !== undefined ? options.stdinText : await readStdinIfPiped()
   if (!payloadText.trim()) {
     return { attached: false, flowRunId: null }
   }
 
+  const rawUsage = await extractRawHarnessUsage({
+    raw: payloadText,
+    harness,
+    homeDir: env.HOME,
+  }).catch(() => null)
+  if (!rawUsage) {
+    return { attached: false, flowRunId: null }
+  }
+
+  const jobDir = options.jobDir?.trim() || env.DIFFLAB_JOB_DIR?.trim() || undefined
+  if (jobDir) {
+    await persistJobHookUsage(jobDir, harness, rawUsage).catch(() => {})
+  }
+
+  const flowRunId = options.flowRunId?.trim() || env.DIFFLAB_FLOW_RUN_ID?.trim() || undefined
   const paths = options.home
-    ? loadDifflabConfig({ root: options.home }).paths
-    : resolveDifflabPaths()
+    ? loadDifflabConfig({ root: options.home, env }).paths
+    : resolveDifflabPaths(undefined, env)
   const dbFile = await lstatOrNull(paths.database)
   if (!dbFile) {
     return { attached: false, flowRunId: null }
@@ -115,16 +157,12 @@ export async function runMetricsHook(
   try {
     db = await DifflabDb.open({ mode: 'local', stateDir: paths.root })
     const pricingCatalog = await db.catalog.listModelPricing()
-    const usage = await extractHarnessUsage({
-      raw: payloadText,
-      harness,
-      catalogEntries: pricingCatalog,
-    })
+    const usage = toDifflabFlowUsage(rawUsage, pricingCatalog)
     if (!usage) {
       return { attached: false, flowRunId: null }
     }
     const updated = await db.sqliteMetrics?.attachUsage({
-      flowRunId: options.flowRunId,
+      flowRunId,
       tokensInput: usage.tokensInput,
       tokensOutput: usage.tokensOutput,
       tokensCached: usage.tokensCached,
@@ -231,6 +269,71 @@ function toDifflabFlowUsage(
     costUsdMicros,
     modelUsage: [],
   }
+}
+
+async function persistJobHookUsage(
+  jobDir: string,
+  harness: SupportedHarness,
+  rawUsage: HarnessUsageData,
+): Promise<void> {
+  const normalized = toDifflabFlowUsage(rawUsage)
+  if (!normalized) return
+
+  const targetPath = join(jobDir, HOOK_USAGE_FILENAME)
+  const existingText = await readTextOrNull(targetPath)
+  let preserved: JobHookUsageSnapshot['modelUsage'] = []
+  if (existingText) {
+    try {
+      const parsed = JSON.parse(existingText) as Partial<JobHookUsageSnapshot>
+      if (Array.isArray(parsed.modelUsage)) {
+        preserved = parsed.modelUsage.filter((row) => row.harness !== harness)
+      }
+    } catch {
+      preserved = []
+    }
+  }
+
+  const incoming: JobHookUsageSnapshot['modelUsage'] = normalized.modelUsage.map((row) => ({
+    harness: normalizeHarnessId(row.harness ?? harness) ?? harness,
+    model: row.model,
+    tokensInput: row.tokensInput ?? 0,
+    tokensOutput: row.tokensOutput ?? 0,
+    tokensCached: row.tokensCached ?? 0,
+    costUsdMicros: row.costUsdMicros ?? 0,
+    turns: row.calls ?? 1,
+  }))
+  const merged = [...preserved, ...incoming]
+  const tokensInput =
+    merged.length > 0
+      ? merged.reduce((sum, row) => sum + row.tokensInput, 0)
+      : (normalized.tokensInput ?? undefined)
+  const tokensOutput =
+    merged.length > 0
+      ? merged.reduce((sum, row) => sum + row.tokensOutput, 0)
+      : (normalized.tokensOutput ?? undefined)
+  const tokensCached =
+    merged.length > 0
+      ? merged.reduce((sum, row) => sum + row.tokensCached, 0)
+      : (normalized.tokensCached ?? undefined)
+  const costUsdMicros =
+    merged.length > 0
+      ? merged.reduce((sum, row) => sum + row.costUsdMicros, 0)
+      : (normalized.costUsdMicros ?? undefined)
+
+  const snapshot: JobHookUsageSnapshot = {
+    harness,
+    updatedAt: new Date().toISOString(),
+    ...(tokensInput !== undefined ? { tokensInput } : {}),
+    ...(tokensOutput !== undefined ? { tokensOutput } : {}),
+    ...(tokensCached !== undefined ? { tokensCached } : {}),
+    ...(costUsdMicros !== undefined ? { costUsdMicros } : {}),
+    modelUsage: merged,
+  }
+
+  await mkdir(jobDir, { recursive: true })
+  const tempPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`
+  await writeFile(tempPath, `${JSON.stringify(snapshot, null, 2)}\n`, 'utf8')
+  await rename(tempPath, targetPath)
 }
 
 async function readStdinIfPiped(): Promise<string> {

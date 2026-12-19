@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { isObject, lstatOrNull, readTextOrNull } from 'utils/fsx'
 import { normalizeHarnessId, type HarnessId } from '../harness.js'
 
@@ -34,6 +36,14 @@ export type HarnessUsageData = {
 export type ExtractHarnessUsageOptions = {
   raw: string
   harness: HarnessId
+  homeDir?: string
+}
+
+/** Options for extracting usage metadata directly from a harness JSONL transcript or event log file. */
+export type ExtractTranscriptUsageOptions = {
+  filePath: string
+  harness: HarnessId
+  fallbackModel?: string | null
 }
 
 type TranscriptParseState = {
@@ -100,7 +110,9 @@ export async function extractRawHarnessUsage(
     return inline
   }
 
-  const transcriptPath = readTranscriptPath(parsed)
+  const transcriptPath =
+    readTranscriptPath(parsed) ??
+    resolveFallbackTranscriptPath(options.harness, parsed, options.homeDir ?? homedir())
   if (transcriptPath) {
     const fromTranscript = await parseTranscriptFile(
       transcriptPath,
@@ -113,6 +125,27 @@ export async function extractRawHarnessUsage(
   }
 
   return inline
+}
+
+/** Extract aggregate and per-model usage data directly from a JSONL transcript or event log file. */
+export async function extractHarnessTranscriptUsage(
+  options: ExtractTranscriptUsageOptions,
+): Promise<HarnessUsageData | null> {
+  return await parseTranscriptFile(options.filePath, options.harness, options.fallbackModel ?? null)
+}
+
+/** Resolve the standard Agy JSONL transcript path for a given home directory and conversation ID. */
+export function resolveAgyTranscriptPath(homeDir: string, conversationId: string): string {
+  return join(
+    homeDir,
+    '.gemini',
+    'antigravity-cli',
+    'brain',
+    conversationId,
+    '.system_generated',
+    'logs',
+    'transcript.jsonl',
+  )
 }
 
 // Helpers ---------------------------------------------------------------------
@@ -342,8 +375,8 @@ function handleMessageUsageEvent(
 }
 
 function handleGenericUsageEvent(obj: Record<string, unknown>, state: TranscriptParseState): void {
-  const turnUsage = pickUsageSubobject(obj)
-  if (!turnUsage) return
+  if (obj.type === 'result' || obj.event === 'result') return
+  const turnUsage = pickUsageSubobject(obj) ?? obj
   const rawModel = readModelName(obj) ?? readModelName(turnUsage) ?? state.activeModel
   if (!rawModel || rawModel === '<synthetic>') return
   const extracted = readUsageFields(turnUsage, obj)
@@ -446,6 +479,7 @@ function readUsageFields(
   const tokensCached = readNonNegativeInt(
     usage.tokensCached ??
       usage.cache_read_input_tokens ??
+      usage.cache_read_tokens ??
       usage.cached_input_tokens ??
       usage.cached_tokens ??
       usage.cachedContentTokenCount ??
@@ -496,6 +530,26 @@ function pickUsageSubobject(obj: Record<string, unknown>): Record<string, unknow
   for (const key of ['usage', 'usageMetadata', 'tokenUsage', 'tokens'] as const) {
     const val = obj[key]
     if (isObject(val)) return val
+  }
+  return null
+}
+
+function resolveFallbackTranscriptPath(
+  harness: HarnessId,
+  obj: Record<string, unknown>,
+  homeDir: string,
+): string | null {
+  if (harness !== 'agy') return null
+  const conversationId = readConversationId(obj)
+  return conversationId ? resolveAgyTranscriptPath(homeDir, conversationId) : null
+}
+
+function readConversationId(obj: Record<string, unknown>): string | null {
+  for (const key of ['conversation_id', 'conversationId'] as const) {
+    const val = obj[key]
+    if (typeof val === 'string' && val.trim()) {
+      return val.trim()
+    }
   }
   return null
 }
