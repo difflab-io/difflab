@@ -16,6 +16,11 @@ import {
   type MuxLaunchWindowResult,
   type MuxWindowInfo,
 } from './adapter.js'
+import {
+  findExistingGitWorktreeForBranch,
+  resolveGitBranchState,
+  stripHeadsPrefix,
+} from './git-worktree.js'
 
 // Constants -------------------------------------------------------------------
 const logger = createLibLogger('sandbox')
@@ -65,19 +70,35 @@ export class TmuxMuxAdapter implements MuxAdapter {
 
     let worktreeCwd = input.worktreePath ?? input.cwd
     if (repoRoot && input.branchName) {
-      const safeFolder = baseLabel.replaceAll(/[^a-zA-Z0-9._-]+/g, '-')
-      worktreeCwd = input.worktreePath ?? join(this.worktreesDir, repoName ?? 'repo', safeFolder)
-      await mkdir(join(this.worktreesDir, repoName ?? 'repo'), { recursive: true })
-      const gitArgs = ['-C', repoRoot, 'worktree', 'add', '-B', input.branchName, worktreeCwd]
-      if (input.baseRef) gitArgs.push(input.baseRef)
-      try {
-        await this.runCommand('git', gitArgs)
-      } catch (error) {
-        logger.debug('git worktree add returned non-zero (may already exist)', {
+      const cleanBranch = stripHeadsPrefix(input.branchName)
+      const existingPath = await findExistingGitWorktreeForBranch(
+        this.runCommand,
+        repoRoot,
+        cleanBranch,
+      )
+      if (existingPath) {
+        worktreeCwd = existingPath
+      } else {
+        const safeFolder = baseLabel.replaceAll(/[^a-zA-Z0-9._-]+/g, '-')
+        worktreeCwd = input.worktreePath ?? join(this.worktreesDir, repoName ?? 'repo', safeFolder)
+        await mkdir(join(this.worktreesDir, repoName ?? 'repo'), { recursive: true })
+        const branchState = await resolveGitBranchState(this.runCommand, repoRoot, cleanBranch)
+        const gitArgs = buildTmuxWorktreeAddArgs(
           repoRoot,
           worktreeCwd,
-          error: error instanceof Error ? error.message : String(error),
-        })
+          cleanBranch,
+          branchState,
+          input.baseRef,
+        )
+        try {
+          await this.runCommand('git', gitArgs)
+        } catch (error) {
+          logger.debug('git worktree add returned non-zero (may already exist)', {
+            repoRoot,
+            worktreeCwd,
+            error: error instanceof Error ? error.message : String(error),
+          })
+        }
       }
     }
 
@@ -189,6 +210,33 @@ export class TmuxMuxAdapter implements MuxAdapter {
 }
 
 // Helpers ---------------------------------------------------------------------
+function buildTmuxWorktreeAddArgs(
+  repoRoot: string,
+  worktreeCwd: string,
+  branchName: string,
+  branchState: 'local' | 'remote' | 'new',
+  baseRef?: string,
+): string[] {
+  if (branchState === 'local') {
+    return ['-C', repoRoot, 'worktree', 'add', worktreeCwd, branchName]
+  }
+  if (branchState === 'remote') {
+    return [
+      '-C',
+      repoRoot,
+      'worktree',
+      'add',
+      '-b',
+      branchName,
+      worktreeCwd,
+      baseRef ?? `origin/${branchName}`,
+    ]
+  }
+  const args = ['-C', repoRoot, 'worktree', 'add', '-B', branchName, worktreeCwd]
+  if (baseRef) args.push(baseRef)
+  return args
+}
+
 function prependEnvToCommand(command: string, env?: Record<string, string>): string {
   if (!env || Object.keys(env).length === 0) return command
   const exports = Object.entries(env)

@@ -60,6 +60,7 @@ export type DaemonDispatchJob = {
   readonly command?: string | null
   readonly repoUrl?: string | null
   readonly repoSlug?: string | null
+  readonly branchName?: string | null
   readonly externalRef?: string | null
   readonly assignedTarget: 'local' | 'remote'
   readonly targetUserId?: string | null
@@ -176,6 +177,7 @@ type ActiveJobTrack = {
   syncToken?: string
   readonly jobDir: string
   readonly resultFlowPath: string | null
+  readonly branchLockKey: string | null
   readonly launch: MuxLaunchWindowResult
   readonly startedAt: string
   conversationId: string | null
@@ -187,6 +189,15 @@ type ActiveJobTrack = {
   watchTimer: ReturnType<typeof setInterval> | null
   donePromise: Promise<void>
   resolveDone: () => void
+}
+
+type QueuedBranchJob = {
+  readonly job: DaemonDispatchJob
+  readonly leaseToken: string
+  readonly syncToken?: string
+  readonly branchName: string
+  readonly branchLockKey: string
+  heartbeatTimer: ReturnType<typeof setInterval> | null
 }
 
 // API -------------------------------------------------------------------------
@@ -227,6 +238,8 @@ export class SandboxRunnerDaemon {
   private maxSocketLifetimeMs = DEFAULT_MAX_SOCKET_LIFETIME_MS
 
   private readonly activeJobs = new Map<string, ActiveJobTrack>()
+  private readonly activeBranchJobs = new Map<string, string>()
+  private readonly queuedBranchJobs = new Map<string, QueuedBranchJob[]>()
   private readonly completedHistory: RunnerRuntimeState['completedJobs'] = []
   private readonly recentOkWindows: Array<{ targetId: string; windowName: string }> = []
   private resolveRunLoop: (() => void) | null = null
@@ -574,12 +587,12 @@ export class SandboxRunnerDaemon {
           `/api/sandboxes/runners/${encodeURIComponent(this.runnerId)}/heartbeat`,
           {
             method: 'POST',
-            body: JSON.stringify({ activeJobs: this.activeJobs.size }),
+            body: JSON.stringify({ activeJobs: this.countHeldJobs() }),
           },
         ).catch(() => undefined)
       }
 
-      if (this.activeJobs.size < this.maxConcurrency) {
+      if (this.countHeldJobs() < this.maxConcurrency) {
         const claimRes = await this.httpRequest(
           `/api/sandboxes/runners/${encodeURIComponent(this.runnerId)}/claim`,
           { method: 'POST', body: '{}' },
@@ -617,7 +630,21 @@ export class SandboxRunnerDaemon {
     leaseToken: string,
     syncToken?: string,
   ): Promise<void> {
-    if (this.activeJobs.has(job.id)) return
+    if (this.activeJobs.has(job.id) || this.isJobQueuedOnBranch(job.id)) return
+
+    const repoInfo = await this.resolveJobRepository(job)
+    const branchName = repoInfo.repoRoot ? resolveJobBranchName(job) : undefined
+    const branchLockKey =
+      repoInfo.repoRoot && branchName ? `${repoInfo.repoRoot}::${branchName}` : null
+
+    if (branchLockKey && this.activeBranchJobs.has(branchLockKey)) {
+      this.enqueueBranchJob({ job, leaseToken, syncToken, branchName: branchName!, branchLockKey })
+      return
+    }
+    if (branchLockKey) {
+      this.activeBranchJobs.set(branchLockKey, job.id)
+    }
+
     const jobDir = join(this.jobsRoot, job.id)
     await mkdir(jobDir, { recursive: true })
 
@@ -626,7 +653,6 @@ export class SandboxRunnerDaemon {
     const promptText = buildFlowPrompt(job.flowName, job.prompt ?? undefined)
     await writeFile(promptFile, promptText, 'utf8')
 
-    const repoInfo = await this.resolveJobRepository(job)
     const shortId = job.id.replaceAll(/[^a-zA-Z0-9]/g, '').slice(0, 8)
     const windowLabel = normalizeMuxWindow(`${job.flowName}-${shortId}`)
     const workspaceKey = job.workspaceKey.trim().toUpperCase()
@@ -636,7 +662,6 @@ export class SandboxRunnerDaemon {
     const flowSlug = buildFlowArtifactSlug(job.flowName, shortId)
     const flowArtifactDir = repoStoreDir ? join(repoStoreDir, 'flows', flowSlug) : undefined
     const resultFlowPath = flowArtifactDir ? join('flows', flowSlug, 'FLOW.md') : null
-    const branchName = repoInfo.repoRoot ? `difflab/${windowLabel}` : undefined
     const harnessKind = resolveHarnessKind(
       (job.harnessKind as CodingHarnessKind | null) ??
         this.options.harness ??
@@ -683,6 +708,7 @@ export class SandboxRunnerDaemon {
       await this.reportJobFailed(job.id, leaseToken, `Mux launch failed: ${msg}`)
       this.jobsProcessed += 1
       this.jobsFailed += 1
+      this.releaseBranchAndDrain(branchLockKey, job.id)
       if (this.once) await this.stop('job_failed')
       return
     }
@@ -698,6 +724,7 @@ export class SandboxRunnerDaemon {
       syncToken,
       jobDir,
       resultFlowPath,
+      branchLockKey,
       launch,
       startedAt: new Date().toISOString(),
       conversationId: null,
@@ -919,6 +946,7 @@ export class SandboxRunnerDaemon {
           await this.persistRuntimeState(this.stopping ? 'draining' : 'online')
           this.sendRunnerStatus()
           track.resolveDone()
+          this.releaseBranchAndDrain(track.branchLockKey, track.job.id)
           if (this.once) await this.stop('job_failed')
           return
         }
@@ -962,6 +990,7 @@ export class SandboxRunnerDaemon {
       await this.persistRuntimeState(this.stopping ? 'draining' : 'online')
       this.sendRunnerStatus()
       track.resolveDone()
+      this.releaseBranchAndDrain(track.branchLockKey, track.job.id)
 
       if (this.once) {
         await this.stop(succeeded ? 'once_complete' : 'job_failed')
@@ -1041,6 +1070,7 @@ export class SandboxRunnerDaemon {
 
     await this.persistRuntimeState(this.stopping ? 'draining' : 'online')
     track.resolveDone()
+    this.releaseBranchAndDrain(track.branchLockKey, track.job.id)
   }
 
   private async reportJobStarted(track: ActiveJobTrack, harnessKind: string): Promise<void> {
@@ -1168,8 +1198,8 @@ export class SandboxRunnerDaemon {
     if (this.activeTransport === 'ws' && this.ws?.readyState === WebSocket.OPEN) {
       this.sendWsFrame({
         type: 'runner.status',
-        activeJobs: this.activeJobs.size,
-        activeJobIds: [...this.activeJobs.keys()],
+        activeJobs: this.countHeldJobs(),
+        activeJobIds: this.listHeldJobIds(),
         status: this.stopping ? 'draining' : 'online',
       })
     }
@@ -1223,6 +1253,116 @@ export class SandboxRunnerDaemon {
   private clearTimers(): void {
     this.clearWsOnlyTimers()
     this.disarmOnceClaimTimer()
+    for (const queue of this.queuedBranchJobs.values()) {
+      for (const entry of queue) {
+        if (entry.heartbeatTimer) {
+          clearInterval(entry.heartbeatTimer)
+          entry.heartbeatTimer = null
+        }
+      }
+    }
+    this.queuedBranchJobs.clear()
+  }
+
+  private countHeldJobs(): number {
+    let queued = 0
+    for (const queue of this.queuedBranchJobs.values()) {
+      queued += queue.length
+    }
+    return this.activeJobs.size + queued
+  }
+
+  private listHeldJobIds(): string[] {
+    const ids = [...this.activeJobs.keys()]
+    for (const queue of this.queuedBranchJobs.values()) {
+      for (const entry of queue) {
+        ids.push(entry.job.id)
+      }
+    }
+    return ids
+  }
+
+  private isJobQueuedOnBranch(jobId: string): boolean {
+    for (const queue of this.queuedBranchJobs.values()) {
+      if (queue.some((entry) => entry.job.id === jobId)) return true
+    }
+    return false
+  }
+
+  private enqueueBranchJob(input: {
+    readonly job: DaemonDispatchJob
+    readonly leaseToken: string
+    readonly syncToken?: string
+    readonly branchName: string
+    readonly branchLockKey: string
+  }): void {
+    const entry: QueuedBranchJob = {
+      ...input,
+      heartbeatTimer: null,
+    }
+    const leaseBeatMs = Math.max(2_000, Math.floor(this.jobLeaseTtlMs / 3))
+    entry.heartbeatTimer = setInterval(() => {
+      void this.sendQueuedJobHeartbeat(entry)
+    }, leaseBeatMs)
+    if (typeof entry.heartbeatTimer.unref === 'function') entry.heartbeatTimer.unref()
+
+    const queue = this.queuedBranchJobs.get(input.branchLockKey) ?? []
+    queue.push(entry)
+    this.queuedBranchJobs.set(input.branchLockKey, queue)
+
+    const activeJobId = this.activeBranchJobs.get(input.branchLockKey) ?? null
+    logger.info('Queued flow on busy branch until active run finishes', {
+      jobId: input.job.id,
+      flowName: input.job.flowName,
+      branchName: input.branchName,
+      activeJobId,
+      queueDepth: queue.length,
+    })
+    this.emit('job.queued_branch', {
+      jobId: input.job.id,
+      branchName: input.branchName,
+      activeJobId,
+      queueDepth: queue.length,
+    })
+    this.sendRunnerStatus()
+  }
+
+  private async sendQueuedJobHeartbeat(entry: QueuedBranchJob): Promise<void> {
+    if (this.activeTransport === 'ws' && this.ws?.readyState === WebSocket.OPEN) {
+      this.sendWsFrame({
+        type: 'job.heartbeat',
+        jobId: entry.job.id,
+        leaseToken: entry.leaseToken,
+      })
+      return
+    }
+    await this.httpRequest(
+      `/api/sandboxes/runners/jobs/${encodeURIComponent(entry.job.id)}/heartbeat`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ leaseToken: entry.leaseToken }),
+      },
+    ).catch(() => undefined)
+  }
+
+  private releaseBranchAndDrain(branchLockKey: string | null, finishedJobId: string): void {
+    if (!branchLockKey) return
+    if (this.activeBranchJobs.get(branchLockKey) === finishedJobId) {
+      this.activeBranchJobs.delete(branchLockKey)
+    }
+    if (this.stopping) return
+    const queue = this.queuedBranchJobs.get(branchLockKey)
+    if (!queue || queue.length === 0) return
+    const next = queue.shift()
+    if (queue.length === 0) {
+      this.queuedBranchJobs.delete(branchLockKey)
+    }
+    if (!next) return
+    if (next.heartbeatTimer) {
+      clearInterval(next.heartbeatTimer)
+      next.heartbeatTimer = null
+    }
+    void this.startAssignedJob(next.job, next.leaseToken, next.syncToken)
   }
 
   private stopJobTimers(track: ActiveJobTrack): void {
@@ -1725,6 +1865,71 @@ async function removeRunnerPidStateIfOwned(homeRoot: string, pid: number): Promi
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
+}
+
+const NON_TICKET_PREFIXES = new Set([
+  'UTF',
+  'SHA',
+  'HTTP',
+  'HTTPS',
+  'ISO',
+  'RFC',
+  'AES',
+  'RSA',
+  'JWT',
+  'TLS',
+  'SSL',
+  'SSH',
+  'PR',
+  'MR',
+  'ID',
+  'V',
+])
+
+/**
+ * Resolve the Git branch name for a dispatched flow job:
+ * 1. Explicit `job.branchName` (e.g. PR `head.ref`, Linear `branchName`, or `--branch`).
+ * 2. Ticket identifier from `job.externalRef` or `job.prompt` -> `fix/<ticket>` or `feature/<ticket>`.
+ * 3. Unique fallback `feature/<flowName>-<shortId>` when no branch or ticket is present.
+ */
+export function resolveJobBranchName(
+  job: Pick<DaemonDispatchJob, 'id' | 'flowName' | 'branchName' | 'externalRef' | 'prompt'>,
+): string {
+  const explicit = job.branchName?.trim().replace(/^refs\/heads\//, '')
+  if (explicit) return explicit
+
+  const ticket = extractTicketKey(job.externalRef, true) ?? extractTicketKey(job.prompt, false)
+  if (ticket) {
+    const isFix = isFixFlowOrPrompt(job.flowName, job.prompt)
+    return `${isFix ? 'fix' : 'feature'}/${ticket.toLowerCase()}`
+  }
+
+  const shortId = job.id.replaceAll(/[^a-zA-Z0-9]/g, '').slice(0, 8)
+  const safeFlow = normalizeMuxWindow(job.flowName).replaceAll(/[^a-zA-Z0-9._-]+/g, '-')
+  return `feature/${safeFlow}-${shortId}`
+}
+
+function extractTicketKey(text: string | null | undefined, exactOnly: boolean): string | null {
+  const trimmed = text?.trim()
+  if (!trimmed) return null
+  if (exactOnly) {
+    const exact = /^([A-Z]{2,10}-\d+)$/i.exec(trimmed)
+    return exact?.[1] ?? null
+  }
+  const matches = trimmed.matchAll(/\b([A-Z]{2,10})-(\d+)\b/g)
+  for (const match of matches) {
+    const prefix = match[1]?.toUpperCase() ?? ''
+    if (!NON_TICKET_PREFIXES.has(prefix)) {
+      return `${prefix}-${match[2]}`
+    }
+  }
+  return null
+}
+
+function isFixFlowOrPrompt(flowName: string, prompt: string | null | undefined): boolean {
+  if (/^(?:autofix|fix|hotfix|autoblame)\b/i.test(flowName.trim())) return true
+  if (prompt && /\b(?:fix\/[a-z0-9-]+|bug|hotfix|regression)\b/i.test(prompt)) return true
+  return false
 }
 
 export { HarnessOrchestrator }

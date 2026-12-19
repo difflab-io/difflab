@@ -3696,6 +3696,7 @@ export interface operations {
                                 externalAuthorRef: string | null;
                                 repoUrl: string | null;
                                 repoSlug: string | null;
+                                branchName: string | null;
                                 flowName: string;
                                 prompt: string | null;
                                 command: string | null;
@@ -3759,6 +3760,7 @@ export interface operations {
                                 externalAuthorRef: string | null;
                                 repoUrl: string | null;
                                 repoSlug: string | null;
+                                branchName: string | null;
                                 flowName: string;
                                 prompt: string | null;
                                 command: string | null;
@@ -3806,6 +3808,7 @@ export interface operations {
                             externalAuthorRef: string | null;
                             repoUrl: string | null;
                             repoSlug: string | null;
+                            branchName: string | null;
                             flowName: string;
                             prompt: string | null;
                             command: string | null;
@@ -3852,6 +3855,7 @@ export interface operations {
                             externalAuthorRef: string | null;
                             repoUrl: string | null;
                             repoSlug: string | null;
+                            branchName: string | null;
                             flowName: string;
                             prompt: string | null;
                             command: string | null;
@@ -4114,6 +4118,7 @@ export interface operations {
                     command?: string | null;
                     repoUrl?: string | null;
                     repoSlug?: string | null;
+                    branchName?: string | null;
                     targetUserId?: string | null;
                     /** @enum {string} */
                     sourceKind?: "web" | "cli" | "webhook" | "ticket";
@@ -4149,6 +4154,7 @@ export interface operations {
                             externalAuthorRef: string | null;
                             repoUrl: string | null;
                             repoSlug: string | null;
+                            branchName: string | null;
                             flowName: string;
                             prompt: string | null;
                             command: string | null;
@@ -4322,6 +4328,7 @@ export interface operations {
                             externalAuthorRef: string | null;
                             repoUrl: string | null;
                             repoSlug: string | null;
+                            branchName: string | null;
                             flowName: string;
                             prompt: string | null;
                             command: string | null;
@@ -4455,6 +4462,7 @@ export interface operations {
                             externalAuthorRef: string | null;
                             repoUrl: string | null;
                             repoSlug: string | null;
+                            branchName: string | null;
                             flowName: string;
                             prompt: string | null;
                             command: string | null;
@@ -5038,6 +5046,7 @@ export interface operations {
                             externalAuthorRef: string | null;
                             repoUrl: string | null;
                             repoSlug: string | null;
+                            branchName: string | null;
                             flowName: string;
                             prompt: string | null;
                             command: string | null;
@@ -5283,6 +5292,7 @@ export interface operations {
                             externalAuthorRef: string | null;
                             repoUrl: string | null;
                             repoSlug: string | null;
+                            branchName: string | null;
                             flowName: string;
                             prompt: string | null;
                             command: string | null;
@@ -5548,6 +5558,7 @@ export interface operations {
                             externalAuthorRef: string | null;
                             repoUrl: string | null;
                             repoSlug: string | null;
+                            branchName: string | null;
                             flowName: string;
                             prompt: string | null;
                             command: string | null;
@@ -5695,6 +5706,7 @@ export interface operations {
                             externalAuthorRef: string | null;
                             repoUrl: string | null;
                             repoSlug: string | null;
+                            branchName: string | null;
                             flowName: string;
                             prompt: string | null;
                             command: string | null;

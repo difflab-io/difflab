@@ -68,6 +68,7 @@ export type EnqueueFlowDispatchJobInput = {
   readonly externalAuthorRef?: string | null
   readonly repoUrl?: string | null
   readonly repoSlug?: string | null
+  readonly branchName?: string | null
   readonly flowName: string
   readonly prompt?: string | null
   readonly command?: string | null
@@ -429,6 +430,7 @@ export function createSandboxRunnerQueries(
         externalAuthorRef: input.externalAuthorRef ?? null,
         repoUrl: input.repoUrl ?? null,
         repoSlug: input.repoSlug ?? null,
+        branchName: input.branchName ?? null,
         flowName: input.flowName,
         prompt: input.prompt ?? null,
         command: input.command ?? null,

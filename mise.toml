@@ -398,7 +398,7 @@ echo "  Sandboxes:  ${url}/${owner_slug}/sandboxes"
 autospec_body="$(wait_for_job "$autospec_job_id" "autospec")"
 autospec_flow_run_id="$(printf '%s' "$autospec_body" | bun -e 'console.log(JSON.parse(await Bun.stdin.text()).job.flowRunId || "")')"
 autospec_short_id="$(printf '%s' "$autospec_job_id" | tr -cd 'a-zA-Z0-9' | cut -c1-8)"
-autospec_branch="difflab/autospec-${autospec_short_id}"
+autospec_branch="feature/autospec-${autospec_short_id}"
 
 mode_tag="local"
 if [[ "$is_docker" == "true" ]]; then

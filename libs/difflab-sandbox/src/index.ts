@@ -10,6 +10,7 @@ export {
   isProcessAlive,
   readRunnerPidState,
   readRunnerRuntimeState,
+  resolveJobBranchName,
   SandboxRunnerDaemon,
   stopDetachedRunner,
   writeRunnerPidState,

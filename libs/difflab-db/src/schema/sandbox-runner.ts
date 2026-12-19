@@ -81,6 +81,7 @@ export const flowDispatchJobSchema = z.strictObject({
   externalAuthorRef: z.string().min(1).nullable().default(null),
   repoUrl: z.string().min(1).nullable().default(null),
   repoSlug: z.string().min(1).nullable().default(null),
+  branchName: z.string().min(1).nullable().default(null),
   flowName: z.string().min(1),
   prompt: z.string().nullable().default(null),
   command: z.string().nullable().default(null),

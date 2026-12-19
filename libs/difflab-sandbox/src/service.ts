@@ -121,6 +121,7 @@ export type DispatchFlowQueueOptions = {
   readonly prompt?: string
   readonly command?: string
   readonly repoUrl?: string
+  readonly branchName?: string
   readonly executionTarget?: 'auto' | 'local' | 'remote'
   readonly targetUserId?: string
   readonly parentFlowRunId?: string
@@ -393,6 +394,7 @@ export class SandboxService {
         ...(options.prompt ? { prompt: options.prompt } : {}),
         ...(options.command ? { command: options.command } : {}),
         ...(options.repoUrl ? { repoUrl: options.repoUrl } : {}),
+        ...(options.branchName ? { branchName: options.branchName } : {}),
         ...(options.targetUserId ? { targetUserId: options.targetUserId } : {}),
         ...(options.parentFlowRunId ? { externalRef: `flow:${options.parentFlowRunId}` } : {}),
         executionTarget: options.executionTarget ?? 'auto',

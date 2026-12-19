@@ -23,6 +23,7 @@ type LinearWebhookPayload = {
   data?: {
     id?: string
     identifier?: string
+    branchName?: string
     title?: string
     description?: string
     body?: string
@@ -33,6 +34,7 @@ type LinearWebhookPayload = {
     issue?: {
       id?: string
       identifier?: string
+      branchName?: string
       title?: string
     }
   }
@@ -77,6 +79,13 @@ export class LinearWebhookAdapter implements WebhookAdapter {
     const isPing = typeName === 'ping' || action === 'ping'
     const eventType = isPing ? 'linear.ping' : `linear.${typeName}.${action}`
     const identifier = payload.data?.identifier ?? payload.data?.issue?.identifier ?? null
+    const labels = extractLinearLabels(payload.data)
+    const explicitBranch =
+      payload.data?.branchName?.trim() || payload.data?.issue?.branchName?.trim() || null
+    const isFix = labels.some((label) => /\b(bug|fix|hotfix)\b/i.test(label))
+    const branchName =
+      explicitBranch ||
+      (identifier ? `${isFix ? 'fix' : 'feature'}/${identifier.toLowerCase()}` : null)
 
     return {
       provider: 'linear',
@@ -88,9 +97,10 @@ export class LinearWebhookAdapter implements WebhookAdapter {
       externalAuthor: extractLinearAuthor(payload),
       repoSlug: null,
       repoUrl: null,
+      branchName,
       prompt: buildLinearPrompt(typeName, identifier, payload.data),
       attributes: {
-        labels: extractLinearLabels(payload.data),
+        labels,
         stateName: payload.data?.state?.name,
       },
     }

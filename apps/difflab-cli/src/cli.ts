@@ -915,6 +915,7 @@ export function createProgram(
       false,
     )
     .option('--target <target>', 'Dispatch execution target: auto|local|remote', 'auto')
+    .option('--branch <name>', 'Target Git branch for a dispatched flow (e.g. feature/diff-123)')
     .option('--parent-flow-run-id <id>', 'Link a dispatched child flow to its parent flow run ID')
     .option('--remote', 'Launch the flow inside a remote sandbox over SSH', false)
     .option('--local-mode <mode>', 'Local workstation mode: host|docker', 'host')
@@ -933,6 +934,7 @@ export function createProgram(
           prompt?: string | boolean
           dispatch?: boolean
           target: string
+          branch?: string
           parentFlowRunId?: string
           remote: boolean
           localMode: string
@@ -982,6 +984,7 @@ export function createProgram(
             workspaceKey,
             prompt: resolvedPrompt,
             command: flags.command,
+            branchName: flags.branch,
             executionTarget,
             parentFlowRunId: flags.parentFlowRunId,
             muxBackend: flags.mux === 'tmux' ? 'tmux' : 'herdr',

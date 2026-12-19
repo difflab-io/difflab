@@ -14,6 +14,11 @@ import {
   type MuxLaunchWindowResult,
   type MuxWindowInfo,
 } from './adapter.js'
+import {
+  findExistingGitWorktreeForBranch,
+  resolveGitBranchState,
+  stripHeadsPrefix,
+} from './git-worktree.js'
 
 // Constants -------------------------------------------------------------------
 const logger = createLibLogger('sandbox')
@@ -136,96 +141,43 @@ export class HerdrMuxAdapter implements MuxAdapter {
           repoName ?? 'project',
         )
         if (input.branchName) {
-          const wtArgs = [
-            '--session',
+          const launched = await this.launchBranchWorktree({
             safeSession,
-            'worktree',
-            'create',
-            '--workspace',
             parentId,
-            '--branch',
-            input.branchName,
-            ...(input.baseRef ? ['--base', input.baseRef] : []),
-            '--label',
+            repoRoot,
             label,
-            '--no-focus',
-            '--trust-repository',
-          ]
-          let parsed: { workspaceId: string; paneId: string | null; cwd: string | null } | null =
-            null
-          try {
-            const { stdout } = await this.runCommand('herdr', wtArgs)
-            const candidate = parseHerdrCreateResult(stdout)
-            if (candidate.workspaceId) {
-              parsed = candidate
-            }
-          } catch {
-            // Fall back to a plain Herdr workspace tab below if worktree creation fails.
-          }
-          if (parsed) {
-            targetId = parsed.workspaceId
-            worktreeCwd = parsed.cwd || worktreeCwd
-            paneId = parsed.paneId
-          } else {
-            const { stdout } = await this.runCommand('herdr', [
-              '--session',
-              safeSession,
-              'workspace',
-              'create',
-              '--label',
-              label,
-              '--cwd',
-              input.cwd,
-              '--no-focus',
-            ])
-            const wsParsed = parseHerdrCreateResult(stdout)
-            targetId = wsParsed.workspaceId || label
-            worktreeCwd = wsParsed.cwd || input.cwd
-            paneId = wsParsed.paneId
-          }
+            branchName: stripHeadsPrefix(input.branchName),
+            baseRef: input.baseRef,
+            fallbackCwd: input.cwd,
+            defaultWorktreeCwd: worktreeCwd,
+          })
+          targetId = launched.targetId
+          worktreeCwd = launched.worktreeCwd
+          paneId = launched.paneId
         } else {
-          const { stdout } = await this.runCommand('herdr', [
-            '--session',
-            safeSession,
-            'workspace',
-            'create',
-            '--label',
-            label,
-            '--cwd',
-            input.cwd,
-            '--no-focus',
-          ])
-          const parsed = parseHerdrCreateResult(stdout)
-          targetId = parsed.workspaceId || label
-          worktreeCwd = parsed.cwd || input.cwd
-          paneId = parsed.paneId
+          const launched = await this.createPlainWorkspace(safeSession, label, input.cwd)
+          targetId = launched.targetId
+          worktreeCwd = launched.worktreeCwd
+          paneId = launched.paneId
         }
       } else {
-        const { stdout } = await this.runCommand('herdr', [
-          '--session',
-          safeSession,
-          'workspace',
-          'create',
-          '--label',
-          label,
-          '--cwd',
-          input.cwd,
-          '--no-focus',
-        ])
-        const parsed = parseHerdrCreateResult(stdout)
-        targetId = parsed.workspaceId || label
-        worktreeCwd = parsed.cwd || input.cwd
-        paneId = parsed.paneId
+        const launched = await this.createPlainWorkspace(safeSession, label, input.cwd)
+        targetId = launched.targetId
+        worktreeCwd = launched.worktreeCwd
+        paneId = launched.paneId
       }
 
       if (!paneId) {
+        const workspaceTarget = targetId.includes(':')
+          ? targetId.split(':')[0] || targetId
+          : targetId
         const { stdout } = await this.runCommand('herdr', [
           '--session',
           safeSession,
           'pane',
           'list',
           '--workspace',
-          targetId,
+          workspaceTarget,
         ])
         paneId = extractFirstPaneId(stdout)
       }
@@ -290,25 +242,27 @@ export class HerdrMuxAdapter implements MuxAdapter {
     }
   }
 
-  /** Rename a Herdr workspace tab (`ok:<label>` or `fail:<label>`). */
+  /** Rename a Herdr workspace or tab (`ok:<label>` or `fail:<label>`). */
   async renameWindow(session: string, targetId: string, newName: string): Promise<void> {
     if (targetId.startsWith('shell:')) return
     const safeSession = normalizeMuxSession(session)
+    const resource = targetId.includes(':') ? 'tab' : 'workspace'
     await this.runCommand('herdr', [
       '--session',
       safeSession,
-      'workspace',
+      resource,
       'rename',
       targetId,
       normalizeMuxWindow(newName),
     ])
   }
 
-  /** Close a finished Herdr workspace tab without deleting its Git worktree. */
+  /** Close a finished Herdr workspace or tab without deleting its Git worktree. */
   async closeWindow(session: string, targetId: string): Promise<void> {
     if (targetId.startsWith('shell:')) return
     const safeSession = normalizeMuxSession(session)
-    await this.runCommand('herdr', ['--session', safeSession, 'workspace', 'close', targetId])
+    const resource = targetId.includes(':') ? 'tab' : 'workspace'
+    await this.runCommand('herdr', ['--session', safeSession, resource, 'close', targetId])
   }
 
   /** Remove a Herdr-managed Git worktree when `--worktrees` cleanup is explicitly requested. */
@@ -382,6 +336,183 @@ export class HerdrMuxAdapter implements MuxAdapter {
     const created = parseHerdrCreateResult(stdout)
     return created.workspaceId || repoName
   }
+
+  private async createPlainWorkspace(
+    safeSession: string,
+    label: string,
+    cwd: string,
+  ): Promise<{ targetId: string; worktreeCwd: string; paneId: string | null }> {
+    const { stdout } = await this.runCommand('herdr', [
+      '--session',
+      safeSession,
+      'workspace',
+      'create',
+      '--label',
+      label,
+      '--cwd',
+      cwd,
+      '--no-focus',
+    ])
+    const parsed = parseHerdrCreateResult(stdout)
+    return {
+      targetId: parsed.workspaceId || label,
+      worktreeCwd: parsed.cwd || cwd,
+      paneId: parsed.paneId,
+    }
+  }
+
+  private async launchBranchWorktree(params: {
+    readonly safeSession: string
+    readonly parentId: string
+    readonly repoRoot: string
+    readonly label: string
+    readonly branchName: string
+    readonly baseRef?: string
+    readonly fallbackCwd: string
+    readonly defaultWorktreeCwd: string
+  }): Promise<{ targetId: string; worktreeCwd: string; paneId: string | null }> {
+    const existingPath = await findExistingGitWorktreeForBranch(
+      this.runCommand,
+      params.repoRoot,
+      params.branchName,
+    )
+    if (existingPath) {
+      return await this.openExistingBranchWorktree(
+        params.safeSession,
+        params.parentId,
+        existingPath,
+        params.label,
+      )
+    }
+
+    const branchState = await resolveGitBranchState(
+      this.runCommand,
+      params.repoRoot,
+      params.branchName,
+    )
+    const effectiveBaseRef =
+      branchState === 'local'
+        ? undefined
+        : branchState === 'remote'
+          ? (params.baseRef ?? `origin/${params.branchName}`)
+          : params.baseRef
+
+    const wtArgs = [
+      '--session',
+      params.safeSession,
+      'worktree',
+      'create',
+      '--workspace',
+      params.parentId,
+      '--branch',
+      params.branchName,
+      ...(effectiveBaseRef ? ['--base', effectiveBaseRef] : []),
+      '--label',
+      params.label,
+      '--no-focus',
+      '--trust-repository',
+    ]
+    try {
+      const { stdout } = await this.runCommand('herdr', wtArgs)
+      const parsed = parseHerdrCreateResult(stdout)
+      if (parsed.workspaceId) {
+        return {
+          targetId: parsed.workspaceId,
+          worktreeCwd: parsed.cwd || params.defaultWorktreeCwd,
+          paneId: parsed.paneId,
+        }
+      }
+    } catch {
+      // Fall back to a plain Herdr workspace tab below if worktree creation fails.
+    }
+    return await this.createPlainWorkspace(params.safeSession, params.label, params.fallbackCwd)
+  }
+
+  private async openExistingBranchWorktree(
+    safeSession: string,
+    parentId: string,
+    existingPath: string,
+    label: string,
+  ): Promise<{ targetId: string; worktreeCwd: string; paneId: string | null }> {
+    const existingWsId = await this.findWorkspaceByPath(safeSession, existingPath)
+    if (existingWsId) {
+      try {
+        const { stdout } = await this.runCommand('herdr', [
+          '--session',
+          safeSession,
+          'tab',
+          'create',
+          '--workspace',
+          existingWsId,
+          '--cwd',
+          existingPath,
+          '--label',
+          label,
+          '--no-focus',
+        ])
+        const parsed = parseHerdrCreateResult(stdout)
+        return {
+          targetId: parsed.tabId || existingWsId,
+          worktreeCwd: parsed.cwd || existingPath,
+          paneId: parsed.paneId,
+        }
+      } catch {
+        // Fall through to opening/creating a workspace if tab creation fails.
+      }
+    }
+
+    try {
+      const { stdout } = await this.runCommand('herdr', [
+        '--session',
+        safeSession,
+        'worktree',
+        'open',
+        '--workspace',
+        parentId,
+        '--path',
+        existingPath,
+        '--label',
+        label,
+        '--no-focus',
+        '--trust-repository',
+      ])
+      const parsed = parseHerdrCreateResult(stdout)
+      if (parsed.workspaceId) {
+        return {
+          targetId: parsed.workspaceId,
+          worktreeCwd: parsed.cwd || existingPath,
+          paneId: parsed.paneId,
+        }
+      }
+    } catch {
+      // Fall back to a plain workspace rooted at the existing worktree checkout.
+    }
+    return await this.createPlainWorkspace(safeSession, label, existingPath)
+  }
+
+  private async findWorkspaceByPath(
+    safeSession: string,
+    checkoutPath: string,
+  ): Promise<string | null> {
+    try {
+      const { stdout } = await this.runCommand('herdr', [
+        '--session',
+        safeSession,
+        'workspace',
+        'list',
+      ])
+      const match = parseHerdrWorkspaces(stdout).find(
+        (ws) =>
+          ws.worktree?.checkout_path === checkoutPath ||
+          ws.cwd === checkoutPath ||
+          ws.path === checkoutPath ||
+          ws.root === checkoutPath,
+      )
+      return match?.workspace_id ?? match?.id ?? null
+    } catch {
+      return null
+    }
+  }
 }
 
 // Helpers ---------------------------------------------------------------------
@@ -399,6 +530,7 @@ function parseHerdrWorkspaces(stdout: string): HerdrWorkspaceRecord[] {
 
 function parseHerdrCreateResult(stdout: string): {
   workspaceId: string
+  tabId: string | null
   paneId: string | null
   cwd: string | null
 } {
@@ -407,10 +539,12 @@ function parseHerdrCreateResult(stdout: string): {
       result?: {
         id?: string
         workspace_id?: string
+        tab_id?: string
         pane_id?: string
         cwd?: string
         path?: string
         worktree?: { checkout_path?: string }
+        tab?: { tab_id?: string; id?: string }
         pane?: { pane_id?: string; id?: string }
         workspace?: {
           id?: string
@@ -422,16 +556,19 @@ function parseHerdrCreateResult(stdout: string): {
       }
       id?: string
       workspace_id?: string
+      tab_id?: string
       pane_id?: string
       cwd?: string
       path?: string
     }
     const r = parsed.result ?? parsed
     const ws = 'workspace' in r ? r.workspace : undefined
+    const tab = 'tab' in r ? r.tab : undefined
     const pane = 'pane' in r ? r.pane : undefined
     const wt = 'worktree' in r ? r.worktree : undefined
     return {
       workspaceId: r.workspace_id ?? ws?.workspace_id ?? r.id ?? ws?.id ?? '',
+      tabId: r.tab_id ?? tab?.tab_id ?? tab?.id ?? null,
       paneId: r.pane_id ?? pane?.pane_id ?? pane?.id ?? null,
       cwd:
         wt?.checkout_path ??
@@ -443,7 +580,7 @@ function parseHerdrCreateResult(stdout: string): {
         null,
     }
   } catch {
-    return { workspaceId: '', paneId: null, cwd: null }
+    return { workspaceId: '', tabId: null, paneId: null, cwd: null }
   }
 }
 

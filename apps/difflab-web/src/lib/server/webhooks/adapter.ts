@@ -42,6 +42,7 @@ export type NormalizedWebhookEvent = {
   readonly externalAuthor?: NormalizedWebhookAuthor | null
   readonly repoSlug: string | null
   readonly repoUrl: string | null
+  readonly branchName?: string | null
   readonly prompt: string | null
   readonly attributes: {
     readonly repo?: string

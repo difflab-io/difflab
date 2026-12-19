@@ -206,5 +206,227 @@ describe('given HerdrMuxAdapter and TmuxMuxAdapter', () => {
         false,
       )
     })
+
+    it('then Herdr uses tab rename and tab close when targetId is a Herdr tab inside a reused branch workspace', async () => {
+      // Arrange
+      const calls: RecordedCall[] = []
+      const runCommand: MuxCommandRunner = async (file, args) => {
+        calls.push({ file, args })
+        return { stdout: '', stderr: '' }
+      }
+      const herdr = new HerdrMuxAdapter({ runCommand })
+
+      // Act
+      await herdr.renameWindow(DIFFLAB_FLOWS_SESSION, 'wD:t2', 'ok:autoreview-ef4b')
+      await herdr.closeWindow(DIFFLAB_FLOWS_SESSION, 'wD:t2')
+
+      // Assert
+      expect(calls).toEqual([
+        {
+          file: 'herdr',
+          args: ['--session', 'difflab-flows', 'tab', 'rename', 'wD:t2', 'ok:autoreview-ef4b'],
+        },
+        { file: 'herdr', args: ['--session', 'difflab-flows', 'tab', 'close', 'wD:t2'] },
+      ])
+    })
+  })
+
+  describe('when targeting a branch that already has a worktree or existing Git ref', () => {
+    it('then Herdr opens a new tab inside the existing branch workspace instead of duplicating the worktree', async () => {
+      // Arrange
+      const calls: RecordedCall[] = []
+      const existingWorktree = '/Users/dev/.herdr/worktrees/difflab/feature-diff-123'
+      const runCommand: MuxCommandRunner = async (file, args) => {
+        calls.push({ file, args })
+        if (file === 'git' && args.includes('worktree') && args.includes('list')) {
+          return {
+            stdout: [
+              'worktree /Users/dev/Projects/difflab',
+              'branch refs/heads/main',
+              '',
+              `worktree ${existingWorktree}`,
+              'branch refs/heads/feature/diff-123',
+              '',
+            ].join('\n'),
+            stderr: '',
+          }
+        }
+        if (file === 'herdr' && args.includes('workspace') && args.includes('list')) {
+          return {
+            stdout: JSON.stringify({
+              result: {
+                workspaces: [
+                  {
+                    workspace_id: 'w1',
+                    label: 'difflab',
+                    worktree: { checkout_path: '/Users/dev/Projects/difflab' },
+                  },
+                  {
+                    workspace_id: 'wD',
+                    label: 'autospec-1111',
+                    worktree: { checkout_path: existingWorktree },
+                  },
+                ],
+              },
+            }),
+            stderr: '',
+          }
+        }
+        if (file === 'herdr' && args.includes('tab') && args.includes('create')) {
+          return {
+            stdout: JSON.stringify({
+              result: { tab_id: 'wD:t2', pane_id: 'wD:p2', cwd: existingWorktree },
+            }),
+            stderr: '',
+          }
+        }
+        return { stdout: '{}', stderr: '' }
+      }
+      const herdr = new HerdrMuxAdapter({ runCommand, fallbackToShell: false })
+
+      // Act
+      const launched = await herdr.launchWindow({
+        session: DIFFLAB_FLOWS_SESSION,
+        windowName: 'autoreview-2222',
+        command: 'echo review',
+        cwd: '/Users/dev/Projects/difflab',
+        repoRoot: '/Users/dev/Projects/difflab',
+        repoName: 'difflab',
+        branchName: 'feature/diff-123',
+      })
+
+      // Assert
+      expect(launched.targetId).toBe('wD:t2')
+      expect(launched.worktreeCwd).toBe(existingWorktree)
+      expect(calls.some((c) => c.args.includes('worktree') && c.args.includes('create'))).toBe(
+        false,
+      )
+      expect(
+        calls.some(
+          (c) =>
+            c.file === 'herdr' &&
+            c.args.join(' ') ===
+              `--session difflab-flows tab create --workspace wD --cwd ${existingWorktree} --label autoreview-2222 --no-focus`,
+        ),
+      ).toBe(true)
+      expect(
+        calls.some(
+          (c) =>
+            c.file === 'herdr' &&
+            c.args.join(' ') === '--session difflab-flows pane run wD:p2 echo review',
+        ),
+      ).toBe(true)
+    })
+
+    it('then Herdr checks out origin/<branch> when the branch exists only on origin', async () => {
+      // Arrange
+      const calls: RecordedCall[] = []
+      const runCommand: MuxCommandRunner = async (file, args) => {
+        calls.push({ file, args })
+        if (file === 'git' && args.includes('show-ref')) {
+          if (args.includes('refs/remotes/origin/feature/diff-456')) {
+            return { stdout: 'deadbeef refs/remotes/origin/feature/diff-456\n', stderr: '' }
+          }
+          throw new Error('not found')
+        }
+        if (file === 'herdr' && args.includes('workspace') && args.includes('list')) {
+          return {
+            stdout: JSON.stringify({
+              result: {
+                workspaces: [
+                  { workspace_id: 'w1', label: 'difflab', cwd: '/Users/dev/Projects/difflab' },
+                ],
+              },
+            }),
+            stderr: '',
+          }
+        }
+        if (file === 'herdr' && args.includes('worktree') && args.includes('create')) {
+          return {
+            stdout: JSON.stringify({
+              result: {
+                workspace_id: 'ws-456',
+                pane_id: 'p-456',
+                cwd: '/Users/dev/.herdr/worktrees/difflab/feature-diff-456',
+              },
+            }),
+            stderr: '',
+          }
+        }
+        return { stdout: '{}', stderr: '' }
+      }
+      const herdr = new HerdrMuxAdapter({ runCommand, fallbackToShell: false })
+
+      // Act
+      await herdr.launchWindow({
+        session: DIFFLAB_FLOWS_SESSION,
+        windowName: 'autoreview-456',
+        command: 'echo review',
+        cwd: '/Users/dev/Projects/difflab',
+        repoRoot: '/Users/dev/Projects/difflab',
+        repoName: 'difflab',
+        branchName: 'feature/diff-456',
+      })
+
+      // Assert
+      expect(
+        calls.some(
+          (c) =>
+            c.file === 'herdr' &&
+            c.args.join(' ') ===
+              '--session difflab-flows worktree create --workspace w1 --branch feature/diff-456 --base origin/feature/diff-456 --label autoreview-456 --no-focus --trust-repository',
+        ),
+      ).toBe(true)
+    })
+
+    it('then Tmux checks out an existing local branch without -B and reuses an already checked-out worktree', async () => {
+      // Arrange
+      const tempWorktrees = await mkdtemp(join(tmpdir(), 'difflab-tmux-existing-'))
+      try {
+        const calls: RecordedCall[] = []
+        const runCommand: MuxCommandRunner = async (file, args) => {
+          calls.push({ file, args })
+          if (file === 'git' && args.includes('show-ref')) {
+            if (args.includes('refs/heads/feature/diff-789')) {
+              return { stdout: 'cafebabe refs/heads/feature/diff-789\n', stderr: '' }
+            }
+            throw new Error('not found')
+          }
+          if (file === 'tmux' && args[0] === 'new-window') {
+            return { stdout: '@9\n', stderr: '' }
+          }
+          return { stdout: '', stderr: '' }
+        }
+        const tmux = new TmuxMuxAdapter({
+          runCommand,
+          worktreesDir: tempWorktrees,
+          fallbackToShell: false,
+        })
+
+        // Act
+        await tmux.launchWindow({
+          session: DIFFLAB_FLOWS_SESSION,
+          windowName: 'autoreview-789',
+          command: 'echo review',
+          cwd: '/Users/dev/Projects/difflab',
+          repoRoot: '/Users/dev/Projects/difflab',
+          repoName: 'difflab',
+          branchName: 'feature/diff-789',
+        })
+
+        // Assert
+        expect(
+          calls.some(
+            (c) =>
+              c.file === 'git' &&
+              c.args.join(' ') ===
+                `-C /Users/dev/Projects/difflab worktree add ${join(tempWorktrees, 'difflab', 'autoreview-789')} feature/diff-789`,
+          ),
+        ).toBe(true)
+        expect(calls.some((c) => c.file === 'git' && c.args.includes('-B'))).toBe(false)
+      } finally {
+        await rm(tempWorktrees, { recursive: true, force: true })
+      }
+    })
   })
 })

@@ -177,6 +177,7 @@ export class WebhookService {
           prompt: event.prompt,
           repoUrl: event.repoUrl,
           repoSlug: event.repoSlug,
+          branchName: event.branchName ?? null,
           targetUserId:
             rule.targetUserId ??
             resolvedAttributedUserId ??

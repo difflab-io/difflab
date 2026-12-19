@@ -23,6 +23,7 @@ type GithubWebhookPayload = {
     title?: string
     draft?: boolean
     html_url?: string
+    head?: { ref?: string }
     user?: GithubActor
     labels?: Array<{ name?: string }>
   }
@@ -85,6 +86,7 @@ export class GithubWebhookAdapter implements WebhookAdapter {
       externalAuthor: extractGithubAuthor(payload),
       repoSlug: fullName ? `github.com--${fullName.replace('/', '--')}` : null,
       repoUrl: payload.repository?.clone_url ?? payload.repository?.html_url ?? null,
+      branchName: payload.pull_request?.head?.ref?.trim() || null,
       prompt: buildGithubPrompt(eventHeader, externalRef, payload),
       attributes: {
         repo: fullName ?? undefined,

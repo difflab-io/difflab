@@ -84,6 +84,7 @@ export type DispatchFlowInput = {
   readonly command?: string | null
   readonly repoUrl?: string | null
   readonly repoSlug?: string | null
+  readonly branchName?: string | null
   readonly targetUserId?: string | null
   readonly sourceKind?: DispatchSourceKind
   readonly externalRef?: string | null
@@ -253,6 +254,7 @@ export class SandboxRunnerService {
       externalAuthorRef: input.externalAuthorRef ?? null,
       repoUrl: resolvedRepoUrl,
       repoSlug: resolvedRepoSlug,
+      branchName: input.branchName?.trim() || null,
       flowName: input.flowName.trim(),
       prompt: input.prompt ?? null,
       command: input.command ?? null,
