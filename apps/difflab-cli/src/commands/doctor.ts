@@ -1,7 +1,7 @@
 import type { HarnessHookInspectResult, HarnessHookInstallResult } from 'diffagent-agent-gateway'
+import { TemplateService } from 'difflab-templates/service'
 import { HarnessHookService } from '../services/harness-hooks.js'
 import { runSetupReport } from '../setup/index.js'
-import { TemplateService } from '../templates/service.js'
 
 // Types -----------------------------------------------------------------------
 /** Options for `runDifflabDoctor`. */

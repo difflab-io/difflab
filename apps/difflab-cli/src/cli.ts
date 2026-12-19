@@ -8,6 +8,7 @@ import {
   writeRepoConfig,
 } from 'difflab-config'
 import { DifflabDbError } from 'difflab-db'
+import { TemplateService } from 'difflab-templates/service'
 import { canonicalGitUrl, discoverGitRepository, repositorySlug } from 'utils/gitx'
 import type { ILogLayer } from 'utils/logx'
 import {
@@ -20,7 +21,6 @@ import { ProjectSetupError, RepoStoreError } from './errors.js'
 import { buildFlowCommand, readPromptFromStdin, type FlowAgentKind } from './sandbox/index.js'
 import { HarnessHookService } from './services/harness-hooks.js'
 import { normalizeHarnessId, runMetricsHook, SUPPORTED_HARNESSES } from './services/metrics-hook.js'
-import type { TemplateService } from './templates/service.js'
 import {
   ensureRepoStore,
   ensureWorkspaceStoreMigrated,
@@ -446,15 +446,13 @@ export function createProgram(
     })
 
   const templates = program.command('templates').description('List and scaffold documents')
-  const service = async () =>
-    options.templateService ??
-    new (await import('./templates/service.js')).TemplateService({ home: options.home })
+  const service = () => options.templateService ?? new TemplateService({ home: options.home })
 
   templates
     .command('list')
     .description('List available document templates')
     .action(async () => {
-      const templatesService = await service()
+      const templatesService = service()
       for (const template of await templatesService.listTemplates()) {
         write(`${template.name} — ${template.description}`)
       }
@@ -465,7 +463,7 @@ export function createProgram(
     .description('Copy a template into a new document inside a directory; never overwrite')
     .option('--cwd <directory>', 'absolute base directory for the relative destination path')
     .action(async (name: string, path: string, filename: string, flags: { cwd?: string }) => {
-      const templatesService = await service()
+      const templatesService = service()
       const destination = await templatesService.scaffoldFromTemplate(
         name,
         flags.cwd ?? options.cwd ?? process.cwd(),

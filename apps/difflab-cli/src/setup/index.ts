@@ -1,9 +1,9 @@
 import { join } from 'node:path'
 import { resolveDifflabPaths } from 'difflab-config'
+import { TemplateService } from 'difflab-templates/service'
 import { lstatOrNull } from 'utils/fsx'
 import { probeCommandVersion } from 'utils/processx'
 import { HarnessHookService } from '../services/harness-hooks.js'
-import { TemplateService } from '../templates/service.js'
 
 // Constants -------------------------------------------------------------------
 const MIN_BUN_VERSION = [1, 4, 2] as const

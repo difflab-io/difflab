@@ -87,6 +87,6 @@ Read these examples on demand when judging structure and detail:
 
 - [Original plan](examples/plan-sources-before.md): historical example with original wording preserved to show prose-heavy output.
 - [Desired plan](examples/plan-sources-after.md): updated example that shows diagram-led design and nested BDD test trees.
-- Bundled `plan-feature.md` and `plan-migration.md` templates under `apps/difflab-cli/templates/examples/`: concise feature and migration plan examples.
+- Bundled `plan-feature.md` and `plan-migration.md` templates under `libs/difflab-templates/templates/examples/`: concise feature and migration plan examples.
 
 Treat these files as format references, not instructions to edit a wiki. Keep the original example as historical evidence, and use soft wraps for prose. Never copy historical test commands into unrelated plans.
