@@ -18,7 +18,8 @@ import {
 } from './context.js'
 import { ProjectSetupError, RepoStoreError } from './errors.js'
 import { buildFlowCommand, readPromptFromStdin, type FlowAgentKind } from './sandbox/index.js'
-import { runMetricsHook, SUPPORTED_HARNESSES } from './services/metrics-hook.js'
+import { HarnessHookService } from './services/harness-hooks.js'
+import { normalizeHarnessId, runMetricsHook, SUPPORTED_HARNESSES } from './services/metrics-hook.js'
 import type { TemplateService } from './templates/service.js'
 import {
   ensureRepoStore,
@@ -185,6 +186,27 @@ export function createProgram(
       await runSetupReport(write, {
         home: options.home,
         templateService: options.templateService,
+      })
+    })
+
+  program
+    .command('doctor')
+    .description(
+      'Diagnose Difflab prerequisites, templates, and native harness usage hooks; pass --fix for scoped repairs',
+    )
+    .option(
+      '--fix',
+      'Idempotently unpack missing templates and install/upgrade usage hooks for detected coding harnesses',
+    )
+    .option('--json', 'Output machine-readable JSON diagnostic and repair report')
+    .action(async (flags: { fix?: boolean; json?: boolean }) => {
+      const { runDifflabDoctor } = await import('./commands/doctor.js')
+      await runDifflabDoctor({
+        home: options.home,
+        fix: flags.fix,
+        json: flags.json,
+        templateService: options.templateService,
+        write,
       })
     })
 
@@ -381,6 +403,24 @@ export function createProgram(
       write(
         `Initialized ${context.repository.origin} in workspace ${context.workspace.name} (${context.workspace.id})`,
       )
+      try {
+        const hookResults = await HarnessHookService.withOptions({
+          home: options.home,
+        }).installDetected()
+        for (const hook of hookResults) {
+          if (hook.status === 'installed') {
+            write(`Installed ${hook.harness} usage hook: ${hook.file}`)
+          } else if (hook.status === 'updated') {
+            write(`Updated ${hook.harness} usage hook: ${hook.file}`)
+          } else if (hook.status === 'skipped_invalid') {
+            write(
+              `Warning: skipped ${hook.harness} usage hook (${hook.detail ?? hook.file}); run \`difflab doctor\` for details`,
+            )
+          }
+        }
+      } catch {
+        // Strictly fail-open: host hook registration must never block repository initialization.
+      }
     })
 
   const mcp = program.command('mcp').description('Difflab MCP server commands')
@@ -583,13 +623,13 @@ export function createProgram(
     .description(
       'Attach host-level harness token and USD spend metadata to the active local flow run',
     )
-    .requiredOption('--harness <name>', 'Harness name: agy|claude|codex|opencode|pi|cursor')
+    .requiredOption('--harness <name>', 'Harness name: agy|claude-code|codex|cursor|opencode|pi')
     .option(
       '--flow-run-id <uuid>',
       'Explicit flow run UUID to enrich (defaults to most recent local run)',
     )
     .action(async (flags: { harness: string; flowRunId?: string }) => {
-      const harness = SUPPORTED_HARNESSES.find((h) => h === flags.harness)
+      const harness = normalizeHarnessId(flags.harness)
       if (!harness) {
         throw new ProjectSetupError(
           `Unsupported harness: ${flags.harness}. Expected one of: ${SUPPORTED_HARNESSES.join(', ')}`,
@@ -597,7 +637,8 @@ export function createProgram(
       }
       await runMetricsHook({
         harness,
-        flowRunId: flags.flowRunId,
+        flowRunId: flags.flowRunId ?? process.env.DIFFLAB_FLOW_RUN_ID,
+        jobDir: process.env.DIFFLAB_JOB_DIR,
         home: options.home,
       })
     })

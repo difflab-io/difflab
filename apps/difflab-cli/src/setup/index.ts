@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { resolveDifflabPaths } from 'difflab-config'
 import { lstatOrNull } from 'utils/fsx'
 import { probeCommandVersion } from 'utils/processx'
+import { HarnessHookService } from '../services/harness-hooks.js'
 import { TemplateService } from '../templates/service.js'
 
 // Constants -------------------------------------------------------------------
@@ -10,6 +11,7 @@ const PREFERENCE_HOOKS = ['on-request-worktree', 'on-remote-delegation'] as cons
 const OPTIONAL_HOOKS = ['on-merge'] as const
 
 // Types -----------------------------------------------------------------------
+/** Options for running the non-mutating `difflab setup` report. */
 export type SetupReportOptions = {
   home?: string
   env?: NodeJS.ProcessEnv
@@ -95,6 +97,33 @@ export async function runSetupReport(
       write(`  [ok] ${name} (${hookFile})`)
     } else {
       write(`  [optional] ${name} (${hookFile} not configured)`)
+    }
+  }
+
+  write('Harness Usage Hooks:')
+  const harnessHooks = await HarnessHookService.withOptions({
+    home: options.home,
+    env,
+  }).inspectAll()
+  const detectedHooks = harnessHooks.filter((item) => item.detected)
+  if (detectedHooks.length === 0) {
+    write('  [none] no supported coding harnesses detected')
+  } else {
+    for (const item of detectedHooks) {
+      if (item.status === 'installed') {
+        write(`  [ok] ${item.harness} (${item.file})`)
+      } else if (item.status === 'missing') {
+        hasMissing = true
+        write(`  [missing] ${item.harness} (${item.file}; run \`difflab doctor --fix\` to install)`)
+      } else if (item.status === 'outdated') {
+        hasMissing = true
+        write(
+          `  [outdated] ${item.harness} (${item.file}; run \`difflab doctor --fix\` to upgrade)`,
+        )
+      } else if (item.status === 'invalid') {
+        hasMissing = true
+        write(`  [invalid] ${item.harness} (${item.detail ?? item.file})`)
+      }
     }
   }
 

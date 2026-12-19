@@ -63,6 +63,7 @@ flowchart TD
 - `libs/difflab-config` resolves environment variables, state directory paths, and `difflab.yaml` repository manifests.
 - `libs/difflab-storage` provides separated `localStore` (`difflab-storage/local`) and `remoteStore` (`difflab-storage/remote`, S3/GCS + canonical keys) artifact storage APIs.
 - `libs/difflab-templates` defines pure Markdown artifact parsers via `defineArtifact` (`FlowArtifact`, etc.).
+- `libs/diffagent-agent-gateway` is an unpublished local workspace library that isolates coding-agent harness integrations (native hook adapters, host detection, usage/transcript extraction, and future delegation and AG-UI chat adapters) for eventual extraction into `diffagent`.
 - `apps/difflab-cli` embeds the `adapter-node` build of `apps/difflab-web` under `dist/web/` so `difflab server up` runs locally with zero Docker and zero version drift.
 - A separate `cloudvoyant/difflab-io` deployment repository provisions hosted Vercel, Neon, and Kinde infrastructure with Premise Pulumi and OpenBase against pinned releases of this repository.
 
@@ -171,6 +172,7 @@ This repository stays vendor-neutral and ships no cloud infrastructure code. The
 - Artifact storage adapters architecture: [./difflab-storage/index.md](./difflab-storage/index.md)
 - Client SDK architecture: [./difflab-client-ts/index.md](./difflab-client-ts/index.md)
 - Flow metrics and bot attribution architecture: [./metrics.md](./metrics.md)
+- Coding-agent harness gateway architecture (unpublished local module): [./diffagent-agent-gateway/index.md](./diffagent-agent-gateway/index.md)
 - OpenBase Vercel provider architecture: `github.com/cloudvoyant/openbase/docs/architecture/providers/vercel/index.md`
 
 ## Namespaces, Remote Sync, and Read-Only UI (ADR 0003)

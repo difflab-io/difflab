@@ -288,18 +288,42 @@ export class SqliteMetricsStore implements MetricsStore {
 
     if (!target) return null
 
-    const usageTotals = FlowRunModelUsageModel.summarize(input.modelUsage)
+    let mergedModelUsage: FlowRunModelUsageInput[] | undefined
     if (input.modelUsage && input.modelUsage.length > 0) {
-      await this.replaceModelUsage(target.id, target.organizationId, input.modelUsage)
+      const existingRows = await this.listModelUsageForRuns([target.id])
+      const incomingHarnesses = new Set(input.modelUsage.map((item) => item.harness ?? null))
+      const preserved: FlowRunModelUsageInput[] = existingRows
+        .filter((row) => !incomingHarnesses.has(row.harness ?? null))
+        .map((row) => ({
+          harness: row.harness,
+          model: row.model,
+          tokensInput: row.tokensInput,
+          tokensOutput: row.tokensOutput,
+          tokensCached: row.tokensCached,
+          costUsdMicros: row.costUsdMicros,
+          calls: row.calls,
+        }))
+      mergedModelUsage = [...preserved, ...input.modelUsage]
+      await this.replaceModelUsage(target.id, target.organizationId, mergedModelUsage)
     }
+
+    const usageTotals = FlowRunModelUsageModel.summarize(mergedModelUsage)
 
     const updated = await this.db
       .updateTable('flow_runs')
       .set({
-        tokensInput: input.tokensInput ?? usageTotals?.tokensInput ?? target.tokensInput,
-        tokensOutput: input.tokensOutput ?? usageTotals?.tokensOutput ?? target.tokensOutput,
-        tokensCached: input.tokensCached ?? usageTotals?.tokensCached ?? target.tokensCached,
-        costUsdMicros: input.costUsdMicros ?? usageTotals?.costUsdMicros ?? target.costUsdMicros,
+        tokensInput: usageTotals
+          ? usageTotals.tokensInput
+          : (input.tokensInput ?? target.tokensInput),
+        tokensOutput: usageTotals
+          ? usageTotals.tokensOutput
+          : (input.tokensOutput ?? target.tokensOutput),
+        tokensCached: usageTotals
+          ? usageTotals.tokensCached
+          : (input.tokensCached ?? target.tokensCached),
+        costUsdMicros: usageTotals
+          ? usageTotals.costUsdMicros
+          : (input.costUsdMicros ?? target.costUsdMicros),
         syncedAt: null,
       })
       .where('id', '=', target.id)
