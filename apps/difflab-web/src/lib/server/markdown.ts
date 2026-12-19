@@ -1,3 +1,4 @@
+import { splitLeadingFrontmatter } from 'difflab-templates'
 import { marked, type Token } from 'marked'
 import sanitizeHtml from 'sanitize-html'
 import type { UiMarkdownBlock } from '$lib/components/index.js'
@@ -33,15 +34,17 @@ const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
 }
 
 // API -------------------------------------------------------------------------
-/** Render untrusted Markdown to sanitized HTML safe for server-side rendering. */
+/** Render untrusted Markdown to sanitized HTML safe for server-side rendering, omitting leading YAML frontmatter. */
 export function renderSafeMarkdown(markdown: string): string {
-  const rawHtml = marked.parse(markdown, { async: false }) as string
+  const { body } = splitLeadingFrontmatter(markdown)
+  const rawHtml = marked.parse(body, { async: false }) as string
   return sanitizeHtml(rawHtml, SANITIZE_OPTIONS)
 }
 
 /** Parse Markdown into sanitized HTML prose chunks plus Mermaid and fenced code blocks for Helical UI rendering. */
 export function renderSafeMarkdownBlocks(markdown: string): UiMarkdownBlock[] {
-  const tokens = marked.lexer(markdown)
+  const { body } = splitLeadingFrontmatter(markdown)
+  const tokens = marked.lexer(body)
   const blocks: UiMarkdownBlock[] = []
   let proseTokens: Token[] = []
 

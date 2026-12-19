@@ -1,8 +1,11 @@
-# Help new members finish project onboarding
+---
+title: Help new members finish project onboarding
+status: draft
+owner: Product team
+date: '2026-01-14'
+---
 
-- **Status:** draft
-- **Owner:** Product team
-- **Date:** 2026-01-14
+# Help new members finish project onboarding
 
 ## Summary
 

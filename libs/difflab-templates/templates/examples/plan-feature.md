@@ -1,8 +1,11 @@
-# Invite teammates to a project
+---
+title: Invite teammates to a project
+status: draft
+branch: feature/project-invites
+issue: EX-12
+---
 
-- **Status:** draft
-- **Branch:** feature/project-invites
-- **Issue:** EX-12
+# Invite teammates to a project
 
 ## Intent
 

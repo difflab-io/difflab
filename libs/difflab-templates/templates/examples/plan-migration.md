@@ -1,8 +1,11 @@
-# Move activity history to a new store
+---
+title: Move activity history to a new store
+status: draft
+branch: feature/activity-migration
+issue: EX-27
+---
 
-- **Status:** draft
-- **Branch:** feature/activity-migration
-- **Issue:** EX-27
+# Move activity history to a new store
 
 ## Intent
 

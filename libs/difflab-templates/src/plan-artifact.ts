@@ -1,13 +1,33 @@
-import { defineArtifact } from './artifact.js'
-import { parseCommonArtifactHeader, parseSlugDateIso } from './common.js'
-import { cleanTemplateText, extractMarkdownSection } from './markdown.js'
+import type { z } from 'zod'
+import { defineArtifact, type ArtifactParseContext } from './artifact.js'
+import {
+  baseArtifactFrontmatterSchema,
+  parseCommonArtifactHeader,
+  parseSlugDateIso,
+} from './common.js'
+import {
+  cleanTemplateText,
+  extractBodyMarkdownSection,
+  parseLeadingFrontmatter,
+} from './markdown.js'
 import { parseProgressLog } from './progress-log.js'
 
 // Constants -------------------------------------------------------------------
 const PHASE_HEADING_PATTERN = /^###\s+Phase\b/gim
 const CHECKLIST_LINE_PATTERN = /^(\s*)-\s+\[([ xX])\]\s+(.+)$/
 
+/** Zod schema validating leading YAML frontmatter for `PLAN.md` artifacts. */
+export const planFrontmatterSchema = baseArtifactFrontmatterSchema.pick({
+  title: true,
+  status: true,
+  branch: true,
+  issue: true,
+})
+
 // Types -----------------------------------------------------------------------
+/** Validated YAML frontmatter shape for `PLAN.md` artifacts. */
+export type PlanFrontmatter = z.infer<typeof planFrontmatterSchema>
+
 /** Raw contents of a Difflab `PLAN.md` artifact and optional sibling `logs.txt`. */
 export type PlanArtifactInput = {
   slug?: string
@@ -35,18 +55,29 @@ export type ParsedPlanArtifact = {
 
 // API -------------------------------------------------------------------------
 /** Parse a `PLAN.md` document (and optional sibling `logs.txt`) into structured metadata and task counts. */
-export function parsePlanArtifact(input: PlanArtifactInput): ParsedPlanArtifact {
-  const header = parseCommonArtifactHeader(input.planMd, {
+export function parsePlanArtifact(
+  input: PlanArtifactInput,
+  context?: ArtifactParseContext<typeof planFrontmatterSchema>,
+): ParsedPlanArtifact {
+  const { split, frontmatter: fm } =
+    context ?? parseLeadingFrontmatter(input.planMd, planFrontmatterSchema)
+  const { body } = split
+  const header = parseCommonArtifactHeader(body, {
     slug: input.slug,
     fallbackIssueFromBody: true,
+    frontmatter: fm,
+    alreadySplit: true,
   })
-  const phasesSection = extractMarkdownSection(input.planMd, 'Phases') ?? ''
+
+  const phasesSection = extractBodyMarkdownSection(body, 'Phases') ?? ''
   const phasesTotal = [...phasesSection.matchAll(PHASE_HEADING_PATTERN)].length
   const counts = countPhaseTasks(phasesSection)
 
   const progressLog = parseProgressLog(input.logsTxt ?? '')
   const slugIso = input.slug ? parseSlugDateIso(input.slug) : null
   const startedAt = progressLog.startedAt ?? slugIso ?? input.fallbackDateIso ?? null
+  const endedAt = progressLog.endedAt
+  const durationMs = progressLog.durationMs
 
   return {
     title: header.title,
@@ -60,17 +91,19 @@ export function parsePlanArtifact(input: PlanArtifactInput): ParsedPlanArtifact 
     validationTasksCompleted: counts.validationTasksCompleted,
     logTimestamps: progressLog.timestamps,
     startedAt,
-    endedAt: progressLog.endedAt,
-    durationMs: progressLog.durationMs,
+    endedAt,
+    durationMs,
   }
 }
 
 /**
  * First-class `PLAN.md` + `logs.txt` artifact contract built with `defineArtifact`.
- * Parses once into a queryable document exposing `data` plus plan progress helpers.
+ * Parses once into a queryable document exposing `data`, validated `frontmatter`, and plan progress helpers.
  */
 export const PlanArtifact = defineArtifact({
   name: 'plan',
+  frontmatterSchema: planFrontmatterSchema,
+  getMarkdown: (input: PlanArtifactInput) => input.planMd,
   parse: parsePlanArtifact,
   methods: {
     /** Return true when the plan status is completed or all tracked tasks and validations are checked. */

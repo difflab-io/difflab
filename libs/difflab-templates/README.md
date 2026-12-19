@@ -4,7 +4,7 @@ Shared workspace library owning Difflab's bundled document templates, filesystem
 
 ## Entry Points
 
-- `difflab-templates`: pure, runtime-agnostic artifact contracts (`defineArtifact`, `FlowArtifact`, `PlanArtifact`, `ReviewArtifact`, `BlameArtifact`, `RootCauseArtifact`, `ImportedArtifact`, `ProgressLogArtifact`, `parseArtifactMarkdownMeta`, and error types). Safe in browser and server bundles.
+- `difflab-templates`: pure, runtime-agnostic artifact contracts (`defineArtifact`, `FlowArtifact`, `PlanArtifact`, `ReviewArtifact`, `BlameArtifact`, `RootCauseArtifact`, `ImportedArtifact`, `ProgressLogArtifact`, Zod frontmatter schemas, `parseFrontmatter`, `serializeYamlFrontmatter`, `parseArtifactMarkdownMeta`, and error types). Parses YAML frontmatter (including `title` and `flow`) first with backward-compatible Markdown-body fallback. Safe in browser and server bundles.
 - `difflab-templates/source`: bundled template catalog (`catalog`) and Bun text-import source (`embeddedSource`) backed by `templates/`.
 - `difflab-templates/service`: Node/Bun filesystem `TemplateService` for unpacking, inspecting, and scaffolding templates into `$DIFFLAB_HOME/templates/` and `.difflab/` workspace stores.
 

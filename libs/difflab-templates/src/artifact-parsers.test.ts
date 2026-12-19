@@ -7,6 +7,7 @@ import {
   ReviewArtifact,
   RootCauseArtifact,
   parseArtifactMarkdownMeta,
+  splitLeadingFrontmatter,
 } from './index.js'
 
 // Tests -----------------------------------------------------------------------
@@ -56,6 +57,76 @@ describe('ProgressLogArtifact', () => {
 })
 
 describe('PlanArtifact', () => {
+  describe('given a frontmatter-backed PLAN.md document with sibling logs.txt', () => {
+    const planMd = [
+      '---',
+      'title: Explicit Frontmatter Plan Title',
+      'status: in progress',
+      'branch: feature/diff-386',
+      'issue: DIFF-386',
+      '---',
+      '',
+      '## Phases',
+      '',
+      '### Phase 1: Frontmatter parser',
+      '- [x] Add yaml parsing',
+      '- [ ] Add tests',
+      '- [ ] Validation',
+      '  - [ ] Run test suite',
+    ].join('\n')
+
+    it('when parsed, then validated frontmatter and parsed fields match expected values without requiring an H1 heading', () => {
+      // Act
+      const doc = PlanArtifact.parse({
+        slug: '261219-yaml-frontmatter',
+        planMd,
+      })
+
+      // Assert
+      expect(doc.frontmatter).toEqual({
+        title: 'Explicit Frontmatter Plan Title',
+        status: 'in progress',
+        branch: 'feature/diff-386',
+        issue: 'DIFF-386',
+      })
+      expect(doc.data.title).toBe('Explicit Frontmatter Plan Title')
+      expect(doc.data.status).toBe('in progress')
+      expect(doc.data.branchName).toBe('feature/diff-386')
+      expect(doc.data.issueRef).toBe('DIFF-386')
+      expect(doc.data.phasesTotal).toBe(1)
+      expect(doc.data.tasksTotal).toBe(2)
+      expect(doc.data.tasksCompleted).toBe(1)
+      expect(doc.data.validationTasksTotal).toBe(1)
+      expect(doc.data.validationTasksCompleted).toBe(0)
+    })
+    it('when body starts with a horizontal rule divider after frontmatter, then body sections are preserved without re-stripping', () => {
+      // Arrange
+      const planMd = [
+        '---',
+        'status: in progress',
+        '---',
+        '---',
+        '# Plan With Thematic Break',
+        '',
+        '## Phases',
+        '',
+        '### Phase 1: Deliver',
+        '- [x] Keep body intact',
+        '---',
+      ].join('\n')
+
+      // Act
+      const doc = PlanArtifact.parse({ slug: '261219-thematic-break', planMd })
+
+      // Assert
+      expect(doc.data.title).toBe('Plan With Thematic Break')
+      expect(doc.data.status).toBe('in progress')
+      expect(doc.data.phasesTotal).toBe(1)
+      expect(doc.data.tasksTotal).toBe(1)
+      expect(doc.data.tasksCompleted).toBe(1)
+    })
+  })
+
   describe('given a PLAN.md document with sibling logs.txt', () => {
     const planMd = [
       '# Extract shared difflab-templates library',
@@ -111,6 +182,50 @@ describe('PlanArtifact', () => {
 })
 
 describe('ReviewArtifact', () => {
+  describe('given a frontmatter-backed REVIEW.md document', () => {
+    const reviewMd = [
+      '---',
+      "title: 'PR #45 YAML frontmatter'",
+      'revision: def5678',
+      'intent: DIFF-386 YAML frontmatter migration',
+      'reviewer: Claude Opus',
+      'mode: normal',
+      '---',
+      '',
+      '## Change Requests',
+      '',
+      '### libs/difflab-templates/src/markdown.ts:10 — handle malformed YAML',
+      '- **Status:** open',
+      '',
+      '## Findings',
+      '',
+      '| Severity | Location | Evidence and impact | Required change or question |',
+      '| --- | --- | --- | --- |',
+      '| consider | libs/difflab-templates/src/markdown.ts:10 | Malformed YAML | Catch parse errors |',
+    ].join('\n')
+
+    it('when parsed, then validated frontmatter and findings counts are extracted', () => {
+      // Act
+      const doc = ReviewArtifact.parse({ reviewMd })
+
+      // Assert
+      expect(doc.frontmatter).toEqual({
+        title: 'PR #45 YAML frontmatter',
+        revision: 'def5678',
+        intent: 'DIFF-386 YAML frontmatter migration',
+        reviewer: 'Claude Opus',
+        mode: 'normal',
+      })
+      expect(doc.data.title).toBe('PR #45 YAML frontmatter')
+      expect(doc.data.revision).toBe('def5678')
+      expect(doc.data.intent).toBe('DIFF-386 YAML frontmatter migration')
+      expect(doc.data.reviewer).toBe('Claude Opus')
+      expect(doc.data.mode).toBe('normal')
+      expect(doc.data.changeRequestsOpen).toBe(1)
+      expect(doc.data.findings).toEqual({ blocking: 0, consider: 1, note: 0, total: 1 })
+    })
+  })
+
   describe('given a REVIEW.md document with open and resolved change requests and findings', () => {
     const reviewMd = [
       '# Review: PR #42 extract difflab-templates',
@@ -161,6 +276,51 @@ describe('ReviewArtifact', () => {
 })
 
 describe('BlameArtifact', () => {
+  describe('given a frontmatter-backed BLAME.md attribution report', () => {
+    const blameMd = [
+      '---',
+      'title: Frontmatter status ignored by sync',
+      'status: completed',
+      'date: 2026-12-19',
+      'issue: DIFF-386',
+      'confidence: high',
+      'blamed_commit: deadbeef1234',
+      'originating_pr: https://github.com/difflab-io/difflab/pull/34',
+      'originating_flow_run: 261215-autospec',
+      'originating_author: difflab-bot',
+      '---',
+      '',
+      '## Affected files and symbols',
+      '',
+      '- `apps/difflab-cli/src/services/sync.ts`: line 428',
+    ].join('\n')
+
+    it('when parsed, then validated frontmatter and attribution fields are extracted', () => {
+      // Act
+      const doc = BlameArtifact.parse({ blameMd })
+
+      // Assert
+      expect(doc.frontmatter).toEqual({
+        title: 'Frontmatter status ignored by sync',
+        status: 'completed',
+        date: '2026-12-19',
+        issue: 'DIFF-386',
+        confidence: 'high',
+        blamed_commit: 'deadbeef1234',
+        originating_pr: 'https://github.com/difflab-io/difflab/pull/34',
+        originating_flow_run: '261215-autospec',
+        originating_author: 'difflab-bot',
+      })
+      expect(doc.data.title).toBe('Frontmatter status ignored by sync')
+      expect(doc.data.confidence).toBe('high')
+      expect(doc.data.blamedCommit).toBe('deadbeef1234')
+      expect(doc.data.originatingPr).toBe('https://github.com/difflab-io/difflab/pull/34')
+      expect(doc.data.affectedFiles).toEqual(['apps/difflab-cli/src/services/sync.ts'])
+      expect(doc.hasAttribution()).toBe(true)
+      expect(doc.isHighConfidence()).toBe(true)
+    })
+  })
+
   describe('given a BLAME.md attribution report', () => {
     const blameMd = [
       '# Blame: Missing template lookup in CLI',
@@ -205,6 +365,44 @@ describe('BlameArtifact', () => {
 })
 
 describe('RootCauseArtifact', () => {
+  describe('given a frontmatter-backed ROOTCAUSE.md analysis report', () => {
+    const rootCauseMd = [
+      '---',
+      'status: completed',
+      'date: 2026-12-19',
+      'issue: DIFF-386',
+      'blame_artifact: .difflab/blames/261219-sync-status/BLAME.md',
+      'originating_commit: 3b3dab58',
+      'originating_pr: https://github.com/difflab-io/difflab/pull/34',
+      'originating_ticket: DIFF-385',
+      'originating_flow_or_plan: .difflab/plans/261215-difflab-templates/PLAN.md',
+      'recommended_scope: minimal-fix',
+      '---',
+      '',
+      '# Root cause: Sync bypassed shared metadata parser',
+      '',
+      '## Verification criteria',
+      '',
+      '- `mise run //apps/difflab-cli:test` passes.',
+    ].join('\n')
+
+    it('when parsed, then validated frontmatter and provenance links are extracted', () => {
+      // Act
+      const doc = RootCauseArtifact.parse({ rootCauseMd })
+
+      // Assert
+      expect(doc.frontmatter?.recommended_scope).toBe('minimal-fix')
+      expect(doc.data.title).toBe('Sync bypassed shared metadata parser')
+      expect(doc.data.issueRef).toBe('DIFF-386')
+      expect(doc.data.blameArtifactPath).toBe('.difflab/blames/261219-sync-status/BLAME.md')
+      expect(doc.data.originatingCommit).toBe('3b3dab58')
+      expect(doc.data.originatingTicket).toBe('DIFF-385')
+      expect(doc.data.recommendedScope).toBe('minimal-fix')
+      expect(doc.shouldEscalate()).toBe(false)
+      expect(doc.hasBlameLink()).toBe(true)
+    })
+  })
+
   describe('given a ROOTCAUSE.md analysis report', () => {
     const rootCauseMd = [
       '# Root cause: Vite build fails on Bun text import attributes',
@@ -296,7 +494,26 @@ describe('ImportedArtifact', () => {
 
 describe('parseArtifactMarkdownMeta', () => {
   describe('given Markdown with leading YAML frontmatter', () => {
-    it('when parsed, then H1 title and Status are extracted from the body after frontmatter', () => {
+    it('when status is declared in YAML frontmatter, then frontmatter status takes precedence over body text', () => {
+      // Arrange
+      const content = [
+        '---',
+        'status: completed',
+        '---',
+        '',
+        '# Frontmatter Plan',
+        '',
+        '- **Status:** draft',
+      ].join('\n')
+
+      // Act
+      const meta = parseArtifactMarkdownMeta(content, 'fallback-slug')
+
+      // Assert
+      expect(meta).toEqual({ title: 'Frontmatter Plan', status: 'completed' })
+    })
+
+    it('when frontmatter omits status, then legacy body Status is extracted as fallback', () => {
       // Arrange
       const content = [
         '---',
@@ -313,6 +530,36 @@ describe('parseArtifactMarkdownMeta', () => {
 
       // Assert
       expect(meta).toEqual({ title: 'Frontmatter Plan', status: 'completed' })
+    })
+  })
+
+  describe('given malformed YAML frontmatter with legacy body metadata', () => {
+    it('when split and parsed, then malformed YAML degrades gracefully to body fallback without throwing', () => {
+      // Arrange
+      const content = [
+        '---',
+        'status: [unclosed',
+        '---',
+        '',
+        '# Recovered Plan',
+        '',
+        '- **Status:** in progress',
+        '- **Branch:** feature/recover',
+      ].join('\n')
+
+      // Act
+      const split = splitLeadingFrontmatter(content)
+      const meta = parseArtifactMarkdownMeta(content, 'fallback-slug')
+      const plan = PlanArtifact.parse({ slug: '261219-recover', planMd: content })
+
+      // Assert
+      expect(split.hasFrontmatter).toBe(true)
+      expect(split.rawFrontmatter).toBeNull()
+      expect(split.frontmatterError).not.toBeNull()
+      expect(meta).toEqual({ title: 'Recovered Plan', status: 'in progress' })
+      expect(plan.frontmatter).toBeNull()
+      expect(plan.data.status).toBe('in progress')
+      expect(plan.data.branchName).toBe('feature/recover')
     })
   })
 })

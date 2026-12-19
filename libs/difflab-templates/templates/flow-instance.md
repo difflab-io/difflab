@@ -1,10 +1,17 @@
-# Flow run: {{name}}
+---
+title: '{{title}}'
+flow: '{{name}}'
+status: in progress
+definition: '{{absolute-definition-path}}'
+definition_sha256: '{{definition-sha256}}'
+repository: '{{absolute-repository-root}}'
+run_id: '{{run-id}}'
+branch: '{{git-branch-or-none}}'
+issue: '{{tracker-key-or-none}}'
+pr: '{{full-pr-or-mr-url-or-none}}'
+---
 
-- **Status:** in progress
-- **Definition:** {{absolute-definition-path}}
-- **Definition SHA-256:** {{definition-sha256}}
-- **Repository:** {{absolute-repository-root}}
-- **Run ID:** {{run-id}}
+# Flow run: {{name}}
 
 ## Resolved inputs
 

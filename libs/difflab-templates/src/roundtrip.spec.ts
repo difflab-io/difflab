@@ -9,8 +9,13 @@ import {
   PlanArtifact,
   ReviewArtifact,
   RootCauseArtifact,
+  baseArtifactFrontmatterSchema,
+  parseArtifactMarkdownMeta,
+  parseFrontmatter,
+  splitLeadingFrontmatter,
 } from './index.js'
 import { TemplateService } from './service.js'
+import { embeddedSource } from './source.js'
 
 // Setup -----------------------------------------------------------------------
 let directory: Awaited<ReturnType<typeof createTempDirectory>>
@@ -30,6 +35,123 @@ beforeEach(async () => {
 // Tests -----------------------------------------------------------------------
 describe('scaffold -> parse round-trip parity', () => {
   describe('given freshly scaffolded native and imported templates with unfilled placeholders', () => {
+    it('when all seven migrated templates are scaffolded, then every leading YAML frontmatter block parses with zero YAML errors and zero leaked placeholders', async () => {
+      // Arrange
+      const cases = [
+        {
+          template: 'flow-instance',
+          dir: 'flows/261219-f1',
+          file: 'FLOW.md',
+          parse: (raw: string) => FlowArtifact.parse({ slug: '261219-f1', flowMd: raw }),
+        },
+        {
+          template: 'imported-flow',
+          dir: 'flows/261219-f2',
+          file: 'FLOW.md',
+          parse: (raw: string) => FlowArtifact.parse({ slug: '261219-f2', flowMd: raw }),
+        },
+        {
+          template: 'spec-driven-plan',
+          dir: 'plans/261219-p1',
+          file: 'PLAN.md',
+          parse: (raw: string) => PlanArtifact.parse({ slug: '261219-p1', planMd: raw }),
+        },
+        {
+          template: 'code-review',
+          dir: 'reviews/261219-r1',
+          file: 'REVIEW.md',
+          parse: (raw: string) => ReviewArtifact.parse({ slug: '261219-r1', reviewMd: raw }),
+        },
+        {
+          template: 'blame-report',
+          dir: 'blames/261219-b1',
+          file: 'BLAME.md',
+          parse: (raw: string) => BlameArtifact.parse({ slug: '261219-b1', blameMd: raw }),
+        },
+        {
+          template: 'root-cause',
+          dir: 'rootcauses/261219-rc1',
+          file: 'ROOTCAUSE.md',
+          parse: (raw: string) => RootCauseArtifact.parse({ slug: '261219-rc1', rootCauseMd: raw }),
+        },
+        {
+          template: 'imported-artifact',
+          dir: 'plans/261219-i1',
+          file: 'PLAN.md',
+          parse: (raw: string) => ImportedArtifact.parse({ slug: '261219-i1', markdown: raw }),
+        },
+      ] as const
+
+      // Act / Assert
+      for (const entry of cases) {
+        const path = await service.scaffoldFromTemplate(entry.template, cwd, entry.dir, entry.file)
+        const raw = await readFile(path, 'utf8')
+        const split = splitLeadingFrontmatter(raw)
+        const doc = entry.parse(raw)
+
+        expect(split.hasFrontmatter).toBe(true)
+        expect(split.frontmatterError).toBeNull()
+        expect(doc.frontmatter).not.toBeNull()
+        for (const value of [
+          ...collectStringValues(doc.frontmatter),
+          ...collectStringValues(doc.data),
+        ]) {
+          expect(value).not.toMatch(/\{\{[^}]+\}\}/)
+          expect(value).not.toMatch(/^\[[^\]()]+\]$/)
+        }
+      }
+    })
+
+    it('when ADR, PRD, exploration, and PoC templates and bundled examples are parsed, then YAML frontmatter parses with zero errors and zero leaked placeholders', async () => {
+      // Arrange
+      const documentTemplates = [
+        { template: 'architecture-decision-record', dir: 'adr/0001-sample', file: 'ADR.md' },
+        { template: 'product-requirements-document', dir: 'prd/sample', file: 'PRD.md' },
+        { template: 'exploration-summary', dir: 'explore/sample', file: 'SUMMARY.md' },
+        { template: 'exploration-research', dir: 'explore/sample/research', file: 'angle.md' },
+        { template: 'exploration-proposal', dir: 'explore/sample/proposals', file: 'option.md' },
+        { template: 'poc-readme', dir: 'poc/sample', file: 'README.md' },
+      ] as const
+      const frontmatterExamples = [
+        'examples/plan-feature.md',
+        'examples/plan-migration.md',
+        'examples/review-change.md',
+        'examples/adr-storage.md',
+        'examples/prd-onboarding.md',
+      ] as const
+
+      // Act / Assert
+      for (const entry of documentTemplates) {
+        const path = await service.scaffoldFromTemplate(entry.template, cwd, entry.dir, entry.file)
+        const raw = await readFile(path, 'utf8')
+        const split = splitLeadingFrontmatter(raw)
+        const fm = parseFrontmatter(raw, baseArtifactFrontmatterSchema)
+        const meta = parseArtifactMarkdownMeta(raw, entry.template)
+
+        expect(split.hasFrontmatter).toBe(true)
+        expect(split.frontmatterError).toBeNull()
+        expect(fm).not.toBeNull()
+        expect(meta.title).toBe(entry.template)
+        for (const value of [meta.title, meta.status].filter((v): v is string => v !== null)) {
+          expect(value).not.toMatch(/\{\{[^}]+\}\}/)
+          expect(value).not.toMatch(/^\[[^\]()]+\]$/)
+        }
+      }
+
+      for (const exampleKey of frontmatterExamples) {
+        const raw = await embeddedSource.read(exampleKey)
+        const split = splitLeadingFrontmatter(raw)
+        const fm = parseFrontmatter(raw, baseArtifactFrontmatterSchema)
+        const meta = parseArtifactMarkdownMeta(raw, exampleKey)
+
+        expect(split.hasFrontmatter).toBe(true)
+        expect(split.frontmatterError).toBeNull()
+        expect(fm).not.toBeNull()
+        expect(typeof fm?.title).toBe('string')
+        expect(meta.title).toBe(fm?.title ?? '')
+      }
+    })
+
     it('when flow-instance is scaffolded and parsed, then placeholders degrade cleanly without leaking tokens', async () => {
       // Arrange / Act
       const file = await service.scaffoldFromTemplate(
@@ -189,9 +311,15 @@ describe('scaffold -> parse round-trip parity', () => {
       )
       const raw = await readFile(file, 'utf8')
       const filled = raw
+        .replace("'{{title}}'", "'Flow run: autospec'")
+        .replace("'{{name}}'", 'autospec')
         .replace('{{name}}', 'autospec')
-        .replace('- **Status:** in progress', '- **Status:** completed')
-        .replace('{{definition-sha256}}', 'eb88e37563a628773a7d701c4f71249e')
+        .replace('status: in progress', 'status: completed')
+        .replace("'{{definition-sha256}}'", 'eb88e37563a628773a7d701c4f71249e')
+        .replace("'{{run-id}}'", '261215-autospec-diff-385')
+        .replace("'{{git-branch-or-none}}'", 'feature/diff-385')
+        .replace("'{{tracker-key-or-none}}'", 'DIFF-385')
+        .replace("'{{full-pr-or-mr-url-or-none}}'", 'https://github.com/difflab-io/difflab/pull/41')
         .replace('{{input}}', 'DIFF-385 extract difflab-templates')
         .replace(
           '- [ ] 1. {{selected-step-id}} — {{resolved-handler}}',
@@ -215,6 +343,16 @@ describe('scaffold -> parse round-trip parity', () => {
       })
 
       // Assert
+      expect(doc.frontmatter).toMatchObject({
+        title: 'Flow run: autospec',
+        flow: 'autospec',
+        status: 'completed',
+        definition_sha256: 'eb88e37563a628773a7d701c4f71249e',
+        run_id: '261215-autospec-diff-385',
+        branch: 'feature/diff-385',
+        issue: 'DIFF-385',
+        pr: 'https://github.com/difflab-io/difflab/pull/41',
+      })
       expect(doc.data.rawFlowName).toBe('autospec')
       expect(doc.data.rawStatus).toBe('completed')
       expect(doc.data.flowRev).toBe('eb88e37563a628773a7d701c4f71249e')
@@ -237,18 +375,20 @@ describe('scaffold -> parse round-trip parity', () => {
         'FLOW.md',
       )
       const filled = (await readFile(file, 'utf8'))
+        .replace("'{{title}}'", "'Flow run: autofix'")
+        .replace("'{{canonical-flow-name}}'", 'autofix')
         .replace('{{canonical-flow-name}}', 'autofix')
-        .replace('{{Completed | Running | Failed | Cancelled}}', 'Completed')
-        .replace('{{ISO-8601-UTC-start}}', '2026-10-01T08:00:00Z')
-        .replace('{{ISO-8601-UTC-end-or-none}}', '2026-10-01T08:25:00Z')
-        .replace('{{git-branch-or-none}}', 'fix/diff-210')
-        .replace('{{tracker-key-or-none}}', 'DIFF-210')
-        .replace('{{full-pr-or-mr-url-or-none}}', 'https://github.com/difflab-io/difflab/pull/19')
-        .replace('{{short-source-slug}}', 'codevoyant')
-        .replace('{{read-only-original-path}}', '~/.codevoyant/flows/261001-autofix.md')
+        .replace("'{{Completed | Running | Failed | Cancelled}}'", 'Completed')
+        .replace("'{{ISO-8601-UTC-start}}'", '2026-10-01T08:00:00Z')
+        .replace("'{{ISO-8601-UTC-end-or-none}}'", '2026-10-01T08:25:00Z')
+        .replace("'{{git-branch-or-none}}'", 'fix/diff-210')
+        .replace("'{{tracker-key-or-none}}'", 'DIFF-210')
+        .replace("'{{full-pr-or-mr-url-or-none}}'", 'https://github.com/difflab-io/difflab/pull/19')
+        .replace("'{{short-source-slug}}'", 'codevoyant')
+        .replace("'{{read-only-original-path}}'", "'~/.codevoyant/flows/261001-autofix.md'")
         .replace(
-          '{{semicolon-separated-normalizations-and-missing-fields}}',
-          'synthesized timestamps; missing token count',
+          "  - '{{normalizations-missing-fields-or-none}}'",
+          '  - synthesized timestamps\n  - missing token count',
         )
       await writeFile(file, filled, 'utf8')
 
@@ -280,6 +420,7 @@ describe('scaffold -> parse round-trip parity', () => {
         'PLAN.md',
       )
       const filledImported = (await readFile(importedFile, 'utf8'))
+        .replace("'{{title}}'", 'Legacy Plan Title')
         .replace('{{short-source-slug}}', 'diffpi')
         .replaceAll('{{read-only-original-path}}', '~/.difflab/diffpi/plans/261001.md')
         .replace('{{original-repo-name}}', 'difflab')
@@ -298,15 +439,16 @@ describe('scaffold -> parse round-trip parity', () => {
         'BLAME.md',
       )
       const filledBlame = (await readFile(blameFile, 'utf8'))
+        .replace("'{{title}}'", 'Parser bug in backfill')
         .replace('{{title}}', 'Parser bug in backfill')
-        .replace('- **Status:** in progress', '- **Status:** completed')
-        .replace('{{YYYY-MM-DD}}', '2026-12-15')
-        .replace('{{issue-key-or-url}}', 'DIFF-385')
-        .replace('{{high | medium | low}}', 'medium')
-        .replace('{{commit-sha-or-none}}', '1234abcd')
-        .replace('{{pr-ref-or-none}}', 'https://github.com/difflab-io/difflab/pull/28')
-        .replace('{{flow-run-id-or-none}}', '261213-autospec')
-        .replace('{{author-or-bot-or-unknown}}', 'alice')
+        .replace('status: in progress', 'status: completed')
+        .replace("'{{YYYY-MM-DD}}'", '2026-12-15')
+        .replace("'{{issue-key-or-url}}'", 'DIFF-385')
+        .replace("'{{high | medium | low}}'", 'medium')
+        .replace("'{{commit-sha-or-none}}'", '1234abcd')
+        .replace("'{{pr-ref-or-none}}'", 'https://github.com/difflab-io/difflab/pull/28')
+        .replace("'{{flow-run-id-or-none}}'", '261213-autospec')
+        .replace("'{{author-or-bot-or-unknown}}'", 'alice')
         .replace('{{path/to/file.ts}}', 'libs/difflab-db/src/stores/backfill.ts')
       await writeFile(blameFile, filledBlame, 'utf8')
 
@@ -317,21 +459,52 @@ describe('scaffold -> parse round-trip parity', () => {
         'ROOTCAUSE.md',
       )
       const filledRootCause = (await readFile(rootCauseFile, 'utf8'))
+        .replace("'{{title}}'", 'Duplicate regex parser drift')
         .replace('{{title}}', 'Duplicate regex parser drift')
-        .replace('- **Status:** in progress', '- **Status:** completed')
-        .replace('{{YYYY-MM-DD}}', '2026-12-15')
-        .replace('{{issue-key-or-url}}', 'DIFF-385')
-        .replace('{{path-to-BLAME.md-or-none}}', '.difflab/blames/261215-parser-bug/BLAME.md')
-        .replace('{{commit-sha-or-unknown}}', '1234abcd')
-        .replace('{{pr-ref-or-none}}', 'https://github.com/difflab-io/difflab/pull/28')
-        .replace('{{ticket-key-or-none}}', 'DIFF-368')
-        .replace('{{flow-or-plan-path-or-none}}', '.difflab/flows/261213-autospec/FLOW.md')
-        .replace('{{minimal-fix | escalate-to-autospec}}', 'minimal-fix')
+        .replace('status: in progress', 'status: completed')
+        .replace("'{{YYYY-MM-DD}}'", '2026-12-15')
+        .replace("'{{issue-key-or-url}}'", 'DIFF-385')
+        .replace("'{{path-to-BLAME.md-or-none}}'", '.difflab/blames/261215-parser-bug/BLAME.md')
+        .replace("'{{commit-sha-or-unknown}}'", '1234abcd')
+        .replace("'{{pr-ref-or-none}}'", 'https://github.com/difflab-io/difflab/pull/28')
+        .replace("'{{ticket-key-or-none}}'", 'DIFF-368')
+        .replace("'{{flow-or-plan-path-or-none}}'", '.difflab/flows/261213-autospec/FLOW.md')
+        .replace("'{{minimal-fix | escalate-to-autospec}}'", 'minimal-fix')
         .replace(
           '{{Exact repository validation commands and observable assertions that prove the fix}}',
           'mise run //libs/difflab-templates:test passes',
         )
       await writeFile(rootCauseFile, filledRootCause, 'utf8')
+
+      const planFile = await service.scaffoldFromTemplate(
+        'spec-driven-plan',
+        cwd,
+        'plans/261219-yaml-frontmatter',
+        'PLAN.md',
+      )
+      const filledPlan = (await readFile(planFile, 'utf8'))
+        .replace("'{{title}}'", 'Move artifact metadata into YAML frontmatter')
+        .replace('status: draft', 'status: in progress')
+        .replace("'{{branch}}'", 'feature/diff-386')
+        .replace("'{{issue-or-none}}'", 'DIFF-386')
+        .replace('# [Outcome to deliver]', '# Move artifact metadata into YAML frontmatter')
+        .replace('- [ ] [Task A]', '- [x] Implement YAML parser')
+      await writeFile(planFile, filledPlan, 'utf8')
+
+      const reviewFile = await service.scaffoldFromTemplate(
+        'code-review',
+        cwd,
+        'reviews/261219-yaml-frontmatter',
+        'REVIEW.md',
+      )
+      const filledReview = (await readFile(reviewFile, 'utf8'))
+        .replace("'{{title}}'", "'PR #36 YAML frontmatter'")
+        .replace("'{{commit-or-diff}}'", 'abc1234')
+        .replace("'{{stated-objective-and-source}}'", 'DIFF-386 frontmatter migration')
+        .replace("'{{actual-model-identity}}'", 'Claude Opus')
+        .replace("'{{normal | adversarial}}'", 'normal')
+        .replace('# Review: [change or pull request]', '# Review: PR #36 YAML frontmatter')
+      await writeFile(reviewFile, filledReview, 'utf8')
 
       // Act
       const importedDoc = ImportedArtifact.parse({ markdown: await readFile(importedFile, 'utf8') })
@@ -339,14 +512,24 @@ describe('scaffold -> parse round-trip parity', () => {
       const rootCauseDoc = RootCauseArtifact.parse({
         rootCauseMd: await readFile(rootCauseFile, 'utf8'),
       })
+      const planDoc = PlanArtifact.parse({
+        slug: '261219-yaml-frontmatter',
+        planMd: await readFile(planFile, 'utf8'),
+      })
+      const reviewDoc = ReviewArtifact.parse({
+        slug: '261219-yaml-frontmatter',
+        reviewMd: await readFile(reviewFile, 'utf8'),
+      })
 
       // Assert
+      expect(importedDoc.frontmatter?.compatibility_notes).toEqual(['normalized header spacing'])
       expect(importedDoc.data.title).toBe('Legacy Plan Title')
       expect(importedDoc.data.importedFrom).toBe('diffpi')
       expect(importedDoc.data.legacySource).toBe('~/.difflab/diffpi/plans/261001.md')
       expect(importedDoc.data.compatibilityNotes).toEqual(['normalized header spacing'])
       expect(importedDoc.data.originalContent).toBe('Verbatim legacy markdown content.')
 
+      expect(blameDoc.frontmatter?.confidence).toBe('medium')
       expect(blameDoc.data.title).toBe('Parser bug in backfill')
       expect(blameDoc.data.confidence).toBe('medium')
       expect(blameDoc.data.blamedCommit).toBe('1234abcd')
@@ -354,6 +537,7 @@ describe('scaffold -> parse round-trip parity', () => {
       expect(blameDoc.hasAttribution()).toBe(true)
       expect(blameDoc.isHighConfidence()).toBe(false)
 
+      expect(rootCauseDoc.frontmatter?.recommended_scope).toBe('minimal-fix')
       expect(rootCauseDoc.data.title).toBe('Duplicate regex parser drift')
       expect(rootCauseDoc.data.recommendedScope).toBe('minimal-fix')
       expect(rootCauseDoc.data.verificationCriteria).toEqual([
@@ -361,6 +545,28 @@ describe('scaffold -> parse round-trip parity', () => {
       ])
       expect(rootCauseDoc.shouldEscalate()).toBe(false)
       expect(rootCauseDoc.hasBlameLink()).toBe(true)
+
+      expect(planDoc.frontmatter).toEqual({
+        title: 'Move artifact metadata into YAML frontmatter',
+        status: 'in progress',
+        branch: 'feature/diff-386',
+        issue: 'DIFF-386',
+      })
+      expect(planDoc.data.status).toBe('in progress')
+      expect(planDoc.data.branchName).toBe('feature/diff-386')
+      expect(planDoc.data.issueRef).toBe('DIFF-386')
+      expect(planDoc.data.tasksTotal).toBe(1)
+      expect(planDoc.data.tasksCompleted).toBe(1)
+
+      expect(reviewDoc.frontmatter).toEqual({
+        title: 'PR #36 YAML frontmatter',
+        revision: 'abc1234',
+        intent: 'DIFF-386 frontmatter migration',
+        reviewer: 'Claude Opus',
+        mode: 'normal',
+      })
+      expect(reviewDoc.data.title).toBe('PR #36 YAML frontmatter')
+      expect(reviewDoc.data.mode).toBe('normal')
     })
   })
 })
@@ -369,3 +575,13 @@ describe('scaffold -> parse round-trip parity', () => {
 afterEach(async () => {
   await directory.cleanup()
 })
+
+// Helpers ---------------------------------------------------------------------
+function collectStringValues(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+  if (Array.isArray(value)) return value.flatMap((entry) => collectStringValues(entry))
+  if (value && typeof value === 'object') {
+    return Object.values(value).flatMap((entry) => collectStringValues(entry))
+  }
+  return []
+}

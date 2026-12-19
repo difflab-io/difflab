@@ -18,7 +18,7 @@ This is an open-ended Agent Skill for migrating historical workflow artifacts fr
 - Never mutate or delete source directories. Treat every external system directory and session log store as strictly read-only.
 - Never write into `~/.difflab` (or `$DIFFLAB_HOME`) without explicit user confirmation of the dry-run mapping plan.
 - Never overwrite existing native Difflab `FLOW.md`, `PLAN.md`, or `REVIEW.md` files. Namespace imported slugs (for example `YYMMDD-<source>-<slug>`).
-- Mark every imported artifact clearly as imported (`Imported from`, `Legacy source`, and `Compatibility notes`) so compatibility gaps stay visible in both files and the Difflab UI.
+- Mark every imported artifact clearly as imported in YAML frontmatter (`imported: true`, `imported_from`, `legacy_source`, and `compatibility_notes`) so compatibility gaps stay visible in both files and the Difflab UI.
 - Never fabricate missing dates, PR URLs, token counts, or statuses; record explicit compatibility notes when fields are missing or normalized.
 - Always work systematically with explicit coverage tables (`month | runs | with branch | with PR | with issue | with session`) so gaps in PR links, issue-tracker links (Linear, Jira, GitHub Issues), and session attribution are surfaced and closed before finishing.
 - Persist the full import inventory (`inventory.md` and `inventory.json`) under `~/.difflab/imports/` (or `$DIFFLAB_HOME/imports/`) so the user can inspect, audit, and backtrack every mapped artifact, workspace, PR, issue, and harness attribution.

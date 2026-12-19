@@ -1,14 +1,17 @@
-# Root cause: {{title}}
+---
+title: '{{title}}'
+status: in progress
+date: '{{YYYY-MM-DD}}'
+issue: '{{issue-key-or-url}}'
+blame_artifact: '{{path-to-BLAME.md-or-none}}'
+originating_commit: '{{commit-sha-or-unknown}}'
+originating_pr: '{{pr-ref-or-none}}'
+originating_ticket: '{{ticket-key-or-none}}'
+originating_flow_or_plan: '{{flow-or-plan-path-or-none}}'
+recommended_scope: '{{minimal-fix | escalate-to-autospec}}'
+---
 
-- **Status:** in progress
-- **Date:** {{YYYY-MM-DD}}
-- **Issue:** {{issue-key-or-url}}
-- **Blame artifact:** {{path-to-BLAME.md-or-none}}
-- **Originating commit:** {{commit-sha-or-unknown}}
-- **Originating PR:** {{pr-ref-or-none}}
-- **Originating ticket:** {{ticket-key-or-none}}
-- **Originating flow / plan:** {{flow-or-plan-path-or-none}}
-- **Recommended scope:** {{minimal-fix | escalate-to-autospec}}
+# Root cause: {{title}}
 
 ## Symptom
 

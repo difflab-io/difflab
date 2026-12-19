@@ -4,6 +4,11 @@ import { basename, join, resolve } from 'node:path'
 import { Database } from 'bun:sqlite'
 import { loadDifflabConfig } from 'difflab-config'
 import { DifflabDb, FlowRunModel, LOCAL_ORGANIZATION_ID } from 'difflab-db'
+import {
+  parseArtifactMarkdownMeta,
+  serializeYamlFrontmatter,
+  splitLeadingFrontmatter,
+} from 'difflab-templates'
 
 // Constants -------------------------------------------------------------------
 const LIVE_DIFFLAB_HOME = resolve(homedir(), '.difflab')
@@ -300,26 +305,23 @@ function wrapImportedPlan(
   },
 ): string {
   const importedAt = new Date().toISOString()
-  const yamlFields = [
-    `imported: true`,
-    `imported_from: ${meta.importedFrom}`,
-    `legacy_source: "${meta.legacySource}"`,
-    `legacy_repo: ${meta.legacyRepo}`,
-    `legacy_slug: ${meta.legacySlug}`,
-    `legacy_date: ${meta.legacyDate}`,
-    `imported_at: ${importedAt}`,
-  ]
-  const note = `> [!NOTE] Imported from legacy \`${meta.legacySource}\`.`
-  const trimmed = content.trimStart()
-  if (trimmed.startsWith('---\n') || trimmed.startsWith('---\r\n')) {
-    const endIdx = trimmed.indexOf('\n---', 3)
-    if (endIdx !== -1) {
-      const existingFm = trimmed.slice(4, endIdx).trimEnd()
-      const body = trimmed.slice(endIdx + 4).replace(/^\r?\n/, '')
-      return `---\n${existingFm}\n${yamlFields.join('\n')}\n---\n\n${note}\n\n${body}`
-    }
+  const split = splitLeadingFrontmatter(content)
+  const parsedMeta = parseArtifactMarkdownMeta(content, meta.legacySlug)
+  const frontmatter: Record<string, unknown> = {
+    ...split.rawFrontmatter,
+    ...(parsedMeta.title ? { title: parsedMeta.title } : {}),
+    ...(parsedMeta.status && !split.rawFrontmatter?.status ? { status: parsedMeta.status } : {}),
+    imported: true,
+    imported_from: meta.importedFrom,
+    legacy_source: meta.legacySource,
+    legacy_repo: meta.legacyRepo,
+    legacy_slug: meta.legacySlug,
+    legacy_date: meta.legacyDate,
+    imported_at: importedAt,
   }
-  return `---\n${yamlFields.join('\n')}\n---\n\n${note}\n\n${content}`
+  const note = `> [!NOTE] Imported from legacy \`${meta.legacySource}\`.`
+  const body = split.hasFrontmatter ? split.body.replace(/^\r?\n/, '') : content
+  return serializeYamlFrontmatter(frontmatter, `${note}\n\n${body}`)
 }
 
 function buildCodevoyantRunCompatNotes(input: {
@@ -431,21 +433,25 @@ async function importCodevoyantRunDir(input: {
   )
   const targetFlowMd = join(targetFlowDir, 'FLOW.md')
 
-  const lines: string[] = [
+  const flowFrontmatter: Record<string, unknown> = {
+    title: `Flow run: ${flowName}`,
+    flow: flowName,
+    status,
+    started: startedIso,
+    ended: endedIso,
+    ...(branch ? { branch } : {}),
+    ...(specSlug ? { spec_slug: specSlug } : {}),
+    ...(issueRef ? { issue: issueRef } : {}),
+    ...(prUrl ? { pr: prUrl } : {}),
+    imported: true,
+    imported_from: 'codevoyant',
+    legacy_source: `~/.codevoyant/${repoName}/${relRunPath}`,
+    compatibility_notes: compatNotes,
+  }
+  const bodyLines: string[] = [
     `# Flow run: ${flowName}`,
     '',
-    `> [!NOTE] Imported from legacy \`~/.codevoyant\`. Legacy metadata was normalized to Difflab \`FLOW.md\` format; see compatibility notes below.`,
-    '',
-    `- **Status:** ${status}`,
-    `- **Started:** ${startedIso}`,
-    `- **Ended:** ${endedIso}`,
-    ...(branch ? [`- **Branch:** ${branch}`] : []),
-    ...(specSlug ? [`- **Spec slug:** ${specSlug}`] : []),
-    ...(issueRef ? [`- **Issue:** ${issueRef}`] : []),
-    ...(prUrl ? [`- **PR:** ${prUrl}`] : []),
-    `- **Imported from:** codevoyant`,
-    `- **Legacy source:** ~/.codevoyant/${repoName}/${relRunPath}`,
-    `- **Compatibility notes:** ${compatNotes.join('; ')}`,
+    `> [!NOTE] Imported from legacy \`~/.codevoyant\`. Legacy metadata was normalized to Difflab \`FLOW.md\` YAML frontmatter; see \`compatibility_notes\`.`,
     '',
     '## Steps',
     '',
@@ -454,7 +460,11 @@ async function importCodevoyantRunDir(input: {
   ]
 
   await mkdir(targetFlowDir, { recursive: true })
-  await writeFile(targetFlowMd, lines.join('\n'), 'utf8')
+  await writeFile(
+    targetFlowMd,
+    serializeYamlFrontmatter(flowFrontmatter, bodyLines.join('\n')),
+    'utf8',
+  )
   const flowTs = new Date(endedIso)
   await utimes(targetFlowMd, flowTs, flowTs).catch(() => undefined)
   await utimes(targetFlowDir, flowTs, flowTs).catch(() => undefined)
@@ -567,21 +577,25 @@ async function importCodevoyantPlanDir(input: {
     'flows',
     `${datePrefix}-cvspec-${cleanSlug.slice(0, 56)}`,
   )
-  const flowLines: string[] = [
+  const preFlowFrontmatter: Record<string, unknown> = {
+    title: `Flow run: ${flowName}`,
+    flow: flowName,
+    status: 'Completed',
+    started: startedIso,
+    ended: endedIso,
+    ...(branch ? { branch } : {}),
+    spec_slug: slugDir,
+    ...(issueRef ? { issue: issueRef } : {}),
+    ...(prUrl ? { pr: prUrl } : {}),
+    imported: true,
+    imported_from: 'codevoyant',
+    legacy_source: `~/.codevoyant/${repoName}/${planContainer}/${slugDir}`,
+    compatibility_notes: compatNotes,
+  }
+  const flowBodyLines: string[] = [
     `# Flow run: ${flowName}`,
     '',
     `> [!NOTE] Imported from pre-flow legacy \`~/.codevoyant/${repoName}/${planContainer}/${slugDir}\` (Mar–Jun 2026).`,
-    '',
-    `- **Status:** Completed`,
-    `- **Started:** ${startedIso}`,
-    `- **Ended:** ${endedIso}`,
-    ...(branch ? [`- **Branch:** ${branch}`] : []),
-    `- **Spec slug:** ${slugDir}`,
-    ...(issueRef ? [`- **Issue:** ${issueRef}`] : []),
-    ...(prUrl ? [`- **PR:** ${prUrl}`] : []),
-    `- **Imported from:** codevoyant`,
-    `- **Legacy source:** ~/.codevoyant/${repoName}/${planContainer}/${slugDir}`,
-    `- **Compatibility notes:** ${compatNotes.join('; ')}`,
     '',
     '## Steps',
     '',
@@ -591,7 +605,11 @@ async function importCodevoyantPlanDir(input: {
   ]
   await mkdir(targetFlowDir, { recursive: true })
   const preFlowMdPath = join(targetFlowDir, 'FLOW.md')
-  await writeFile(preFlowMdPath, flowLines.join('\n'), 'utf8')
+  await writeFile(
+    preFlowMdPath,
+    serializeYamlFrontmatter(preFlowFrontmatter, flowBodyLines.join('\n')),
+    'utf8',
+  )
   const preFlowTs = new Date(endedIso)
   await utimes(preFlowMdPath, preFlowTs, preFlowTs).catch(() => undefined)
   await utimes(targetFlowDir, preFlowTs, preFlowTs).catch(() => undefined)

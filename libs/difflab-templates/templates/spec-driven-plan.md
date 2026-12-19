@@ -1,8 +1,11 @@
-# [Outcome to deliver]
+---
+title: '{{title}}'
+status: draft
+branch: '{{branch}}'
+issue: '{{issue-or-none}}'
+---
 
-- **Status:** draft
-- **Branch:** [branch]
-- **Issue:** [issue or none]
+# [Outcome to deliver]
 
 ## Intent
 

@@ -1,20 +1,39 @@
-import { defineArtifact } from './artifact.js'
-import { extractEnumField, parseCommonArtifactHeader } from './common.js'
+import type { z } from 'zod'
+import { defineArtifact, type ArtifactParseContext } from './artifact.js'
+import {
+  baseArtifactFrontmatterSchema,
+  extractBodyEnumField,
+  parseCommonArtifactHeader,
+} from './common.js'
 import {
   cleanOptionalValue,
   cleanTemplateText,
-  extractMarkdownSection,
-  extractMetadataField,
+  createFrontmatterEnumSchema,
+  extractBodyMarkdownSection,
+  extractBodyMetadataField,
+  frontmatterOptionalSchema,
+  parseLeadingFrontmatter,
 } from './markdown.js'
 
 // Constants -------------------------------------------------------------------
-const REVIEW_MODES = ['normal', 'adversarial'] as const
+const REVIEW_MODES: readonly ReviewMode[] = ['normal', 'adversarial']
 const CHANGE_REQUEST_HEADING_PATTERN = /^###\s+(.+)$/gm
 const STATUS_LINE_PATTERN = /^-\s+\*\*Status:\*\*\s*(.+)$/im
 
+/** Zod schema validating leading YAML frontmatter for `REVIEW.md` artifacts. */
+export const reviewFrontmatterSchema = baseArtifactFrontmatterSchema.pick({ title: true }).extend({
+  revision: frontmatterOptionalSchema,
+  intent: frontmatterOptionalSchema,
+  reviewer: frontmatterOptionalSchema,
+  mode: createFrontmatterEnumSchema<ReviewMode>(REVIEW_MODES),
+})
+
 // Types -----------------------------------------------------------------------
 /** Supported review modes declared by the canonical `code-review.md` template. */
-export type ReviewMode = (typeof REVIEW_MODES)[number]
+export type ReviewMode = 'normal' | 'adversarial'
+
+/** Validated YAML frontmatter shape for `REVIEW.md` artifacts. */
+export type ReviewFrontmatter = z.infer<typeof reviewFrontmatterSchema>
 
 /** Raw contents of a Difflab `REVIEW.md` artifact. */
 export type ReviewArtifactInput = {
@@ -46,20 +65,29 @@ export type ParsedReviewArtifact = {
 
 // API -------------------------------------------------------------------------
 /** Parse a `REVIEW.md` document into structured review metadata, change request counts, and findings counts. */
-export function parseReviewArtifact(input: ReviewArtifactInput): ParsedReviewArtifact {
-  const header = parseCommonArtifactHeader(input.reviewMd, {
+export function parseReviewArtifact(
+  input: ReviewArtifactInput,
+  context?: ArtifactParseContext<typeof reviewFrontmatterSchema>,
+): ParsedReviewArtifact {
+  const { split, frontmatter: fm } =
+    context ?? parseLeadingFrontmatter(input.reviewMd, reviewFrontmatterSchema)
+  const { body } = split
+  const header = parseCommonArtifactHeader(body, {
     slug: input.slug,
     titlePrefix: 'Review',
+    frontmatter: fm,
+    alreadySplit: true,
   })
-  const revision = cleanOptionalValue(extractMetadataField(input.reviewMd, 'Revision'))
-  const intent = cleanOptionalValue(extractMetadataField(input.reviewMd, 'Intent'))
-  const reviewer = cleanOptionalValue(extractMetadataField(input.reviewMd, 'Reviewer'))
-  const mode = extractEnumField(input.reviewMd, 'Mode', REVIEW_MODES)
 
-  const changeRequestsSection = extractMarkdownSection(input.reviewMd, 'Change Requests')
+  const revision = fm?.revision ?? cleanOptionalValue(extractBodyMetadataField(body, 'Revision'))
+  const intent = fm?.intent ?? cleanOptionalValue(extractBodyMetadataField(body, 'Intent'))
+  const reviewer = fm?.reviewer ?? cleanOptionalValue(extractBodyMetadataField(body, 'Reviewer'))
+  const mode = fm?.mode ?? extractBodyEnumField(body, 'Mode', REVIEW_MODES)
+
+  const changeRequestsSection = extractBodyMarkdownSection(body, 'Change Requests')
   const requestCounts = countChangeRequests(changeRequestsSection)
 
-  const findingsSection = extractMarkdownSection(input.reviewMd, 'Findings')
+  const findingsSection = extractBodyMarkdownSection(body, 'Findings')
   const findings = countFindings(findingsSection)
 
   return {
@@ -75,10 +103,12 @@ export function parseReviewArtifact(input: ReviewArtifactInput): ParsedReviewArt
 
 /**
  * First-class `REVIEW.md` artifact contract built with `defineArtifact`.
- * Parses once into a queryable document exposing `data` plus review gate helpers.
+ * Parses once into a queryable document exposing `data`, validated `frontmatter`, and review gate helpers.
  */
 export const ReviewArtifact = defineArtifact({
   name: 'review',
+  frontmatterSchema: reviewFrontmatterSchema,
+  getMarkdown: (input: ReviewArtifactInput) => input.reviewMd,
   parse: parseReviewArtifact,
   methods: {
     /** Return true when one or more blocking findings exist in the review report. */

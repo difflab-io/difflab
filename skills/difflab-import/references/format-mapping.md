@@ -31,14 +31,14 @@ Keep standalone specs and plans that were not executed as a multi-step flow in `
 
 ## Status normalization rules
 
-- `Complete`, `Completed`, `Done`, `Merged`, `Stopped-before-merge`, `Review complete`, `Paused` (all non-merge steps done) -> `Completed` (record raw status in `Compatibility notes` whenever the source string was non-standard or merge was skipped).
+- `Complete`, `Completed`, `Done`, `Merged`, `Stopped-before-merge`, `Review complete`, `Paused` (all non-merge steps done) -> `Completed` (record raw status in `compatibility_notes` whenever the source string was non-standard or merge was skipped).
 - `Failed`, `Error`, `Blocked` -> `Failed`.
 - `Cancelled`, `Canceled`, `Aborted` -> `Cancelled`.
 - `Active`, `In progress`, `Running` -> `Running` (note when no completion marker existed).
 
 ## Compatibility notes checklist
 
-Record concise, factual entries in `Compatibility notes` whenever applicable:
+Record concise, factual entries in YAML frontmatter `compatibility_notes` whenever applicable:
 
 - Original tool and file schema (for example `Converted from Spec Kit tasks.md` or `Converted from custom .flows/ run log`).
 - Renamed or consolidated repositories (for example `Repo mapped (legacy-ui -> design-system)`).
@@ -49,7 +49,7 @@ Record concise, factual entries in `Compatibility notes` whenever applicable:
 
 ## Provenance in the Difflab UI
 
-When `FLOW.md` is scaffolded from `imported-flow` with `- **Imported from:**`, Difflab records imported provenance metadata (`imported`, source label, legacy path, and compatibility notes) and surfaces it automatically via:
+When `FLOW.md` is scaffolded from `imported-flow` with `imported_from` in YAML frontmatter (or legacy `- **Imported from:**` bullets), Difflab records imported provenance metadata (`imported`, source label, legacy path, and compatibility notes) and surfaces it automatically via:
 
 - `IMPORTED` badges on work-item rows in the **Data** tab.
 - `IMPORTED · <source>` header tags and per-run compatibility-note panels in the work-item detail drawer.

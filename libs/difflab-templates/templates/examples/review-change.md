@@ -1,9 +1,12 @@
-# Review: invitation acceptance
+---
+title: invitation acceptance
+revision: illustrative-change-17
+intent: Accept valid invitations without changing membership on rejection.
+reviewer: Authored example, not an executed review.
+mode: normal
+---
 
-- **Revision:** illustrative-change-17
-- **Intent:** Accept valid invitations without changing membership on rejection.
-- **Reviewer:** Authored example, not an executed review.
-- **Mode:** Normal, single model.
+# Review: invitation acceptance
 
 ## Intent Delivery
 

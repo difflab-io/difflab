@@ -38,7 +38,7 @@ Isolate the root cause of a reported bug via `difflab-rootcause`, plan and imple
 - Requires: local
 - Receives: `{{steps.rootcause.rootcause_path}}`
 - Produces: `plan_path`
-- Instructions: Read `ROOTCAUSE.md`. If `Recommended scope` is `escalate-to-autospec`, stop blocked and recommend `autospec` instead of widening scope. Otherwise invoke `difflab-plan` (`plan new`) to draft the smallest scoped implementation plan for the root-cause fix and focused regression test without unrelated refactoring; return the verified absolute `PLAN.md` path.
+- Instructions: Read `ROOTCAUSE.md`. If `recommended_scope` in YAML frontmatter (or legacy `Recommended scope` bullet) is `escalate-to-autospec`, stop blocked and recommend `autospec` instead of widening scope. Otherwise invoke `difflab-plan` (`plan new`) to draft the smallest scoped implementation plan for the root-cause fix and focused regression test without unrelated refactoring; return the verified absolute `PLAN.md` path.
 
 ### 3. implement-fix
 
