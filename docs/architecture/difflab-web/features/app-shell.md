@@ -2,7 +2,7 @@
 
 ## Overview
 
-`AppShell` provides the persistent application frame for every authenticated and local Difflab web route. It pairs a collapsed-only icon navigation rail (`Plans`, `Reviews`, `Flows`, `Metrics`, `Sandboxes`, `Profile`) with a compact top breadcrumb bar (`owner > workspace > repo`), scope switchers, optional topbar slots, and theme controls.
+`AppShell` provides the persistent application frame for every authenticated and local Difflab web route. It pairs a collapsed-only icon navigation rail (`Plans`, `Reviews`, `Flows`, `Metrics`, `Webhooks`, `Sandboxes`, `Profile`) with a compact top breadcrumb bar (`owner > workspace > repo`), scope switchers, optional topbar slots, and theme controls.
 
 ## Design
 
@@ -35,7 +35,7 @@ Exported from `src/lib/components/app-shell/index.ts`:
 
 ```ts
 export type ShellSection =
-  'home' | 'plans' | 'flows' | 'reviews' | 'sandboxes' | 'metrics' | 'profile'
+  'home' | 'plans' | 'flows' | 'reviews' | 'webhooks' | 'sandboxes' | 'metrics' | 'profile'
 
 export type ShellAccountOption = {
   readonly slug: string

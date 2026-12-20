@@ -31,6 +31,7 @@
     GitPullRequest,
     Laptop,
     User,
+    Webhook,
     Workflow,
   } from 'lucide-svelte'
   import { DifflabLogo } from '../icons/index.js'
@@ -167,7 +168,9 @@
     const nextKey = details.value[0]
     if (!nextKey) return
     const targetSuffix =
-      activeSection === 'sandboxes' || activeSection === 'profile' ? '' : activeSuffix
+      activeSection === 'webhooks' || activeSection === 'sandboxes' || activeSection === 'profile'
+        ? ''
+        : activeSuffix
     const qs = preservedQueryParams(false)
     if (nextKey === ALL_WORKSPACES_VALUE) {
       if (!workspaceKey) return
@@ -202,6 +205,8 @@
     <ClipboardCheck class="size-4 shrink-0" aria-hidden="true" />
   {:else if section === 'flows'}
     <Workflow class="size-4 shrink-0" aria-hidden="true" />
+  {:else if section === 'webhooks'}
+    <Webhook class="size-4 shrink-0" aria-hidden="true" />
   {:else if section === 'sandboxes'}
     <Laptop class="size-4 shrink-0" aria-hidden="true" />
   {:else if section === 'metrics'}
@@ -251,6 +256,20 @@
       <SidebarFooter>
         <SidebarMenu>
           {#if hasRealOwner}
+            <SidebarMenuLink
+              href={`${ownerPath}/webhooks`}
+              isActive={effectiveActiveSection === 'webhooks'}
+              tooltip="Webhooks"
+              aria-label="Webhooks"
+              onclick={() => {
+                if (activeSection !== 'webhooks') pendingSection = 'webhooks'
+              }}
+            >
+              {#snippet icon()}
+                {@render sectionIcon('webhooks')}
+              {/snippet}
+              Webhooks
+            </SidebarMenuLink>
             <SidebarMenuLink
               href={`${ownerPath}/sandboxes`}
               isActive={effectiveActiveSection === 'sandboxes'}

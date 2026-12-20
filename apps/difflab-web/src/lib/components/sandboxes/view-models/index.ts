@@ -12,8 +12,3 @@ export {
   type SandboxPolicyFormState,
   type SandboxPolicyUpdatePayload,
 } from './policy.js'
-export {
-  webhookIntegrationViewModel,
-  type WebhookDeliveryViewModel,
-  type WebhookIntegrationViewModel,
-} from './webhook.js'

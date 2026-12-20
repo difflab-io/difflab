@@ -343,10 +343,9 @@ describe('given Mode 2: local-only server Sandboxes UI (Playwright)', () => {
     }, 10_000)
   }, 60_000)
 
-  it('when switching to Sandbox Config tab, then saving mise.toml + policy persists across reload and webhook test ping records verified_ping', async () => {
+  it('when saving Sandbox Config and testing Webhooks, then policy and verified_ping persist across reload', async () => {
     await page.goto(`${server.serverUrl}/sid/sandboxes?tab=config`, { waitUntil: 'networkidle' })
     await expect(page.getByTestId('workstation-config-card').isVisible()).resolves.toBe(true)
-    await expect(page.getByTestId('webhook-listeners-card').isVisible()).resolves.toBe(true)
 
     // Edit mise.toml, default remote harness, and interruption policy
     await page.getByTestId('sandbox-mise-toml').fill('node = "22"\nbun = "1.4.2"')
@@ -356,8 +355,22 @@ describe('given Mode 2: local-only server Sandboxes UI (Playwright)', () => {
     await page.waitForSelector('text=Saved organization sandbox configuration.', {
       timeout: 10_000,
     })
+    await page.screenshot({
+      path: join(screenshotsDir, 'sandboxes-config.png'),
+      fullPage: true,
+    })
 
-    // Add a GitHub webhook listener and click Test ping
+    // Reload and verify sandbox config persistence
+    await page.reload({ waitUntil: 'networkidle' })
+    expect(await page.getByTestId('sandbox-mise-toml').inputValue()).toContain('bun = "1.4.2"')
+    expect(await page.getByTestId('remote-harness-select').inputValue()).toBe('claude')
+    expect(await page.getByTestId('local-interruption-policy-select').inputValue()).toBe(
+      'failover-remote',
+    )
+
+    // Navigate to top-level Webhooks feature, add a GitHub listener, and trigger Test ping
+    await page.goto(`${server.serverUrl}/sid/webhooks`, { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('webhook-listeners-card').isVisible()).resolves.toBe(true)
     await page.getByRole('button', { name: 'Add listener' }).click()
     await page.waitForSelector('text=Save this signing secret now', { timeout: 10_000 })
     await page.getByRole('button', { name: 'Test ping' }).first().click()
@@ -365,17 +378,12 @@ describe('given Mode 2: local-only server Sandboxes UI (Playwright)', () => {
     await page.waitForSelector('text=verified_ping', { timeout: 10_000 })
 
     await page.screenshot({
-      path: join(screenshotsDir, 'sandboxes-config-webhooks.png'),
+      path: join(screenshotsDir, 'webhooks-listeners.png'),
       fullPage: true,
     })
 
-    // Reload and verify persistence
+    // Reload Webhooks and verify persistence
     await page.reload({ waitUntil: 'networkidle' })
-    expect(await page.getByTestId('sandbox-mise-toml').inputValue()).toContain('bun = "1.4.2"')
-    expect(await page.getByTestId('remote-harness-select').inputValue()).toBe('claude')
-    expect(await page.getByTestId('local-interruption-policy-select').inputValue()).toBe(
-      'failover-remote',
-    )
     expect(await page.getByTestId('webhook-listeners-card').innerText()).toContain('Verified')
   }, 45_000)
 })
@@ -580,7 +588,16 @@ describeSelfHosted('given Mode 1: Docker self-hosted Sandboxes UI (Playwright)',
       { waitUntil: 'networkidle' },
     )
     await page.screenshot({
-      path: join(screenshotsDir, 'sandboxes-config-webhooks.png'),
+      path: join(screenshotsDir, 'sandboxes-config.png'),
+      fullPage: true,
+    })
+
+    await page.goto(`${SELF_HOSTED.url}/${encodeURIComponent(SELF_HOSTED.org)}/webhooks`, {
+      waitUntil: 'networkidle',
+    })
+    await expect(page.getByTestId('webhook-listeners-card').isVisible()).resolves.toBe(true)
+    await page.screenshot({
+      path: join(screenshotsDir, 'webhooks-listeners.png'),
       fullPage: true,
     })
   }, 60_000)
@@ -827,13 +844,22 @@ describeHosted('given Mode 3: hosted difflab-io Sandboxes UI (Playwright)', () =
     420_000,
   )
 
-  it('renders Sandbox Config tab on hosted difflab-io with zero 5xx responses and zero page errors', async () => {
+  it('renders Sandbox Config and Webhooks on hosted difflab-io with zero 5xx responses and zero page errors', async () => {
     await page.goto(`${HOSTED.url}/${encodeURIComponent(HOSTED.org)}/sandboxes?tab=config`, {
       waitUntil: 'networkidle',
     })
     await expect(page.getByTestId('workstation-config-card').isVisible()).resolves.toBe(true)
     await page.screenshot({
-      path: join(screenshotsDir, 'sandboxes-config-webhooks.png'),
+      path: join(screenshotsDir, 'sandboxes-config.png'),
+      fullPage: true,
+    })
+
+    await page.goto(`${HOSTED.url}/${encodeURIComponent(HOSTED.org)}/webhooks`, {
+      waitUntil: 'networkidle',
+    })
+    await expect(page.getByTestId('webhook-listeners-card').isVisible()).resolves.toBe(true)
+    await page.screenshot({
+      path: join(screenshotsDir, 'webhooks-listeners.png'),
       fullPage: true,
     })
 

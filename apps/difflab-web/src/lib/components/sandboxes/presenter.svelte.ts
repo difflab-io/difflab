@@ -1,14 +1,11 @@
 import type { ApiSandboxesOverview, ApiSandboxPolicy } from '$lib/server/api/dtos/sandboxes.js'
-import type { ApiWebhookIntegrationBundle } from '$lib/server/api/dtos/webhooks.js'
 import {
   activeMachineViewModel,
   sandboxPolicyViewModel,
   unassignedJobViewModel,
-  webhookIntegrationViewModel,
   type ActiveMachineViewModel,
   type SandboxPolicyFormState,
   type UnassignedJobViewModel,
-  type WebhookIntegrationViewModel,
 } from './view-models/index.js'
 
 // Types -----------------------------------------------------------------------
@@ -16,21 +13,13 @@ import {
 export type SandboxesPresenterInitialState = {
   readonly owner: string
   readonly overview: ApiSandboxesOverview | null
-  readonly webhookIntegrations: ApiWebhookIntegrationBundle[]
-}
-
-/** One-time signing secret banner returned after creating a webhook listener. */
-export type CreatedWebhookSecret = {
-  readonly url: string
-  readonly secret: string
 }
 
 // API -------------------------------------------------------------------------
-/** Feature-level reactive presenter owning Sandboxes overview, policy, runner, and webhook actions. */
+/** Feature-level reactive presenter owning Sandboxes overview, policy, and runner actions. */
 export class SandboxesPresenter {
   owner = $state('')
   overview = $state<ApiSandboxesOverview | null>(null)
-  webhookIntegrations = $state<ApiWebhookIntegrationBundle[]>([])
 
   refreshing = $state(false)
   refreshError = $state<string | null>(null)
@@ -41,11 +30,6 @@ export class SandboxesPresenter {
   policyMessage = $state<string | null>(null)
   policyError = $state<string | null>(null)
 
-  creatingWebhook = $state(false)
-  testingWebhookId = $state<string | null>(null)
-  createdWebhookSecret = $state<CreatedWebhookSecret | null>(null)
-  webhookError = $state<string | null>(null)
-
   constructor(initial: SandboxesPresenterInitialState) {
     this.hydrate(initial)
   }
@@ -54,7 +38,6 @@ export class SandboxesPresenter {
   hydrate(next: SandboxesPresenterInitialState): void {
     this.owner = next.owner
     this.overview = next.overview
-    this.webhookIntegrations = next.webhookIntegrations
   }
 
   /** Projected developer workstation rows for `ConnectedWorkstationsCard`. */
@@ -77,28 +60,16 @@ export class SandboxesPresenter {
     sandboxPolicyViewModel.from(this.overview?.policy ?? null),
   )
 
-  /** Projected webhook listener rows for `WebhookListenersCard`. */
-  readonly webhooks: WebhookIntegrationViewModel[] = $derived(
-    this.webhookIntegrations.map(webhookIntegrationViewModel.from),
-  )
-
-  /** Reload overview and webhook integrations from the backend API. */
+  /** Reload sandboxes overview from the backend API. */
   async refresh(): Promise<void> {
     this.refreshing = true
     this.refreshError = null
     try {
-      const [ovRes, whRes] = await Promise.all([
-        fetch(`/api/sandboxes/overview?orgSlug=${encodeURIComponent(this.owner)}`),
-        fetch(`/api/webhooks/integrations?orgSlug=${encodeURIComponent(this.owner)}`),
-      ])
+      const ovRes = await fetch(`/api/sandboxes/overview?orgSlug=${encodeURIComponent(this.owner)}`)
       if (ovRes.ok) {
         this.overview = (await ovRes.json()) as ApiSandboxesOverview
       } else {
         throw new Error(`Overview refresh failed (HTTP ${ovRes.status})`)
-      }
-      if (whRes.ok) {
-        const whJson = (await whRes.json()) as { integrations: ApiWebhookIntegrationBundle[] }
-        this.webhookIntegrations = whJson.integrations
       }
     } catch (error) {
       this.refreshError = error instanceof Error ? error.message : String(error)
@@ -174,52 +145,6 @@ export class SandboxesPresenter {
       this.policyError = error instanceof Error ? error.message : String(error)
     } finally {
       this.savingPolicy = false
-    }
-  }
-
-  /** Create a new GitHub or Linear webhook integration and surface its one-time signing secret. */
-  async createWebhook(provider: 'github' | 'linear'): Promise<void> {
-    this.creatingWebhook = true
-    this.webhookError = null
-    this.createdWebhookSecret = null
-    try {
-      const res = await fetch('/api/webhooks/integrations', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ orgSlug: this.owner, provider }),
-      })
-      if (!res.ok) {
-        throw new Error(await readApiErrorMessage(res, `Create failed (HTTP ${res.status})`))
-      }
-      const data = (await res.json()) as { webhookUrl: string; signingSecret: string }
-      this.createdWebhookSecret = { url: data.webhookUrl, secret: data.signingSecret }
-      await this.refresh()
-    } catch (error) {
-      this.webhookError = error instanceof Error ? error.message : String(error)
-    } finally {
-      this.creatingWebhook = false
-    }
-  }
-
-  /** Trigger a signed test ping delivery against a configured webhook integration. */
-  async sendWebhookTestPing(integrationId: string): Promise<void> {
-    this.testingWebhookId = integrationId
-    this.webhookError = null
-    try {
-      const res = await fetch(
-        `/api/webhooks/integrations/${encodeURIComponent(integrationId)}/test`,
-        {
-          method: 'POST',
-        },
-      )
-      if (!res.ok) {
-        throw new Error(await readApiErrorMessage(res, `Test ping failed (HTTP ${res.status})`))
-      }
-      await this.refresh()
-    } catch (error) {
-      this.webhookError = error instanceof Error ? error.message : String(error)
-    } finally {
-      this.testingWebhookId = null
     }
   }
 }

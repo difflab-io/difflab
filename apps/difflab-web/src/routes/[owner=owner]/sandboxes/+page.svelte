@@ -6,7 +6,6 @@
     ConnectedWorkstationsCard,
     SandboxesPresenter,
     SandboxesTopbarControls,
-    WebhookListenersCard,
     WorkstationConfigCard,
     sandboxesStyles,
   } from '$lib/components/index.js'
@@ -20,14 +19,12 @@
   const presenter = new SandboxesPresenter({
     owner: '',
     overview: null,
-    webhookIntegrations: [],
   })
 
   $effect(() => {
     presenter.hydrate({
       owner: data.owner,
       overview: data.overview,
-      webhookIntegrations: data.webhookIntegrations,
     })
   })
 </script>
@@ -59,7 +56,7 @@
               Online developer machines, remote sandboxes, and running flows for
               <span class="font-mono">{data.owner}</span>.
             {:else}
-              Organization sandbox tools, runner policies, and webhook listeners for
+              Organization sandbox tools and runner policies for
               <span class="font-mono">{data.owner}</span>.
             {/if}
           </p>
@@ -109,15 +106,6 @@
         saveMessage={presenter.policyMessage}
         saveError={presenter.policyError}
         onSave={(form) => presenter.savePolicy(form)}
-      />
-      <WebhookListenersCard
-        integrations={presenter.webhooks}
-        creating={presenter.creatingWebhook}
-        testingId={presenter.testingWebhookId}
-        createdSecret={presenter.createdWebhookSecret}
-        errorMsg={presenter.webhookError}
-        onCreate={(provider) => presenter.createWebhook(provider)}
-        onTestPing={(integrationId) => presenter.sendWebhookTestPing(integrationId)}
       />
     {/if}
   </div>
