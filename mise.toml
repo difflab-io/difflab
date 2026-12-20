@@ -116,7 +116,7 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
       -H "x-difflab-user: ${DIFFLAB_USER_ID}" \
       -H "x-difflab-org: ${DIFFLAB_ORG}" \
       -d "{\"sandboxId\":\"compose-remote-runner\",\"orgSlug\":\"${resolved_org_slug}\"}")"
-    export DIFFLAB_RUNNER_TOKEN="$(printf '%s' "$token_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.token)')"
+    remote_runner_token="$(printf '%s' "$token_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.token)')"
     if [[ -z "${GITHUB_TOKEN:-}" ]] && command -v gh >/dev/null 2>&1; then
       gh_token="$(gh auth token 2>/dev/null || true)"
       if [[ -n "$gh_token" ]]; then
@@ -126,10 +126,18 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
     if [[ -n "${GITHUB_TOKEN:-}" ]]; then
       export GIT_CONFIG_COUNT="1"
     fi
-    docker compose -f "$compose_file" --profile remote-runner up -d remote-runner
+    if [[ -z "${OPENROUTER_API_KEY:-}" ]]; then
+      echo "Warning: OPENROUTER_API_KEY is not set in your shell; remote-runner pi flows will fail without a provider key." >&2
+    fi
+    remote_build_args=()
+    if [[ "${usage_build:-false}" == "true" ]] || ! docker image inspect difflab-remote-runner:local >/dev/null 2>&1; then
+      remote_build_args+=(--build)
+    fi
+    DIFFLAB_RUNNER_TOKEN="$remote_runner_token" docker compose -f "$compose_file" --profile remote-runner up -d "${remote_build_args[@]}" remote-runner
   fi
 
   if [[ "${usage_no_runner:-false}" != "true" ]]; then
+    unset DIFFLAB_RUNNER_TOKEN
     bun apps/difflab-cli/src/index.ts sandbox up -d \
       --env local \
       --url "$url" \
@@ -140,8 +148,26 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
       --name "Compose Dev Runner ($mux)"
   fi
 
-  if [[ "${usage_no_seed:-false}" != "true" ]] && { [[ ! -f "$DIFFLAB_HOME/config.yaml" ]] || ! grep -qE '^[[:space:]]*E2E:' "$DIFFLAB_HOME/config.yaml"; }; then
-    bun apps/difflab-web/scripts/seed-dev-store.ts --docker --port "$port" --session "$session" --mux "$mux" --org "$resolved_org_slug"
+  if [[ "${usage_no_seed:-false}" != "true" ]]; then
+    has_local_e2e=false
+    if [[ -f "$DIFFLAB_HOME/config.yaml" ]] && grep -qE '^[[:space:]]*E2E:' "$DIFFLAB_HOME/config.yaml"; then
+      has_local_e2e=true
+    fi
+    has_server_e2e=false
+    if workspaces_json="$(curl -fsS \
+      -H "authorization: Bearer ${DIFFLAB_API_TOKEN}" \
+      -H "x-difflab-user: ${DIFFLAB_USER_ID}" \
+      -H "x-difflab-org: ${DIFFLAB_ORG}" \
+      "${url}/api/workspaces" 2>/dev/null)" && printf '%s' "$workspaces_json" | bun -e '
+      const data = JSON.parse(await Bun.stdin.text());
+      const ws = (data.workspaces ?? []).find((w) => w.key === "E2E");
+      process.exit(ws && Array.isArray(ws.gitRemotes) && ws.gitRemotes.length > 0 ? 0 : 1);
+    '; then
+      has_server_e2e=true
+    fi
+    if [[ "$has_local_e2e" != "true" || "$has_server_e2e" != "true" ]]; then
+      bun apps/difflab-web/scripts/seed-dev-store.ts --docker --port "$port" --session "$session" --mux "$mux" --org "$resolved_org_slug"
+    fi
   fi
 
   echo ""
@@ -313,18 +339,6 @@ if [[ "${usage_remote:-false}" == "true" ]]; then
   dispatch_target="remote"
 fi
 
-# Ensure E2E workspace & difflab-e2e repo mapping exist so dev:dispatch never falls back into the difflab repo
-if [[ "$workspace" == "E2E" ]] && { [[ ! -f "$DIFFLAB_HOME/config.yaml" ]] || ! grep -qE '^[[:space:]]*E2E:' "$DIFFLAB_HOME/config.yaml"; }; then
-  seed_args=(--workspace E2E)
-  if [[ "$is_docker" == "true" ]]; then
-    seed_args+=(--docker --org "${usage_org:-difflab-dev}")
-    if [[ -n "${usage_port:-}" ]]; then seed_args+=(--port "$usage_port"); fi
-  else
-    seed_args+=(--port "${usage_port:-18787}")
-  fi
-  bun apps/difflab-web/scripts/seed-dev-store.ts "${seed_args[@]}"
-fi
-
 curl_auth=()
 cli_org_args=()
 if [[ "$is_docker" == "true" ]]; then
@@ -346,6 +360,32 @@ else
   ui_url="$url"
   owner_slug="local"
   export DIFFLAB_MODE="local"
+fi
+
+# Ensure E2E workspace & difflab-e2e repo mapping exist in BOTH config.yaml and the target server DB
+if [[ "$workspace" == "E2E" ]]; then
+  has_local_e2e=false
+  if [[ -f "$DIFFLAB_HOME/config.yaml" ]] && grep -qE '^[[:space:]]*E2E:' "$DIFFLAB_HOME/config.yaml"; then
+    has_local_e2e=true
+  fi
+  has_server_e2e=false
+  if workspaces_json="$(curl -fsS "${curl_auth[@]}" "${url}/api/workspaces" 2>/dev/null)" && printf '%s' "$workspaces_json" | bun -e '
+    const data = JSON.parse(await Bun.stdin.text());
+    const ws = (data.workspaces ?? []).find((w) => w.key === "E2E");
+    process.exit(ws && Array.isArray(ws.gitRemotes) && ws.gitRemotes.length > 0 ? 0 : 1);
+  '; then
+    has_server_e2e=true
+  fi
+  if [[ "$has_local_e2e" != "true" || "$has_server_e2e" != "true" ]]; then
+    seed_args=(--workspace E2E)
+    if [[ "$is_docker" == "true" ]]; then
+      seed_args+=(--docker --org "${usage_org:-difflab-dev}")
+      if [[ -n "${usage_port:-}" ]]; then seed_args+=(--port "$usage_port"); fi
+    else
+      seed_args+=(--port "${usage_port:-18787}")
+    fi
+    bun apps/difflab-web/scripts/seed-dev-store.ts "${seed_args[@]}"
+  fi
 fi
 
 wait_for_job() {
@@ -374,13 +414,13 @@ wait_for_job() {
   return 1
 }
 
-# Single-flow mode when --flow, --command, --smoke, or Docker --remote (headless Alpine runner) is requested
-if [[ -n "${usage_flow:-}" || -n "${usage_command:-}" || "${usage_smoke:-false}" == "true" || ( "$is_docker" == "true" && "$dispatch_target" == "remote" && -z "${usage_prompt:-}" ) ]]; then
+# Single-flow mode when --flow, --command, or --smoke is explicitly requested
+if [[ -n "${usage_flow:-}" || -n "${usage_command:-}" || "${usage_smoke:-false}" == "true" ]]; then
   flow="${usage_flow:-autoreview}"
   extra_args=()
   if [[ -n "${usage_command:-}" ]]; then
     extra_args+=(--command "$usage_command")
-  elif [[ "${usage_smoke:-false}" == "true" || ( "$is_docker" == "true" && "$dispatch_target" == "remote" && -z "${usage_prompt:-}" ) ]]; then
+  elif [[ "${usage_smoke:-false}" == "true" ]]; then
     default_cmd="echo Running ${flow} on \"\$(hostname)\" in \"\$PWD\" on \"\$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo detached)\" && ls -ld .difflab && sleep 2 && echo DIFFLAB_DEV_OK"
     extra_args+=(--command "$default_cmd")
   else
@@ -431,7 +471,7 @@ fi
 webhook_file="$DIFFLAB_HOME/dev-webhook-${mode_tag}.json"
 autoreview_job_id=""
 
-if [[ -f "$webhook_file" ]]; then
+if [[ -f "$webhook_file" && "$dispatch_target" != "remote" ]]; then
   echo ""
   echo "Stage 2/2: Delivering signed GitHub pull_request.opened webhook for branch ${autospec_branch}..."
   pr_number="$(( ( $(date +%s) % 9000 ) + 100 ))"
@@ -500,14 +540,14 @@ if [[ -f "$webhook_file" ]]; then
   fi
 else
   echo ""
-  echo "Stage 2/2: Dispatching autoreview against branch ${autospec_branch} (tip: reset + re-run store:seed to trigger via signed PR webhook)..."
+  echo "Stage 2/2: Dispatching autoreview (${dispatch_target}) against branch ${autospec_branch}..."
   review_stamp="$(date -u +%y%m%d-%H%M%S)"
   autoreview_prompt="Review the purely functional Tic-Tac-Toe implementation created on git branch ${autospec_branch} (inspect git log and git diff main...${autospec_branch}, check purity/immutability, edge cases, and test coverage, and run bun test on that commit/branch if helpful). Write a thorough review under .difflab/reviews/${review_stamp}-autoreview/REVIEW.md with '# Review: Purely functional Tic-Tac-Toe' and '- **Status:** completed', and record the flow summary under .difflab/flows/${review_stamp}-autoreview/FLOW.md with '# Flow run: autoreview', '- **Status:** completed', and '- **Job ID:** ' followed by the value of DIFFLAB_JOB_ID from the environment."
   parent_args=()
   if [[ -n "$autospec_flow_run_id" ]]; then
     parent_args+=(--parent-flow-run-id "$autospec_flow_run_id")
   fi
-  autoreview_out="$(bun apps/difflab-cli/src/index.ts flow go autoreview --dispatch --workspace "$workspace" --url "$url" "${cli_org_args[@]}" "${parent_args[@]}" -p "$autoreview_prompt")"
+  autoreview_out="$(bun apps/difflab-cli/src/index.ts flow go autoreview --dispatch --target "$dispatch_target" --branch "$autospec_branch" --workspace "$workspace" --url "$url" "${cli_org_args[@]}" "${parent_args[@]}" -p "$autoreview_prompt")"
   echo "$autoreview_out"
   autoreview_job_id="$(printf '%s\n' "$autoreview_out" | sed -n 's/.*job=\([a-zA-Z0-9-]*\).*/\1/p' | head -n 1)"
 fi

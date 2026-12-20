@@ -23,8 +23,10 @@ import WebSocket from 'ws'
 import { SandboxDaemonError } from './errors.js'
 import {
   buildFlowPrompt,
+  getHarnessAdapter,
   resolveHarnessEntryConfig,
   resolveHarnessKind,
+  type ResolvedHarnessKind,
 } from './harness/adapter.js'
 import {
   HarnessOrchestrator,
@@ -701,11 +703,8 @@ export class SandboxRunnerDaemon {
     const flowSlug = buildFlowArtifactSlug(job.flowName, shortId)
     const flowArtifactDir = repoStoreDir ? join(repoStoreDir, 'flows', flowSlug) : undefined
     const resultFlowPath = flowArtifactDir ? join('flows', flowSlug, 'FLOW.md') : null
-    const harnessKind = resolveHarnessKind(
-      (job.harnessKind as CodingHarnessKind | null) ??
-        this.options.harness ??
-        this.userConfig.runner.agent,
-      this.userConfig.harnesses,
+    const harnessKind = this.resolveEffectiveHarnessForJob(
+      (job.harnessKind as CodingHarnessKind | null) ?? null,
     )
     const harnessEntry = resolveHarnessEntryConfig(harnessKind, this.userConfig.harnesses)
     const effectivePostRun: HarnessPostRunMode =
@@ -1579,11 +1578,49 @@ export class SandboxRunnerDaemon {
     }
   }
 
-  private resolveConfiguredHarness(): string {
+  private resolveConfiguredHarness(): ResolvedHarnessKind {
     return resolveHarnessKind(
       this.options.harness ?? this.userConfig.runner.agent,
       this.userConfig.harnesses,
     )
+  }
+
+  private isHarnessInstalled(kind: ResolvedHarnessKind): boolean {
+    const entry = resolveHarnessEntryConfig(kind, this.userConfig.harnesses)
+    const bin = getHarnessAdapter(kind).resolveBinary(entry)
+    try {
+      execFileSync('which', [bin], { stdio: 'ignore' })
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private resolveEffectiveHarnessForJob(requested: CodingHarnessKind | null): ResolvedHarnessKind {
+    const preferred = resolveHarnessKind(
+      requested ?? this.options.harness ?? this.userConfig.runner.agent,
+      this.userConfig.harnesses,
+    )
+    if (this.isHarnessInstalled(preferred)) {
+      return preferred
+    }
+    const configured = this.resolveConfiguredHarness()
+    if (configured !== preferred && this.isHarnessInstalled(configured)) {
+      logger.info(
+        'Requested harness {requested} is unavailable on this runner; falling back to {fallback}',
+        { requested: preferred, fallback: configured, environment: this.environment },
+      )
+      return configured
+    }
+    const probed = resolveHarnessKind('auto', this.userConfig.harnesses)
+    if (probed !== preferred && this.isHarnessInstalled(probed)) {
+      logger.info(
+        'Requested harness {requested} is unavailable on this runner; falling back to {fallback}',
+        { requested: preferred, fallback: probed, environment: this.environment },
+      )
+      return probed
+    }
+    return preferred
   }
 
   private sendWsFrame(payload: Record<string, unknown>): void {

@@ -353,10 +353,13 @@ export class SandboxService {
     const userConfig = await readUserConfig(paths.root, { env: this.env }).catch(() =>
       defaultUserConfig(),
     )
+    const workspaceArg = this.env.DIFFLAB_WORKSPACE_KEY?.trim()
+      ? ` --workspace ${shellQuote(this.env.DIFFLAB_WORKSPACE_KEY.trim())}`
+      : ''
     const defaultSyncCommand =
       process.argv[1]?.endsWith('.ts') || process.argv[1]?.endsWith('.js')
-        ? `${shellQuote(process.execPath)} ${shellQuote(process.argv[1])} sync`
-        : 'difflab sync'
+        ? `${shellQuote(process.execPath)} ${shellQuote(process.argv[1])} sync${workspaceArg}`
+        : `difflab sync${workspaceArg}`
     return await HarnessOrchestrator.create().run({
       ...options,
       syncCommand: options.syncCommand ?? defaultSyncCommand,

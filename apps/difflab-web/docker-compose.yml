@@ -108,8 +108,11 @@ services:
       DIFFLAB_STORAGE_FORCE_PATH_STYLE: 'true'
 
   remote-runner:
-    image: difflab-web:local
-    pull_policy: never
+    image: difflab-remote-runner:local
+    build:
+      context: ../..
+      dockerfile: apps/difflab-web/Dockerfile
+      target: remote-runner
     profiles: ['remote-runner']
     network_mode: service:rustfs
     depends_on:
@@ -120,6 +123,7 @@ services:
       DIFFLAB_API_URL: http://127.0.0.1:${DIFFLAB_WEB_PORT:-4878}
       DIFFLAB_RUNNER_TOKEN: '${DIFFLAB_RUNNER_TOKEN:-}'
       DIFFLAB_ORG: '${DIFFLAB_ORG:-}'
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       GITHUB_TOKEN: '${GITHUB_TOKEN:-}'
       GIT_CONFIG_COUNT: '${GIT_CONFIG_COUNT:-0}'
       GIT_CONFIG_KEY_0: 'url.https://x-access-token:${GITHUB_TOKEN:-}@github.com/.insteadOf'
