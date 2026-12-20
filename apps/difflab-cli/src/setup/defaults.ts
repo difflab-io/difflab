@@ -1,17 +1,5 @@
 import type { CodingHarnessKind } from 'difflab-config'
 import type { MuxBackend } from 'difflab-db'
-import autoaddressFlow from '../../flows/autoaddress.md' with { type: 'text' }
-import autoreviewFlow from '../../flows/autoreview.md' with { type: 'text' }
-
-// Constants -------------------------------------------------------------------
-/** Bundled default flow definitions installed into `$DIFFLAB_HOME/flows/`. */
-export const BUNDLED_DEFAULT_FLOWS: Record<'autoreview' | 'autoaddress', string> = {
-  autoreview: autoreviewFlow,
-  autoaddress: autoaddressFlow,
-}
-
-/** Ordered list of bundled default flow names. */
-export const DEFAULT_FLOW_NAMES = ['autoreview', 'autoaddress'] as const
 
 // Types -----------------------------------------------------------------------
 /** User preferences used to render tailored global `HOOK.md` files. */

@@ -3,8 +3,8 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appendProgressLog } from '../logs/store.js'
+import { BUNDLED_DEFAULT_FLOWS, DEFAULT_FLOW_NAMES } from 'difflab-templates/flows'
 import { embeddedSource } from 'difflab-templates/source'
-import { BUNDLED_DEFAULT_FLOWS } from '../setup/defaults.js'
 
 // Types -----------------------------------------------------------------------
 type Step = {
@@ -23,6 +23,7 @@ describe('given bundled autospec, autoreview, and autoaddress flow definitions',
   test('when validating autospec, then review and address steps are decoupled into separate dispatch handoffs', async () => {
     // Arrange
     const definition = await readExample('autospec')
+    expect(BUNDLED_DEFAULT_FLOWS.autospec.trim()).toBe(definition.trim())
     const local = selectSteps(definition, new Set(['--local']))
     const remote = selectSteps(definition, new Set(['--remote-review']))
 
@@ -150,6 +151,15 @@ describe('given bundled autospec, autoreview, and autoaddress flow definitions',
     // Arrange
     const autoblame = await readExample('autoblame')
     const autofix = await readExample('autofix')
+    expect(DEFAULT_FLOW_NAMES).toEqual([
+      'autospec',
+      'autoreview',
+      'autoaddress',
+      'autoblame',
+      'autofix',
+    ])
+    expect(BUNDLED_DEFAULT_FLOWS.autoblame.trim()).toBe(autoblame.trim())
+    expect(BUNDLED_DEFAULT_FLOWS.autofix.trim()).toBe(autofix.trim())
 
     // Act
     const blameLocal = selectSteps(autoblame, new Set(['--local']))

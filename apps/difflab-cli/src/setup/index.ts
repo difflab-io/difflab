@@ -10,16 +10,12 @@ import {
   type UserConfig,
 } from 'difflab-config'
 import type { MuxBackend } from 'difflab-db'
+import { BUNDLED_DEFAULT_FLOWS, DEFAULT_FLOW_NAMES } from 'difflab-templates/flows'
 import { TemplateService } from 'difflab-templates/service'
 import { lstatOrNull } from 'utils/fsx'
 import { probeCommandVersion } from 'utils/processx'
 import { HarnessHookService } from '../services/harness-hooks.js'
-import {
-  BUNDLED_DEFAULT_FLOWS,
-  DEFAULT_FLOW_NAMES,
-  renderRemoteDelegationHook,
-  renderWorktreeHook,
-} from './defaults.js'
+import { renderRemoteDelegationHook, renderWorktreeHook } from './defaults.js'
 
 // Constants -------------------------------------------------------------------
 const MIN_BUN_VERSION = [1, 4, 2] as const
@@ -294,7 +290,7 @@ export async function runSetupInstall(
   written.push(cfgPath)
   write(`[written] ${cfgPath}`)
 
-  // 3. Install bundled default flows (autoreview.md, autoaddress.md).
+  // 3. Install bundled default flows from difflab-templates.
   if (installFlows) {
     const flowsDir = join(root, 'flows')
     await mkdir(flowsDir, { recursive: true })

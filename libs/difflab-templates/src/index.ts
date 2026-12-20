@@ -34,6 +34,7 @@ export {
   TemplateSourceError,
   UnknownTemplateError,
 } from './errors.js'
+export { BUNDLED_DEFAULT_FLOWS, DEFAULT_FLOW_NAMES, type DefaultFlowName } from './flows.js'
 export {
   extractHandoffPrUrl,
   FlowArtifact,
