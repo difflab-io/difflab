@@ -117,6 +117,15 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
       -H "x-difflab-org: ${DIFFLAB_ORG}" \
       -d "{\"sandboxId\":\"compose-remote-runner\",\"orgSlug\":\"${resolved_org_slug}\"}")"
     export DIFFLAB_RUNNER_TOKEN="$(printf '%s' "$token_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.token)')"
+    if [[ -z "${GITHUB_TOKEN:-}" ]] && command -v gh >/dev/null 2>&1; then
+      gh_token="$(gh auth token 2>/dev/null || true)"
+      if [[ -n "$gh_token" ]]; then
+        export GITHUB_TOKEN="$gh_token"
+      fi
+    fi
+    if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+      export GIT_CONFIG_COUNT="1"
+    fi
     docker compose -f "$compose_file" --profile remote-runner up -d remote-runner
   fi
 
@@ -278,6 +287,8 @@ shell = "bash -c"
 usage = '''
 flag "--docker" help="Dispatch to the local Docker Compose stack (port 4878)"
 flag "--compose" help="Alias for --docker"
+flag "--remote" help="Force remote sandbox execution (shorthand for --target remote)"
+flag "--target <target>" help="Dispatch execution target: auto|local|remote (default: auto)" default="auto"
 flag "--flow <name>" help="Single flow name to dispatch (omit to run the default autospec -> autoreview chain)"
 flag "--workspace <key>" help="Workspace key (defaults to E2E when seeded, else DIFFLAB)"
 flag "--port <port>" help="Server port (default: 18787 local, 4878 for --docker)"
@@ -295,6 +306,11 @@ workspace="${usage_workspace:-E2E}"
 is_docker=false
 if [[ "${usage_docker:-false}" == "true" || "${usage_compose:-false}" == "true" ]]; then
   is_docker=true
+fi
+
+dispatch_target="${usage_target:-auto}"
+if [[ "${usage_remote:-false}" == "true" ]]; then
+  dispatch_target="remote"
 fi
 
 # Ensure E2E workspace & difflab-e2e repo mapping exist so dev:dispatch never falls back into the difflab repo
@@ -358,21 +374,26 @@ wait_for_job() {
   return 1
 }
 
-# Single-flow mode when --flow, --command, or --smoke is passed explicitly
-if [[ -n "${usage_flow:-}" || -n "${usage_command:-}" || "${usage_smoke:-false}" == "true" ]]; then
+# Single-flow mode when --flow, --command, --smoke, or Docker --remote (headless Alpine runner) is requested
+if [[ -n "${usage_flow:-}" || -n "${usage_command:-}" || "${usage_smoke:-false}" == "true" || ( "$is_docker" == "true" && "$dispatch_target" == "remote" && -z "${usage_prompt:-}" ) ]]; then
   flow="${usage_flow:-autoreview}"
   extra_args=()
   if [[ -n "${usage_command:-}" ]]; then
     extra_args+=(--command "$usage_command")
-  elif [[ "${usage_smoke:-false}" == "true" ]]; then
-    default_cmd="echo Running ${flow} in \"\$PWD\" on \"\$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo detached)\" && ls -ld .difflab && sleep 2 && echo DIFFLAB_DEV_OK"
+  elif [[ "${usage_smoke:-false}" == "true" || ( "$is_docker" == "true" && "$dispatch_target" == "remote" && -z "${usage_prompt:-}" ) ]]; then
+    default_cmd="echo Running ${flow} on \"\$(hostname)\" in \"\$PWD\" on \"\$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo detached)\" && ls -ld .difflab && sleep 2 && echo DIFFLAB_DEV_OK"
     extra_args+=(--command "$default_cmd")
   else
     slug_stamp="$(date -u +%y%m%d-%H%M%S)"
     default_prompt="Inspect this repository (including git status, recent commits, and any open PRs), write a concise review under .difflab/reviews/${slug_stamp}-${flow}/REVIEW.md with '# Review: ${flow}' and '- **Status:** completed', and record a matching flow summary under .difflab/flows/${slug_stamp}-${flow}/FLOW.md with '# Flow run: ${flow}', '- **Status:** completed', and '- **Job ID:** ' followed by the value of DIFFLAB_JOB_ID from the environment. Keep it brief and factual."
     extra_args+=(-p "${usage_prompt:-$default_prompt}")
   fi
-  bun apps/difflab-cli/src/index.ts flow go "$flow" --dispatch --workspace "$workspace" --url "$url" "${cli_org_args[@]}" "${extra_args[@]}"
+  dispatch_out="$(bun apps/difflab-cli/src/index.ts flow go "$flow" --dispatch --target "$dispatch_target" --workspace "$workspace" --url "$url" "${cli_org_args[@]}" "${extra_args[@]}")"
+  echo "$dispatch_out"
+  dispatched_job_id="$(printf '%s\n' "$dispatch_out" | sed -n 's/.*job=\([a-zA-Z0-9-]*\).*/\1/p' | head -n 1)"
+  if [[ -n "$dispatched_job_id" && "${usage_no_wait:-false}" != "true" && "$dispatch_target" == "remote" ]]; then
+    wait_for_job "$dispatched_job_id" "$flow" >/dev/null
+  fi
   echo "  Flows UI:   ${ui_url}/${owner_slug}/${workspace}/flows"
   echo "  Reviews UI: ${ui_url}/${owner_slug}/${workspace}/reviews"
   echo "  Sandboxes:  ${ui_url}/${owner_slug}/sandboxes"
@@ -388,7 +409,7 @@ fi
 autospec_prompt="${usage_prompt:-Create a new Tic-Tac-Toe game in this repository in a purely functional TypeScript style (immutable board/state types, pure move/turn/winner/draw transition functions with zero mutation or classes, plus comprehensive Bun unit tests under src/tic-tac-toe/). Run bun test to verify all tests pass, ${pr_instruction}, write a concise plan under .difflab/plans/${slug_stamp}-tic-tac-toe/PLAN.md with '# Plan: Purely functional Tic-Tac-Toe' and '- **Status:** completed', and record the flow summary under .difflab/flows/${slug_stamp}-autospec/FLOW.md with '# Flow run: autospec', '- **Status:** completed', and '- **Job ID:** ' followed by the value of DIFFLAB_JOB_ID from the environment.}"
 
 echo "Stage 1/2: Dispatching autospec (purely functional Tic-Tac-Toe)..."
-autospec_out="$(bun apps/difflab-cli/src/index.ts flow go autospec --dispatch --workspace "$workspace" --url "$url" "${cli_org_args[@]}" -p "$autospec_prompt")"
+autospec_out="$(bun apps/difflab-cli/src/index.ts flow go autospec --dispatch --target "$dispatch_target" --workspace "$workspace" --url "$url" "${cli_org_args[@]}" -p "$autospec_prompt")"
 echo "$autospec_out"
 autospec_job_id="$(printf '%s\n' "$autospec_out" | sed -n 's/.*job=\([a-zA-Z0-9-]*\).*/\1/p' | head -n 1)"
 if [[ -z "$autospec_job_id" ]]; then

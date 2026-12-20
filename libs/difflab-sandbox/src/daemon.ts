@@ -1962,11 +1962,27 @@ function buildCommandFlowFinishLines(input: {
   return lines
 }
 
+function buildGitAuthEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const token = env.GITHUB_TOKEN?.trim() || env.GH_TOKEN?.trim()
+  if (!token) {
+    return { ...env, GIT_TERMINAL_PROMPT: '0' }
+  }
+  const existingCount = Number.parseInt(env.GIT_CONFIG_COUNT ?? '0', 10)
+  const idx = Number.isFinite(existingCount) && existingCount > 0 ? existingCount : 0
+  return {
+    ...env,
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_CONFIG_COUNT: String(idx + 1),
+    [`GIT_CONFIG_KEY_${idx}`]: `url.https://x-access-token:${token}@github.com/.insteadOf`,
+    [`GIT_CONFIG_VALUE_${idx}`]: 'https://github.com/',
+  }
+}
+
 async function tryGitClone(repoUrl: string, targetDir: string): Promise<boolean> {
   return await new Promise<boolean>((resolveClone) => {
     const child = spawn('git', ['clone', repoUrl, targetDir], {
       stdio: 'ignore',
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      env: buildGitAuthEnv(),
     })
     const timer = setTimeout(() => {
       child.kill('SIGTERM')
@@ -1988,7 +2004,7 @@ async function tryGitFetch(repoRoot: string): Promise<boolean> {
   return await new Promise<boolean>((resolveFetch) => {
     const child = spawn('git', ['-C', repoRoot, 'fetch', '--prune', 'origin'], {
       stdio: 'ignore',
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      env: buildGitAuthEnv(),
     })
     const timer = setTimeout(() => {
       child.kill('SIGTERM')

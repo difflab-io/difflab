@@ -1,5 +1,7 @@
 FROM oven/bun:1.4.2-alpine
 
+RUN apk add --no-cache git bash tmux ca-certificates
+
 WORKDIR /app
 
 COPY package.json bun.lock ./

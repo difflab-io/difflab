@@ -120,6 +120,10 @@ services:
       DIFFLAB_API_URL: http://127.0.0.1:${DIFFLAB_WEB_PORT:-4878}
       DIFFLAB_RUNNER_TOKEN: '${DIFFLAB_RUNNER_TOKEN:-}'
       DIFFLAB_ORG: '${DIFFLAB_ORG:-}'
+      GITHUB_TOKEN: '${GITHUB_TOKEN:-}'
+      GIT_CONFIG_COUNT: '${GIT_CONFIG_COUNT:-0}'
+      GIT_CONFIG_KEY_0: 'url.https://x-access-token:${GITHUB_TOKEN:-}@github.com/.insteadOf'
+      GIT_CONFIG_VALUE_0: 'https://github.com/'
     command:
       ['bun', 'apps/difflab-cli/src/index.ts', 'sandbox', 'up', '--env', 'remote', '--mux', 'tmux']
 
