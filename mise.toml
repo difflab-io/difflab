@@ -78,6 +78,7 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
   port="${usage_port:-${DIFFLAB_WEB_PORT:-4878}}"
   org_slug="${usage_org:-difflab-dev}"
   url="http://127.0.0.1:${port}"
+  ui_url="http://localhost:${port}"
   export DIFFLAB_WEB_PORT="$port"
 
   compose_up_args=(up -d)
@@ -137,7 +138,7 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
   echo ""
   echo "Docker Compose Difflab dev stack is up (global ~/.difflab and difflab-flows untouched):"
   echo "  Store:     $DIFFLAB_HOME"
-  echo "  UI:        ${url}/${resolved_org_slug}/sandboxes"
+  echo "  UI:        ${ui_url}/${resolved_org_slug}/sandboxes"
   echo "  Dex login: alice@example.com / password"
   echo "  Session:   $session ($mux)"
   echo "  Seed E2E:  mise run store:seed --docker"
@@ -313,6 +314,7 @@ cli_org_args=()
 if [[ "$is_docker" == "true" ]]; then
   port="${usage_port:-${DIFFLAB_WEB_PORT:-4878}}"
   url="http://127.0.0.1:${port}"
+  ui_url="http://localhost:${port}"
   identity_json="$(bun apps/difflab-web/scripts/seed-dev-store.ts --docker --bootstrap-identity-json --org "${usage_org:-difflab-dev}")"
   export DIFFLAB_USER_ID="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.userId)')"
   export DIFFLAB_ORG="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgId)')"
@@ -325,6 +327,7 @@ if [[ "$is_docker" == "true" ]]; then
 else
   port="${usage_port:-18787}"
   url="http://127.0.0.1:${port}"
+  ui_url="$url"
   owner_slug="local"
   export DIFFLAB_MODE="local"
 fi
@@ -370,9 +373,9 @@ if [[ -n "${usage_flow:-}" || -n "${usage_command:-}" || "${usage_smoke:-false}"
     extra_args+=(-p "${usage_prompt:-$default_prompt}")
   fi
   bun apps/difflab-cli/src/index.ts flow go "$flow" --dispatch --workspace "$workspace" --url "$url" "${cli_org_args[@]}" "${extra_args[@]}"
-  echo "  Flows UI:   ${url}/${owner_slug}/${workspace}/flows"
-  echo "  Reviews UI: ${url}/${owner_slug}/${workspace}/reviews"
-  echo "  Sandboxes:  ${url}/${owner_slug}/sandboxes"
+  echo "  Flows UI:   ${ui_url}/${owner_slug}/${workspace}/flows"
+  echo "  Reviews UI: ${ui_url}/${owner_slug}/${workspace}/reviews"
+  echo "  Sandboxes:  ${ui_url}/${owner_slug}/sandboxes"
   exit 0
 fi
 
@@ -393,7 +396,7 @@ if [[ -z "$autospec_job_id" ]]; then
   exit 1
 fi
 echo "  Attach mux: herdr session attach difflab-flows-dev"
-echo "  Sandboxes:  ${url}/${owner_slug}/sandboxes"
+echo "  Sandboxes:  ${ui_url}/${owner_slug}/sandboxes"
 
 autospec_body="$(wait_for_job "$autospec_job_id" "autospec")"
 autospec_flow_run_id="$(printf '%s' "$autospec_body" | bun -e 'console.log(JSON.parse(await Bun.stdin.text()).job.flowRunId || "")')"
@@ -494,11 +497,11 @@ fi
 
 echo ""
 echo "Chained autospec -> PR-opened webhook -> local-first autoreview finished:"
-echo "  Plans UI:     ${url}/${owner_slug}/${workspace}/plans"
-echo "  Flows UI:     ${url}/${owner_slug}/${workspace}/flows"
-echo "  Reviews UI:   ${url}/${owner_slug}/${workspace}/reviews"
-echo "  Analytics UI: ${url}/${owner_slug}/analytics"
-echo "  Sandboxes UI: ${url}/${owner_slug}/sandboxes"
+echo "  Plans UI:     ${ui_url}/${owner_slug}/${workspace}/plans"
+echo "  Flows UI:     ${ui_url}/${owner_slug}/${workspace}/flows"
+echo "  Reviews UI:   ${ui_url}/${owner_slug}/${workspace}/reviews"
+echo "  Analytics UI: ${ui_url}/${owner_slug}/metrics/analytics"
+echo "  Sandboxes UI: ${ui_url}/${owner_slug}/sandboxes"
 '''
 
 [tasks."dev:status"]

@@ -554,8 +554,11 @@ function printSeedSummary(args: {
   if (webhookSummary.signingSecret) {
     console.log(`  Secret:      ${webhookSummary.signingSecret}`)
   }
-  console.log(`  Flows UI:    ${options.apiUrl}/${ownerSegment}/${options.workspaceKey}/flows`)
-  console.log(`  Sandboxes:   ${options.apiUrl}/${ownerSegment}/sandboxes`)
+  const uiUrl = options.docker
+    ? options.apiUrl.replace('://127.0.0.1:', '://localhost:')
+    : options.apiUrl
+  console.log(`  Flows UI:    ${uiUrl}/${ownerSegment}/${options.workspaceKey}/flows`)
+  console.log(`  Sandboxes:   ${uiUrl}/${ownerSegment}/sandboxes`)
   if (options.docker) {
     console.log(`  Dex login:   alice@example.com / password`)
   }
