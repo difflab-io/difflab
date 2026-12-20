@@ -153,6 +153,9 @@ export type UpdateSandboxPolicyInput = {
 /** Default TTL after which an idle offline local runner is hidden from the Active tab (15 minutes). */
 export const DEFAULT_STALE_OFFLINE_RUNNER_TTL_MS = 15 * 60 * 1000
 
+/** Default timeout for live provider status reconciliation inside `getOverview()` (3 seconds). */
+export const DEFAULT_PROVIDER_STATUS_TIMEOUT_MS = 3_000
+
 /** Injectable dependencies for `SandboxRunnerService`. */
 export type SandboxRunnerServiceOptions = {
   readonly db?: DifflabDb
@@ -163,6 +166,7 @@ export type SandboxRunnerServiceOptions = {
   readonly apiUrl?: string
   readonly wsUrl?: string
   readonly staleOfflineRunnerTtlMs?: number
+  readonly providerStatusTimeoutMs?: number
   readonly logger?: ILogLayer
 }
 
@@ -189,6 +193,7 @@ export class SandboxRunnerService {
   private readonly apiUrl?: string
   private readonly wsUrl?: string
   private readonly staleOfflineRunnerTtlMs: number
+  private readonly providerStatusTimeoutMs: number
   private readonly logger: ILogLayer
 
   constructor(options: SandboxRunnerServiceOptions = {}) {
@@ -201,6 +206,8 @@ export class SandboxRunnerService {
     this.wsUrl = options.wsUrl
     this.staleOfflineRunnerTtlMs =
       options.staleOfflineRunnerTtlMs ?? DEFAULT_STALE_OFFLINE_RUNNER_TTL_MS
+    this.providerStatusTimeoutMs =
+      options.providerStatusTimeoutMs ?? DEFAULT_PROVIDER_STATUS_TIMEOUT_MS
     this.logger = options.logger ?? createAppLogger(['web', 'api', 'sandboxes', 'runners'])
   }
 
@@ -425,6 +432,10 @@ export class SandboxRunnerService {
       workstationConfigSha256: input.workstationConfigSha256 ?? null,
       presenceLeaseMs: presenceLeaseTtlMs,
     })
+
+    if (input.environment === 'remote' && sandboxId) {
+      await db.sandboxes.updateSandboxStatus(sandboxId, 'ready').catch(() => null)
+    }
 
     return {
       runner,
@@ -943,6 +954,13 @@ export class SandboxRunnerService {
       }
     }
 
+    const reconciledSandboxes = await this.reconcileActiveSandboxes(
+      db,
+      sandboxes,
+      runners,
+      jobsByRunnerId,
+    )
+
     const nowMs = Date.parse(nowIso)
     const connectedWorkstations = buildConnectedWorkstationsOverview(
       runners,
@@ -951,7 +969,7 @@ export class SandboxRunnerService {
       this.staleOfflineRunnerTtlMs,
     )
     const activeSandboxes = buildActiveSandboxesOverview(
-      sandboxes,
+      reconciledSandboxes,
       sessions,
       runners,
       jobsByRunnerId,
@@ -1409,6 +1427,90 @@ export class SandboxRunnerService {
     return runner
   }
 
+  private async reconcileActiveSandboxes(
+    db: DifflabDb,
+    sandboxes: readonly Sandbox[],
+    runners: readonly SandboxRunner[],
+    jobsByRunnerId: ReadonlyMap<string, FlowDispatchJob[]>,
+  ): Promise<Sandbox[]> {
+    if (sandboxes.length === 0) return []
+    const provider = this.resolveOptionalProvider()
+    const remoteRunners = runners.filter((r) => r.environment === 'remote')
+    return await Promise.all(
+      sandboxes.map((sandbox) =>
+        this.reconcileSingleSandbox(db, sandbox, remoteRunners, jobsByRunnerId, provider),
+      ),
+    )
+  }
+
+  private async reconcileSingleSandbox(
+    db: DifflabDb,
+    sandbox: Sandbox,
+    remoteRunners: readonly SandboxRunner[],
+    jobsByRunnerId: ReadonlyMap<string, FlowDispatchJob[]>,
+    provider: SandboxProvider | null,
+  ): Promise<Sandbox> {
+    const matchingRunner = findMatchingRemoteRunner(sandbox, remoteRunners)
+    const runningFlows = matchingRunner ? (jobsByRunnerId.get(matchingRunner.id) ?? []) : []
+
+    if (
+      matchingRunner?.status === 'online' &&
+      (sandbox.status === 'provisioning' || sandbox.status === 'bootstrapping')
+    ) {
+      return (
+        (await db.sandboxes.updateSandboxStatus(sandbox.id, 'ready').catch(() => null)) ?? {
+          ...sandbox,
+          status: 'ready',
+        }
+      )
+    }
+
+    if (
+      !provider ||
+      !sandbox.externalId ||
+      runningFlows.length > 0 ||
+      matchingRunner?.status === 'online' ||
+      sandbox.status === 'stopped' ||
+      sandbox.status === 'terminated'
+    ) {
+      return sandbox
+    }
+
+    try {
+      const liveStatus = await probeProviderStatusWithTimeout(
+        provider,
+        sandbox.externalId,
+        this.providerStatusTimeoutMs,
+      )
+      if (liveStatus === 'stopped') {
+        return (
+          (await db.sandboxes.updateSandboxStatus(sandbox.id, 'stopped').catch(() => null)) ?? {
+            ...sandbox,
+            status: 'stopped',
+          }
+        )
+      }
+      if (liveStatus === 'missing') {
+        return (
+          (await db.sandboxes.updateSandboxStatus(sandbox.id, 'terminated').catch(() => null)) ?? {
+            ...sandbox,
+            status: 'terminated',
+          }
+        )
+      }
+      return sandbox
+    } catch (error) {
+      this.logger
+        .withMetadata({
+          sandbox_id: sandbox.id,
+          external_id: sandbox.externalId,
+          error: error instanceof Error ? error.message : String(error),
+        })
+        .warn('Failed to reconcile live sandbox status with provider; keeping cached status')
+      return sandbox
+    }
+  }
+
   private async requireJobRunnerAccess(
     db: DifflabDb,
     session: AuthenticatedSession,
@@ -1478,10 +1580,7 @@ function buildActiveSandboxesOverview(
   const activeSandboxes: ActiveMachineOverview[] = []
 
   for (const sandbox of sandboxes) {
-    const matchingRunner =
-      remoteRunners.find((r) => r.sandboxId === sandbox.id) ??
-      remoteRunners.find((r) => r.runnerKey === sandbox.instanceName) ??
-      null
+    const matchingRunner = findMatchingRemoteRunner(sandbox, remoteRunners)
     if (matchingRunner) {
       matchedRemoteRunnerIds.add(matchingRunner.id)
     }
@@ -1537,6 +1636,38 @@ function buildActiveSandboxesOverview(
   }
 
   return activeSandboxes
+}
+
+function findMatchingRemoteRunner(
+  sandbox: Pick<Sandbox, 'id' | 'instanceName'>,
+  remoteRunners: readonly SandboxRunner[],
+): SandboxRunner | null {
+  return (
+    remoteRunners.find((r) => r.sandboxId === sandbox.id) ??
+    remoteRunners.find((r) => r.runnerKey === sandbox.instanceName) ??
+    null
+  )
+}
+
+async function probeProviderStatusWithTimeout(
+  provider: SandboxProvider,
+  externalId: string,
+  timeoutMs: number,
+): Promise<'ready' | 'stopped' | 'missing'> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      provider.status(externalId),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`Sandbox provider status timed out after ${timeoutMs}ms`))
+        }, timeoutMs)
+        if (typeof timer.unref === 'function') timer.unref()
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
 }
 
 function isRecentlyOffline(

@@ -452,6 +452,121 @@ describe('When viewing and managing active runners and sandboxes in Sandboxes ov
   })
 })
 
+describe('given live provider reconciliation inside SandboxRunnerService.getOverview', () => {
+  it('when a bootstrapping sandbox has idle-stopped in the provider, then getOverview persists status=stopped and omits it from activeSandboxes', async () => {
+    // Arrange
+    const existingOrgSandbox = await db.sandboxes.findOrgSandbox(orgId)
+    const sandbox = await db.sandboxes.upsertSandbox({
+      ...(existingOrgSandbox ? { id: existingOrgSandbox.id } : {}),
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      providerKind: 'gce',
+      externalId: 'gce:proj:us-central1-a:difflab-sid-idle-stopped',
+      instanceName: 'difflab-sid-idle-stopped',
+      status: 'bootstrapping',
+      sshHost: null,
+      hostPublicKey: null,
+    })
+    const statusCalls: string[] = []
+    const provider: SandboxProvider = {
+      kind: 'webhook',
+      async acquire() {
+        throw new Error('acquire not expected')
+      },
+      async status(externalId: string) {
+        statusCalls.push(externalId)
+        return 'stopped'
+      },
+      async release() {},
+    }
+    const runnerService = new SandboxRunnerService({ db, provider })
+
+    // Act
+    const overview = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+
+    // Assert
+    expect(statusCalls).toEqual(['gce:proj:us-central1-a:difflab-sid-idle-stopped'])
+    expect(overview.activeSandboxes.map((s) => s.id)).not.toContain(sandbox.id)
+    const persisted = await db.sandboxes.findOrgSandbox(orgId)
+    expect(persisted?.id).toBe(sandbox.id)
+    expect(persisted?.status).toBe('stopped')
+  })
+
+  it('when a ready sandbox is missing from the provider, then getOverview persists status=terminated and omits it from activeSandboxes', async () => {
+    // Arrange
+    const existingOrgSandbox = await db.sandboxes.findOrgSandbox(orgId)
+    const sandbox = await db.sandboxes.upsertSandbox({
+      ...(existingOrgSandbox ? { id: existingOrgSandbox.id } : {}),
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      providerKind: 'gce',
+      externalId: 'gce:proj:us-central1-a:difflab-sid-deleted',
+      instanceName: 'difflab-sid-deleted',
+      status: 'ready',
+      sshHost: '10.0.0.22',
+      hostPublicKey: null,
+    })
+    const provider: SandboxProvider = {
+      kind: 'webhook',
+      async acquire() {
+        throw new Error('acquire not expected')
+      },
+      async status() {
+        return 'missing'
+      },
+      async release() {},
+    }
+    const runnerService = new SandboxRunnerService({ db, provider })
+
+    // Act
+    const overview = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+
+    // Assert
+    expect(overview.activeSandboxes.map((s) => s.id)).not.toContain(sandbox.id)
+    const persisted = await db.sandboxes.findOrgSandbox(orgId)
+    expect(persisted).toBeNull()
+  })
+
+  it('when provider status fails or times out, then getOverview succeeds without crashing and preserves cached status', async () => {
+    // Arrange
+    const existingOrgSandbox = await db.sandboxes.findOrgSandbox(orgId)
+    const sandbox = await db.sandboxes.upsertSandbox({
+      ...(existingOrgSandbox ? { id: existingOrgSandbox.id } : {}),
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      providerKind: 'gce',
+      externalId: 'gce:proj:us-central1-a:difflab-sid-transient-err',
+      instanceName: 'difflab-sid-transient-err',
+      status: 'bootstrapping',
+      sshHost: null,
+      hostPublicKey: null,
+    })
+    const provider: SandboxProvider = {
+      kind: 'webhook',
+      async acquire() {
+        throw new Error('acquire not expected')
+      },
+      async status() {
+        throw new Error('GCE API 503 Service Unavailable')
+      },
+      async release() {},
+    }
+    const runnerService = new SandboxRunnerService({
+      db,
+      provider,
+      providerStatusTimeoutMs: 500,
+    })
+
+    // Act
+    const overview = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+
+    // Assert
+    const card = overview.activeSandboxes.find((s) => s.id === sandbox.id)
+    expect(card).toBeDefined()
+    expect(card?.status).toBe('bootstrapping')
+  })
+})
+
 // Cleanup ---------------------------------------------------------------------
 afterAll(async () => {
   await db?.close()
