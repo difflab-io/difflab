@@ -1,68 +1,24 @@
 <script lang="ts">
   import { Badge, Button, Card } from '@cloudvoyant/helical-svelte'
   import { CheckCircle2, Clock, Plus, Send, Webhook } from 'lucide-svelte'
-  import type { ApiWebhookIntegrationBundle } from '$lib/server/api/dtos/webhooks.js'
+  import type { CreatedWebhookSecret } from './presenter.svelte.js'
   import { sandboxesStyles } from './styles.js'
+  import type { WebhookIntegrationViewModel } from './view-models/index.js'
 
   type Props = {
-    owner: string
-    integrations: ApiWebhookIntegrationBundle[]
-    onRefresh: () => Promise<void>
+    integrations: WebhookIntegrationViewModel[]
+    creating: boolean
+    testingId: string | null
+    createdSecret: CreatedWebhookSecret | null
+    errorMsg: string | null
+    onCreate: (provider: 'github' | 'linear') => Promise<void>
+    onTestPing: (integrationId: string) => Promise<void>
   }
 
-  let { owner, integrations, onRefresh }: Props = $props()
+  let { integrations, creating, testingId, createdSecret, errorMsg, onCreate, onTestPing }: Props =
+    $props()
 
   let newProvider = $state<'github' | 'linear'>('github')
-  let creating = $state(false)
-  let testingId = $state<string | null>(null)
-  let createdSecret = $state<{ url: string; secret: string } | null>(null)
-  let errorMsg = $state<string | null>(null)
-
-  async function createIntegration() {
-    creating = true
-    errorMsg = null
-    createdSecret = null
-    try {
-      const res = await fetch('/api/webhooks/integrations', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ orgSlug: owner, provider: newProvider }),
-      })
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
-        throw new Error(err.error?.message || `Create failed (HTTP ${res.status})`)
-      }
-      const data = (await res.json()) as { webhookUrl: string; signingSecret: string }
-      createdSecret = { url: data.webhookUrl, secret: data.signingSecret }
-      await onRefresh()
-    } catch (error) {
-      errorMsg = error instanceof Error ? error.message : String(error)
-    } finally {
-      creating = false
-    }
-  }
-
-  async function sendTestPing(integrationId: string) {
-    testingId = integrationId
-    errorMsg = null
-    try {
-      const res = await fetch(
-        `/api/webhooks/integrations/${encodeURIComponent(integrationId)}/test`,
-        {
-          method: 'POST',
-        },
-      )
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
-        throw new Error(err.error?.message || `Test ping failed (HTTP ${res.status})`)
-      }
-      await onRefresh()
-    } catch (error) {
-      errorMsg = error instanceof Error ? error.message : String(error)
-    } finally {
-      testingId = null
-    }
-  }
 </script>
 
 <Card class={sandboxesStyles.card} data-testid="webhook-listeners-card">
@@ -87,7 +43,7 @@
         size="sm"
         variant="outline"
         disabled={creating}
-        onclick={() => void createIntegration()}
+        onclick={() => void onCreate(newProvider)}
       >
         <Plus class="mr-1 size-3.5" aria-hidden="true" />
         {creating ? 'Adding...' : 'Add listener'}
@@ -117,17 +73,12 @@
     </p>
   {:else}
     <div class="flex flex-col gap-3">
-      {#each integrations as entry (entry.integration.id)}
-        <div
-          class={sandboxesStyles.machineItem}
-          data-testid={`webhook-integration-${entry.integration.id}`}
-        >
+      {#each integrations as entry (entry.id)}
+        <div class={sandboxesStyles.machineItem} data-testid={`webhook-integration-${entry.id}`}>
           <div class={sandboxesStyles.machineHeader}>
             <div class="flex flex-wrap items-center gap-2">
-              <Badge variant="outline" class="font-mono uppercase"
-                >{entry.integration.provider}</Badge
-              >
-              {#if entry.integration.verifiedAt}
+              <Badge variant="outline" class="font-mono uppercase">{entry.provider}</Badge>
+              {#if entry.verified}
                 <Badge variant="outline" class={sandboxesStyles.statusOnline}>
                   <CheckCircle2 class="mr-1 size-3" aria-hidden="true" />
                   Verified
@@ -138,33 +89,31 @@
                   Pending ping
                 </Badge>
               {/if}
-              <span class="font-mono text-xs text-muted-foreground">
-                /api/webhooks/{entry.integration.provider}/{entry.integration.id}
-              </span>
+              <span class="font-mono text-xs text-muted-foreground">{entry.endpointPath}</span>
             </div>
 
             <Button
               size="sm"
               variant="outline"
-              disabled={testingId === entry.integration.id}
-              onclick={() => void sendTestPing(entry.integration.id)}
+              disabled={testingId === entry.id}
+              onclick={() => void onTestPing(entry.id)}
             >
               <Send class="mr-1 size-3" aria-hidden="true" />
-              {testingId === entry.integration.id ? 'Pinging...' : 'Test ping'}
+              {testingId === entry.id ? 'Pinging...' : 'Test ping'}
             </Button>
           </div>
 
           <div class="flex flex-wrap gap-3 text-xs text-muted-foreground">
-            <span>Rules: {entry.rules.length}</span>
-            <span>Deliveries: {entry.deliveries.length}</span>
-            {#if entry.integration.lastDeliveryAt}
-              <span class="font-mono">Last event: {entry.integration.lastEventType}</span>
+            <span>Rules: {entry.ruleCount}</span>
+            <span>Deliveries: {entry.deliveryCount}</span>
+            {#if entry.lastEventType}
+              <span class="font-mono">Last event: {entry.lastEventType}</span>
             {/if}
           </div>
 
-          {#if entry.deliveries.length > 0}
+          {#if entry.recentDeliveries.length > 0}
             <div class="flex flex-col gap-1.5 border-t border-border/60 pt-2">
-              {#each entry.deliveries.slice(0, 5) as delivery (delivery.id)}
+              {#each entry.recentDeliveries as delivery (delivery.id)}
                 <div
                   class={sandboxesStyles.flowRow}
                   data-testid={`webhook-delivery-${delivery.id}`}
@@ -177,11 +126,7 @@
                     {/if}
                   </div>
                   <div class="font-mono text-[11px] text-muted-foreground">
-                    {#if delivery.dispatchJobId}
-                      job: {delivery.dispatchJobId}
-                    {:else}
-                      {delivery.deliveryKey}
-                    {/if}
+                    {delivery.detailLabel}
                   </div>
                 </div>
               {/each}

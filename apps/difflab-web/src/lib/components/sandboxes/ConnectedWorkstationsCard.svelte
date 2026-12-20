@@ -1,31 +1,21 @@
 <script lang="ts">
   import { Badge, Button, Card } from '@cloudvoyant/helical-svelte'
   import { Bot, Laptop, Terminal, X } from 'lucide-svelte'
-  import type { ApiActiveMachine } from '$lib/server/api/dtos/runners.js'
   import { sandboxesStyles } from './styles.js'
+  import type { ActiveMachineViewModel, MachineStatusTone } from './view-models/index.js'
 
   type Props = {
     owner: string
-    workstations: ApiActiveMachine[]
+    workstations: ActiveMachineViewModel[]
+    dismissingRunnerId?: string | null
     onDismissRunner?: (runnerId: string) => Promise<void>
   }
 
-  let { owner, workstations, onDismissRunner }: Props = $props()
-  let dismissingId = $state<string | null>(null)
+  let { owner, workstations, dismissingRunnerId = null, onDismissRunner }: Props = $props()
 
-  async function handleDismiss(runnerId: string) {
-    if (!onDismissRunner) return
-    dismissingId = runnerId
-    try {
-      await onDismissRunner(runnerId)
-    } finally {
-      dismissingId = null
-    }
-  }
-
-  function statusClass(status: string): string {
-    if (status === 'online') return sandboxesStyles.statusOnline
-    if (status === 'draining') return sandboxesStyles.statusWarn
+  function toneClass(tone: MachineStatusTone): string {
+    if (tone === 'online') return sandboxesStyles.statusOnline
+    if (tone === 'warn') return sandboxesStyles.statusWarn
     return sandboxesStyles.statusMuted
   }
 </script>
@@ -59,12 +49,11 @@
             <div class="flex flex-wrap items-center gap-2">
               <span class="font-medium text-sm">{machine.displayName}</span>
               {#key machine.status}
-                <Badge variant="outline" class={statusClass(machine.status)}>{machine.status}</Badge
+                <Badge variant="outline" class={toneClass(machine.statusTone)}
+                  >{machine.status}</Badge
                 >
               {/key}
-              <Badge variant="outline" class="font-mono">
-                {machine.activeJobs}/{machine.maxConcurrency}
-              </Badge>
+              <Badge variant="outline" class="font-mono">{machine.capacityLabel}</Badge>
               {#if machine.muxBackend}
                 <Badge variant="outline" class="font-mono">{machine.muxBackend}</Badge>
               {/if}
@@ -78,13 +67,13 @@
                   >owner: {machine.ownerLabel}</span
                 >
               {/if}
-              {#if onDismissRunner && machine.runnerId && machine.status === 'offline' && machine.activeJobs === 0}
+              {#if onDismissRunner && machine.canDismiss && machine.runnerId}
                 <Button
                   size="sm"
                   variant="text"
-                  disabled={dismissingId === machine.runnerId}
+                  disabled={dismissingRunnerId === machine.runnerId}
                   data-testid={`dismiss-runner-${machine.runnerId}`}
-                  onclick={() => void handleDismiss(machine.runnerId!)}
+                  onclick={() => void onDismissRunner(machine.runnerId!)}
                 >
                   <X class="mr-1 size-3" aria-hidden="true" />
                   Dismiss
@@ -112,7 +101,7 @@
                       data-testid={`flow-executor-${flow.id}`}
                     >
                       <Bot class="mr-1 size-3" aria-hidden="true" />
-                      {flow.executorType === 'bot' ? 'bot' : 'human'}
+                      {flow.executorLabel}
                     </Badge>
                     {#if flow.externalAuthorRef}
                       <span class="font-mono text-muted-foreground">{flow.externalAuthorRef}</span>
@@ -134,7 +123,7 @@
                     {#if flow.conversationId}
                       <span>conv: {flow.conversationId}</span>
                     {/if}
-                    <span>difflab sandbox attach {flow.id}</span>
+                    <span>{flow.attachCommand}</span>
                   </div>
                 </div>
               {/each}

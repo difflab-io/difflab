@@ -1,9 +1,4 @@
-import {
-  flowDispatchJobDTO,
-  sandboxPolicyDTO,
-  type ApiSandboxesOverview,
-} from '$lib/server/api/dtos/runners.js'
-import { workstationConfigDTO } from '$lib/server/api/dtos/sandboxes.js'
+import { sandboxesOverviewDTO, type ApiSandboxesOverview } from '$lib/server/api/dtos/sandboxes.js'
 import {
   webhookDeliveryDTO,
   webhookIntegrationDTO,
@@ -48,25 +43,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
       webhookService.listIntegrations(session, resolved.owner),
     ])
 
-    const overview: ApiSandboxesOverview = {
-      organizationId: rawOverview.organizationId,
-      organizationSlug: rawOverview.organizationSlug,
-      connectedWorkstations: rawOverview.connectedWorkstations.map((machine) => ({
-        ...machine,
-        runningFlows: machine.runningFlows.map(flowDispatchJobDTO.toDTO),
-      })),
-      activeSandboxes: rawOverview.activeSandboxes.map((machine) => ({
-        ...machine,
-        runningFlows: machine.runningFlows.map(flowDispatchJobDTO.toDTO),
-      })),
-      unassignedJobs: rawOverview.unassignedJobs.map(flowDispatchJobDTO.toDTO),
-      activeJobs: rawOverview.activeJobs.map(flowDispatchJobDTO.toDTO),
-      policy: sandboxPolicyDTO.toDTO(rawOverview.policy),
-      workstation: rawOverview.workstation
-        ? workstationConfigDTO.toDTO(rawOverview.workstation)
-        : null,
-    }
-
+    const overview = sandboxesOverviewDTO.toDTO(rawOverview)
     const webhookIntegrations: ApiWebhookIntegrationBundle[] = rawIntegrations.map((entry) => ({
       integration: webhookIntegrationDTO.toDTO(entry.integration),
       rules: entry.rules.map(webhookTriggerRuleDTO.toDTO),

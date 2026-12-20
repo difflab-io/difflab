@@ -3699,50 +3699,33 @@ export interface operations {
                             lastHeartbeatAt: string | null;
                             runningFlows: {
                                 id: string;
-                                organizationId: string;
-                                workspaceId: string | null;
-                                workspaceKey: string;
-                                targetUserId: string;
-                                requestedByUserId: string;
                                 flowRunId: string;
-                                parentFlowRunId: string | null;
+                                workspaceKey: string;
+                                flowName: string;
+                                /** @enum {string} */
+                                assignedTarget: "local" | "remote";
+                                runnerId: string | null;
+                                /** @enum {string} */
+                                status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                                prompt: string | null;
+                                command: string | null;
+                                repoUrl: string | null;
+                                repoSlug: string | null;
+                                branchName: string | null;
+                                externalRef: string | null;
                                 /** @enum {string} */
                                 executorType: "human" | "bot";
                                 executorId: string;
                                 attributedUserId: string | null;
                                 externalAuthorRef: string | null;
-                                repoUrl: string | null;
-                                repoSlug: string | null;
-                                branchName: string | null;
-                                flowName: string;
-                                prompt: string | null;
-                                command: string | null;
-                                /** @enum {string} */
-                                sourceKind: "web" | "cli" | "webhook" | "ticket";
-                                externalRef: string | null;
-                                /** @enum {string} */
-                                executionTarget: "auto" | "local" | "remote";
-                                /** @enum {string} */
-                                assignedTarget: "local" | "remote";
-                                targetSandboxId: string | null;
-                                workstationConfigSha256: string | null;
-                                runnerId: string | null;
-                                sandboxSessionId: string | null;
-                                muxBackend: ("herdr" | "tmux") | null;
-                                muxSession: string | null;
                                 muxWindow: string | null;
                                 harnessKind: string | null;
                                 conversationId: string | null;
-                                /** @enum {string} */
-                                status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
-                                attemptCount: number;
-                                maxAttempts: number;
                                 errorMessage: string | null;
                                 resultFlowPath: string | null;
                                 createdAt: string;
                                 startedAt: string | null;
                                 completedAt: string | null;
-                                updatedAt: string;
                             }[];
                         }[];
                         activeSandboxes: {
@@ -3763,145 +3746,94 @@ export interface operations {
                             lastHeartbeatAt: string | null;
                             runningFlows: {
                                 id: string;
-                                organizationId: string;
-                                workspaceId: string | null;
-                                workspaceKey: string;
-                                targetUserId: string;
-                                requestedByUserId: string;
                                 flowRunId: string;
-                                parentFlowRunId: string | null;
+                                workspaceKey: string;
+                                flowName: string;
+                                /** @enum {string} */
+                                assignedTarget: "local" | "remote";
+                                runnerId: string | null;
+                                /** @enum {string} */
+                                status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                                prompt: string | null;
+                                command: string | null;
+                                repoUrl: string | null;
+                                repoSlug: string | null;
+                                branchName: string | null;
+                                externalRef: string | null;
                                 /** @enum {string} */
                                 executorType: "human" | "bot";
                                 executorId: string;
                                 attributedUserId: string | null;
                                 externalAuthorRef: string | null;
-                                repoUrl: string | null;
-                                repoSlug: string | null;
-                                branchName: string | null;
-                                flowName: string;
-                                prompt: string | null;
-                                command: string | null;
-                                /** @enum {string} */
-                                sourceKind: "web" | "cli" | "webhook" | "ticket";
-                                externalRef: string | null;
-                                /** @enum {string} */
-                                executionTarget: "auto" | "local" | "remote";
-                                /** @enum {string} */
-                                assignedTarget: "local" | "remote";
-                                targetSandboxId: string | null;
-                                workstationConfigSha256: string | null;
-                                runnerId: string | null;
-                                sandboxSessionId: string | null;
-                                muxBackend: ("herdr" | "tmux") | null;
-                                muxSession: string | null;
                                 muxWindow: string | null;
                                 harnessKind: string | null;
                                 conversationId: string | null;
-                                /** @enum {string} */
-                                status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
-                                attemptCount: number;
-                                maxAttempts: number;
                                 errorMessage: string | null;
                                 resultFlowPath: string | null;
                                 createdAt: string;
                                 startedAt: string | null;
                                 completedAt: string | null;
-                                updatedAt: string;
                             }[];
                         }[];
                         unassignedJobs: {
                             id: string;
-                            organizationId: string;
-                            workspaceId: string | null;
-                            workspaceKey: string;
-                            targetUserId: string;
-                            requestedByUserId: string;
                             flowRunId: string;
-                            parentFlowRunId: string | null;
+                            workspaceKey: string;
+                            flowName: string;
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            runnerId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            prompt: string | null;
+                            command: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            branchName: string | null;
+                            externalRef: string | null;
                             /** @enum {string} */
                             executorType: "human" | "bot";
                             executorId: string;
                             attributedUserId: string | null;
                             externalAuthorRef: string | null;
-                            repoUrl: string | null;
-                            repoSlug: string | null;
-                            branchName: string | null;
-                            flowName: string;
-                            prompt: string | null;
-                            command: string | null;
-                            /** @enum {string} */
-                            sourceKind: "web" | "cli" | "webhook" | "ticket";
-                            externalRef: string | null;
-                            /** @enum {string} */
-                            executionTarget: "auto" | "local" | "remote";
-                            /** @enum {string} */
-                            assignedTarget: "local" | "remote";
-                            targetSandboxId: string | null;
-                            workstationConfigSha256: string | null;
-                            runnerId: string | null;
-                            sandboxSessionId: string | null;
-                            muxBackend: ("herdr" | "tmux") | null;
-                            muxSession: string | null;
                             muxWindow: string | null;
                             harnessKind: string | null;
                             conversationId: string | null;
-                            /** @enum {string} */
-                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
-                            attemptCount: number;
-                            maxAttempts: number;
                             errorMessage: string | null;
                             resultFlowPath: string | null;
                             createdAt: string;
                             startedAt: string | null;
                             completedAt: string | null;
-                            updatedAt: string;
                         }[];
                         activeJobs: {
                             id: string;
-                            organizationId: string;
-                            workspaceId: string | null;
-                            workspaceKey: string;
-                            targetUserId: string;
-                            requestedByUserId: string;
                             flowRunId: string;
-                            parentFlowRunId: string | null;
+                            workspaceKey: string;
+                            flowName: string;
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            runnerId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            prompt: string | null;
+                            command: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            branchName: string | null;
+                            externalRef: string | null;
                             /** @enum {string} */
                             executorType: "human" | "bot";
                             executorId: string;
                             attributedUserId: string | null;
                             externalAuthorRef: string | null;
-                            repoUrl: string | null;
-                            repoSlug: string | null;
-                            branchName: string | null;
-                            flowName: string;
-                            prompt: string | null;
-                            command: string | null;
-                            /** @enum {string} */
-                            sourceKind: "web" | "cli" | "webhook" | "ticket";
-                            externalRef: string | null;
-                            /** @enum {string} */
-                            executionTarget: "auto" | "local" | "remote";
-                            /** @enum {string} */
-                            assignedTarget: "local" | "remote";
-                            targetSandboxId: string | null;
-                            workstationConfigSha256: string | null;
-                            runnerId: string | null;
-                            sandboxSessionId: string | null;
-                            muxBackend: ("herdr" | "tmux") | null;
-                            muxSession: string | null;
                             muxWindow: string | null;
                             harnessKind: string | null;
                             conversationId: string | null;
-                            /** @enum {string} */
-                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
-                            attemptCount: number;
-                            maxAttempts: number;
                             errorMessage: string | null;
                             resultFlowPath: string | null;
                             createdAt: string;
                             startedAt: string | null;
                             completedAt: string | null;
-                            updatedAt: string;
                         }[];
                         policy: {
                             organizationId: string;
@@ -4157,50 +4089,33 @@ export interface operations {
                     "application/json": {
                         job: {
                             id: string;
-                            organizationId: string;
-                            workspaceId: string | null;
-                            workspaceKey: string;
-                            targetUserId: string;
-                            requestedByUserId: string;
                             flowRunId: string;
-                            parentFlowRunId: string | null;
+                            workspaceKey: string;
+                            flowName: string;
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            runnerId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            prompt: string | null;
+                            command: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            branchName: string | null;
+                            externalRef: string | null;
                             /** @enum {string} */
                             executorType: "human" | "bot";
                             executorId: string;
                             attributedUserId: string | null;
                             externalAuthorRef: string | null;
-                            repoUrl: string | null;
-                            repoSlug: string | null;
-                            branchName: string | null;
-                            flowName: string;
-                            prompt: string | null;
-                            command: string | null;
-                            /** @enum {string} */
-                            sourceKind: "web" | "cli" | "webhook" | "ticket";
-                            externalRef: string | null;
-                            /** @enum {string} */
-                            executionTarget: "auto" | "local" | "remote";
-                            /** @enum {string} */
-                            assignedTarget: "local" | "remote";
-                            targetSandboxId: string | null;
-                            workstationConfigSha256: string | null;
-                            runnerId: string | null;
-                            sandboxSessionId: string | null;
-                            muxBackend: ("herdr" | "tmux") | null;
-                            muxSession: string | null;
                             muxWindow: string | null;
                             harnessKind: string | null;
                             conversationId: string | null;
-                            /** @enum {string} */
-                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
-                            attemptCount: number;
-                            maxAttempts: number;
                             errorMessage: string | null;
                             resultFlowPath: string | null;
                             createdAt: string;
                             startedAt: string | null;
                             completedAt: string | null;
-                            updatedAt: string;
                         };
                         routing: {
                             /** @enum {string} */
@@ -4331,50 +4246,33 @@ export interface operations {
                     "application/json": {
                         job: {
                             id: string;
-                            organizationId: string;
-                            workspaceId: string | null;
-                            workspaceKey: string;
-                            targetUserId: string;
-                            requestedByUserId: string;
                             flowRunId: string;
-                            parentFlowRunId: string | null;
+                            workspaceKey: string;
+                            flowName: string;
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            runnerId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            prompt: string | null;
+                            command: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            branchName: string | null;
+                            externalRef: string | null;
                             /** @enum {string} */
                             executorType: "human" | "bot";
                             executorId: string;
                             attributedUserId: string | null;
                             externalAuthorRef: string | null;
-                            repoUrl: string | null;
-                            repoSlug: string | null;
-                            branchName: string | null;
-                            flowName: string;
-                            prompt: string | null;
-                            command: string | null;
-                            /** @enum {string} */
-                            sourceKind: "web" | "cli" | "webhook" | "ticket";
-                            externalRef: string | null;
-                            /** @enum {string} */
-                            executionTarget: "auto" | "local" | "remote";
-                            /** @enum {string} */
-                            assignedTarget: "local" | "remote";
-                            targetSandboxId: string | null;
-                            workstationConfigSha256: string | null;
-                            runnerId: string | null;
-                            sandboxSessionId: string | null;
-                            muxBackend: ("herdr" | "tmux") | null;
-                            muxSession: string | null;
                             muxWindow: string | null;
                             harnessKind: string | null;
                             conversationId: string | null;
-                            /** @enum {string} */
-                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
-                            attemptCount: number;
-                            maxAttempts: number;
                             errorMessage: string | null;
                             resultFlowPath: string | null;
                             createdAt: string;
                             startedAt: string | null;
                             completedAt: string | null;
-                            updatedAt: string;
                         };
                     };
                 };
@@ -4465,50 +4363,33 @@ export interface operations {
                     "application/json": {
                         job: {
                             id: string;
-                            organizationId: string;
-                            workspaceId: string | null;
-                            workspaceKey: string;
-                            targetUserId: string;
-                            requestedByUserId: string;
                             flowRunId: string;
-                            parentFlowRunId: string | null;
+                            workspaceKey: string;
+                            flowName: string;
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            runnerId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            prompt: string | null;
+                            command: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            branchName: string | null;
+                            externalRef: string | null;
                             /** @enum {string} */
                             executorType: "human" | "bot";
                             executorId: string;
                             attributedUserId: string | null;
                             externalAuthorRef: string | null;
-                            repoUrl: string | null;
-                            repoSlug: string | null;
-                            branchName: string | null;
-                            flowName: string;
-                            prompt: string | null;
-                            command: string | null;
-                            /** @enum {string} */
-                            sourceKind: "web" | "cli" | "webhook" | "ticket";
-                            externalRef: string | null;
-                            /** @enum {string} */
-                            executionTarget: "auto" | "local" | "remote";
-                            /** @enum {string} */
-                            assignedTarget: "local" | "remote";
-                            targetSandboxId: string | null;
-                            workstationConfigSha256: string | null;
-                            runnerId: string | null;
-                            sandboxSessionId: string | null;
-                            muxBackend: ("herdr" | "tmux") | null;
-                            muxSession: string | null;
                             muxWindow: string | null;
                             harnessKind: string | null;
                             conversationId: string | null;
-                            /** @enum {string} */
-                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
-                            attemptCount: number;
-                            maxAttempts: number;
                             errorMessage: string | null;
                             resultFlowPath: string | null;
                             createdAt: string;
                             startedAt: string | null;
                             completedAt: string | null;
-                            updatedAt: string;
                         };
                     };
                 };
@@ -5151,50 +5032,33 @@ export interface operations {
                     "application/json": {
                         job: {
                             id: string;
-                            organizationId: string;
-                            workspaceId: string | null;
-                            workspaceKey: string;
-                            targetUserId: string;
-                            requestedByUserId: string;
                             flowRunId: string;
-                            parentFlowRunId: string | null;
+                            workspaceKey: string;
+                            flowName: string;
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            runnerId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            prompt: string | null;
+                            command: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            branchName: string | null;
+                            externalRef: string | null;
                             /** @enum {string} */
                             executorType: "human" | "bot";
                             executorId: string;
                             attributedUserId: string | null;
                             externalAuthorRef: string | null;
-                            repoUrl: string | null;
-                            repoSlug: string | null;
-                            branchName: string | null;
-                            flowName: string;
-                            prompt: string | null;
-                            command: string | null;
-                            /** @enum {string} */
-                            sourceKind: "web" | "cli" | "webhook" | "ticket";
-                            externalRef: string | null;
-                            /** @enum {string} */
-                            executionTarget: "auto" | "local" | "remote";
-                            /** @enum {string} */
-                            assignedTarget: "local" | "remote";
-                            targetSandboxId: string | null;
-                            workstationConfigSha256: string | null;
-                            runnerId: string | null;
-                            sandboxSessionId: string | null;
-                            muxBackend: ("herdr" | "tmux") | null;
-                            muxSession: string | null;
                             muxWindow: string | null;
                             harnessKind: string | null;
                             conversationId: string | null;
-                            /** @enum {string} */
-                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
-                            attemptCount: number;
-                            maxAttempts: number;
                             errorMessage: string | null;
                             resultFlowPath: string | null;
                             createdAt: string;
                             startedAt: string | null;
                             completedAt: string | null;
-                            updatedAt: string;
                         } | null;
                         leaseToken: string | null;
                         leaseExpiresAt: string | null;
@@ -5397,50 +5261,33 @@ export interface operations {
                     "application/json": {
                         job: {
                             id: string;
-                            organizationId: string;
-                            workspaceId: string | null;
-                            workspaceKey: string;
-                            targetUserId: string;
-                            requestedByUserId: string;
                             flowRunId: string;
-                            parentFlowRunId: string | null;
+                            workspaceKey: string;
+                            flowName: string;
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            runnerId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            prompt: string | null;
+                            command: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            branchName: string | null;
+                            externalRef: string | null;
                             /** @enum {string} */
                             executorType: "human" | "bot";
                             executorId: string;
                             attributedUserId: string | null;
                             externalAuthorRef: string | null;
-                            repoUrl: string | null;
-                            repoSlug: string | null;
-                            branchName: string | null;
-                            flowName: string;
-                            prompt: string | null;
-                            command: string | null;
-                            /** @enum {string} */
-                            sourceKind: "web" | "cli" | "webhook" | "ticket";
-                            externalRef: string | null;
-                            /** @enum {string} */
-                            executionTarget: "auto" | "local" | "remote";
-                            /** @enum {string} */
-                            assignedTarget: "local" | "remote";
-                            targetSandboxId: string | null;
-                            workstationConfigSha256: string | null;
-                            runnerId: string | null;
-                            sandboxSessionId: string | null;
-                            muxBackend: ("herdr" | "tmux") | null;
-                            muxSession: string | null;
                             muxWindow: string | null;
                             harnessKind: string | null;
                             conversationId: string | null;
-                            /** @enum {string} */
-                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
-                            attemptCount: number;
-                            maxAttempts: number;
                             errorMessage: string | null;
                             resultFlowPath: string | null;
                             createdAt: string;
                             startedAt: string | null;
                             completedAt: string | null;
-                            updatedAt: string;
                         };
                     };
                 };
@@ -5663,50 +5510,33 @@ export interface operations {
                     "application/json": {
                         job: {
                             id: string;
-                            organizationId: string;
-                            workspaceId: string | null;
-                            workspaceKey: string;
-                            targetUserId: string;
-                            requestedByUserId: string;
                             flowRunId: string;
-                            parentFlowRunId: string | null;
+                            workspaceKey: string;
+                            flowName: string;
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            runnerId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            prompt: string | null;
+                            command: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            branchName: string | null;
+                            externalRef: string | null;
                             /** @enum {string} */
                             executorType: "human" | "bot";
                             executorId: string;
                             attributedUserId: string | null;
                             externalAuthorRef: string | null;
-                            repoUrl: string | null;
-                            repoSlug: string | null;
-                            branchName: string | null;
-                            flowName: string;
-                            prompt: string | null;
-                            command: string | null;
-                            /** @enum {string} */
-                            sourceKind: "web" | "cli" | "webhook" | "ticket";
-                            externalRef: string | null;
-                            /** @enum {string} */
-                            executionTarget: "auto" | "local" | "remote";
-                            /** @enum {string} */
-                            assignedTarget: "local" | "remote";
-                            targetSandboxId: string | null;
-                            workstationConfigSha256: string | null;
-                            runnerId: string | null;
-                            sandboxSessionId: string | null;
-                            muxBackend: ("herdr" | "tmux") | null;
-                            muxSession: string | null;
                             muxWindow: string | null;
                             harnessKind: string | null;
                             conversationId: string | null;
-                            /** @enum {string} */
-                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
-                            attemptCount: number;
-                            maxAttempts: number;
                             errorMessage: string | null;
                             resultFlowPath: string | null;
                             createdAt: string;
                             startedAt: string | null;
                             completedAt: string | null;
-                            updatedAt: string;
                         };
                     };
                 };
@@ -5811,50 +5641,33 @@ export interface operations {
                     "application/json": {
                         job: {
                             id: string;
-                            organizationId: string;
-                            workspaceId: string | null;
-                            workspaceKey: string;
-                            targetUserId: string;
-                            requestedByUserId: string;
                             flowRunId: string;
-                            parentFlowRunId: string | null;
+                            workspaceKey: string;
+                            flowName: string;
+                            /** @enum {string} */
+                            assignedTarget: "local" | "remote";
+                            runnerId: string | null;
+                            /** @enum {string} */
+                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
+                            prompt: string | null;
+                            command: string | null;
+                            repoUrl: string | null;
+                            repoSlug: string | null;
+                            branchName: string | null;
+                            externalRef: string | null;
                             /** @enum {string} */
                             executorType: "human" | "bot";
                             executorId: string;
                             attributedUserId: string | null;
                             externalAuthorRef: string | null;
-                            repoUrl: string | null;
-                            repoSlug: string | null;
-                            branchName: string | null;
-                            flowName: string;
-                            prompt: string | null;
-                            command: string | null;
-                            /** @enum {string} */
-                            sourceKind: "web" | "cli" | "webhook" | "ticket";
-                            externalRef: string | null;
-                            /** @enum {string} */
-                            executionTarget: "auto" | "local" | "remote";
-                            /** @enum {string} */
-                            assignedTarget: "local" | "remote";
-                            targetSandboxId: string | null;
-                            workstationConfigSha256: string | null;
-                            runnerId: string | null;
-                            sandboxSessionId: string | null;
-                            muxBackend: ("herdr" | "tmux") | null;
-                            muxSession: string | null;
                             muxWindow: string | null;
                             harnessKind: string | null;
                             conversationId: string | null;
-                            /** @enum {string} */
-                            status: "queued" | "claimed" | "running" | "completed" | "failed" | "interrupted" | "canceled";
-                            attemptCount: number;
-                            maxAttempts: number;
                             errorMessage: string | null;
                             resultFlowPath: string | null;
                             createdAt: string;
                             startedAt: string | null;
                             completedAt: string | null;
-                            updatedAt: string;
                         };
                     };
                 };

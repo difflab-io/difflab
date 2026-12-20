@@ -7,7 +7,6 @@ import { apiErrorResponseSchema } from '../dtos/error.js'
 import {
   claimNextJobResponseSchema,
   completeJobRequestSchema,
-  deleteRunnerResponseSchema,
   dispatchFlowRequestSchema,
   dispatchFlowResponseSchema,
   dispatchJobResponseSchema,
@@ -15,29 +14,31 @@ import {
   flowDispatchJobDTO,
   heartbeatJobRequestSchema,
   heartbeatJobResponseSchema,
+  retryDispatchJobRequestSchema,
+  startJobRequestSchema,
+} from '../dtos/flows.js'
+import {
+  acquireSandboxRequestSchema,
+  acquireSandboxResponseSchema,
+  deleteRunnerResponseSchema,
+  endSandboxSessionResponseSchema,
   heartbeatRunnerRequestSchema,
   listRunnersResponseSchema,
+  listSandboxSessionsResponseSchema,
   mintRunnerTokenRequestSchema,
   mintRunnerTokenResponseSchema,
   registerRunnerRequestSchema,
   registerRunnerResponseSchema,
-  retryDispatchJobRequestSchema,
+  releaseSandboxResponseSchema,
   runnerStateResponseSchema,
+  sandboxesOverviewDTO,
   sandboxesOverviewResponseSchema,
   sandboxPolicyDTO,
   sandboxPolicyResponseSchema,
   sandboxRunnerDTO,
-  startJobRequestSchema,
-  updateSandboxPolicyRequestSchema,
-} from '../dtos/runners.js'
-import {
-  acquireSandboxRequestSchema,
-  acquireSandboxResponseSchema,
-  endSandboxSessionResponseSchema,
-  listSandboxSessionsResponseSchema,
-  releaseSandboxResponseSchema,
   sandboxSessionDTO,
   sandboxStatusResponseSchema,
+  updateSandboxPolicyRequestSchema,
   upsertWorkstationConfigRequestSchema,
   workstationConfigDTO,
   workstationConfigResponseSchema,
@@ -75,22 +76,7 @@ export function createSandboxRoutes(
       const session = authService.requireSession(c)
       const orgSlug = c.req.query('orgSlug') || undefined
       const overview = await runnerService.getOverview(session, orgSlug)
-      return c.json({
-        organizationId: overview.organizationId,
-        organizationSlug: overview.organizationSlug,
-        connectedWorkstations: overview.connectedWorkstations.map((machine) => ({
-          ...machine,
-          runningFlows: machine.runningFlows.map(flowDispatchJobDTO.toDTO),
-        })),
-        activeSandboxes: overview.activeSandboxes.map((machine) => ({
-          ...machine,
-          runningFlows: machine.runningFlows.map(flowDispatchJobDTO.toDTO),
-        })),
-        unassignedJobs: overview.unassignedJobs.map(flowDispatchJobDTO.toDTO),
-        activeJobs: overview.activeJobs.map(flowDispatchJobDTO.toDTO),
-        policy: sandboxPolicyDTO.toDTO(overview.policy),
-        workstation: overview.workstation ? workstationConfigDTO.toDTO(overview.workstation) : null,
-      })
+      return c.json(sandboxesOverviewDTO.toDTO(overview))
     },
   )
 

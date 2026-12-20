@@ -4,13 +4,12 @@
     ActiveSandboxesCard,
     AppShell,
     ConnectedWorkstationsCard,
+    SandboxesPresenter,
     SandboxesTopbarControls,
     WebhookListenersCard,
     WorkstationConfigCard,
     sandboxesStyles,
   } from '$lib/components/index.js'
-  import type { ApiSandboxesOverview, ApiSandboxPolicy } from '$lib/server/api/dtos/runners.js'
-  import type { ApiWebhookIntegrationBundle } from '$lib/server/api/dtos/webhooks.js'
   import { Laptop, RefreshCw } from 'lucide-svelte'
   import type { PageData } from './$types.js'
 
@@ -18,73 +17,19 @@
 
   const basePath = $derived(`/${encodeURIComponent(data.owner)}/sandboxes`)
 
-  let overview = $state<ApiSandboxesOverview | null>(null)
-  let webhookIntegrations = $state<ApiWebhookIntegrationBundle[]>([])
-  let refreshing = $state(false)
-  let refreshError = $state<string | null>(null)
-
-  $effect(() => {
-    overview = data.overview
-    webhookIntegrations = data.webhookIntegrations
+  const presenter = new SandboxesPresenter({
+    owner: '',
+    overview: null,
+    webhookIntegrations: [],
   })
 
-  async function refreshOverview() {
-    refreshing = true
-    refreshError = null
-    try {
-      const [ovRes, whRes] = await Promise.all([
-        fetch(`/api/sandboxes/overview?orgSlug=${encodeURIComponent(data.owner)}`),
-        fetch(`/api/webhooks/integrations?orgSlug=${encodeURIComponent(data.owner)}`),
-      ])
-      if (ovRes.ok) {
-        overview = (await ovRes.json()) as ApiSandboxesOverview
-      } else {
-        throw new Error(`Overview refresh failed (HTTP ${ovRes.status})`)
-      }
-      if (whRes.ok) {
-        const whJson = (await whRes.json()) as { integrations: ApiWebhookIntegrationBundle[] }
-        webhookIntegrations = whJson.integrations
-      }
-    } catch (error) {
-      refreshError = error instanceof Error ? error.message : String(error)
-    } finally {
-      refreshing = false
-    }
-  }
-
-  async function handleRetryJob(jobId: string, assignedTarget?: 'local' | 'remote') {
-    refreshError = null
-    const res = await fetch(`/api/sandboxes/dispatch/${encodeURIComponent(jobId)}/retry`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(assignedTarget ? { assignedTarget } : {}),
+  $effect(() => {
+    presenter.hydrate({
+      owner: data.owner,
+      overview: data.overview,
+      webhookIntegrations: data.webhookIntegrations,
     })
-    if (!res.ok) {
-      const err = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
-      refreshError = err.error?.message || `Retry failed (HTTP ${res.status})`
-      return
-    }
-    await refreshOverview()
-  }
-
-  async function handleDismissRunner(runnerId: string) {
-    refreshError = null
-    const res = await fetch(`/api/sandboxes/runners/${encodeURIComponent(runnerId)}`, {
-      method: 'DELETE',
-    })
-    if (!res.ok) {
-      const err = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
-      refreshError = err.error?.message || `Dismiss failed (HTTP ${res.status})`
-      return
-    }
-    await refreshOverview()
-  }
-
-  function handlePolicySaved(saved: ApiSandboxPolicy) {
-    if (overview) {
-      overview = { ...overview, policy: saved }
-    }
-  }
+  })
 </script>
 
 <svelte:head>
@@ -125,45 +70,54 @@
         <Button
           size="sm"
           variant="outline"
-          disabled={refreshing}
+          disabled={presenter.refreshing}
           data-testid="refresh-sandboxes-button"
-          onclick={() => void refreshOverview()}
+          onclick={() => void presenter.refresh()}
         >
           <RefreshCw
-            class={`mr-1.5 size-3.5 ${refreshing ? 'animate-spin' : ''}`}
+            class={`mr-1.5 size-3.5 ${presenter.refreshing ? 'animate-spin' : ''}`}
             aria-hidden="true"
           />
-          {refreshing ? 'Refreshing...' : 'Refresh'}
+          {presenter.refreshing ? 'Refreshing...' : 'Refresh'}
         </Button>
       {/if}
     </div>
 
-    {#if refreshError}
-      <p class="text-xs text-destructive">{refreshError}</p>
+    {#if presenter.refreshError}
+      <p class="text-xs text-destructive">{presenter.refreshError}</p>
     {/if}
 
     {#if data.tab === 'active'}
       <ConnectedWorkstationsCard
         owner={data.owner}
-        workstations={overview?.connectedWorkstations ?? []}
-        onDismissRunner={handleDismissRunner}
+        workstations={presenter.workstations}
+        dismissingRunnerId={presenter.dismissingRunnerId}
+        onDismissRunner={(runnerId) => presenter.dismissRunner(runnerId)}
       />
       <ActiveSandboxesCard
         owner={data.owner}
-        sandboxes={overview?.activeSandboxes ?? []}
-        unassignedJobs={overview?.unassignedJobs ?? []}
-        onRetryJob={handleRetryJob}
+        sandboxes={presenter.sandboxes}
+        unassignedJobs={presenter.unassignedJobs}
+        retryingJobId={presenter.retryingJobId}
+        onRetryJob={(jobId, target) => presenter.retryJob(jobId, target)}
       />
     {:else}
       <WorkstationConfigCard
         owner={data.owner}
-        policy={overview?.policy ?? null}
-        onSaved={handlePolicySaved}
+        initialForm={presenter.policyFormDefaults}
+        saving={presenter.savingPolicy}
+        saveMessage={presenter.policyMessage}
+        saveError={presenter.policyError}
+        onSave={(form) => presenter.savePolicy(form)}
       />
       <WebhookListenersCard
-        owner={data.owner}
-        integrations={webhookIntegrations}
-        onRefresh={refreshOverview}
+        integrations={presenter.webhooks}
+        creating={presenter.creatingWebhook}
+        testingId={presenter.testingWebhookId}
+        createdSecret={presenter.createdWebhookSecret}
+        errorMsg={presenter.webhookError}
+        onCreate={(provider) => presenter.createWebhook(provider)}
+        onTestPing={(integrationId) => presenter.sendWebhookTestPing(integrationId)}
       />
     {/if}
   </div>

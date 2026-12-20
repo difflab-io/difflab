@@ -1,31 +1,26 @@
 <script lang="ts">
   import { Badge, Button, Card } from '@cloudvoyant/helical-svelte'
   import { Bot, Cloud, RotateCw, Server, Terminal } from 'lucide-svelte'
-  import type { ApiActiveMachine, ApiFlowDispatchJob } from '$lib/server/api/dtos/runners.js'
   import { sandboxesStyles } from './styles.js'
+  import type {
+    ActiveMachineViewModel,
+    MachineStatusTone,
+    UnassignedJobViewModel,
+  } from './view-models/index.js'
 
   type Props = {
     owner: string
-    sandboxes: ApiActiveMachine[]
-    unassignedJobs: ApiFlowDispatchJob[]
+    sandboxes: ActiveMachineViewModel[]
+    unassignedJobs: UnassignedJobViewModel[]
+    retryingJobId?: string | null
     onRetryJob: (jobId: string, assignedTarget?: 'local' | 'remote') => Promise<void>
   }
 
-  let { owner, sandboxes, unassignedJobs, onRetryJob }: Props = $props()
-  let retryingId = $state<string | null>(null)
+  let { owner, sandboxes, unassignedJobs, retryingJobId = null, onRetryJob }: Props = $props()
 
-  async function handleRetry(jobId: string, assignedTarget?: 'local' | 'remote') {
-    retryingId = jobId
-    try {
-      await onRetryJob(jobId, assignedTarget)
-    } finally {
-      retryingId = null
-    }
-  }
-
-  function statusClass(status: string): string {
-    if (status === 'ready' || status === 'online') return sandboxesStyles.statusOnline
-    if (status === 'bootstrapping' || status === 'provisioning') return sandboxesStyles.statusWarn
+  function toneClass(tone: MachineStatusTone): string {
+    if (tone === 'online') return sandboxesStyles.statusOnline
+    if (tone === 'warn') return sandboxesStyles.statusWarn
     return sandboxesStyles.statusMuted
   }
 </script>
@@ -59,12 +54,11 @@
             <div class="flex flex-wrap items-center gap-2">
               <span class="font-mono text-sm font-medium">{machine.displayName}</span>
               {#key machine.status}
-                <Badge variant="outline" class={statusClass(machine.status)}>{machine.status}</Badge
+                <Badge variant="outline" class={toneClass(machine.statusTone)}
+                  >{machine.status}</Badge
                 >
               {/key}
-              <Badge variant="outline" class="font-mono">
-                {machine.activeJobs}/{machine.maxConcurrency}
-              </Badge>
+              <Badge variant="outline" class="font-mono">{machine.capacityLabel}</Badge>
               {#if machine.providerKind}
                 <Badge variant="outline" class="font-mono">{machine.providerKind}</Badge>
               {/if}
@@ -96,7 +90,7 @@
                       data-testid={`flow-executor-${flow.id}`}
                     >
                       <Bot class="mr-1 size-3" aria-hidden="true" />
-                      {flow.executorType === 'bot' ? 'bot' : 'human'}
+                      {flow.executorLabel}
                     </Badge>
                     {#if flow.externalAuthorRef}
                       <span class="font-mono text-muted-foreground">{flow.externalAuthorRef}</span>
@@ -143,17 +137,10 @@
         <div class={sandboxesStyles.flowRow} data-testid={`unassigned-job-${job.id}`}>
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-mono font-semibold">{job.flowName}</span>
-            <Badge
-              variant="outline"
-              class={job.status === 'interrupted'
-                ? sandboxesStyles.statusWarn
-                : sandboxesStyles.statusMuted}
-            >
-              {job.status}
-            </Badge>
+            <Badge variant="outline" class={toneClass(job.statusTone)}>{job.status}</Badge>
             <Badge variant="outline" class="font-mono">
               <Bot class="mr-1 size-3" aria-hidden="true" />
-              {job.executorType === 'bot' ? 'bot' : 'human'}
+              {job.executorLabel}
             </Badge>
             {#if job.externalAuthorRef}
               <span class="font-mono text-muted-foreground">{job.externalAuthorRef}</span>
@@ -164,13 +151,13 @@
               <span class="text-destructive">{job.errorMessage}</span>
             {/if}
           </div>
-          {#if job.status === 'interrupted' || job.status === 'failed'}
+          {#if job.canRetry}
             <div class="flex items-center gap-2">
               <Button
                 size="sm"
                 variant="outline"
-                disabled={retryingId === job.id}
-                onclick={() => void handleRetry(job.id)}
+                disabled={retryingJobId === job.id}
+                onclick={() => void onRetryJob(job.id)}
               >
                 <RotateCw class="mr-1 size-3" aria-hidden="true" />
                 Retry
@@ -178,8 +165,8 @@
               <Button
                 size="sm"
                 variant="outline"
-                disabled={retryingId === job.id}
-                onclick={() => void handleRetry(job.id, 'remote')}
+                disabled={retryingJobId === job.id}
+                onclick={() => void onRetryJob(job.id, 'remote')}
               >
                 <Cloud class="mr-1 size-3" aria-hidden="true" />
                 Run on remote

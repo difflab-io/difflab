@@ -1,17 +1,19 @@
 <script lang="ts">
   import { Badge, Button, Card } from '@cloudvoyant/helical-svelte'
   import { FileCode2, Save } from 'lucide-svelte'
-  import { parseMiseTools, serializeMiseTools, validateMiseToolsToml } from 'utils/misex'
-  import type { ApiSandboxPolicy } from '$lib/server/api/dtos/runners.js'
   import { sandboxesStyles } from './styles.js'
+  import { sandboxPolicyViewModel, type SandboxPolicyFormState } from './view-models/index.js'
 
   type Props = {
     owner: string
-    policy: ApiSandboxPolicy | null
-    onSaved: (policy: ApiSandboxPolicy) => void
+    initialForm: SandboxPolicyFormState
+    saving: boolean
+    saveMessage: string | null
+    saveError: string | null
+    onSave: (form: SandboxPolicyFormState) => Promise<void>
   }
 
-  let { owner, policy, onSaved }: Props = $props()
+  let { owner, initialForm, saving, saveMessage, saveError, onSave }: Props = $props()
 
   let toolsBody = $state('')
   let defaultRemoteHarness = $state('auto')
@@ -19,71 +21,27 @@
   let presenceLeaseSeconds = $state(60)
   let localJobLeaseMinutes = $state(5)
   let remoteJobLeaseMinutes = $state(2)
-  let saveMessage = $state<string | null>(null)
-  let saveError = $state<string | null>(null)
-  let saving = $state(false)
 
   $effect(() => {
-    const parsed = policy?.miseToml ? parseMiseTools(policy.miseToml) : []
-    toolsBody =
-      parsed.length > 0
-        ? serializeMiseTools(parsed)
-            .replace(/^\[tools\]\r?\n?/, '')
-            .trimEnd()
-        : ''
-    if (policy?.harnessConfigJson) {
-      try {
-        const parsedHarness = JSON.parse(policy.harnessConfigJson) as { default?: string }
-        defaultRemoteHarness = parsedHarness.default || 'auto'
-      } catch {
-        defaultRemoteHarness = 'auto'
-      }
-    } else {
-      defaultRemoteHarness = 'auto'
-    }
-    localInterruptionPolicy = policy?.localInterruptionPolicy ?? 'mark-interrupted'
-    presenceLeaseSeconds = Math.max(5, Math.round((policy?.presenceLeaseMs ?? 60_000) / 1000))
-    localJobLeaseMinutes = Math.max(1, Math.round((policy?.localJobLeaseMs ?? 300_000) / 60_000))
-    remoteJobLeaseMinutes = Math.max(1, Math.round((policy?.remoteJobLeaseMs ?? 120_000) / 60_000))
+    toolsBody = initialForm.toolsBody
+    defaultRemoteHarness = initialForm.defaultRemoteHarness
+    localInterruptionPolicy = initialForm.localInterruptionPolicy
+    presenceLeaseSeconds = initialForm.presenceLeaseSeconds
+    localJobLeaseMinutes = initialForm.localJobLeaseMinutes
+    remoteJobLeaseMinutes = initialForm.remoteJobLeaseMinutes
   })
 
-  const validation = $derived(validateMiseToolsToml(`[tools]\n${toolsBody}`))
+  const validation = $derived(sandboxPolicyViewModel.validateTools(toolsBody))
 
-  async function saveConfig() {
-    saveMessage = null
-    saveError = null
-    if (!validation.valid) {
-      saveError = validation.error
-      return
-    }
-    saving = true
-    try {
-      const miseToml = serializeMiseTools(validation.tools)
-      const harnessConfigJson = JSON.stringify({ default: defaultRemoteHarness })
-      const res = await fetch(`/api/sandboxes/policy/${encodeURIComponent(owner)}`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          miseToml,
-          harnessConfigJson,
-          presenceLeaseMs: presenceLeaseSeconds * 1000,
-          localJobLeaseMs: localJobLeaseMinutes * 60_000,
-          remoteJobLeaseMs: remoteJobLeaseMinutes * 60_000,
-          localInterruptionPolicy,
-        }),
-      })
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
-        throw new Error(err.error?.message || `Save failed (HTTP ${res.status})`)
-      }
-      const payload = (await res.json()) as { policy: ApiSandboxPolicy }
-      onSaved(payload.policy)
-      saveMessage = 'Saved organization sandbox configuration.'
-    } catch (error) {
-      saveError = error instanceof Error ? error.message : String(error)
-    } finally {
-      saving = false
-    }
+  function handleSave() {
+    void onSave({
+      toolsBody,
+      defaultRemoteHarness,
+      localInterruptionPolicy,
+      presenceLeaseSeconds,
+      localJobLeaseMinutes,
+      remoteJobLeaseMinutes,
+    })
   }
 </script>
 
@@ -203,7 +161,7 @@
       size="sm"
       disabled={saving || !validation.valid}
       data-testid="sandbox-save-config"
-      onclick={() => void saveConfig()}
+      onclick={handleSave}
     >
       <Save class="mr-1.5 size-3.5" aria-hidden="true" />
       {saving ? 'Saving...' : 'Save configuration'}
