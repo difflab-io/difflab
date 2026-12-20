@@ -30,19 +30,21 @@ export {
   SandboxProviderUnavailableError,
 } from './errors.js'
 export {
-  AgyHarnessAdapter,
+  agyHarnessAdapter,
   buildFlowPrompt,
-  ClaudeHarnessAdapter,
-  CodexHarnessAdapter,
-  CursorHarnessAdapter,
+  claudeHarnessAdapter,
+  codexHarnessAdapter,
+  cursorHarnessAdapter,
   DEFAULT_HARNESS_ENTRIES,
+  defineCodingHarnessAdapter,
   getHarnessAdapter,
   HARNESS_AUTO_ORDER,
-  OpenCodeHarnessAdapter,
-  PiHarnessAdapter,
+  openCodeHarnessAdapter,
+  piHarnessAdapter,
   resolveHarnessEntryConfig,
   resolveHarnessKind,
   type CodingHarnessAdapter,
+  type CodingHarnessAdapterDefinition,
   type CodingHarnessEntryConfig,
   type CodingHarnessesConfig,
   type CodingHarnessKind,
@@ -62,11 +64,15 @@ export {
 export {
   createMuxAdapter,
   defaultMuxCommandRunner,
-  HerdrMuxAdapter,
+  defineMuxAdapter,
+  herdrMuxAdapter,
   normalizeMuxSession,
   shellQuote,
-  TmuxMuxAdapter,
+  tmuxMuxAdapter,
   type MuxAdapter,
+  type MuxAdapterDefinition,
+  type MuxAdapterFactory,
+  type MuxAdapterFactoryContext,
   type MuxAdapterOptions,
   type MuxCommandRunner,
   type MuxLaunchWindowInput,
@@ -74,6 +80,7 @@ export {
   type MuxWindowInfo,
 } from './mux/adapter.js'
 export {
+  defineSandboxProvider,
   providerAcquireInputSchema,
   providerAcquireResultSchema,
   providerReleaseInputSchema,
@@ -83,14 +90,16 @@ export {
   type ProviderAcquireInput,
   type ProviderAcquireResult,
   type SandboxProvider,
+  type SandboxProviderDefinition,
+  type SandboxProviderFactory,
 } from './provider/contract.js'
 export {
   createSandboxProviderHandler,
   type CreateSandboxProviderHandlerOptions,
 } from './provider/http-server.js'
-export { ScriptSandboxProvider, type ScriptSandboxProviderOptions } from './provider/script.js'
-export { SshPoolSandboxProvider, type SshPoolSandboxProviderOptions } from './provider/ssh-pool.js'
-export { WebhookSandboxProvider, type WebhookSandboxProviderOptions } from './provider/webhook.js'
+export { scriptSandboxProvider, type ScriptSandboxProviderOptions } from './provider/script.js'
+export { sshPoolSandboxProvider, type SshPoolSandboxProviderOptions } from './provider/ssh-pool.js'
+export { webhookSandboxProvider, type WebhookSandboxProviderOptions } from './provider/webhook.js'
 export {
   buildFlowCommand,
   dispatchFlowToSandbox,

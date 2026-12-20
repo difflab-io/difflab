@@ -1,105 +1,48 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import type { MuxBackend } from 'difflab-db'
 import {
-  DIFFLAB_FLOWS_SESSION,
-  normalizeMuxWindow,
-  sanitizeMuxSessionName,
-} from '../workstation.js'
-import { HerdrMuxAdapter } from './herdr.js'
-import { TmuxMuxAdapter } from './tmux.js'
-
-// Constants -------------------------------------------------------------------
-const execFileAsync = promisify(execFile)
-
-// Types -----------------------------------------------------------------------
-/** Injectable command executor used by `MuxAdapter` implementations (for tests and custom runtimes). */
-export type MuxCommandRunner = (
-  file: string,
-  args: readonly string[],
-  options?: { readonly cwd?: string; readonly env?: NodeJS.ProcessEnv },
-) => Promise<{ readonly stdout: string; readonly stderr: string }>
-
-/** Options for constructing a `MuxAdapter`. */
-export type MuxAdapterOptions = {
-  readonly runCommand?: MuxCommandRunner
-  readonly worktreesDir?: string
-  readonly fallbackToShell?: boolean
-}
-
-/** Input parameters for launching a flow inside a dedicated mux tab/window. */
-export type MuxLaunchWindowInput = {
-  readonly session: string
-  readonly windowName: string
-  readonly command: string
-  readonly cwd: string
-  readonly repoRoot?: string
-  readonly repoName?: string
-  readonly branchName?: string
-  readonly baseRef?: string
-  readonly worktreePath?: string
-  readonly env?: Record<string, string>
-}
-
-/** Coordinates returned after launching a flow in a mux tab/window. */
-export type MuxLaunchWindowResult = {
-  readonly backend: MuxBackend
-  readonly session: string
-  readonly windowName: string
-  readonly targetId: string
-  readonly worktreeCwd: string
-  readonly attachCommand: string
-}
-
-/** Summary of an existing mux tab or window inside a session. */
-export type MuxWindowInfo = {
-  readonly id: string
-  readonly name: string
-  readonly active: boolean
-}
-
-/** Transport-agnostic terminal multiplexer adapter for `herdr` and `tmux`. */
-export interface MuxAdapter {
-  readonly backend: MuxBackend
-  ensureSession(session: string, cwd: string): Promise<void>
-  launchCommand(session: string, command: string, cwd: string): Promise<void>
-  launchWindow(input: MuxLaunchWindowInput): Promise<MuxLaunchWindowResult>
-  listWindows(session: string): Promise<MuxWindowInfo[]>
-  renameWindow(session: string, targetId: string, newName: string): Promise<void>
-  closeWindow(session: string, targetId: string): Promise<void>
-  removeWorktree?(session: string, targetId: string, worktreePath?: string): Promise<void>
-  attachCommand(session: string, windowTarget?: string): string
-  remoteLaunchShellCommand(session: string, command: string, cwd: string): string
-}
+  defaultMuxCommandRunner,
+  defineMuxAdapter,
+  normalizeMuxSession,
+  shellQuote,
+  type MuxAdapter,
+  type MuxAdapterDefinition,
+  type MuxAdapterFactory,
+  type MuxAdapterFactoryContext,
+  type MuxAdapterOptions,
+  type MuxCommandRunner,
+  type MuxLaunchWindowInput,
+  type MuxLaunchWindowResult,
+  type MuxWindowInfo,
+} from '../core/mux.js'
+import { DIFFLAB_FLOWS_SESSION, normalizeMuxWindow } from '../workstation.js'
+import { herdrMuxAdapter } from './herdr.js'
+import { tmuxMuxAdapter } from './tmux.js'
 
 // API -------------------------------------------------------------------------
-export { DIFFLAB_FLOWS_SESSION, normalizeMuxWindow }
-export { HerdrMuxAdapter } from './herdr.js'
-export { TmuxMuxAdapter } from './tmux.js'
+export {
+  defaultMuxCommandRunner,
+  defineMuxAdapter,
+  DIFFLAB_FLOWS_SESSION,
+  herdrMuxAdapter,
+  normalizeMuxSession,
+  normalizeMuxWindow,
+  shellQuote,
+  tmuxMuxAdapter,
+  type MuxAdapter,
+  type MuxAdapterDefinition,
+  type MuxAdapterFactory,
+  type MuxAdapterFactoryContext,
+  type MuxAdapterOptions,
+  type MuxCommandRunner,
+  type MuxLaunchWindowInput,
+  type MuxLaunchWindowResult,
+  type MuxWindowInfo,
+}
 
 /** Create a `MuxAdapter` for the user-selected backend (`herdr` or `tmux`). */
 export function createMuxAdapter(
   backend: MuxBackend = 'herdr',
   options: MuxAdapterOptions = {},
 ): MuxAdapter {
-  return backend === 'tmux' ? new TmuxMuxAdapter(options) : new HerdrMuxAdapter(options)
-}
-
-/** Normalize a mux session identifier to safe alphanumeric/hyphen/underscore characters. */
-export function normalizeMuxSession(raw: string): string {
-  return sanitizeMuxSessionName(raw)
-}
-
-/** POSIX single-quote helper shared by multiplexer adapters. */
-export function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`
-}
-
-/** Default `MuxCommandRunner` delegating to `node:child_process` `execFile`. */
-export const defaultMuxCommandRunner: MuxCommandRunner = async (file, args, options) => {
-  const { stdout, stderr } = await execFileAsync(file, [...args], {
-    cwd: options?.cwd,
-    env: options?.env,
-  })
-  return { stdout: String(stdout ?? ''), stderr: String(stderr ?? '') }
+  return backend === 'tmux' ? tmuxMuxAdapter(options) : herdrMuxAdapter(options)
 }

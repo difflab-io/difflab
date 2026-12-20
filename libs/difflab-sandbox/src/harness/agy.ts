@@ -1,23 +1,12 @@
-import type { CodingHarnessEntryConfig } from 'difflab-config'
-import type {
-  CodingHarnessAdapter,
-  HarnessCommandSpec,
-  HarnessExecInput,
-  HarnessStreamEvent,
-} from './adapter.js'
+import { defineCodingHarnessAdapter, type HarnessStreamEvent } from '../core/harness.js'
 
 // API -------------------------------------------------------------------------
 /** Antigravity CLI (`agy`) harness adapter matching `agyf` live stream-JSON formatting and `--conversation` resume. */
-export class AgyHarnessAdapter implements CodingHarnessAdapter {
-  readonly kind = 'agy' as const
+export const agyHarnessAdapter = defineCodingHarnessAdapter({
+  kind: 'agy',
+  defaultBinary: 'agy',
 
-  /** Resolve the `agy` binary path from config or default `'agy'`. */
-  resolveBinary(config: CodingHarnessEntryConfig): string {
-    return (config.binary ?? '').trim() || 'agy'
-  }
-
-  /** Build the autonomous `agy` invocation with permission mode, output format, extra args, and `--print <prompt>`. */
-  buildExecCommand(input: HarnessExecInput): HarnessCommandSpec {
+  buildExecCommand(input, bin) {
     const args: string[] = []
     if (input.config.permissionMode === 'bypass') {
       args.push('--dangerously-skip-permissions')
@@ -30,11 +19,10 @@ export class AgyHarnessAdapter implements CodingHarnessAdapter {
       args.push(...extraArgs)
     }
     args.push('--print', input.prompt)
-    return { bin: this.resolveBinary(input.config), args }
-  }
+    return { bin, args }
+  },
 
-  /** Parse a single `agy --output-format stream-json` JSON line into a normalized `HarnessStreamEvent`. */
-  parseStreamLine(line: string): HarnessStreamEvent | null {
+  parseStreamLine(line) {
     const trimmed = line.trim()
     if (!trimmed.startsWith('{')) return null
     try {
@@ -43,10 +31,9 @@ export class AgyHarnessAdapter implements CodingHarnessAdapter {
     } catch {
       return null
     }
-  }
+  },
 
-  /** Format a normalized `agy` stream event into human-readable output matching `agyf`. */
-  formatDisplayEvent(event: HarnessStreamEvent): string | null {
+  formatDisplayEvent(event) {
     switch (event.type) {
       case 'init':
         return `[conversation: ${event.conversationId}]\n`
@@ -61,22 +48,17 @@ export class AgyHarnessAdapter implements CodingHarnessAdapter {
         return `\n[result: ${event.status}${dur}]\n`
       }
     }
-  }
+  },
 
-  /** Build the interactive resume command (`agy --conversation <id>`). */
-  buildResumeCommand(
-    conversationId: string,
-    config: CodingHarnessEntryConfig,
-  ): HarnessCommandSpec | null {
-    if (!conversationId.trim()) return null
+  buildResumeCommand(conversationId, config, bin) {
     const args: string[] = []
     if (config.permissionMode === 'bypass') {
       args.push('--dangerously-skip-permissions')
     }
-    args.push('--conversation', conversationId.trim())
-    return { bin: this.resolveBinary(config), args }
-  }
-}
+    args.push('--conversation', conversationId)
+    return { bin, args }
+  },
+})
 
 // Helpers ---------------------------------------------------------------------
 function parseRealAgyEvent(obj: Record<string, unknown>): HarnessStreamEvent | null {

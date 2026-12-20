@@ -141,20 +141,16 @@ describe('given SandboxRunnerDaemon with multiple flows targeting the same branc
 
       const job1: DaemonDispatchJob = {
         id: 'job-11111111',
-        organizationId: 'local',
         workspaceKey: 'E2E',
         flowName: 'autospec',
         branchName: 'feature/diff-123',
-        assignedTarget: 'local',
         command: 'echo first',
       }
       const job2: DaemonDispatchJob = {
         id: 'job-22222222',
-        organizationId: 'local',
         workspaceKey: 'E2E',
         flowName: 'autoreview',
         branchName: 'feature/diff-123',
-        assignedTarget: 'local',
         command: 'echo second',
       }
 
@@ -271,12 +267,10 @@ describe('given SandboxRunnerDaemon with multiple flows targeting the same branc
       await startAssigned(
         {
           id: 'job-clone-1',
-          organizationId: 'local',
           workspaceKey: 'DEMO',
           flowName: 'autospec',
           repoUrl: bareOrigin,
           branchName: 'main',
-          assignedTarget: 'local',
           command: 'echo first',
         },
         'lease-clone-1',
@@ -301,12 +295,10 @@ describe('given SandboxRunnerDaemon with multiple flows targeting the same branc
       await startAssigned(
         {
           id: 'job-fetch-2',
-          organizationId: 'local',
           workspaceKey: 'DEMO',
           flowName: 'autoreview',
           repoUrl: bareOrigin,
           branchName: 'feature/diff-555',
-          assignedTarget: 'local',
           command: 'echo review',
         },
         'lease-fetch-2',
@@ -408,11 +400,9 @@ describe('given SandboxRunnerDaemon with multiple flows targeting the same branc
       await startAssigned(
         {
           id: 'job-secrets-1',
-          organizationId: 'org-sid',
           workspaceKey: 'E2E',
           flowName: 'autospec',
           branchName: 'feature/env-isolation',
-          assignedTarget: 'local',
           command: 'printf "%s|%s" "$DIFFLAB_API_TOKEN" "$DIFFLAB_E2E_BYPASS_VALUE"',
         },
         'lease-secrets-1',

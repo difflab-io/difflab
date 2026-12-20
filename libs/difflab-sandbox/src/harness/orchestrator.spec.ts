@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defaultUserConfig } from 'difflab-config'
 import {
-  AgyHarnessAdapter,
+  agyHarnessAdapter,
   DEFAULT_HARNESS_ENTRIES,
   getHarnessAdapter,
   type HarnessCommandSpec,
@@ -85,7 +85,7 @@ describe('given per-harness configuration for agy, claude, codex, opencode, pi, 
   describe('when parsing agy stream-json events', () => {
     it('then it formats [conversation: <id>], live text deltas, active/done tool steps, and final duration summary matching agyf', () => {
       // Arrange
-      const agy = new AgyHarnessAdapter()
+      const agy = agyHarnessAdapter
       const lines = [
         JSON.stringify({ type: 'init', conversation_id: 'conv-abc-123' }),
         JSON.stringify({ type: 'text_delta', text: 'Checking diff... ' }),
@@ -110,7 +110,7 @@ describe('given per-harness configuration for agy, claude, codex, opencode, pi, 
     })
 
     it('then it also parses real agy event-based stream-json frames including token usage', () => {
-      const agy = new AgyHarnessAdapter()
+      const agy = agyHarnessAdapter
       const initEv = agy.parseStreamLine(
         JSON.stringify({ event: 'init', conversation_id: 'real-conv-99' }),
       )

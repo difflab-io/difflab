@@ -4,7 +4,7 @@ import {
   signSandboxProviderPayload,
   type ProviderAcquireInput,
 } from 'difflab-sandbox'
-import { GceSandboxProvider } from './provider.js'
+import { createGceSandboxProviderFromEnv, gceSandboxProvider } from './provider.js'
 import { createGceSandboxProviderHandler } from './server.js'
 
 // Setup -----------------------------------------------------------------------
@@ -30,13 +30,13 @@ const sampleAcquireInput: ProviderAcquireInput = {
 }
 
 // Tests -----------------------------------------------------------------------
-describe('given GceSandboxProvider with a mocked GCE Compute Engine API', () => {
+describe('given gceSandboxProvider with a mocked GCE Compute Engine API', () => {
   describe('when acquiring a new sandbox with runnerToken, apiUrl, wsUrl, and mergedMiseToml', () => {
     it('then it creates the GCE VM with the configured machineType, idleShutdownMinutes, and runner metadata keys and returns ProviderAcquireResult', async () => {
       // Arrange
       const calls: RecordedGceCall[] = []
       const fetchImpl = createMockGceFetch(calls, { existingInstance: null })
-      const provider = GceSandboxProvider.withOptions({
+      const provider = gceSandboxProvider({
         project: 'difflab-prod',
         zone: 'us-central1-a',
         machineType: 'e2-standard-4',
@@ -98,7 +98,7 @@ describe('given GceSandboxProvider with a mocked GCE Compute Engine API', () => 
           },
         },
       })
-      const provider = GceSandboxProvider.fromEnv(
+      const provider = createGceSandboxProviderFromEnv(
         {
           DIFFLAB_GCE_PROJECT: 'difflab-prod',
           DIFFLAB_GCE_ZONE: 'us-central1-a',
@@ -168,7 +168,7 @@ describe('given GceSandboxProvider with a mocked GCE Compute Engine API', () => 
           },
         },
       })
-      const provider = GceSandboxProvider.withOptions({
+      const provider = gceSandboxProvider({
         project: 'difflab-prod',
         zone: 'us-central1-a',
         instanceTemplate: 'projects/difflab-prod/global/instanceTemplates/difflab-preview-sandbox',
@@ -206,7 +206,7 @@ describe('given GceSandboxProvider with a mocked GCE Compute Engine API', () => 
           },
         },
       })
-      const provider = GceSandboxProvider.withOptions({
+      const provider = gceSandboxProvider({
         project: 'difflab-prod',
         zone: 'us-central1-a',
         accessToken: 'fake-gcp-token',
@@ -235,19 +235,19 @@ describe('given GceSandboxProvider with a mocked GCE Compute Engine API', () => 
   describe('when checking status of a running, terminated, or missing VM', () => {
     it('then it maps GCE states to ready, stopped, or missing', async () => {
       // Arrange
-      const runningProvider = GceSandboxProvider.withOptions({
+      const runningProvider = gceSandboxProvider({
         project: 'p',
         zone: 'z',
         accessToken: 'tok',
         fetchImpl: createMockGceFetch([], { existingInstance: { status: 'RUNNING' } }),
       })
-      const stoppedProvider = GceSandboxProvider.withOptions({
+      const stoppedProvider = gceSandboxProvider({
         project: 'p',
         zone: 'z',
         accessToken: 'tok',
         fetchImpl: createMockGceFetch([], { existingInstance: { status: 'TERMINATED' } }),
       })
-      const missingProvider = GceSandboxProvider.withOptions({
+      const missingProvider = gceSandboxProvider({
         project: 'p',
         zone: 'z',
         accessToken: 'tok',
@@ -265,7 +265,7 @@ describe('given GceSandboxProvider with a mocked GCE Compute Engine API', () => 
     it('then it stops the GCE VM without deleting its persistent disk', async () => {
       // Arrange
       const calls: RecordedGceCall[] = []
-      const provider = GceSandboxProvider.withOptions({
+      const provider = gceSandboxProvider({
         project: 'difflab-prod',
         zone: 'us-central1-a',
         accessToken: 'tok',

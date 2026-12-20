@@ -53,11 +53,10 @@ const DEFAULT_MAX_SOCKET_LIFETIME_MS = 300_000
 const RECONNECT_PROACTIVE_MARGIN_MS = 15_000
 
 // Types -----------------------------------------------------------------------
-/** Dispatch job payload delivered by `/api/sandboxes/runners/ws` or `/claim`. */
+/** Minimal dispatch job payload consumed by `SandboxRunnerDaemon` from `/ws` or `/claim`. */
 export type DaemonDispatchJob = {
   readonly id: string
   readonly flowRunId?: string | null
-  readonly organizationId: string
   readonly workspaceKey: string
   readonly flowName: string
   readonly prompt?: string | null
@@ -66,11 +65,6 @@ export type DaemonDispatchJob = {
   readonly repoSlug?: string | null
   readonly branchName?: string | null
   readonly externalRef?: string | null
-  readonly assignedTarget: 'local' | 'remote'
-  readonly targetUserId?: string | null
-  readonly targetSandboxId?: string | null
-  readonly muxBackend?: MuxBackend | null
-  readonly muxSession?: string | null
   readonly harnessKind?: string | null
 }
 
@@ -883,8 +877,8 @@ export class SandboxRunnerDaemon {
       const outputPath = join(input.jobDir, 'output.log')
       const exitPath = join(input.jobDir, 'exit.json')
       const startedAt = new Date().toISOString()
-      const flowStartLines = input.flowArtifactDir
-        ? buildCommandFlowStartLines({
+      const flowContext: CommandFlowScriptContext | null = input.flowArtifactDir
+        ? {
             flowArtifactDir: input.flowArtifactDir,
             flowName: input.job.flowName,
             workspaceKey: input.workspaceKey,
@@ -893,20 +887,13 @@ export class SandboxRunnerDaemon {
             command: input.job.command.trim(),
             runnerLabel: `${this.displayName} (${this.environment}, ${this.muxBackend}:${this.muxSession})`,
             startedAt,
-          })
-        : []
-      const flowFinishLines = input.flowArtifactDir
-        ? buildCommandFlowFinishLines({
-            flowArtifactDir: input.flowArtifactDir,
+          }
+        : null
+      const flowStartLines = flowContext ? buildCommandFlowStartLines(flowContext) : []
+      const flowFinishLines = flowContext
+        ? buildCommandFlowFinishLines(flowContext, {
             jobDir: input.jobDir,
             outputPath,
-            flowName: input.job.flowName,
-            workspaceKey: input.workspaceKey,
-            branchName: input.branchName,
-            jobId: input.job.id,
-            command: input.job.command.trim(),
-            runnerLabel: `${this.displayName} (${this.environment}, ${this.muxBackend}:${this.muxSession})`,
-            startedAt,
             cliCommand,
             hasRemoteSync: input.hasRemoteSync,
           })
@@ -1925,7 +1912,7 @@ function buildWorktreeStoreSetupLines(repoStoreDir?: string): string[] {
   ]
 }
 
-function buildCommandFlowStartLines(input: {
+type CommandFlowScriptContext = {
   readonly flowArtifactDir: string
   readonly flowName: string
   readonly workspaceKey: string
@@ -1934,7 +1921,9 @@ function buildCommandFlowStartLines(input: {
   readonly command: string
   readonly runnerLabel: string
   readonly startedAt: string
-}): string[] {
+}
+
+function buildCommandFlowStartLines(input: CommandFlowScriptContext): string[] {
   const flowFile = join(input.flowArtifactDir, 'FLOW.md')
   const logsFile = join(input.flowArtifactDir, 'logs.txt')
   const content = [
@@ -1963,23 +1952,18 @@ function buildCommandFlowStartLines(input: {
   ]
 }
 
-function buildCommandFlowFinishLines(input: {
-  readonly flowArtifactDir: string
-  readonly jobDir: string
-  readonly outputPath: string
-  readonly flowName: string
-  readonly workspaceKey: string
-  readonly branchName?: string
-  readonly jobId: string
-  readonly command: string
-  readonly runnerLabel: string
-  readonly startedAt: string
-  readonly cliCommand: string
-  readonly hasRemoteSync: boolean
-}): string[] {
+function buildCommandFlowFinishLines(
+  input: CommandFlowScriptContext,
+  syncOptions: {
+    readonly jobDir: string
+    readonly outputPath: string
+    readonly cliCommand: string
+    readonly hasRemoteSync: boolean
+  },
+): string[] {
   const flowFile = join(input.flowArtifactDir, 'FLOW.md')
   const logsFile = join(input.flowArtifactDir, 'logs.txt')
-  const syncLogFile = join(input.jobDir, 'sync.log')
+  const syncLogFile = join(syncOptions.jobDir, 'sync.log')
   const headerPrefix = `# Flow run: ${input.flowName}\n\n- **Status:** `
   const middle = [
     '',
@@ -1995,13 +1979,13 @@ function buildCommandFlowFinishLines(input: {
   const lines = [
     'FLOW_ENDED_AT="$(date -u +\'%Y-%m-%dT%H:%M:%SZ\')"',
     'if [ "$RC" -eq 0 ]; then FLOW_STATUS="completed"; FLOW_CHECK="x"; else FLOW_STATUS="failed"; FLOW_CHECK=" "; fi',
-    `if [ -s ${shellQuote(input.outputPath)} ]; then cat ${shellQuote(input.outputPath)} >> ${shellQuote(logsFile)}; fi`,
+    `if [ -s ${shellQuote(syncOptions.outputPath)} ]; then cat ${shellQuote(syncOptions.outputPath)} >> ${shellQuote(logsFile)}; fi`,
     `printf '[%s]: Finished dispatched flow %s (exit %d)\\n' "$(date -u +'%y%m%d %H:%M:%S')" ${shellQuote(input.flowName)} "$RC" >> ${shellQuote(logsFile)}`,
     `printf '%s%s%s%s%s%s%s' ${shellQuote(headerPrefix)} "$FLOW_STATUS" ${shellQuote(middle)} "$FLOW_ENDED_AT" ${shellQuote(stepPrefix)} "$FLOW_CHECK" ${shellQuote(stepSuffix)} > ${shellQuote(flowFile)}`,
   ]
-  if (input.hasRemoteSync) {
+  if (syncOptions.hasRemoteSync) {
     lines.push(
-      `${input.cliCommand} sync --workspace ${shellQuote(input.workspaceKey)} > ${shellQuote(syncLogFile)} 2>&1 || true`,
+      `${syncOptions.cliCommand} sync --workspace ${shellQuote(input.workspaceKey)} > ${shellQuote(syncLogFile)} 2>&1 || true`,
     )
   }
   return lines

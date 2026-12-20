@@ -1,6 +1,7 @@
 // API -------------------------------------------------------------------------
 export { SandboxProviderUnavailableError } from '../errors.js'
 export {
+  defineSandboxProvider,
   providerAcquireInputSchema,
   providerAcquireResultSchema,
   providerReleaseInputSchema,
@@ -10,11 +11,13 @@ export {
   type ProviderAcquireInput,
   type ProviderAcquireResult,
   type SandboxProvider,
+  type SandboxProviderDefinition,
+  type SandboxProviderFactory,
 } from './contract.js'
 export {
   createSandboxProviderHandler,
   type CreateSandboxProviderHandlerOptions,
 } from './http-server.js'
-export { ScriptSandboxProvider, type ScriptSandboxProviderOptions } from './script.js'
-export { SshPoolSandboxProvider, type SshPoolSandboxProviderOptions } from './ssh-pool.js'
-export { WebhookSandboxProvider, type WebhookSandboxProviderOptions } from './webhook.js'
+export { scriptSandboxProvider, type ScriptSandboxProviderOptions } from './script.js'
+export { sshPoolSandboxProvider, type SshPoolSandboxProviderOptions } from './ssh-pool.js'
+export { webhookSandboxProvider, type WebhookSandboxProviderOptions } from './webhook.js'

@@ -1,23 +1,12 @@
-import type { CodingHarnessEntryConfig } from 'difflab-config'
-import type {
-  CodingHarnessAdapter,
-  HarnessCommandSpec,
-  HarnessExecInput,
-  HarnessStreamEvent,
-} from './adapter.js'
+import { defineCodingHarnessAdapter } from '../core/harness.js'
 
 // API -------------------------------------------------------------------------
 /** OpenAI Codex CLI (`codex`) harness adapter with `codex exec --json` parsing and `codex resume` handoff. */
-export class CodexHarnessAdapter implements CodingHarnessAdapter {
-  readonly kind = 'codex' as const
+export const codexHarnessAdapter = defineCodingHarnessAdapter({
+  kind: 'codex',
+  defaultBinary: 'codex',
 
-  /** Resolve the `codex` binary path from config or default `'codex'`. */
-  resolveBinary(config: CodingHarnessEntryConfig): string {
-    return (config.binary ?? '').trim() || 'codex'
-  }
-
-  /** Build the autonomous `codex exec` invocation. */
-  buildExecCommand(input: HarnessExecInput): HarnessCommandSpec {
+  buildExecCommand(input, bin) {
     const args: string[] = ['exec']
     if (input.config.permissionMode === 'bypass') {
       args.push('--dangerously-bypass-approvals-and-sandbox')
@@ -33,11 +22,10 @@ export class CodexHarnessAdapter implements CodingHarnessAdapter {
       args.push(...extraArgs)
     }
     args.push(input.prompt)
-    return { bin: this.resolveBinary(input.config), args }
-  }
+    return { bin, args }
+  },
 
-  /** Parse a single `codex exec --json` JSONL event. */
-  parseStreamLine(line: string): HarnessStreamEvent | null {
+  parseStreamLine(line) {
     const trimmed = line.trim()
     if (!trimmed.startsWith('{')) return null
     try {
@@ -59,10 +47,9 @@ export class CodexHarnessAdapter implements CodingHarnessAdapter {
     } catch {
       return null
     }
-  }
+  },
 
-  /** Format a normalized Codex event for human logs. */
-  formatDisplayEvent(event: HarnessStreamEvent): string | null {
+  formatDisplayEvent(event) {
     switch (event.type) {
       case 'init':
         return `[thread: ${event.conversationId}]\n`
@@ -75,17 +62,9 @@ export class CodexHarnessAdapter implements CodingHarnessAdapter {
       case 'result':
         return `[result: ${event.status}]\n`
     }
-  }
+  },
 
-  /** Build the interactive resume command (`codex resume <id>`). */
-  buildResumeCommand(
-    conversationId: string,
-    config: CodingHarnessEntryConfig,
-  ): HarnessCommandSpec | null {
-    if (!conversationId.trim()) return null
-    return {
-      bin: this.resolveBinary(config),
-      args: ['resume', conversationId.trim()],
-    }
-  }
-}
+  buildResumeCommand(conversationId, _config, bin) {
+    return { bin, args: ['resume', conversationId] }
+  },
+})

@@ -1,23 +1,12 @@
-import type { CodingHarnessEntryConfig } from 'difflab-config'
-import type {
-  CodingHarnessAdapter,
-  HarnessCommandSpec,
-  HarnessExecInput,
-  HarnessStreamEvent,
-} from './adapter.js'
+import { defineCodingHarnessAdapter } from '../core/harness.js'
 
 // API -------------------------------------------------------------------------
 /** Claude Code (`claude`) harness adapter with stream-JSON parsing and `--resume` handoff. */
-export class ClaudeHarnessAdapter implements CodingHarnessAdapter {
-  readonly kind = 'claude' as const
+export const claudeHarnessAdapter = defineCodingHarnessAdapter({
+  kind: 'claude',
+  defaultBinary: 'claude',
 
-  /** Resolve the `claude` binary path from config or default `'claude'`. */
-  resolveBinary(config: CodingHarnessEntryConfig): string {
-    return (config.binary ?? '').trim() || 'claude'
-  }
-
-  /** Build the autonomous `claude` invocation. */
-  buildExecCommand(input: HarnessExecInput): HarnessCommandSpec {
+  buildExecCommand(input, bin) {
     const args: string[] = []
     if (input.config.permissionMode === 'bypass') {
       args.push('--dangerously-skip-permissions')
@@ -31,11 +20,10 @@ export class ClaudeHarnessAdapter implements CodingHarnessAdapter {
       args.push(...extraArgs)
     }
     args.push(input.prompt)
-    return { bin: this.resolveBinary(input.config), args }
-  }
+    return { bin, args }
+  },
 
-  /** Parse a single `claude --output-format stream-json` line. */
-  parseStreamLine(line: string): HarnessStreamEvent | null {
+  parseStreamLine(line) {
     const trimmed = line.trim()
     if (!trimmed.startsWith('{')) return null
     try {
@@ -84,10 +72,9 @@ export class ClaudeHarnessAdapter implements CodingHarnessAdapter {
     } catch {
       return null
     }
-  }
+  },
 
-  /** Format a normalized Claude stream event for human logs. */
-  formatDisplayEvent(event: HarnessStreamEvent): string | null {
+  formatDisplayEvent(event) {
     switch (event.type) {
       case 'init':
         return `[session: ${event.conversationId}]\n`
@@ -102,19 +89,14 @@ export class ClaudeHarnessAdapter implements CodingHarnessAdapter {
         return `[result: ${event.status}${dur}]\n`
       }
     }
-  }
+  },
 
-  /** Build the interactive resume command (`claude --resume <id>`). */
-  buildResumeCommand(
-    conversationId: string,
-    config: CodingHarnessEntryConfig,
-  ): HarnessCommandSpec | null {
-    if (!conversationId.trim()) return null
+  buildResumeCommand(conversationId, config, bin) {
     const args: string[] = []
     if (config.permissionMode === 'bypass') {
       args.push('--dangerously-skip-permissions')
     }
-    args.push('--resume', conversationId.trim())
-    return { bin: this.resolveBinary(config), args }
-  }
-}
+    args.push('--resume', conversationId)
+    return { bin, args }
+  },
+})

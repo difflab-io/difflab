@@ -10,7 +10,11 @@ export {
   GceComputeApiError,
   GceProviderConfigError,
 } from './errors.js'
-export { GceSandboxProvider, type GceSandboxProviderOptions } from './provider.js'
+export {
+  createGceSandboxProviderFromEnv,
+  gceSandboxProvider,
+  type GceSandboxProviderOptions,
+} from './provider.js'
 export {
   createGceSandboxProviderHandler,
   startGceSandboxProviderServer,

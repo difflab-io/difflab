@@ -1,19 +1,23 @@
-import { createSandboxProviderHandler } from 'difflab-sandbox/provider'
+import { createSandboxProviderHandler, type SandboxProvider } from 'difflab-sandbox/provider'
 import { GceProviderConfigError } from './errors.js'
-import { GceSandboxProvider, type GceSandboxProviderOptions } from './provider.js'
+import {
+  createGceSandboxProviderFromEnv,
+  gceSandboxProvider,
+  type GceSandboxProviderOptions,
+} from './provider.js'
 
 // Types -----------------------------------------------------------------------
 /** Optional overrides when composing `createGceSandboxProviderHandler`. */
 export type CreateGceSandboxProviderHandlerOptions = {
   readonly env?: NodeJS.ProcessEnv
-  readonly provider?: GceSandboxProvider
+  readonly provider?: SandboxProvider
   readonly providerOptions?: GceSandboxProviderOptions
   readonly signingSecret?: string
   readonly fetchImpl?: typeof fetch
 }
 
 // API -------------------------------------------------------------------------
-/** Compose `GceSandboxProvider` with `createSandboxProviderHandler` (HMAC-SHA256 webhook endpoints). */
+/** Compose `gceSandboxProvider` with `createSandboxProviderHandler` (HMAC-SHA256 webhook endpoints). */
 export function createGceSandboxProviderHandler(
   envOrOptions: NodeJS.ProcessEnv | CreateGceSandboxProviderHandlerOptions = process.env,
 ): (request: Request) => Promise<Response> {
@@ -39,8 +43,8 @@ export function createGceSandboxProviderHandler(
   const provider =
     opts.provider ??
     (opts.providerOptions
-      ? GceSandboxProvider.withOptions(opts.providerOptions)
-      : GceSandboxProvider.fromEnv(env, opts.fetchImpl))
+      ? gceSandboxProvider(opts.providerOptions)
+      : createGceSandboxProviderFromEnv(env, opts.fetchImpl))
 
   return createSandboxProviderHandler({ provider, signingSecret })
 }

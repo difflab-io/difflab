@@ -11,6 +11,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./core": "./src/core/index.ts",
     "./errors": "./src/errors.ts",
     "./provider": "./src/provider/index.ts",
     "./workstation": "./src/workstation.ts"

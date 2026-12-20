@@ -1,23 +1,12 @@
-import type { CodingHarnessEntryConfig } from 'difflab-config'
-import type {
-  CodingHarnessAdapter,
-  HarnessCommandSpec,
-  HarnessExecInput,
-  HarnessStreamEvent,
-} from './adapter.js'
+import { defineCodingHarnessAdapter } from '../core/harness.js'
 
 // API -------------------------------------------------------------------------
 /** Cursor Agent CLI (`cursor-agent`) harness adapter. */
-export class CursorHarnessAdapter implements CodingHarnessAdapter {
-  readonly kind = 'cursor' as const
+export const cursorHarnessAdapter = defineCodingHarnessAdapter({
+  kind: 'cursor',
+  defaultBinary: 'cursor-agent',
 
-  /** Resolve the `cursor-agent` binary path from config or default `'cursor-agent'`. */
-  resolveBinary(config: CodingHarnessEntryConfig): string {
-    return (config.binary ?? '').trim() || 'cursor-agent'
-  }
-
-  /** Build the autonomous `cursor-agent --print` invocation. */
-  buildExecCommand(input: HarnessExecInput): HarnessCommandSpec {
+  buildExecCommand(input, bin) {
     const args: string[] = ['--print']
     if (input.config.permissionMode === 'bypass') {
       args.push('--force')
@@ -30,11 +19,10 @@ export class CursorHarnessAdapter implements CodingHarnessAdapter {
       args.push(...extraArgs)
     }
     args.push(input.prompt)
-    return { bin: this.resolveBinary(input.config), args }
-  }
+    return { bin, args }
+  },
 
-  /** Parse a Cursor Agent JSON stream line when present. */
-  parseStreamLine(line: string): HarnessStreamEvent | null {
+  parseStreamLine(line) {
     const trimmed = line.trim()
     if (!trimmed.startsWith('{')) return null
     try {
@@ -49,18 +37,12 @@ export class CursorHarnessAdapter implements CodingHarnessAdapter {
     } catch {
       return null
     }
-  }
+  },
 
-  /** Format a Cursor Agent event for human output. */
-  formatDisplayEvent(event: HarnessStreamEvent): string | null {
+  formatDisplayEvent(event) {
     if (event.type === 'init') return `[session: ${event.conversationId}]\n`
     if (event.type === 'text_delta') return event.text
     if (event.type === 'result') return `[result: ${event.status}]\n`
     return null
-  }
-
-  /** Cursor Agent defaults to clean exit after turn completion. */
-  buildResumeCommand(): HarnessCommandSpec | null {
-    return null
-  }
-}
+  },
+})

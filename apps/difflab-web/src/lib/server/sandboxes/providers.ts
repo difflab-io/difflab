@@ -1,8 +1,8 @@
 import {
   SandboxProviderUnavailableError,
-  ScriptSandboxProvider,
-  SshPoolSandboxProvider,
-  WebhookSandboxProvider,
+  scriptSandboxProvider,
+  sshPoolSandboxProvider,
+  webhookSandboxProvider,
   type ProviderAcquireInput,
   type ProviderAcquireResult,
   type SandboxProvider,
@@ -11,9 +11,9 @@ import {
 // API -------------------------------------------------------------------------
 export {
   SandboxProviderUnavailableError,
-  ScriptSandboxProvider,
-  SshPoolSandboxProvider,
-  WebhookSandboxProvider,
+  scriptSandboxProvider,
+  sshPoolSandboxProvider,
+  webhookSandboxProvider,
   type ProviderAcquireInput,
   type ProviderAcquireResult,
   type SandboxProvider,
@@ -30,7 +30,7 @@ export function createSandboxProviderFromEnv(
       .split(',')
       .map((h) => h.trim())
       .filter(Boolean)
-    return new SshPoolSandboxProvider({
+    return sshPoolSandboxProvider({
       hosts,
       user: env.DIFFLAB_SANDBOX_SSH_POOL_USER?.trim() || 'openbase',
       port: Number(env.DIFFLAB_SANDBOX_SSH_POOL_PORT || 22),
@@ -45,7 +45,7 @@ export function createSandboxProviderFromEnv(
         'DIFFLAB_SANDBOX_WEBHOOK_URL is required when DIFFLAB_SANDBOX_PROVIDER=webhook',
       )
     }
-    return new WebhookSandboxProvider({ baseUrl: url, signingSecret: secret })
+    return webhookSandboxProvider({ baseUrl: url, signingSecret: secret })
   }
   if (kind === 'script') {
     const command = env.DIFFLAB_SANDBOX_SCRIPT_COMMAND?.trim()
@@ -54,7 +54,7 @@ export function createSandboxProviderFromEnv(
         'DIFFLAB_SANDBOX_SCRIPT_COMMAND is required when DIFFLAB_SANDBOX_PROVIDER=script',
       )
     }
-    return new ScriptSandboxProvider({ command })
+    return scriptSandboxProvider({ command })
   }
   throw new SandboxProviderUnavailableError(`Unsupported DIFFLAB_SANDBOX_PROVIDER: ${kind}`)
 }

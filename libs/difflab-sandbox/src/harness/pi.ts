@@ -1,24 +1,12 @@
-import type { CodingHarnessEntryConfig } from 'difflab-config'
-import type {
-  CodingHarnessAdapter,
-  HarnessCommandSpec,
-  HarnessExecInput,
-  HarnessResultUsage,
-  HarnessStreamEvent,
-} from './adapter.js'
+import { defineCodingHarnessAdapter, type HarnessResultUsage } from '../core/harness.js'
 
 // API -------------------------------------------------------------------------
 /** Pi coding agent CLI (`pi`) harness adapter. */
-export class PiHarnessAdapter implements CodingHarnessAdapter {
-  readonly kind = 'pi' as const
+export const piHarnessAdapter = defineCodingHarnessAdapter({
+  kind: 'pi',
+  defaultBinary: 'pi',
 
-  /** Resolve the `pi` binary path from config or default `'pi'`. */
-  resolveBinary(config: CodingHarnessEntryConfig): string {
-    return (config.binary ?? '').trim() || 'pi'
-  }
-
-  /** Build the autonomous `pi --print` invocation. */
-  buildExecCommand(input: HarnessExecInput): HarnessCommandSpec {
+  buildExecCommand(input, bin) {
     const args: string[] = ['--print']
     if (input.config.outputFormat === 'json' || input.config.outputFormat === 'stream-json') {
       args.push('--mode', 'json')
@@ -28,11 +16,10 @@ export class PiHarnessAdapter implements CodingHarnessAdapter {
       args.push(...extraArgs)
     }
     args.push(input.prompt)
-    return { bin: this.resolveBinary(input.config), args }
-  }
+    return { bin, args }
+  },
 
-  /** Parse a Pi JSON event line (`pi --mode json`) when present. */
-  parseStreamLine(line: string): HarnessStreamEvent | null {
+  parseStreamLine(line) {
     const trimmed = line.trim()
     if (!trimmed.startsWith('{')) return null
     try {
@@ -64,21 +51,15 @@ export class PiHarnessAdapter implements CodingHarnessAdapter {
     } catch {
       return null
     }
-  }
+  },
 
-  /** Format a Pi event for human output. */
-  formatDisplayEvent(event: HarnessStreamEvent): string | null {
+  formatDisplayEvent(event) {
     if (event.type === 'init') return `[session: ${event.conversationId}]\n`
     if (event.type === 'text_delta') return event.text
     if (event.type === 'result') return `[result: ${event.status}]\n`
     return null
-  }
-
-  /** Pi defaults to clean exit after turn completion. */
-  buildResumeCommand(): HarnessCommandSpec | null {
-    return null
-  }
-}
+  },
+})
 
 // Helpers ---------------------------------------------------------------------
 function isRecord(value: unknown): value is Record<string, unknown> {

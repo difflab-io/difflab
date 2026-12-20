@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   DIFFLAB_FLOWS_SESSION,
-  HerdrMuxAdapter,
-  TmuxMuxAdapter,
+  herdrMuxAdapter,
+  tmuxMuxAdapter,
   type MuxCommandRunner,
 } from './adapter.js'
 
@@ -13,7 +13,7 @@ import {
 type RecordedCall = { file: string; args: readonly string[] }
 
 // Tests -----------------------------------------------------------------------
-describe('given HerdrMuxAdapter and TmuxMuxAdapter', () => {
+describe('given herdrMuxAdapter and tmuxMuxAdapter', () => {
   describe('when launching a repository flow inside difflab-flows', () => {
     it('then Herdr ensures the parent project workspace for repoRoot in difflab-flows and runs nested worktree create with --no-focus', async () => {
       // Arrange
@@ -45,7 +45,7 @@ describe('given HerdrMuxAdapter and TmuxMuxAdapter', () => {
         }
         return { stdout: '{}', stderr: '' }
       }
-      const herdr = new HerdrMuxAdapter({ runCommand, fallbackToShell: false })
+      const herdr = herdrMuxAdapter({ runCommand, fallbackToShell: false })
 
       // Act
       const launched = await herdr.launchWindow({
@@ -104,7 +104,7 @@ describe('given HerdrMuxAdapter and TmuxMuxAdapter', () => {
           }
           return { stdout: '', stderr: '' }
         }
-        const tmux = new TmuxMuxAdapter({
+        const tmux = tmuxMuxAdapter({
           runCommand,
           worktreesDir: tempWorktrees,
           fallbackToShell: false,
@@ -158,12 +158,12 @@ describe('given HerdrMuxAdapter and TmuxMuxAdapter', () => {
 
   describe('when generating attach commands', () => {
     it('then Herdr builds herdr session attach difflab-flows', () => {
-      const herdr = new HerdrMuxAdapter()
+      const herdr = herdrMuxAdapter()
       expect(herdr.attachCommand(DIFFLAB_FLOWS_SESSION)).toBe('herdr session attach difflab-flows')
     })
 
     it('then Tmux builds tmux new-session -A -s difflab-flows', () => {
-      const tmux = new TmuxMuxAdapter()
+      const tmux = tmuxMuxAdapter()
       expect(tmux.attachCommand(DIFFLAB_FLOWS_SESSION)).toBe('tmux new-session -A -s difflab-flows')
     })
   })
@@ -176,8 +176,8 @@ describe('given HerdrMuxAdapter and TmuxMuxAdapter', () => {
         calls.push({ file, args })
         return { stdout: '', stderr: '' }
       }
-      const herdr = new HerdrMuxAdapter({ runCommand })
-      const tmux = new TmuxMuxAdapter({ runCommand })
+      const herdr = herdrMuxAdapter({ runCommand })
+      const tmux = tmuxMuxAdapter({ runCommand })
 
       // Act
       await herdr.renameWindow(DIFFLAB_FLOWS_SESSION, 'ws-wt-42', 'ok:autoreview-pr42')
@@ -214,7 +214,7 @@ describe('given HerdrMuxAdapter and TmuxMuxAdapter', () => {
         calls.push({ file, args })
         return { stdout: '', stderr: '' }
       }
-      const herdr = new HerdrMuxAdapter({ runCommand })
+      const herdr = herdrMuxAdapter({ runCommand })
 
       // Act
       await herdr.renameWindow(DIFFLAB_FLOWS_SESSION, 'wD:t2', 'ok:autoreview-ef4b')
@@ -282,7 +282,7 @@ describe('given HerdrMuxAdapter and TmuxMuxAdapter', () => {
         }
         return { stdout: '{}', stderr: '' }
       }
-      const herdr = new HerdrMuxAdapter({ runCommand, fallbackToShell: false })
+      const herdr = herdrMuxAdapter({ runCommand, fallbackToShell: false })
 
       // Act
       const launched = await herdr.launchWindow({
@@ -355,7 +355,7 @@ describe('given HerdrMuxAdapter and TmuxMuxAdapter', () => {
         }
         return { stdout: '{}', stderr: '' }
       }
-      const herdr = new HerdrMuxAdapter({ runCommand, fallbackToShell: false })
+      const herdr = herdrMuxAdapter({ runCommand, fallbackToShell: false })
 
       // Act
       await herdr.launchWindow({
@@ -397,7 +397,7 @@ describe('given HerdrMuxAdapter and TmuxMuxAdapter', () => {
           }
           return { stdout: '', stderr: '' }
         }
-        const tmux = new TmuxMuxAdapter({
+        const tmux = tmuxMuxAdapter({
           runCommand,
           worktreesDir: tempWorktrees,
           fallbackToShell: false,

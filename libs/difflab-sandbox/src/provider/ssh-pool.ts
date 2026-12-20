@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto'
-import type { SandboxProviderKind } from 'difflab-db'
+import { defineSandboxProvider, type ProviderAcquireResult } from '../core/provider.js'
 import { SandboxProviderUnavailableError } from '../errors.js'
-import type { ProviderAcquireInput, ProviderAcquireResult, SandboxProvider } from './contract.js'
 
 // Types -----------------------------------------------------------------------
-/** Configuration options for `SshPoolSandboxProvider`. */
+/** Configuration options for `sshPoolSandboxProvider`. */
 export type SshPoolSandboxProviderOptions = {
   readonly hosts: readonly string[]
   readonly user?: string
@@ -14,47 +13,43 @@ export type SshPoolSandboxProviderOptions = {
 
 // API -------------------------------------------------------------------------
 /** Connect-only provider selecting deterministically from pre-provisioned SSH / Tailscale hosts. */
-export class SshPoolSandboxProvider implements SandboxProvider {
-  readonly kind: SandboxProviderKind = 'ssh-pool'
-  private readonly hosts: readonly string[]
-  private readonly user: string
-  private readonly port: number
-  private readonly hostPublicKey: string
+export const sshPoolSandboxProvider = defineSandboxProvider<SshPoolSandboxProviderOptions>({
+  kind: 'ssh-pool',
+  create(options) {
+    const hosts = options.hosts
+    const user = options.user ?? 'openbase'
+    const port = options.port ?? 22
+    const hostPublicKey = options.hostPublicKey ?? ''
 
-  constructor(options: SshPoolSandboxProviderOptions) {
-    this.hosts = options.hosts
-    this.user = options.user ?? 'openbase'
-    this.port = options.port ?? 22
-    this.hostPublicKey = options.hostPublicKey ?? ''
-  }
-
-  /** Deterministically map `(orgId, userId)` to one of the configured SSH hosts. */
-  async acquire(input: ProviderAcquireInput): Promise<ProviderAcquireResult> {
-    if (this.hosts.length === 0) {
-      throw new SandboxProviderUnavailableError('No hosts configured in ssh-pool sandbox provider')
-    }
-    const digest = createHash('sha256').update(`${input.orgId}:${input.userId}`).digest()
-    const idx = digest.readUInt32BE(0) % this.hosts.length
-    const host = this.hosts[idx]!
     return {
-      externalId: `ssh-pool:${host}`,
-      instanceName: input.instanceName,
-      sshHost: host,
-      sshPort: this.port,
-      sshUser: this.user,
-      hostPublicKey: this.hostPublicKey,
-      status: 'ready',
+      async acquire(input): Promise<ProviderAcquireResult> {
+        if (hosts.length === 0) {
+          throw new SandboxProviderUnavailableError(
+            'No hosts configured in ssh-pool sandbox provider',
+          )
+        }
+        const digest = createHash('sha256').update(`${input.orgId}:${input.userId}`).digest()
+        const idx = digest.readUInt32BE(0) % hosts.length
+        const host = hosts[idx]!
+        return {
+          externalId: `ssh-pool:${host}`,
+          instanceName: input.instanceName,
+          sshHost: host,
+          sshPort: port,
+          sshUser: user,
+          hostPublicKey,
+          status: 'ready',
+        }
+      },
+
+      async status(externalId): Promise<'ready' | 'stopped' | 'missing'> {
+        const host = externalId.replace(/^ssh-pool:/, '')
+        return hosts.includes(host) ? 'ready' : 'missing'
+      },
+
+      async release(): Promise<void> {
+        // Pre-provisioned hosts are managed outside Difflab.
+      },
     }
-  }
-
-  /** Return `ready` when the host remains in the configured pool, otherwise `missing`. */
-  async status(externalId: string): Promise<'ready' | 'stopped' | 'missing'> {
-    const host = externalId.replace(/^ssh-pool:/, '')
-    return this.hosts.includes(host) ? 'ready' : 'missing'
-  }
-
-  /** No-op release for externally managed SSH hosts. */
-  async release(): Promise<void> {
-    // Pre-provisioned hosts are managed outside Difflab.
-  }
-}
+  },
+})
