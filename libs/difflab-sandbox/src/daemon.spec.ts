@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -77,20 +77,19 @@ describe('given SandboxRunnerDaemon with multiple flows targeting the same branc
         async ensureSession() {},
         async launchCommand() {},
         async launchWindow(input: MuxLaunchWindowInput): Promise<MuxLaunchWindowResult> {
-          const jobId = input.env?.DIFFLAB_JOB_ID ?? ''
-          const jobHome = input.env?.DIFFLAB_HOME ?? homeDir
+          const { jobId, jobDir } = extractLaunchPathsFromCommand(input.command)
           launched.push({ windowName: input.windowName, branchName: input.branchName, jobId })
           if (jobId === 'job-11111111') {
             void completeFirst.promise.then(async () => {
               await writeFile(
-                join(jobHome, 'runners', 'jobs', jobId, 'exit.json'),
+                join(jobDir, 'exit.json'),
                 JSON.stringify({ exitCode: 0, completedAt: new Date().toISOString() }),
                 'utf8',
               )
             })
           } else {
             await writeFile(
-              join(jobHome, 'runners', 'jobs', jobId, 'exit.json'),
+              join(jobDir, 'exit.json'),
               JSON.stringify({ exitCode: 0, completedAt: new Date().toISOString() }),
               'utf8',
             )
@@ -220,11 +219,10 @@ describe('given SandboxRunnerDaemon with multiple flows targeting the same branc
         async ensureSession() {},
         async launchCommand() {},
         async launchWindow(input: MuxLaunchWindowInput): Promise<MuxLaunchWindowResult> {
-          const jobId = input.env?.DIFFLAB_JOB_ID ?? ''
-          const jobHome = input.env?.DIFFLAB_HOME ?? difflabHome
+          const { jobId, jobDir } = extractLaunchPathsFromCommand(input.command)
           launched.push({ repoRoot: input.repoRoot, branchName: input.branchName })
           await writeFile(
-            join(jobHome, 'runners', 'jobs', jobId, 'exit.json'),
+            join(jobDir, 'exit.json'),
             JSON.stringify({ exitCode: 0, completedAt: new Date().toISOString() }),
             'utf8',
           )
@@ -333,9 +331,143 @@ describe('given SandboxRunnerDaemon with multiple flows targeting the same branc
       await rm(tempRoot, { recursive: true, force: true })
     }
   })
+
+  it('when a job carries long API and bypass tokens, then mux.launchWindow stays under 1024 bytes without inline secrets and run.sh sources mode-0600 env.sh', async () => {
+    // Arrange
+    const tempRoot = await mkdtemp(join(tmpdir(), 'difflab-daemon-env-'))
+    const repoDir = join(tempRoot, 'repo')
+    const homeDir = join(tempRoot, 'home')
+    const longJwt = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${'a'.repeat(180)}.${'b'.repeat(64)}`
+    const bypassSecret = `e2e-bypass-secret-${'x'.repeat(64)}`
+    try {
+      await execFileAsync('git', ['init', '-b', 'main', repoDir])
+      let capturedLaunch: MuxLaunchWindowInput | null = null
+
+      const fakeMux: MuxAdapter = {
+        backend: 'herdr',
+        async ensureSession() {},
+        async launchCommand() {},
+        async launchWindow(input: MuxLaunchWindowInput): Promise<MuxLaunchWindowResult> {
+          capturedLaunch = input
+          const { jobId, runScriptPath } = extractLaunchPathsFromCommand(input.command)
+          // Execute the generated run.sh under bash to verify env.sh loads cleanly
+          await execFileAsync('bash', [runScriptPath], { cwd: repoDir })
+          return {
+            backend: 'herdr',
+            session: input.session,
+            windowName: input.windowName,
+            targetId: `ws-${jobId}`,
+            worktreeCwd: repoDir,
+            attachCommand: `herdr session attach ${input.session}`,
+          }
+        },
+        async listWindows() {
+          return []
+        },
+        async renameWindow() {},
+        async closeWindow() {},
+        attachCommand(session) {
+          return `herdr session attach ${session}`
+        },
+        remoteLaunchShellCommand(_session, command) {
+          return command
+        },
+      }
+
+      const fetchImpl: typeof fetch = (async () =>
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })) as unknown as typeof fetch
+
+      const userConfig = defaultUserConfig()
+      userConfig.runner.repos = { E2E: repoDir }
+
+      const daemon = await SandboxRunnerDaemon.create({
+        apiUrl: 'https://preview-diff-372.difflab.io',
+        home: homeDir,
+        token: longJwt,
+        orgSlug: 'sid',
+        env: {
+          DIFFLAB_E2E_BYPASS_HEADER: 'X-Difflab-E2E-Bypass',
+          DIFFLAB_E2E_BYPASS_VALUE: bypassSecret,
+        },
+        transport: 'http',
+        userConfig,
+        muxAdapter: fakeMux,
+        fetchImpl,
+      })
+
+      const startAssigned = (
+        daemon as unknown as {
+          startAssignedJob: (job: DaemonDispatchJob, leaseToken: string) => Promise<void>
+        }
+      ).startAssignedJob.bind(daemon)
+
+      // Act
+      await startAssigned(
+        {
+          id: 'job-secrets-1',
+          organizationId: 'org-sid',
+          workspaceKey: 'E2E',
+          flowName: 'autospec',
+          branchName: 'feature/env-isolation',
+          assignedTarget: 'local',
+          command: 'printf "%s|%s" "$DIFFLAB_API_TOKEN" "$DIFFLAB_E2E_BYPASS_VALUE"',
+        },
+        'lease-secrets-1',
+      )
+      await daemon.stop('shutdown')
+
+      // Assert — launchWindow receives no inline env exports or secrets and stays well under macOS MAX_CANON (1024 bytes)
+      expect(capturedLaunch).not.toBeNull()
+      const launch = capturedLaunch!
+      expect(launch.env).toBeUndefined()
+      expect(launch.command.length).toBeLessThan(1024)
+      expect(launch.command).not.toContain('DIFFLAB_API_TOKEN')
+      expect(launch.command).not.toContain(longJwt)
+      expect(launch.command).not.toContain('DIFFLAB_E2E_BYPASS_VALUE')
+      expect(launch.command).not.toContain(bypassSecret)
+
+      const { jobDir, runScriptPath: runFile } = extractLaunchPathsFromCommand(launch.command)
+      const envFile = join(jobDir, 'env.sh')
+      const [envStat, runStat, envContent, runContent, outputLog] = await Promise.all([
+        stat(envFile),
+        stat(runFile),
+        readFile(envFile, 'utf8'),
+        readFile(runFile, 'utf8'),
+        readFile(join(jobDir, 'output.log'), 'utf8'),
+      ])
+      expect(envStat.mode & 0o777).toBe(0o600)
+      expect(runStat.mode & 0o777).toBe(0o700)
+      expect(envContent).toContain(`export DIFFLAB_API_TOKEN='${longJwt}'`)
+      expect(envContent).toContain(`export DIFFLAB_E2E_BYPASS_VALUE='${bypassSecret}'`)
+      expect(runContent).toContain('set +x')
+      expect(runContent).toContain(`source '${envFile}'`)
+      expect(outputLog).toBe(`${longJwt}|${bypassSecret}`)
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true })
+    }
+  })
 })
 
 // Helpers ---------------------------------------------------------------------
+function extractLaunchPathsFromCommand(command: string): {
+  jobId: string
+  jobDir: string
+  runScriptPath: string
+} {
+  const match = /^bash '((.*\/runners\/jobs\/([^/'"]+))\/run\.sh)'$/.exec(command.trim())
+  if (!match) {
+    throw new Error(`Unexpected launchWindow command format: ${command}`)
+  }
+  return {
+    runScriptPath: match[1]!,
+    jobDir: match[2]!,
+    jobId: match[3]!,
+  }
+}
+
 function createDeferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((res) => {

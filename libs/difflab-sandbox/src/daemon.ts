@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, hostname } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import {
@@ -713,10 +713,14 @@ export class SandboxRunnerDaemon {
         : (this.options.postRun ?? harnessEntry.postRun ?? 'exit')
 
     const jobEnv = this.buildJobEnvironment(job, workspaceKey, syncToken)
+    const envFile = join(jobDir, 'env.sh')
+    await writeFile(envFile, renderJobEnvScript(jobEnv), { encoding: 'utf8', mode: 0o600 })
+    await chmod(envFile, 0o600)
 
     const commandLine = this.buildRunScriptContent({
       job,
       jobDir,
+      envFile,
       promptFile,
       harnessKind,
       postRun: effectivePostRun,
@@ -728,6 +732,7 @@ export class SandboxRunnerDaemon {
       hasRemoteSync: Boolean(jobEnv.DIFFLAB_API_TOKEN && jobEnv.DIFFLAB_ORG),
     })
     await writeFile(runScript, commandLine, { encoding: 'utf8', mode: 0o700 })
+    await chmod(runScript, 0o700)
 
     let launch: MuxLaunchWindowResult
     try {
@@ -739,7 +744,6 @@ export class SandboxRunnerDaemon {
         repoRoot: repoInfo.repoRoot,
         repoName: repoInfo.repoName,
         branchName,
-        env: jobEnv,
       })
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
@@ -857,6 +861,7 @@ export class SandboxRunnerDaemon {
   private buildRunScriptContent(input: {
     readonly job: DaemonDispatchJob
     readonly jobDir: string
+    readonly envFile: string
     readonly promptFile: string
     readonly harnessKind: CodingHarnessKind
     readonly postRun: HarnessPostRunMode
@@ -868,6 +873,7 @@ export class SandboxRunnerDaemon {
     readonly hasRemoteSync: boolean
   }): string {
     const cliCommand = this.resolveCliCommand()
+    const envSetupLines = ['set +x', `source ${shellQuote(input.envFile)}`]
     const storeSetupLines = buildWorktreeStoreSetupLines(input.repoStoreDir)
 
     // If the job supplies an explicit command (common in scripted flows and E2E tests),
@@ -908,6 +914,7 @@ export class SandboxRunnerDaemon {
       return [
         '#!/usr/bin/env bash',
         'set -uo pipefail',
+        ...envSetupLines,
         ...storeSetupLines,
         ...flowStartLines,
         `printf '{"jobId":%s,"harnessKind":%s,"conversationId":null,"pid":%d,"cwd":%s,"startedAt":%s}\\n' ${shellQuote(JSON.stringify(input.job.id))} ${shellQuote(JSON.stringify(input.harnessKind))} "$$" ${shellQuote(JSON.stringify(input.cwd))} ${shellQuote(JSON.stringify(startedAt))} > ${shellQuote(metaPath)}`,
@@ -924,6 +931,7 @@ export class SandboxRunnerDaemon {
     return [
       '#!/usr/bin/env bash',
       'set -uo pipefail',
+      ...envSetupLines,
       ...storeSetupLines,
       `${cliCommand} sandbox run-harness --job-id ${shellQuote(input.job.id)} --harness ${shellQuote(input.harnessKind)} --prompt-file ${shellQuote(input.promptFile)} --job-dir ${shellQuote(input.jobDir)} --post-run ${shellQuote(input.postRun)} ${ephemeralFlag}`.trim(),
       '',
@@ -1997,6 +2005,13 @@ function buildCommandFlowFinishLines(input: {
     )
   }
   return lines
+}
+
+function renderJobEnvScript(env: Readonly<Record<string, string>>): string {
+  const lines = Object.entries(env)
+    .filter(([key]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
+    .map(([key, value]) => `export ${key}=${shellQuote(value)}`)
+  return `${lines.join('\n')}\n`
 }
 
 function buildGitAuthEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
