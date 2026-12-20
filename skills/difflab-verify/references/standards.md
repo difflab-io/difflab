@@ -25,6 +25,7 @@ Inspect every artifact against all four criteria before accepting it as evidence
 
 ## Preview and storage rules
 
+- **Log placement:** Emit structured debug logs at service boundaries (via injectable application loggers) and sparingly in complex libraries. Never riddle pure functions, small utilities, or simple data mappers with log statements; verify pure logic through before/after input-to-output snapshots and the calling service's logs.
 - Place small colocated artifacts (`<= 10 MiB` per file) in a non-dot directory beside the report: `evidence/artifacts/<scope>/` (for example `evidence/artifacts/phase-1/` or `evidence/artifacts/review/`). Never use a dot-prefixed directory such as `.artifacts/` because `difflab sync` skips dot-prefixed segments.
 - Keep video replays or traces larger than `10 MiB` outside the synced store (such as `e2e/outputs/`) so `difflab sync` never fails on its 10 MiB per-file limit. Link them from the report with their path and SHA-256 hash.
 - In `verification-report.md`, pair every `- **Artifact:** [name](path)` link with an inline preview right beneath `- **Observed:**`: an image embed (`![caption](./artifacts/...)`) for visual artifacts, or a short, optionally annotated fenced snippet copied from the file-friendly pretty log (`*.pretty.log` with UTF-8 color level badges and zero raw ANSI escape codes), before/after JSON, or directory tree trace for text-based artifacts.
