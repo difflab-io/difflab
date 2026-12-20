@@ -1,12 +1,11 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadDifflabConfig } from 'difflab-config'
 import { DifflabDb } from 'difflab-db'
-import { findFreePort, waitForHttpOk } from 'utils/netx'
+import { assertPortAvailable, findFreePort, waitForHttpOk } from 'utils/netx'
 import { openUrlInBrowser, waitForChildProcess } from 'utils/processx'
 
 // Constants -------------------------------------------------------------------
@@ -223,24 +222,4 @@ function isProcessAlive(pid: number): boolean {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
-}
-
-function assertPortAvailable(host: string, port: number): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer()
-    probe.once('error', (error: NodeJS.ErrnoException) => {
-      if (error.code === 'EADDRINUSE') {
-        reject(
-          new Error(
-            `Port ${port} on ${host} is already in use. Stop the existing server or choose a different --port.`,
-          ),
-        )
-        return
-      }
-      reject(error)
-    })
-    probe.listen(port, host, () => {
-      probe.close(() => resolve())
-    })
-  })
 }
