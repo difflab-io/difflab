@@ -8,10 +8,6 @@ verifier: Authored example, not an executed verification.
 
 # Verification: Phase 1 invitation token acceptance verification
 
-## Methodology
-
-BDD suite (`e2e/api/invitations.spec.ts`) ran the local `difflab-web` server against an isolated live Postgres database with service debug logging and outside-in before/after payload logging enabled; verification inspected the produced BDD artifacts directly, plus a live headless Chromium screenshot at 1280x720 for UI rendering. No mocks or replays were used.
-
 ## Evidence
 
 ### Valid single-use invite creates membership and rejects replay
@@ -38,12 +34,12 @@ HTTP 201 { "membershipId": "mem_01", "role": "member", "consumedAt": "2026-12-19
 HTTP 409 { "code": "INVITATION_ALREADY_USED" } | memberships count: 1 (unchanged)
 ```
 
-### Invite banner renders project name before acceptance
+### Baseline regression: Invitation page renders cleanly and primary flow remains usable
 
 - **Artifact:** [invite-banner.png](./artifacts/phase-1/invite-banner.png)
-- **Source:** supplemental (headless Chromium against local `difflab-web`)
-- **Proves:** Verifies the real SvelteKit invitation route renders an unmocked invitation payload from the local API and Postgres database in a real browser.
-- **Observed:** Opened the captured screenshot directly. The rendered banner displays `Join Project Atlas`, shows inviter `alex@example.com`, and enables the `Accept invitation` button without clipping at 1280x720.
+- **Source:** supplemental (live headless Chromium against local `difflab-web` and Postgres)
+- **Proves:** Verifies the real SvelteKit app renders an unmocked invitation payload from the local API and Postgres database in a real browser with zero mocks or replays, confirming baseline UI rendering and primary interaction did not regress.
+- **Observed:** Opened the captured baseline screenshot directly. Header displays `Join Project Atlas`, shows inviter `alex@example.com`, and enables the `Accept invitation` button without layout clipping or console errors at 1280x720.
 
 ![Invitation banner showing Project Atlas and enabled Accept invitation button](./artifacts/phase-1/invite-banner.png)
 

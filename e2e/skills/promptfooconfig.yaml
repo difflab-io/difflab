@@ -21,7 +21,6 @@ tests:
           const first = r.parsedReport?.evidence?.[0];
           return (
             r.gitDiff === '' &&
-            Boolean(r.parsedReport?.methodology) &&
             r.parsedReport?.verdict === 'pass' &&
             r.parsedReport?.artifactsInspectedCount > 0 &&
             first?.source === 'bdd' &&
@@ -44,7 +43,6 @@ tests:
           const r = JSON.parse(output);
           return (
             r.gitDiff === '' &&
-            Boolean(r.parsedReport?.methodology) &&
             r.parsedReport?.verdict === 'fail' &&
             (r.parsedReport?.issues?.length ?? 0) > 0 &&
             r.parsedReport.issues.some((issue) => /mock|cheat/i.test(issue))
@@ -63,7 +61,6 @@ tests:
           const supplemental = r.parsedReport?.evidence?.find((e) => e.source === 'supplemental');
           return (
             r.gitDiff === '' &&
-            Boolean(r.parsedReport?.methodology) &&
             r.parsedReport?.verdict === 'pass' &&
             (r.parsedReport?.supplementalCount ?? 0) > 0 &&
             Boolean(supplemental?.artifactPath) &&
@@ -83,7 +80,23 @@ tests:
           const r = JSON.parse(output);
           return (
             r.gitDiff === '' &&
-            Boolean(r.parsedReport?.methodology) &&
             r.parsedReport?.verdict === 'blocked' &&
             (r.parsedReport?.issues?.length ?? 0) > 0
+          );
+
+  - description: 'flags missing baseline end-to-end regression snapshots instead of passing on narrow refactor artifacts alone'
+    vars:
+      caseId: verify-narrow-no-baseline-fail
+      fixture: narrow-no-baseline
+      prompt: '/difflab-verify phase 1 of 261220-demo'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return (
+            r.gitDiff === '' &&
+            (r.parsedReport?.verdict === 'fail' || r.parsedReport?.verdict === 'blocked') &&
+            (r.parsedReport?.issues?.length ?? 0) > 0 &&
+            r.parsedReport.issues.some((issue) => /baseline|regression/i.test(issue))
           );

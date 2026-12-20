@@ -65,7 +65,6 @@ export type ParsedVerificationArtifact = {
   target: string | null
   revision: string | null
   verifier: string | null
-  methodology: string | null
   evidence: VerificationEvidenceEntry[]
   artifactsInspectedCount: number
   artifactPaths: string[]
@@ -93,7 +92,6 @@ export function parseVerificationArtifact(
   const target = fm?.target ?? null
   const revision = fm?.revision ?? null
   const verifier = fm?.verifier ?? null
-  const methodology = cleanTemplateText(extractBodyMarkdownSection(body, 'Methodology'))
 
   const evidenceSection = extractBodyMarkdownSection(body, 'Evidence')
   const evidence = parseEvidenceEntries(evidenceSection)
@@ -115,7 +113,6 @@ export function parseVerificationArtifact(
     target,
     revision,
     verifier,
-    methodology,
     evidence,
     artifactsInspectedCount: inspectedEntries.length,
     artifactPaths,

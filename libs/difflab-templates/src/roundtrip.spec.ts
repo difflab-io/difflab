@@ -542,14 +542,7 @@ describe('scaffold -> parse round-trip parity', () => {
         .replace("'{{commit-sha-or-working-tree}}'", '5137cb4')
         .replace("'{{actual-model-identity}}'", 'Gemini Neon')
         .replace('{{title}}', 'Phase 1 template verification')
-        .replace(
-          /\{\{How verification ran:[^}]+\}\}/,
-          'BDD suite (e2e/cli/templates.spec.ts) ran built difflab CLI subprocess in an isolated temp directory with zero mocks.',
-        )
-        .replace(
-          '{{Acceptance criterion or behavior under test}}',
-          'Scaffolded report parses cleanly',
-        )
+        .replace('{{Change-specific acceptance criterion}}', 'Scaffolded report parses cleanly')
         .replace('{{artifact-name}}', 'templates-output.txt')
         .replace('{{relative-artifact-path}}', './artifacts/phase-1/templates-output.txt')
         .replace(
@@ -563,6 +556,27 @@ describe('scaffold -> parse round-trip parity', () => {
         .replace(
           /\{\{Concrete details observed[^}]+\}\}/,
           'Outside-in trace captured by e2e/cli/templates.spec.ts shows verification-report.md unpacked and parsed with verdict pass.',
+        )
+        .replace(
+          /\{\{Core end-to-end product flow[^}]+\}\}/,
+          'Core CLI template listing works cleanly',
+        )
+        .replace('{{baseline-artifact-name}}', 'baseline-templates-list.txt')
+        .replace(
+          '{{relative-baseline-artifact-path}}',
+          './artifacts/phase-1/baseline-templates-list.txt',
+        )
+        .replace(
+          /\{\{bdd[^}]+\}\}/,
+          'bdd (e2e/cli/templates.spec.ts — "templates list installs built-in templates")',
+        )
+        .replace(
+          /\{\{Live end-to-end baseline flow[^}]+\}\}/,
+          'Exercises the real built difflab CLI listing all bundled templates without mocks or replays.',
+        )
+        .replace(
+          /\{\{Concrete visual or functional state[^}]+\}\}/,
+          'Outside-in trace confirms all 23 templates unpack cleanly with exit code 0.',
         )
         .replace(
           '{{Defect, verification cheat, low-value artifact, or inspection limit, or None.}}',
@@ -631,9 +645,6 @@ describe('scaffold -> parse round-trip parity', () => {
       expect(verificationDoc.isPassed()).toBe(true)
       expect(verificationDoc.hasInspectedArtifacts()).toBe(true)
       expect(verificationDoc.hasIssues()).toBe(false)
-      expect(verificationDoc.data.methodology).toBe(
-        'BDD suite (e2e/cli/templates.spec.ts) ran built difflab CLI subprocess in an isolated temp directory with zero mocks.',
-      )
       expect(verificationDoc.data.evidence[0]?.source).toBe('bdd')
       expect(verificationDoc.data.evidence[0]?.sourceDetail).toBe(
         'e2e/cli/templates.spec.ts — "templates scaffold writes verification report"',
@@ -643,6 +654,7 @@ describe('scaffold -> parse round-trip parity', () => {
       )
       expect(verificationDoc.data.artifactPaths).toEqual([
         './artifacts/phase-1/templates-output.txt',
+        './artifacts/phase-1/baseline-templates-list.txt',
       ])
     })
   })

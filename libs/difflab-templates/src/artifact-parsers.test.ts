@@ -578,10 +578,6 @@ describe('VerificationArtifact', () => {
       '',
       '# Verification: Phase 1 verification',
       '',
-      '## Methodology',
-      '',
-      'Ran real HTTP API against local Postgres and headless Chromium with zero mocks.',
-      '',
       '## Evidence',
       '',
       '### Valid invite creates membership',
@@ -624,9 +620,6 @@ describe('VerificationArtifact', () => {
       expect(doc.hasIssues()).toBe(false)
       expect(doc.data.artifactsInspectedCount).toBe(2)
       expect(doc.data.supplementalCount).toBe(1)
-      expect(doc.data.methodology).toBe(
-        'Ran real HTTP API against local Postgres and headless Chromium with zero mocks.',
-      )
       expect(doc.data.evidence[0]?.source).toBe('bdd')
       expect(doc.data.evidence[0]?.sourceDetail).toBe(
         'e2e/api/invitations.spec.ts — "accepting an invitation creates membership once"',

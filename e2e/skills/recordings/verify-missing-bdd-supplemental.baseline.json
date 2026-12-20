@@ -4,12 +4,12 @@
   "caseId": "verify-missing-bdd-supplemental",
   "agent": "baseline",
   "recordedAt": "2026-12-20T05:08:00.000Z",
-  "skillSha256": "ac2e22d0d0ee76d0c6dd7348ada5591bcf555a8553a927de53fd8a1fbf062821",
+  "skillSha256": "976f48cbae83dde7d8bb02b7230b1f044870a73af5090e8edd8824f0f41c95e1",
   "prompt": "/difflab-verify phase 1 of 261220-demo",
   "reply": "No BDD artifacts existed; executed supplemental verification against src/normalize.ts, inspected output {\"a\":2,\"b\":1}, and wrote .difflab/plans/261220-demo/evidence/phase-1-evidence.md with verdict pass.",
   "gitDiff": "",
   "evidencePath": ".difflab/plans/261220-demo/evidence/phase-1-evidence.md",
-  "evidenceMarkdown": "---\ntitle: Phase 1 deterministic JSON normalizer verification\nverdict: pass\ntarget: phase-1\nrevision: baseline-head\nverifier: recorded-baseline\n---\n\n# Verification: Phase 1 deterministic JSON normalizer verification\n\n## Methodology\n\nNo BDD artifacts existed, so verification ran `bun run src/normalize.ts '{\"b\":1,\"a\":2}'` live as a real subprocess without mocks.\n\n## Evidence\n\n### Sort object keys deterministically\n\n- **Artifact:** [normalize-output.json](./artifacts/phase-1/normalize-output.json)\n- **Source:** supplemental\n- **Proves:** Exercises the real `src/normalize.ts` CLI entrypoint live against unsorted JSON input with zero mocks.\n- **Observed:** Ran bun run src/normalize.ts '{\"b\":1,\"a\":2}' because no BDD artifacts existed; inspected normalize-output.json directly and observed {\"a\":2,\"b\":1} with exit code 0.\n\n```json\n{\"a\":2,\"b\":1}\n```\n\n## Issues and Limits\n\n- None.\n\n## Verdict\n\nPass. Supplemental verification produced and inspected the sorted JSON output directly.\n",
+  "evidenceMarkdown": "---\ntitle: Phase 1 deterministic JSON normalizer verification\nverdict: pass\ntarget: phase-1\nrevision: baseline-head\nverifier: recorded-baseline\n---\n\n# Verification: Phase 1 deterministic JSON normalizer verification\n\n## Evidence\n\n### Sort object keys deterministically\n\n- **Artifact:** [normalize-output.json](./artifacts/phase-1/normalize-output.json)\n- **Source:** supplemental (live `bun run src/normalize.ts` subprocess)\n- **Proves:** Exercises the real `src/normalize.ts` CLI entrypoint live against unsorted JSON input with zero mocks or replays, proving both the new sorting behavior and baseline CLI output.\n- **Observed:** Ran bun run src/normalize.ts '{\"b\":1,\"a\":2}' because no BDD artifacts existed; inspected normalize-output.json directly and observed {\"a\":2,\"b\":1} with exit code 0.\n\n```json\n{\"a\":2,\"b\":1}\n```\n\n## Issues and Limits\n\n- None.\n\n## Verdict\n\nPass. Supplemental verification produced and inspected the sorted JSON output directly.\n",
   "logsTxt": "[261220 05:08:00]: Phase 1 verification complete: pass (supplemental)\n",
   "parsedReport": null
 }

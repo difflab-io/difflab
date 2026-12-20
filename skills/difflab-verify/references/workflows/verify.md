@@ -5,7 +5,7 @@ Follow these steps for every `verify` invocation, whether called standalone, at 
 ## 1. Resolve target and acceptance criteria
 
 1. Confirm the absolute repository root, initialized `.difflab` store, and current `HEAD` SHA or dirty working tree state.
-2. Read the acceptance criteria for the target (the current `PLAN.md` phase and `Consequences -> Testing`, the branch diff and intent, or the supplied behavior).
+2. Read the acceptance criteria for the target (the current `PLAN.md` phase and `Consequences -> Testing`, the branch diff and intent, or the supplied behavior) AND identify the product's core end-to-end baseline flows required for regression prevention at this PR or phase boundary (for example, UI rendering plus core workflows such as search for a web/desktop app, or core CLI/API smoke flows for a headless app). Do not skip baseline regression flows on internal library, backend, or CLI refactor PRs or intermediate PRs in a stack.
 3. Determine the destination report path and colocated artifact folder:
    - Plan phase boundary: `.difflab/plans/YYMMDD-{slug}/evidence/phase-N-evidence.md` and `evidence/artifacts/phase-N/`.
    - Code review final pass: `.difflab/reviews/YYMMDD-{slug}/evidence/review-evidence.md` and `evidence/artifacts/review/`.
@@ -16,7 +16,7 @@ Follow these steps for every `verify` invocation, whether called standalone, at 
 1. Read [verifiability standards](../standards.md).
 2. Run or locate fresh, live BDD suite artifacts matching the target (`e2e` > `integration` > `unit`), such as retained outputs under `e2e/outputs/`, snapshots, traces, or pretty logs. Make sure that every artifact reflects the current revision and came from a live run—never run verification suites in replay mode (replays exist strictly for zero-cost CI regression checks, not live verification).
 3. Open and inspect each BDD artifact directly (view screenshots or video frames, read prettified application-generated debug logs or real CLI invocation outputs, read before/after JSON payloads or diffs). Never rely on test assertions, exit codes, recorded replays, or test-runner pass/fail logs (`bun test`, `jest`, `pytest` summaries); citing test-runner output or a replay run as live evidence is a verification cheat. Evaluate every artifact against the four-point quality test in [verifiability standards](../standards.md): authentic live source, clear before-and-after state, clear chain of events tied to code, and Simple English human-readable presentation.
-4. Check whether the inspected BDD artifacts prove every acceptance criterion and edge case and pass all four quality criteria. If any artifact is missing, stale, opaque, replay-only, or insufficient (for example raw command output lacking before/after file trees or context), run live supplemental verification against the real public boundary, capture a clear before -> action -> after artifact, and open and inspect it directly.
+4. Check whether the inspected BDD artifacts prove **both** every change-specific acceptance criterion and edge case **and** the product's core baseline end-to-end regression flows, and pass all four quality criteria. If any change-specific or baseline regression artifact is missing, stale, opaque, replay-only, or insufficient (for example an internal refactor PR that only emitted narrow module/CLI logs with no baseline UI/search snapshot), run live supplemental verification against the real public boundary, capture clear before -> action -> after or visual baseline artifacts, and open and inspect them directly.
 5. In `--adversarial` mode, actively test negative cases, boundary inputs, and failure paths, and audit tests for mocked-away logic or tautological assertions.
 
 ## 3. Store artifacts and scaffold the report
@@ -28,21 +28,20 @@ Follow these steps for every `verify` invocation, whether called standalone, at 
    scaffold({name:"verification-report", cwd:<absolute repository root>, path:".difflab/plans/YYMMDD-{slug}/evidence", filename:"phase-N-evidence.md"})
    ```
 
-   If MCP `scaffold` lacks `verification-report` or is unavailable, run `difflab templates scaffold verification-report <relative-evidence-dir> <filename> --cwd <absolute repository root>`. If an older local template is installed, preserve the 5-field YAML frontmatter (`title`, `verdict`, `target`, `revision`, `verifier`) and 4 sections (`## Methodology`, `## Evidence`, `## Issues and Limits`, `## Verdict`).
+   If MCP `scaffold` lacks `verification-report` or is unavailable, run `difflab templates scaffold verification-report <relative-evidence-dir> <filename> --cwd <absolute repository root>`. If an older local template is installed, preserve the 5-field YAML frontmatter (`title`, `verdict`, `target`, `revision`, `verifier`) and 3 sections (`## Evidence`, `## Issues and Limits`, `## Verdict`).
 
-3. Write `## Methodology` before `## Evidence`, stating which BDD suite(s) or live commands ran, what real binary, service, database, or filesystem they exercised, whether outside-in test artifact logging or application debug logging was enabled, that verification inspected the produced artifacts directly, and any mocks, stubs, or CI-only replays (disclosing explicitly what was not verified live).
-4. Fill every `### <criterion>` subsection under `## Evidence` with:
+3. Fill every `### <criterion>` subsection under `## Evidence`—covering **both** change-specific criteria and `### Baseline regression: <core flow>` entries—with:
    - `- **Artifact:**` link to the inspected file.
    - `- **Source:**` `bdd (<spec-file> — "<test-name>")` for BDD-produced artifacts, or `supplemental (<live-action>)` for verifier-run checks.
-   - `- **Proves:**` explaining exactly what the test file or live check verifies and naming the real unmocked dependencies exercised (confirming key dependencies are not mocked away), plus any scope limit.
-   - `- **Observed:**` citing concrete details observed inside the opened artifact, attributed to the service debug logs or outside-in test artifact (never phrased as manual commands when `Source` is `bdd`), followed by an inline image preview (`![caption](path)`) or short annotated fenced snippet.
-5. Record every defect, verification cheat, low-value artifact, or inspection limit under `## Issues and Limits` (or `- None.` when clean).
+   - `- **Proves:**` explaining exactly what the test file or live check verifies and naming the real unmocked dependencies exercised (confirming key dependencies are not mocked away), plus any scope limit or CI-only replay disclosure.
+   - `- **Observed:**` citing concrete details observed inside the opened artifact, attributed to labeled external test-harness logs, internal service debug logs, or visual captures (never phrased as manual commands when `Source` is `bdd`), followed by an inline image preview (`![caption](path)`) or short annotated fenced snippet.
+4. Record every defect, missing baseline regression snapshot, verification cheat, low-value artifact, or inspection limit under `## Issues and Limits` (or `- None.` when clean).
 
 ## 4. Assign verdict and log
 
 1. Assign `verdict`:
-   - `pass`: every acceptance criterion is backed by directly opened, fresh, non-cheated artifacts with concrete observed details, and zero defects remain.
-   - `fail`: any behavior defect, mocked-away test, tautological artifact, or unverified claim was found.
-   - `blocked`: required artifacts could not be generated or opened in the current environment. Never substitute `pass` when inspection was skipped.
+   - `pass`: every change-specific acceptance criterion **and** the product's core baseline end-to-end regression flows are backed by directly opened, fresh, live, non-cheated artifacts with concrete observed details, and zero defects remain.
+   - `fail`: any behavior defect, missing baseline end-to-end regression coverage at a PR/phase boundary, mocked-away test, tautological artifact, replay-as-live-verification cheat, or unverified claim was found.
+   - `blocked`: required live runs or artifacts (including baseline regression snapshots) could not be generated or opened in the current environment. Never substitute `pass` when inspection or baseline coverage was skipped.
 2. When running inside a plan or flow with a physical `logs.txt`, append one summary line via MCP `log_append` (for example `Phase 1 verification complete: pass` or `Phase 1 verification failed: <reason>`).
 3. Report the exact verification report path, verdict, inspected artifact paths, supplemental checks run, and any issues or limits.

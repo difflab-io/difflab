@@ -28,7 +28,7 @@ e2e/
 │   ├── migrate.spec.ts          difflab migrate --check, local upgrade, --push mismatch blocking, --map remap, and personal-org push
 │   └── cutover.spec.ts          two-worktree seamless upgrade and local-to-remote org cutover journeys
 ├── skills/                      opt-in Promptfoo E2E suite for difflab-verify (excluded from default mise run e2e)
-│   ├── fixtures/                isolated fixture repos (bdd-pass, mocked-cheat, missing-bdd, uninspectable-media)
+│   ├── fixtures/                isolated fixture repos (bdd-pass, mocked-cheat, missing-bdd, uninspectable-media, narrow-no-baseline)
 │   ├── recordings/              committed zero-cost CI replay recordings
 │   ├── promptfooconfig.yaml     deterministic replay assertions ($0 CI-safe)
 │   ├── promptfooconfig.live.yaml live/record assertions with optional llm-rubric checks

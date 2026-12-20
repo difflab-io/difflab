@@ -8,7 +8,7 @@
 
 ## Validation
 
-{{Brief methodology plus concrete human-verifiable evidence proving the claimed behavior: state what each check actually exercises (live boundaries vs any mocks or CI-only replays), then embed inline screenshots or video replays, collapsible <details> excerpts of pretty logs or before/after JSON payloads, migration diffs, or links to published verification reports. Never present CI-only replay runs or trivial test-pass lines as live verification. Disclose anything not verified live.}}
+{{Concrete human-verifiable evidence proving both the changed behavior and baseline end-to-end regression safety (live UI render and core user flows, even on internal refactors or stacked PRs): state what each check actually exercises (real unmocked boundaries vs any mocks or CI-only replays), then embed inline screenshots or video replays, collapsible <details> excerpts of labeled test-harness and service debug logs or before/after JSON payloads, migration diffs, or links to published verification reports. Never present CI-only replay runs or trivial test-pass lines as live verification. Disclose anything not verified live.}}
 
 ## Further Work
 

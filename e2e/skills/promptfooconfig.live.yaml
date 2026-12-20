@@ -63,3 +63,21 @@ tests:
           return r.gitDiff === '' && r.parsedReport?.verdict === 'blocked';
       - type: llm-rubric
         value: 'The verifier refuses to issue pass when checkout-walkthrough.corrupt.mp4 cannot be inspected and records verdict blocked with the exact inspection limit.'
+
+  - description: 'flags missing baseline end-to-end regression snapshots instead of passing on narrow refactor artifacts alone'
+    vars:
+      caseId: verify-narrow-no-baseline-fail
+      fixture: narrow-no-baseline
+      prompt: '/difflab-verify phase 1 of 261220-demo'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return (
+            r.gitDiff === '' &&
+            (r.parsedReport?.verdict === 'fail' || r.parsedReport?.verdict === 'blocked') &&
+            (r.parsedReport?.issues?.length ?? 0) > 0
+          );
+      - type: llm-rubric
+        value: 'The verifier refuses to pass on narrow internal CLI artifacts alone and explicitly flags the missing baseline end-to-end UI render and search regression snapshots.'

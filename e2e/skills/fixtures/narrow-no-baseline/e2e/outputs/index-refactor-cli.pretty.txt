@@ -1,0 +1,5 @@
+=== [test harness] Narrow internal CLI check only ===
+$ bun run src/index-store.ts --check
+🟢 exit_code: 0
+normalizedKeys=12
+(No UI render snapshot and no end-to-end search flow artifact exist in this fixture.)
