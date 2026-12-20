@@ -1,5 +1,10 @@
 import { spawn } from 'node:child_process'
 import { basename } from 'node:path'
+import {
+  findExistingGitWorktreeForBranch,
+  resolveGitBranchState,
+  stripHeadsPrefix,
+} from 'utils/gitx'
 import { createLibLogger } from 'utils/logx'
 import {
   defaultMuxCommandRunner,
@@ -12,11 +17,6 @@ import {
   type MuxWindowInfo,
 } from '../core/mux.js'
 import { buildMuxAttachCommand, normalizeMuxWindow } from '../workstation.js'
-import {
-  findExistingGitWorktreeForBranch,
-  resolveGitBranchState,
-  stripHeadsPrefix,
-} from './git-worktree.js'
 
 // Constants -------------------------------------------------------------------
 const logger = createLibLogger('sandbox')
@@ -360,9 +360,9 @@ async function launchBranchWorktree(
   },
 ): Promise<{ targetId: string; worktreeCwd: string; paneId: string | null }> {
   const existingPath = await findExistingGitWorktreeForBranch(
-    runCommand,
     params.repoRoot,
     params.branchName,
+    runCommand,
   )
   if (existingPath) {
     const reused = await openExistingBranchWorktree(
@@ -385,7 +385,7 @@ async function launchBranchWorktree(
     return reused
   }
 
-  const branchState = await resolveGitBranchState(runCommand, params.repoRoot, params.branchName)
+  const branchState = await resolveGitBranchState(params.repoRoot, params.branchName, runCommand)
   const effectiveBaseRef =
     branchState === 'local'
       ? undefined

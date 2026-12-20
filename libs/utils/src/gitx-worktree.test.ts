@@ -3,7 +3,13 @@ import { execFileSync } from 'node:child_process'
 import { lstat, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { addPathToGitExcludes, discoverGitRepository } from './gitx.js'
+import {
+  addPathToGitExcludes,
+  discoverGitRepository,
+  findExistingGitWorktreeForBranch,
+  resolveGitBranchState,
+  stripHeadsPrefix,
+} from './gitx.js'
 
 // Setup -----------------------------------------------------------------------
 let temp: string
@@ -56,6 +62,44 @@ test('adds an exclude entry once without changing existing newline handling', as
   await addPathToGitExcludes(exclude, '/.difflab')
   await addPathToGitExcludes(exclude, '/.difflab')
   expect(await readFile(exclude, 'utf8')).toBe('first\r\n/.difflab\r\n')
+})
+
+test('strips refs/heads/ prefixes and resolves worktrees and branch ref states', async () => {
+  expect(stripHeadsPrefix('  refs/heads/feature/diff-359 ')).toBe('feature/diff-359')
+  expect(stripHeadsPrefix('main')).toBe('main')
+
+  execFileSync(
+    'git',
+    [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      'init',
+    ],
+    { cwd: root },
+  )
+  const worktree = join(temp, 'feature-wt')
+  execFileSync('git', ['worktree', 'add', '-q', '-b', 'feature/existing', worktree], { cwd: root })
+  const headSha = execFileSync('git', ['rev-parse', 'HEAD'], {
+    cwd: root,
+    encoding: 'utf8',
+  }).trim()
+  execFileSync('git', ['update-ref', 'refs/remotes/origin/feature/remote-only', headSha], {
+    cwd: root,
+  })
+
+  expect(await findExistingGitWorktreeForBranch(root, 'refs/heads/feature/existing')).toBe(
+    await realpath(worktree),
+  )
+  expect(await findExistingGitWorktreeForBranch(root, 'feature/missing')).toBeNull()
+  expect(await resolveGitBranchState(root, 'feature/existing')).toBe('local')
+  expect(await resolveGitBranchState(root, 'feature/remote-only')).toBe('remote')
+  expect(await resolveGitBranchState(root, 'feature/brand-new')).toBe('new')
 })
 
 // Cleanup ---------------------------------------------------------------------

@@ -2,6 +2,11 @@ import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
+import {
+  findExistingGitWorktreeForBranch,
+  resolveGitBranchState,
+  stripHeadsPrefix,
+} from 'utils/gitx'
 import { createLibLogger } from 'utils/logx'
 import {
   defineMuxAdapter,
@@ -12,11 +17,6 @@ import {
   type MuxWindowInfo,
 } from '../core/mux.js'
 import { buildMuxAttachCommand, normalizeMuxWindow } from '../workstation.js'
-import {
-  findExistingGitWorktreeForBranch,
-  resolveGitBranchState,
-  stripHeadsPrefix,
-} from './git-worktree.js'
 
 // Constants -------------------------------------------------------------------
 const logger = createLibLogger('sandbox')
@@ -60,9 +60,9 @@ export const tmuxMuxAdapter = defineMuxAdapter({
         if (repoRoot && input.branchName) {
           const cleanBranch = stripHeadsPrefix(input.branchName)
           const existingPath = await findExistingGitWorktreeForBranch(
-            runCommand,
             repoRoot,
             cleanBranch,
+            runCommand,
           )
           if (existingPath) {
             worktreeCwd = existingPath
@@ -79,7 +79,7 @@ export const tmuxMuxAdapter = defineMuxAdapter({
             const safeFolder = baseLabel.replaceAll(/[^a-zA-Z0-9._-]+/g, '-')
             worktreeCwd = input.worktreePath ?? join(worktreesDir, repoName ?? 'repo', safeFolder)
             await mkdir(join(worktreesDir, repoName ?? 'repo'), { recursive: true })
-            const branchState = await resolveGitBranchState(runCommand, repoRoot, cleanBranch)
+            const branchState = await resolveGitBranchState(repoRoot, cleanBranch, runCommand)
             const gitArgs = buildTmuxWorktreeAddArgs(
               repoRoot,
               worktreeCwd,
