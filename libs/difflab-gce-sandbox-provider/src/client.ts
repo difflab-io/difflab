@@ -10,6 +10,7 @@ const DEFAULT_MACHINE_TYPE = 'e2-standard-4'
 const DEFAULT_DISK_SIZE_GB = 50
 const DEFAULT_IMAGE_FAMILY = 'projects/ubuntu-os-cloud/global/images/family/ubuntu-2404-lts-amd64'
 const DEFAULT_IDLE_SHUTDOWN_MINUTES = 30
+const DEFAULT_OPERATION_WAIT_TIMEOUT_MS = 120_000
 
 // Types -----------------------------------------------------------------------
 /** Configuration options for `GceComputeClient`. */
@@ -31,6 +32,7 @@ export type GceComputeClientOptions = {
   readonly accessToken?: string
   readonly computeBaseUrl?: string
   readonly metadataTokenUrl?: string
+  readonly operationWaitTimeoutMs?: number
   readonly fetchImpl?: typeof fetch
 }
 
@@ -86,6 +88,20 @@ type GceInstanceTemplateResource = {
   }
 }
 
+type GceZoneOperation = {
+  readonly name?: string
+  readonly status?: string
+  readonly operationType?: string
+  readonly error?: {
+    readonly errors?: ReadonlyArray<{
+      readonly code?: string
+      readonly message?: string
+    }>
+  }
+  readonly httpErrorStatusCode?: number
+  readonly httpErrorMessage?: string
+}
+
 // API -------------------------------------------------------------------------
 /** Lightweight GCE Compute Engine REST v1 client for persistent Difflab sandbox VMs. */
 export class GceComputeClient {
@@ -106,6 +122,7 @@ export class GceComputeClient {
   private readonly staticAccessToken?: string
   private readonly computeBaseUrl: string
   private readonly metadataTokenUrl: string
+  private readonly operationWaitTimeoutMs: number
   private readonly fetchImpl: typeof fetch
 
   constructor(options: GceComputeClientOptions) {
@@ -126,6 +143,8 @@ export class GceComputeClient {
     this.staticAccessToken = options.accessToken?.trim() || undefined
     this.computeBaseUrl = (options.computeBaseUrl ?? DEFAULT_COMPUTE_BASE_URL).replace(/\/+$/, '')
     this.metadataTokenUrl = options.metadataTokenUrl ?? DEFAULT_METADATA_TOKEN_URL
+    this.operationWaitTimeoutMs =
+      options.operationWaitTimeoutMs ?? DEFAULT_OPERATION_WAIT_TIMEOUT_MS
     this.fetchImpl = options.fetchImpl ?? fetch
   }
 
@@ -245,7 +264,7 @@ export class GceComputeClient {
       !this.instanceTemplate && !hasStartupScript(existingItems),
     )
     const mergedItems = mergeMetadataItems(existingItems, metadataItems)
-    await this.computeRequest(
+    const setMetaOp = await this.computeRequest(
       `/projects/${encodeURIComponent(this.project)}/zones/${encodeURIComponent(this.zone)}/instances/${encodeURIComponent(instanceName)}/setMetadata`,
       'POST',
       token,
@@ -254,6 +273,7 @@ export class GceComputeClient {
         items: mergedItems,
       },
     )
+    await this.waitForZoneOperation(setMetaOp, token)
 
     const currentState = mapGceStatus(existing.status)
     if (currentState === 'stopped') {
@@ -262,11 +282,12 @@ export class GceComputeClient {
         zone: this.zone,
         instanceName,
       })
-      await this.computeRequest(
+      const startOp = await this.computeRequest(
         `/projects/${encodeURIComponent(this.project)}/zones/${encodeURIComponent(this.zone)}/instances/${encodeURIComponent(instanceName)}/start`,
         'POST',
         token,
       )
+      await this.waitForZoneOperation(startOp, token)
     }
 
     const sshHost = extractInstanceIp(existing)
@@ -453,9 +474,54 @@ export class GceComputeClient {
     const text = await res.text()
     return text ? JSON.parse(text) : {}
   }
+
+  private async waitForZoneOperation(
+    operation: unknown,
+    token: string,
+    project: string = this.project,
+    zone: string = this.zone,
+  ): Promise<void> {
+    if (!operation || typeof operation !== 'object') return
+    let current = operation as GceZoneOperation
+    assertZoneOperationSucceeded(current)
+    const opName = typeof current.name === 'string' ? current.name.trim() : ''
+    if (!opName || current.status?.toUpperCase() === 'DONE') return
+
+    const deadline = Date.now() + this.operationWaitTimeoutMs
+    const waitPath = `/projects/${encodeURIComponent(project)}/zones/${encodeURIComponent(zone)}/operations/${encodeURIComponent(opName)}/wait`
+    while (current.status?.toUpperCase() !== 'DONE') {
+      if (Date.now() > deadline) {
+        throw new GceComputeApiError(
+          `Timed out waiting for GCE zone operation ${opName} (last status=${current.status ?? 'unknown'})`,
+          504,
+        )
+      }
+      const next = await this.computeRequest(waitPath, 'POST', token)
+      if (!next || typeof next !== 'object') return
+      current = next as GceZoneOperation
+      assertZoneOperationSucceeded(current)
+    }
+  }
 }
 
 // Helpers ---------------------------------------------------------------------
+function assertZoneOperationSucceeded(op: GceZoneOperation): void {
+  const errorEntries = op.error?.errors ?? []
+  if (errorEntries.length === 0 && !op.httpErrorMessage) return
+  const details =
+    errorEntries
+      .map((entry) =>
+        entry.code && entry.message
+          ? `${entry.code}: ${entry.message}`
+          : (entry.message ?? entry.code ?? 'Unknown GCE operation error'),
+      )
+      .join('; ') || op.httpErrorMessage
+  const label = op.operationType ?? op.name ?? 'unknown'
+  throw new GceComputeApiError(
+    `GCE zone operation ${label} failed: ${details}`,
+    op.httpErrorStatusCode || 502,
+  )
+}
 function mapGceStatus(status?: string): 'ready' | 'stopped' | 'missing' {
   switch (status?.toUpperCase()) {
     case 'RUNNING':

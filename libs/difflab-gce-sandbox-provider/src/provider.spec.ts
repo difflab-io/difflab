@@ -4,6 +4,7 @@ import {
   signSandboxProviderPayload,
   type ProviderAcquireInput,
 } from 'difflab-sandbox'
+import { GceComputeApiError } from './errors.js'
 import { createGceSandboxProviderFromEnv, gceSandboxProvider } from './provider.js'
 import { createGceSandboxProviderHandler } from './server.js'
 
@@ -230,6 +231,156 @@ describe('given gceSandboxProvider with a mocked GCE Compute Engine API', () => 
       expect(metaMap.get('difflab-runner-token')).toBe('rotated-runner-token-2')
       expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/start'))).toBe(true)
     })
+
+    it('then it awaits the async setMetadata zone operation to DONE before calling start and awaits start to DONE', async () => {
+      // Arrange
+      const sequence: string[] = []
+      let metaWaitCount = 0
+      const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+        const method = init?.method ?? 'GET'
+        if (method === 'GET' && url.includes('/instances/')) {
+          sequence.push('GET:instance')
+          return new Response(
+            JSON.stringify({
+              name: 'difflab-acme-user-alice',
+              status: 'TERMINATED',
+              metadata: { fingerprint: 'fp-1', items: [] },
+            }),
+            { status: 200 },
+          )
+        }
+        if (method === 'POST' && url.endsWith('/setMetadata')) {
+          sequence.push('POST:setMetadata')
+          return new Response(
+            JSON.stringify({
+              name: 'op-meta-1',
+              status: 'RUNNING',
+              operationType: 'setMetadata',
+            }),
+            { status: 200 },
+          )
+        }
+        if (method === 'POST' && url.endsWith('/operations/op-meta-1/wait')) {
+          metaWaitCount += 1
+          sequence.push(`POST:wait:op-meta-1#${metaWaitCount}`)
+          return new Response(
+            JSON.stringify({
+              name: 'op-meta-1',
+              status: metaWaitCount >= 2 ? 'DONE' : 'RUNNING',
+              operationType: 'setMetadata',
+            }),
+            { status: 200 },
+          )
+        }
+        if (method === 'POST' && url.endsWith('/start')) {
+          sequence.push('POST:start')
+          return new Response(
+            JSON.stringify({
+              name: 'op-start-1',
+              status: 'RUNNING',
+              operationType: 'start',
+            }),
+            { status: 200 },
+          )
+        }
+        if (method === 'POST' && url.endsWith('/operations/op-start-1/wait')) {
+          sequence.push('POST:wait:op-start-1')
+          return new Response(
+            JSON.stringify({
+              name: 'op-start-1',
+              status: 'DONE',
+              operationType: 'start',
+            }),
+            { status: 200 },
+          )
+        }
+        throw new Error(`Unexpected GCE call: ${method} ${url}`)
+      }) as typeof fetch
+
+      const provider = gceSandboxProvider({
+        project: 'difflab-prod',
+        zone: 'us-central1-a',
+        accessToken: 'fake-gcp-token',
+        fetchImpl,
+      })
+
+      // Act
+      const result = await provider.acquire(sampleAcquireInput)
+
+      // Assert — setMetadata completes fully before start is issued, and start completes before returning
+      expect(result.status).toBe('bootstrapping')
+      expect(sequence).toEqual([
+        'GET:instance',
+        'POST:setMetadata',
+        'POST:wait:op-meta-1#1',
+        'POST:wait:op-meta-1#2',
+        'POST:start',
+        'POST:wait:op-start-1',
+      ])
+    })
+
+    it('then it surfaces GCE zone operation errors as GceComputeApiError instead of silently succeeding', async () => {
+      // Arrange
+      const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+        const method = init?.method ?? 'GET'
+        if (method === 'GET' && url.includes('/instances/')) {
+          return new Response(
+            JSON.stringify({
+              name: 'difflab-acme-user-alice',
+              status: 'TERMINATED',
+              metadata: { fingerprint: 'fp-1', items: [] },
+            }),
+            { status: 200 },
+          )
+        }
+        if (method === 'POST' && url.endsWith('/setMetadata')) {
+          return new Response(JSON.stringify({ ok: true }), { status: 200 })
+        }
+        if (method === 'POST' && url.endsWith('/start')) {
+          return new Response(
+            JSON.stringify({ name: 'op-start-err', status: 'RUNNING', operationType: 'start' }),
+            { status: 200 },
+          )
+        }
+        if (method === 'POST' && url.endsWith('/operations/op-start-err/wait')) {
+          return new Response(
+            JSON.stringify({
+              name: 'op-start-err',
+              status: 'DONE',
+              operationType: 'start',
+              httpErrorStatusCode: 400,
+              error: {
+                errors: [
+                  {
+                    code: 'RESOURCE_NOT_READY_WITH_DETAILS',
+                    message: 'The resource fingerprint changed during the start operation.',
+                  },
+                ],
+              },
+            }),
+            { status: 200 },
+          )
+        }
+        throw new Error(`Unexpected GCE call: ${method} ${url}`)
+      }) as typeof fetch
+
+      const provider = gceSandboxProvider({
+        project: 'difflab-prod',
+        zone: 'us-central1-a',
+        accessToken: 'fake-gcp-token',
+        fetchImpl,
+      })
+
+      // Act & Assert
+      await expect(provider.acquire(sampleAcquireInput)).rejects.toThrow(GceComputeApiError)
+      await expect(provider.acquire(sampleAcquireInput)).rejects.toThrow(
+        'RESOURCE_NOT_READY_WITH_DETAILS',
+      )
+    })
   })
 
   describe('when checking status of a running, terminated, or missing VM', () => {
@@ -379,6 +530,10 @@ function createMockGceFetch(
         return new Response(JSON.stringify({ error: { code: 404 } }), { status: 404 })
       }
       return new Response(JSON.stringify(state.existingInstance), { status: 200 })
+    }
+
+    if (method === 'POST' && /\/operations\/[^/]+\/wait$/.test(url)) {
+      return new Response(JSON.stringify({ status: 'DONE', name: 'op-1' }), { status: 200 })
     }
 
     return new Response(JSON.stringify({ status: 'RUNNING', name: 'op-1' }), { status: 200 })

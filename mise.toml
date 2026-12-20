@@ -532,8 +532,8 @@ if [[ -f "$webhook_file" && "$dispatch_target" != "remote" ]]; then
   fi
   job_check="$(curl -fsS "${curl_auth[@]}" "${url}/api/sandboxes/dispatch/${autoreview_job_id}")"
   assigned_target="$(printf '%s' "$job_check" | bun -e 'console.log(JSON.parse(await Bun.stdin.text()).job.assignedTarget)')"
-  source_kind="$(printf '%s' "$job_check" | bun -e 'console.log(JSON.parse(await Bun.stdin.text()).job.sourceKind)')"
-  echo "  Routing check: job=${autoreview_job_id} sourceKind=${source_kind} assignedTarget=${assigned_target}"
+  external_ref="$(printf '%s' "$job_check" | bun -e 'console.log(JSON.parse(await Bun.stdin.text()).job.externalRef ?? "")')"
+  echo "  Routing check: job=${autoreview_job_id} externalRef=${external_ref} assignedTarget=${assigned_target}"
   if [[ "$assigned_target" != "local" ]]; then
     echo "Expected local-first webhook routing (assignedTarget=local), got assignedTarget=${assigned_target}" >&2
     exit 1
