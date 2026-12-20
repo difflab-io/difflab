@@ -15,7 +15,6 @@ import {
   type ExecutorType,
   type FlowDispatchJob,
   type MuxBackend,
-  type Sandbox,
   type SandboxLocalInterruptionPolicy,
   type SandboxPolicy,
   type SandboxRunner,
@@ -150,6 +149,9 @@ export type UpdateSandboxPolicyInput = {
   readonly localInterruptionPolicy?: SandboxLocalInterruptionPolicy
 }
 
+/** Default TTL after which an idle offline local runner is hidden from the Active tab (15 minutes). */
+export const DEFAULT_STALE_OFFLINE_RUNNER_TTL_MS = 15 * 60 * 1000
+
 /** Injectable dependencies for `SandboxRunnerService`. */
 export type SandboxRunnerServiceOptions = {
   readonly db?: DifflabDb
@@ -159,6 +161,7 @@ export type SandboxRunnerServiceOptions = {
   readonly jwtSecret?: string
   readonly apiUrl?: string
   readonly wsUrl?: string
+  readonly staleOfflineRunnerTtlMs?: number
   readonly logger?: ILogLayer
 }
 
@@ -184,6 +187,7 @@ export class SandboxRunnerService {
   private readonly injectedJwtSecret?: string
   private readonly apiUrl?: string
   private readonly wsUrl?: string
+  private readonly staleOfflineRunnerTtlMs: number
   private readonly logger: ILogLayer
 
   constructor(options: SandboxRunnerServiceOptions = {}) {
@@ -194,6 +198,8 @@ export class SandboxRunnerService {
     this.injectedJwtSecret = options.jwtSecret
     this.apiUrl = options.apiUrl
     this.wsUrl = options.wsUrl
+    this.staleOfflineRunnerTtlMs =
+      options.staleOfflineRunnerTtlMs ?? DEFAULT_STALE_OFFLINE_RUNNER_TTL_MS
     this.logger = options.logger ?? createAppLogger(['web', 'api', 'sandboxes', 'runners'])
   }
 
@@ -830,6 +836,30 @@ export class SandboxRunnerService {
     return updated
   }
 
+  /** Permanently dismiss/remove an idle or offline sandbox runner registration. */
+  async deleteRunner(
+    session: AuthenticatedSession,
+    runnerId: string,
+  ): Promise<{ deleted: true; runnerId: string }> {
+    if (session.runnerScope) {
+      throw new SandboxForbiddenError('Sandbox runner tokens cannot delete runner registrations')
+    }
+    const db = await this.getDb()
+    const runner = await this.requireOwnedRunner(db, session, runnerId)
+    const nowIso = new Date().toISOString()
+    const isLive = runner.status !== 'offline' && runner.leaseExpiresAt > nowIso
+    if (isLive && runner.activeJobs > 0) {
+      throw new WorkspaceValidationError(
+        'Cannot dismiss a runner while flows are actively running on it',
+      )
+    }
+    const deleted = await db.sandboxRunners.deleteRunner(runner.id)
+    if (!deleted) {
+      throw new WorkspaceNotFoundError(`Sandbox runner not found: ${runnerId}`)
+    }
+    return { deleted: true, runnerId: runner.id }
+  }
+
   /** Mint a scoped `sandbox_runner` JWT for a remote sandbox (org admin or local developer). */
   async mintRunnerToken(
     session: AuthenticatedSession,
@@ -912,8 +942,14 @@ export class SandboxRunnerService {
       }
     }
 
+    const nowMs = Date.parse(nowIso)
     const connectedWorkstations: ActiveMachineOverview[] = runners
-      .filter((r) => r.environment === 'local')
+      .filter((r) => {
+        if (r.environment !== 'local') return false
+        const runningFlows = jobsByRunnerId.get(r.id) ?? []
+        if (r.status !== 'offline' || runningFlows.length > 0) return true
+        return isRecentlyOffline(r, nowMs, this.staleOfflineRunnerTtlMs)
+      })
       .map((runner) => ({
         kind: 'workstation',
         id: runner.id,
@@ -934,7 +970,8 @@ export class SandboxRunnerService {
 
     const remoteRunners = runners.filter((r) => r.environment === 'remote')
     const matchedRemoteRunnerIds = new Set<string>()
-    const activeSandboxes: ActiveMachineOverview[] = sandboxes.map((sandbox: Sandbox) => {
+    const activeSandboxes: ActiveMachineOverview[] = []
+    for (const sandbox of sandboxes) {
       const matchingRunner =
         remoteRunners.find((r) => r.sandboxId === sandbox.id) ??
         remoteRunners.find((r) => r.runnerKey === sandbox.instanceName) ??
@@ -943,8 +980,14 @@ export class SandboxRunnerService {
         matchedRemoteRunnerIds.add(matchingRunner.id)
       }
       const runningFlows = matchingRunner ? (jobsByRunnerId.get(matchingRunner.id) ?? []) : []
+      if (
+        (sandbox.status === 'stopped' || sandbox.status === 'terminated') &&
+        runningFlows.length === 0
+      ) {
+        continue
+      }
       const activeSession = sessions.find((s: SandboxSession) => s.sandboxId === sandbox.id) ?? null
-      return {
+      activeSandboxes.push({
         kind: 'sandbox',
         id: sandbox.id,
         displayName: sandbox.instanceName,
@@ -961,11 +1004,13 @@ export class SandboxRunnerService {
         maxConcurrency: matchingRunner?.maxConcurrency ?? 1,
         lastHeartbeatAt: matchingRunner?.lastHeartbeatAt ?? sandbox.lastActiveAt,
         runningFlows,
-      }
-    })
+      })
+    }
 
     for (const orphanRemote of remoteRunners) {
       if (matchedRemoteRunnerIds.has(orphanRemote.id)) continue
+      const runningFlows = jobsByRunnerId.get(orphanRemote.id) ?? []
+      if (orphanRemote.status === 'offline' && runningFlows.length === 0) continue
       activeSandboxes.push({
         kind: 'sandbox',
         id: orphanRemote.sandboxId ?? orphanRemote.id,
@@ -981,7 +1026,7 @@ export class SandboxRunnerService {
         activeJobs: orphanRemote.activeJobs,
         maxConcurrency: orphanRemote.maxConcurrency,
         lastHeartbeatAt: orphanRemote.lastHeartbeatAt,
-        runningFlows: jobsByRunnerId.get(orphanRemote.id) ?? [],
+        runningFlows,
       })
     }
 
@@ -1460,4 +1505,16 @@ export class SandboxRunnerService {
     }
     return job
   }
+}
+
+// Helpers ---------------------------------------------------------------------
+function isRecentlyOffline(
+  runner: Pick<SandboxRunner, 'lastHeartbeatAt' | 'updatedAt'>,
+  nowMs: number,
+  ttlMs: number,
+): boolean {
+  if (ttlMs <= 0) return false
+  const lastSeenMs = Date.parse(runner.lastHeartbeatAt || runner.updatedAt)
+  if (!Number.isFinite(lastSeenMs)) return false
+  return nowMs - lastSeenMs < ttlMs
 }

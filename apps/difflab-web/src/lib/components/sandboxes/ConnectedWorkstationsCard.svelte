@@ -1,15 +1,27 @@
 <script lang="ts">
-  import { Badge, Card } from '@cloudvoyant/helical-svelte'
-  import { Bot, Laptop, Terminal } from 'lucide-svelte'
+  import { Badge, Button, Card } from '@cloudvoyant/helical-svelte'
+  import { Bot, Laptop, Terminal, X } from 'lucide-svelte'
   import type { ApiActiveMachine } from '$lib/server/api/dtos/runners.js'
   import { sandboxesStyles } from './styles.js'
 
   type Props = {
     owner: string
     workstations: ApiActiveMachine[]
+    onDismissRunner?: (runnerId: string) => Promise<void>
   }
 
-  let { owner, workstations }: Props = $props()
+  let { owner, workstations, onDismissRunner }: Props = $props()
+  let dismissingId = $state<string | null>(null)
+
+  async function handleDismiss(runnerId: string) {
+    if (!onDismissRunner) return
+    dismissingId = runnerId
+    try {
+      await onDismissRunner(runnerId)
+    } finally {
+      dismissingId = null
+    }
+  }
 
   function statusClass(status: string): string {
     if (status === 'online') return sandboxesStyles.statusOnline
@@ -60,11 +72,25 @@
                 <Badge variant="outline" class="font-mono">{machine.defaultHarness}</Badge>
               {/if}
             </div>
-            {#if machine.ownerLabel}
-              <span class="font-mono text-xs text-muted-foreground"
-                >owner: {machine.ownerLabel}</span
-              >
-            {/if}
+            <div class="flex items-center gap-2">
+              {#if machine.ownerLabel}
+                <span class="font-mono text-xs text-muted-foreground"
+                  >owner: {machine.ownerLabel}</span
+                >
+              {/if}
+              {#if onDismissRunner && machine.runnerId && machine.status === 'offline' && machine.activeJobs === 0}
+                <Button
+                  size="sm"
+                  variant="text"
+                  disabled={dismissingId === machine.runnerId}
+                  data-testid={`dismiss-runner-${machine.runnerId}`}
+                  onclick={() => void handleDismiss(machine.runnerId!)}
+                >
+                  <X class="mr-1 size-3" aria-hidden="true" />
+                  Dismiss
+                </Button>
+              {/if}
+            </div>
           </div>
 
           <div class={sandboxesStyles.flowList}>

@@ -7,6 +7,7 @@ import { apiErrorResponseSchema } from '../dtos/error.js'
 import {
   claimNextJobResponseSchema,
   completeJobRequestSchema,
+  deleteRunnerResponseSchema,
   dispatchFlowRequestSchema,
   dispatchFlowResponseSchema,
   dispatchJobResponseSchema,
@@ -211,6 +212,26 @@ export function createSandboxRoutes(
       const session = authService.requireSession(c)
       const runners = await runnerService.listRunners(session, c.req.query('orgSlug') || undefined)
       return c.json({ runners: runners.map(sandboxRunnerDTO.toDTO) })
+    },
+  )
+
+  router.delete(
+    '/runners/:runnerId',
+    describeRoute({
+      operationId: 'deleteSandboxRunner',
+      summary: 'Dismiss and delete an idle or offline sandbox runner registration',
+      responses: {
+        200: jsonDoc('Deleted runner', deleteRunnerResponseSchema),
+        400: jsonDoc('Runner currently executing active flows', apiErrorResponseSchema),
+        401: jsonDoc('Unauthorized', apiErrorResponseSchema),
+        403: jsonDoc('Forbidden', apiErrorResponseSchema),
+        404: jsonDoc('Runner not found', apiErrorResponseSchema),
+      },
+    }),
+    async (c) => {
+      const session = authService.requireSession(c)
+      const result = await runnerService.deleteRunner(session, c.req.param('runnerId') ?? '')
+      return c.json(result)
     },
   )
 

@@ -67,6 +67,19 @@
     await refreshOverview()
   }
 
+  async function handleDismissRunner(runnerId: string) {
+    refreshError = null
+    const res = await fetch(`/api/sandboxes/runners/${encodeURIComponent(runnerId)}`, {
+      method: 'DELETE',
+    })
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
+      refreshError = err.error?.message || `Dismiss failed (HTTP ${res.status})`
+      return
+    }
+    await refreshOverview()
+  }
+
   function handlePolicySaved(saved: ApiSandboxPolicy) {
     if (overview) {
       overview = { ...overview, policy: saved }
@@ -133,6 +146,7 @@
       <ConnectedWorkstationsCard
         owner={data.owner}
         workstations={overview?.connectedWorkstations ?? []}
+        onDismissRunner={handleDismissRunner}
       />
       <ActiveSandboxesCard
         owner={data.owner}

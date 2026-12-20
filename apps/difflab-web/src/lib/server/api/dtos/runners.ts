@@ -198,6 +198,12 @@ export const listRunnersResponseSchema = z.strictObject({
   runners: z.array(sandboxRunnerDtoSchema),
 })
 
+/** Response schema for `DELETE /api/sandboxes/runners/:runnerId`. */
+export const deleteRunnerResponseSchema = z.strictObject({
+  deleted: z.literal(true),
+  runnerId: z.string().min(1),
+})
+
 /** Request schema for `POST /api/sandboxes/runners/token`. */
 export const mintRunnerTokenRequestSchema = z.strictObject({
   orgSlug: z.string().trim().min(1).optional(),

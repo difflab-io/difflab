@@ -11,6 +11,7 @@ import {
   WebhookSandboxProvider,
   type SandboxProvider,
 } from './providers.js'
+import { SandboxRunnerService } from './runner-service.js'
 import { SandboxForbiddenError, SandboxService, type SandboxHandle } from './service.js'
 
 // Setup -----------------------------------------------------------------------
@@ -310,6 +311,144 @@ describe('When delegating compute to a signed outbound sandbox webhook', () => {
     expect(receivedSignature).toBe(expectedSig)
     expect(host.externalId).toBe('vm-001')
     expect(host.sshHost).toBe('35.192.0.10')
+  })
+})
+
+describe('When viewing and managing active runners and sandboxes in Sandboxes overview', () => {
+  it('omits stopped sandboxes, stale offline local runners, and offline orphan remote runners while keeping active machines', async () => {
+    // Arrange
+    const runnerService = new SandboxRunnerService({
+      db,
+      staleOfflineRunnerTtlMs: 15 * 60 * 1000,
+    })
+    const now = Date.now()
+    const staleIso = new Date(now - 60 * 60 * 1000).toISOString()
+    const recentIso = new Date(now - 2 * 60 * 1000).toISOString()
+    const liveIso = new Date(now).toISOString()
+
+    const onlineLocal = await db.sandboxRunners.registerRunner({
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      environment: 'local',
+      runnerKey: 'local-online-macbook',
+      displayName: 'Online MacBook',
+      muxBackend: 'herdr',
+      maxConcurrency: 2,
+      presenceLeaseMs: 60_000,
+      nowIso: liveIso,
+    })
+    const recentOfflineLocal = await db.sandboxRunners.registerRunner({
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      environment: 'local',
+      runnerKey: 'local-recent-offline',
+      displayName: 'Recently Offline Laptop',
+      muxBackend: 'herdr',
+      maxConcurrency: 2,
+      presenceLeaseMs: 60_000,
+      nowIso: recentIso,
+    })
+    await db.sandboxRunners.disconnectRunner(recentOfflineLocal.id, recentIso)
+
+    const staleOfflineLocal = await db.sandboxRunners.registerRunner({
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      environment: 'local',
+      runnerKey: 'local-stale-renamed-old',
+      displayName: 'Stale Renamed Laptop',
+      muxBackend: 'herdr',
+      maxConcurrency: 2,
+      presenceLeaseMs: 60_000,
+      nowIso: staleIso,
+    })
+    await db.sandboxRunners.disconnectRunner(staleOfflineLocal.id, staleIso)
+
+    const offlineOrphanRemote = await db.sandboxRunners.registerRunner({
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      sandboxId: 'deleted-remote-sandbox-1',
+      environment: 'remote',
+      runnerKey: 'remote-deleted-vm',
+      displayName: 'Deleted Remote VM',
+      muxBackend: 'tmux',
+      maxConcurrency: 2,
+      presenceLeaseMs: 60_000,
+      nowIso: recentIso,
+    })
+    await db.sandboxRunners.disconnectRunner(offlineOrphanRemote.id, recentIso)
+
+    const existingOrgSandbox = await db.sandboxes.findOrgSandbox(orgId)
+    const readySandbox = await db.sandboxes.upsertSandbox({
+      ...(existingOrgSandbox ? { id: existingOrgSandbox.id } : {}),
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      providerKind: 'gce',
+      externalId: 'gce:proj:zone:vm-ready-1',
+      instanceName: 'vm-ready-1',
+      status: 'ready',
+      sshHost: '10.0.0.10',
+      hostPublicKey: null,
+    })
+
+    // Act
+    const overview = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+
+    // Assert
+    const workstationIds = overview.connectedWorkstations.map((w) => w.id)
+    expect(workstationIds).toContain(onlineLocal.id)
+    expect(workstationIds).toContain(recentOfflineLocal.id)
+    expect(workstationIds).not.toContain(staleOfflineLocal.id)
+
+    const sandboxIds = overview.activeSandboxes.map((s) => s.id)
+    expect(sandboxIds).toContain(readySandbox.id)
+    expect(sandboxIds).not.toContain('deleted-remote-sandbox-1')
+
+    // Marking the sandbox stopped excludes it from activeSandboxes
+    await db.sandboxes.upsertSandbox({
+      id: readySandbox.id,
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      providerKind: 'gce',
+      externalId: 'gce:proj:zone:vm-ready-1',
+      instanceName: 'vm-ready-1',
+      status: 'stopped',
+      sshHost: null,
+      hostPublicKey: null,
+    })
+    const afterStop = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+    expect(afterStop.activeSandboxes.map((s) => s.id)).not.toContain(readySandbox.id)
+
+    // Dismissing the recently offline workstation removes it immediately
+    const dismissed = await runnerService.deleteRunner(ownerSession, recentOfflineLocal.id)
+    expect(dismissed).toEqual({ deleted: true, runnerId: recentOfflineLocal.id })
+    const afterDismiss = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+    expect(afterDismiss.connectedWorkstations.map((w) => w.id)).not.toContain(recentOfflineLocal.id)
+  })
+
+  it('rejects dismissing an online runner that has active flows running', async () => {
+    // Arrange
+    const runnerService = new SandboxRunnerService({ db })
+    const busyRunner = await db.sandboxRunners.registerRunner({
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      environment: 'local',
+      runnerKey: 'local-busy-runner',
+      displayName: 'Busy Laptop',
+      muxBackend: 'herdr',
+      maxConcurrency: 2,
+      presenceLeaseMs: 60_000,
+    })
+    await db.sandboxRunners.heartbeatRunner({
+      runnerId: busyRunner.id,
+      activeJobs: 1,
+      status: 'online',
+      presenceLeaseMs: 60_000,
+    })
+
+    // Act & Assert
+    await expect(runnerService.deleteRunner(ownerSession, busyRunner.id)).rejects.toThrow(
+      WorkspaceValidationError,
+    )
   })
 })
 

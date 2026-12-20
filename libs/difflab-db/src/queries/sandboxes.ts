@@ -154,7 +154,7 @@ export function createSandboxQueries(
         .selectFrom('sandboxes')
         .selectAll()
         .where('organizationId', '=', orgId)
-        .where('status', '!=', 'terminated')
+        .where('status', 'not in', ['stopped', 'terminated'])
         .orderBy('updatedAt', 'desc')
         .execute()
       return rows.map((row) => SandboxModel.parse(row))

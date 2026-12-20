@@ -375,6 +375,14 @@ export function createSandboxRunnerQueries(
       return updated ? SandboxRunnerModel.parse(updated) : null
     },
 
+    async deleteRunner(runnerId: string): Promise<boolean> {
+      const deleted = await db
+        .deleteFrom('sandbox_runners')
+        .where('id', '=', runnerId)
+        .executeTakeFirst()
+      return Number(deleted.numDeletedRows ?? 0) > 0
+    },
+
     async listRunners(
       organizationId: string,
       filter: ListRunnersFilter = {},
