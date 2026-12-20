@@ -2,7 +2,7 @@
 
 Scaffold `code-review-rubric` as `rubric.yaml` beside `REVIEW.md`. The YAML template defines review criteria, scopes, and default severities. Follow [review new](workflows/new.md) for single-agent inspection, rubric completion, and publication.
 
-Invoke [difflab-writing-style](../../difflab-writing-style/SKILL.md) and [difflab-bdd](../../difflab-bdd/SKILL.md). Written `AGENTS.md` rules and named style guides override generic preferences. Flag material defects even when existing code shares them, keep detailed results in `rubric.yaml`, and link findings from `REVIEW.md`.
+Invoke [difflab-writing-style](../../difflab-writing-style/SKILL.md), [difflab-bdd](../../difflab-bdd/SKILL.md), and [difflab-verify](../../difflab-verify/SKILL.md). Written `AGENTS.md` rules and named style guides override generic preferences. Flag material defects even when existing code shares them, keep detailed results in `rubric.yaml`, and link findings from `REVIEW.md`.
 
 ## Intent Delivery
 
@@ -41,10 +41,11 @@ Evaluate added concepts, branch growth, shared helpers, and package reuse.
 
 ## Reliability/Testing
 
-Apply [difflab-bdd](../../difflab-bdd/SKILL.md) to evaluate tests against the behavior flowchart (`e2e` over `integration` over `unit` and human-verifiable outputs). If tests are flat, duplicate converged assertions, or hide setup, propose a `[M/A/D/R]` BDD test tree (`given`, `when`, `then`).
+Apply [difflab-bdd](../../difflab-bdd/SKILL.md) and [verifiability standards](../../difflab-verify/references/standards.md) to evaluate tests against the behavior flowchart (`e2e` over `integration` over `unit` and human-verifiable outputs). If tests are flat, duplicate converged assertions, or hide setup, propose a `[M/A/D/R]` BDD test tree (`given`, `when`, `then`).
 
 - `testing.correctness`: Flag wrong behavior with its triggering input, location, and wrong output.
-- `testing.application`: Flag missing outside-in test coverage or missing human-verifiable artifacts (screenshots, replays, snapshots, JSON payloads, or logs).
+- `testing.application`: Flag missing outside-in test coverage or missing human-verifiable outputs (video replays, screenshots, pretty logs, snapshots, or before/after JSON payloads).
+- `testing.verifiability`: Flag non-verifiable tests, meaningless or low-value artifacts, skipped direct artifact inspection (assertion-only or generation-only sign-off), stale artifacts from an earlier revision, or verification cheats (such as mocking away the unit under test or tautological assertions). Mark material verifiability failures `blocking`.
 - `testing.relevance`: Flag unit tests that pad coverage without proving contracts, duplicate converged branches, or test only external dependencies. Flag tests that inspect static asset or template structure, test the harness, or add same-changeset or alpha regression tests.
 - `testing.names`: Flag test names that omit the tested functionality or expected outcome.
 - `testing.arrange-act-assert`: Flag flat or mixed setup, actions, and assertions. Propose a BDD tree with separate Arrange, Act, and Assert blocks.

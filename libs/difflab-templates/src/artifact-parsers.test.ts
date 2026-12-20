@@ -6,6 +6,7 @@ import {
   ProgressLogArtifact,
   ReviewArtifact,
   RootCauseArtifact,
+  VerificationArtifact,
   parseArtifactMarkdownMeta,
   splitLeadingFrontmatter,
 } from './index.js'
@@ -560,6 +561,158 @@ describe('parseArtifactMarkdownMeta', () => {
       expect(plan.frontmatter).toBeNull()
       expect(plan.data.status).toBe('in progress')
       expect(plan.data.branchName).toBe('feature/recover')
+    })
+  })
+})
+
+describe('VerificationArtifact', () => {
+  describe('given a frontmatter-backed verification report with inspected evidence entries', () => {
+    const raw = [
+      '---',
+      'title: Phase 1 verification',
+      'verdict: pass',
+      'target: phase-1',
+      'revision: abc1234',
+      'verifier: Gemini Neon',
+      '---',
+      '',
+      '# Verification: Phase 1 verification',
+      '',
+      '## Evidence',
+      '',
+      '### Valid invite creates membership',
+      '',
+      '- **Artifact:** [invite-before-after.json](./artifacts/phase-1/invite-before-after.json)',
+      '- **Source:** bdd',
+      '- **Observed:** HTTP 201 returned membershipId mem_01 and second call returned HTTP 409.',
+      '',
+      '### Banner renders project name',
+      '',
+      '- **Artifact:** [banner.png](./artifacts/phase-1/banner.png)',
+      '- **Source:** supplemental',
+      '- **Observed:** Screenshot displays Join Project Atlas with enabled accept button.',
+      '',
+      '## Issues and Limits',
+      '',
+      '- None.',
+      '',
+      '## Verdict',
+      '',
+      'Pass. Both artifacts were inspected directly.',
+    ].join('\n')
+
+    it('when parsed, then isPassed and hasInspectedArtifacts are true with extracted paths and counts', () => {
+      // Act
+      const doc = VerificationArtifact.parse({ slug: 'phase-1-evidence', reportMd: raw })
+
+      // Assert
+      expect(doc.frontmatter).toEqual({
+        title: 'Phase 1 verification',
+        verdict: 'pass',
+        target: 'phase-1',
+        revision: 'abc1234',
+        verifier: 'Gemini Neon',
+      })
+      expect(doc.isPassed()).toBe(true)
+      expect(doc.hasInspectedArtifacts()).toBe(true)
+      expect(doc.hasIssues()).toBe(false)
+      expect(doc.data.artifactsInspectedCount).toBe(2)
+      expect(doc.data.supplementalCount).toBe(1)
+      expect(doc.data.artifactPaths).toEqual([
+        './artifacts/phase-1/invite-before-after.json',
+        './artifacts/phase-1/banner.png',
+      ])
+    })
+  })
+
+  describe('given a verification report claiming pass without inspected evidence', () => {
+    const raw = [
+      '---',
+      'title: Empty pass claim',
+      'verdict: pass',
+      'target: phase-1',
+      'revision: abc1234',
+      'verifier: Gemini Neon',
+      '---',
+      '',
+      '# Verification: Empty pass claim',
+      '',
+      '## Evidence',
+      '',
+      '### Uninspected behavior',
+      '',
+      '- **Artifact:** [{{artifact-name}}]({{relative-artifact-path}})',
+      '- **Source:** bdd',
+      '- **Observed:** {{Concrete details observed}}',
+      '',
+      '## Issues and Limits',
+      '',
+      '- None.',
+    ].join('\n')
+
+    it('when parsed, then isPassed and hasInspectedArtifacts are false', () => {
+      // Act
+      const doc = VerificationArtifact.parse({ reportMd: raw })
+
+      // Assert
+      expect(doc.data.verdict).toBe('pass')
+      expect(doc.data.artifactsInspectedCount).toBe(0)
+      expect(doc.hasInspectedArtifacts()).toBe(false)
+      expect(doc.isPassed()).toBe(false)
+    })
+  })
+
+  describe('given a failed or blocked verification report with recorded issues', () => {
+    const raw = [
+      '---',
+      'title: Mocked suite failure',
+      'verdict: fail',
+      'target: review',
+      'revision: def5678',
+      'verifier: Gemini Neon',
+      '---',
+      '',
+      '# Verification: Mocked suite failure',
+      '',
+      '## Evidence',
+      '',
+      '### Auth flow check',
+      '',
+      '- **Artifact:** [auth-test.log](./artifacts/review/auth-test.log)',
+      '- **Source:** supplemental',
+      '- **Observed:** Test mocked verifyToken and returned hardcoded ok without hitting parser.',
+      '',
+      '## Issues and Limits',
+      '',
+      '- Verification cheat: auth test mocks away the behavior under test.',
+    ].join('\n')
+
+    it('when parsed, then isPassed is false and hasIssues is true', () => {
+      // Act
+      const doc = VerificationArtifact.parse({ reportMd: raw })
+
+      // Assert
+      expect(doc.data.verdict).toBe('fail')
+      expect(doc.isPassed()).toBe(false)
+      expect(doc.hasInspectedArtifacts()).toBe(true)
+      expect(doc.hasIssues()).toBe(true)
+      expect(doc.data.issues).toEqual([
+        'Verification cheat: auth test mocks away the behavior under test.',
+      ])
+    })
+  })
+
+  describe('given malformed YAML frontmatter in a verification report', () => {
+    const raw = ['---', 'verdict: [broken', '---', '', '# Verification: Broken'].join('\n')
+
+    it('when parsed, then parsing degrades cleanly without throwing and isPassed is false', () => {
+      // Act
+      const doc = VerificationArtifact.parse({ reportMd: raw })
+
+      // Assert
+      expect(doc.frontmatter).toBeNull()
+      expect(doc.data.verdict).toBeNull()
+      expect(doc.isPassed()).toBe(false)
     })
   })
 })

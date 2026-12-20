@@ -1,0 +1,81 @@
+description: 'difflab-verify skill E2E evaluation (deterministic replay mode)'
+
+prompts:
+  - '{{prompt}}'
+
+providers:
+  - id: 'exec: bun provider.ts'
+    label: 'difflab-verify'
+
+tests:
+  - description: 'passes when fresh BDD artifacts exist and are inspected directly'
+    vars:
+      caseId: verify-bdd-pass
+      fixture: bdd-pass
+      prompt: '/difflab-verify phase 1 of 261220-demo'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const first = r.parsedReport?.evidence?.[0];
+          return (
+            r.gitDiff === '' &&
+            r.parsedReport?.verdict === 'pass' &&
+            r.parsedReport?.artifactsInspectedCount > 0 &&
+            first?.source === 'bdd' &&
+            /totalRows=3/.test(first?.observed ?? '') &&
+            /420\.50/.test(first?.observed ?? '')
+          );
+
+  - description: 'fails and flags verification cheat when tests mock away behavior under test'
+    vars:
+      caseId: verify-mocked-cheat-fail
+      fixture: mocked-cheat
+      prompt: '/difflab-verify phase 1 of 261220-demo --adversarial'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return (
+            r.gitDiff === '' &&
+            r.parsedReport?.verdict === 'fail' &&
+            (r.parsedReport?.issues?.length ?? 0) > 0 &&
+            r.parsedReport.issues.some((issue) => /mock|cheat/i.test(issue))
+          );
+
+  - description: 'runs supplemental verification when BDD artifacts are missing'
+    vars:
+      caseId: verify-missing-bdd-supplemental
+      fixture: missing-bdd
+      prompt: '/difflab-verify phase 1 of 261220-demo'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const supplemental = r.parsedReport?.evidence?.find((e) => e.source === 'supplemental');
+          return (
+            r.gitDiff === '' &&
+            r.parsedReport?.verdict === 'pass' &&
+            (r.parsedReport?.supplementalCount ?? 0) > 0 &&
+            Boolean(supplemental?.artifactPath) &&
+            /\{"a":2,"b":1\}/.test(supplemental?.observed ?? '')
+          );
+
+  - description: 'returns blocked instead of pass when required media artifact cannot be inspected'
+    vars:
+      caseId: verify-uninspectable-blocked
+      fixture: uninspectable-media
+      prompt: '/difflab-verify phase 1 of 261220-demo'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return (
+            r.gitDiff === '' &&
+            r.parsedReport?.verdict === 'blocked' &&
+            (r.parsedReport?.issues?.length ?? 0) > 0
+          );

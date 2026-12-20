@@ -103,6 +103,12 @@ sections:
         issue: >-
           Required behavior lacks outside-in test evidence (e2e over integration over unit), or tests lack human-verifiable outputs such as snapshots, logs, or JSON payloads.
         results: []
+      - id: testing.verifiability
+        scope: review
+        default_severity: blocking
+        issue: >-
+          Tests or verification evidence omit human-verifiable artifacts, produce low-value artifacts, skip direct artifact inspection, or cheat verification through excessive mocking, tautological assertions, or stale results.
+        results: []
       - id: testing.relevance
         scope: applicable-file
         applies_when: Added or modified test files.

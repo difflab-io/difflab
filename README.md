@@ -58,8 +58,9 @@ Ask your agent in chat. These phrases are skill requests, not `difflab` shell co
 - “Plan init for an export feature.” The agent creates `INTENT.md` for you to fill in.
 - “Plan a new export feature that writes CSV files.” The agent creates and fills `PLAN.md`.
 - “Update the export plan to include retries.” The agent saves the prior plan under `revisions/`.
-- “Plan go for export” or “Plan go for export --bg.” The agent executes the plan and records progress.
-- “Review new --local.” The agent writes local change requests in `REVIEW.md`.
+- “Plan go for export” or “Plan go for export --bg.” The agent executes the plan, verifies every phase boundary via `difflab-verify` into `.difflab/plans/YYMMDD-slug/evidence/phase-N-evidence.md`, and records progress.
+- “Verify phase 1” or “Verify this diff --adversarial.” The agent directly opens and inspects human-verifiable artifacts (preferring fresh BDD suite outputs and running supplemental checks when gaps exist) and writes a structured verification report.
+- “Review new --local.” The agent runs its own final verification pass into `evidence/review-evidence.md`, evaluates test verifiability and cheats, and writes local change requests in `REVIEW.md`.
 - “Review new.” The agent runs checks, commits and pushes changes, opens or reuses a draft pull request, and publishes verified inline findings.
 - “Review address.” The agent fixes requested changes, pushes the fix, and replies in each thread. It resolves only small, fully completed requests. It leaves questions, broad refactors, and reopened threads open.
 - “Flow new autospec for CSV export with an optional remote review.” The agent creates a reusable definition, not a run.
@@ -76,7 +77,7 @@ Ask your agent in chat. These phrases are skill requests, not `difflab` shell co
 
 Reviews run in the active single agent without subagents across all enabled rubric dimensions, retaining the selected frontier model regardless of vendor. Add `--adversarial` to challenge all dimensions, including Security. Plans and reviews apply `difflab-writing-style` (concise `/simple-english` prose, Mermaid/Draw.io diagrams, repository terminology, and `[M/A/D/R]` trees) and `difflab-bdd` (behavior flowcharts with converging state branches, `e2e` > `integration` > `unit` priority, and hierarchical `given`/`when`/`then` test trees). `--local` makes no remote changes and does not commit.
 
-`pr new`, create, open, and draft always scaffold and fill the installed Difflab `pull-request-description` template before creation. `pr merge` watches post-merge CI and then invokes `~/.difflab/hooks/on-merge/HOOK.md` via `difflab-hooks` when registered. `pr merge --squash` selects the forge’s native squash merge; it never merges first and cleans up history afterward.
+`pr new`, create, open, and draft always scaffold and fill the installed Difflab `pull-request-description` template before creation—writing a terse reviewer-focused summary in `Changes` (no file-tree dumps) and human-verifiable evidence in `Validation` using forge-native uploads (`gh --attach` and GitHub PR Artifacts, or GitLab project uploads). `pr merge` watches post-merge CI and then invokes `~/.difflab/hooks/on-merge/HOOK.md` via `difflab-hooks` when registered. `pr merge --squash` selects the forge’s native squash merge; it never merges first and cleans up history afterward.
 
 Plans, reviews, and explorations live under `.difflab/plans/`, `.difflab/reviews/`, and `.difflab/explore/`. They are local project-store files. ADRs live in numbered directories under the tracked `adr/` directory. PoC branches replace the root README with the experiment README and provide mise tasks for build, tests, and each prototype. The skills require focused modules, simple code, and minimal examples; no forge merge gate is needed.
 
@@ -88,4 +89,4 @@ PoC branches are experiments: freeze them as tags instead of merging them. The P
 
 When upgrading from the former merge gate, remove only the required status check `Block PoC source branch` from any production-branch protection or active ruleset before removing its workflow. Keep unrelated required checks and protections.
 
-After upgrading, reinstall the changed skills through the same skill installation command and reload your client. Existing user-wide templates are preserved as user-owned copies; compare `~/.difflab/templates/poc-readme.md` with the updated packaged template and apply its setup/tasks and code-map sections explicitly. The PoC skill requires these sections even when scaffolding an older template.
+After upgrading, reinstall the changed skills through the same skill installation command and reload your client. Existing user-wide templates are preserved as user-owned copies; compare `~/.difflab/templates/poc-readme.md` with the updated packaged template and apply its setup/tasks and code-map sections explicitly. The PoC skill requires these sections even when scaffolding an older template. To run the opt-in Promptfoo `difflab-verify` skill evaluation suite in zero-cost replay mode without touching the default `mise run e2e` suite, run `mise run e2e:skills` (or `mise run e2e:skills:record` to refresh recordings live).

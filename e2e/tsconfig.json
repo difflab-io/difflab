@@ -10,5 +10,11 @@
     "skipLibCheck": true,
     "types": ["bun", "node"]
   },
-  "include": ["common/**/*.ts", "web/**/*.ts", "cli/**/*.ts", "migrations/**/*.ts"]
+  "include": [
+    "common/**/*.ts",
+    "web/**/*.ts",
+    "cli/**/*.ts",
+    "migrations/**/*.ts",
+    "skills/provider.ts"
+  ]
 }

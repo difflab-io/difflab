@@ -61,13 +61,15 @@ src/
 
 ## 4. Produce human-verifiable artifacts
 
-Tests must optimize for both behavioral coverage and human verifiability:
+Apply [verifiability standards](../difflab-verify/references/standards.md) when designing every test suite so tests prove observable behavior without coupling to internal implementation details:
 
-- Capture artifacts that are easy to inspect visually or diff directly: Playwright screenshots, screen replays/traces, file dumps, snapshots, and JSON request/response payloads.
-- Use structured debug logs in integration and e2e tests to verify internal module invariants without coupling tests to private function mocks.
+- Capture artifacts matching the application surface that humans and verifiers can open and inspect directly: video replays, Playwright traces, and screenshots for UI flows; debug logs and `stdout`/`stderr` with pretty-printed readable variants for CLIs and services; before/after JSON payloads and file diffs for APIs and migrations; terminal session recordings and ANSI-stripped screen snapshots for TUIs; and structured protocol transcripts for daemons or MCP servers.
+- Use structured debug logs in integration and e2e tests to expose internal invariants without coupling tests to private function mocks or implementation details.
+- Never design tests that cheat verification by mocking away the unit under test, asserting only exit codes or call counts without observable output, or generating empty or tautological artifacts.
 
 ## 5. What not to test
 
 - Do not test the structure or wording of static assets or templates.
 - Do not test the test apparatus, harness, or fixtures themselves.
 - Do not write regression tests for changes introduced within the same changeset or for alpha projects without users.
+- Do not mock away the core contract under test or treat green assertions alone as a substitute for inspecting produced human-verifiable artifacts.

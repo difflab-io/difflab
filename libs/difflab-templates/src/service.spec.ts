@@ -73,9 +73,13 @@ describe('TemplateService', () => {
           'root-cause',
           'imported-flow',
           'imported-artifact',
+          'verification-report',
         ]),
       )
-      expect(await readdir(join(home, '.difflab/templates/examples'))).toHaveLength(10)
+      const bundledExamples = embeddedSource.assets.filter((asset) => asset.startsWith('examples/'))
+      expect(await readdir(join(home, '.difflab/templates/examples'))).toHaveLength(
+        bundledExamples.length,
+      )
       expect(
         await readFile(join(home, '.difflab/templates/spec-driven-plan.md'), 'utf8'),
       ).toContain('## Intent')

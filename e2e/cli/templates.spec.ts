@@ -31,9 +31,19 @@ describe('when running template commands', () => {
     expect(result.stdout).toContain('spec-driven-plan —')
     expect(result.stdout).toContain('software-architecture-design —')
     expect(result.stdout).toContain('flow-instance —')
+    expect(result.stdout).toContain('verification-report —')
     expect(await lstatOrNull(join(ctx.difflabHome, 'local.sqlite'))).toBeNull()
     expect(
       await lstatOrNull(join(ctx.difflabHome, 'templates', 'spec-driven-plan.md')),
+    ).not.toBeNull()
+    expect(
+      await lstatOrNull(join(ctx.difflabHome, 'templates', 'verification-report.md')),
+    ).not.toBeNull()
+    expect(
+      await lstatOrNull(join(ctx.difflabHome, 'templates', 'examples', 'verification-phase.md')),
+    ).not.toBeNull()
+    expect(
+      await lstatOrNull(join(ctx.difflabHome, 'templates', 'examples', 'pull-request-ui.md')),
     ).not.toBeNull()
   })
 
@@ -50,11 +60,15 @@ describe('when running template commands', () => {
     expect(result.exitCode).toBe(0)
     expect(result.stdout).toContain('spec-driven-plan —')
     expect(result.stdout).toContain('flow-instance —')
+    expect(result.stdout).toContain('verification-report —')
     expect(
       await lstatOrNull(join(ctx.difflabHome, 'templates', 'spec-driven-plan.md')),
     ).not.toBeNull()
     expect(
       await lstatOrNull(join(ctx.difflabHome, 'templates', 'code-review-rubric.yaml')),
+    ).not.toBeNull()
+    expect(
+      await lstatOrNull(join(ctx.difflabHome, 'templates', 'verification-report.md')),
     ).not.toBeNull()
   })
 
@@ -78,6 +92,46 @@ describe('when running template commands', () => {
     const targetFile = join(ctx.workspaceDir, 'docs', 'plans', 'PLAN.md')
     expect(result.stdout.trim()).toContain(join('docs', 'plans', 'PLAN.md'))
     expect(await readFile(targetFile, 'utf8')).toContain('## Intent')
+  })
+
+  it('templates scaffold should write a verification report into evidence/phase-1-evidence.md without overwriting existing reports', async () => {
+    // Arrange
+    const ctx = await openContext('templates-scaffold--verification-report-evidence')
+
+    // Act
+    const first = await ctx.runCli([
+      'templates',
+      'scaffold',
+      'verification-report',
+      'plans/261220-demo/evidence',
+      'phase-1-evidence.md',
+      '--cwd',
+      ctx.workspaceDir,
+    ])
+    const second = await ctx.runCli([
+      'templates',
+      'scaffold',
+      'verification-report',
+      'plans/261220-demo/evidence',
+      'phase-1-evidence.md',
+      '--cwd',
+      ctx.workspaceDir,
+    ])
+
+    // Assert
+    expect(first.exitCode).toBe(0)
+    expect(second.exitCode).toBe(1)
+    expect(second.stderr).toContain('already exists')
+    const targetFile = join(
+      ctx.workspaceDir,
+      'plans',
+      '261220-demo',
+      'evidence',
+      'phase-1-evidence.md',
+    )
+    const content = await readFile(targetFile, 'utf8')
+    expect(content).toContain('## Evidence')
+    expect(content).toContain('## Verdict')
   })
 
   it('templates scaffold should exit 1 without overwriting given an existing destination file', async () => {

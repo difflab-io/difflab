@@ -93,3 +93,14 @@ export {
   type RootCauseFrontmatter,
   type RootCauseRecommendedScope,
 } from './root-cause-artifact.js'
+export {
+  parseVerificationArtifact,
+  VerificationArtifact,
+  verificationFrontmatterSchema,
+  type ParsedVerificationArtifact,
+  type VerificationArtifactInput,
+  type VerificationEvidenceEntry,
+  type VerificationEvidenceSource,
+  type VerificationFrontmatter,
+  type VerificationVerdict,
+} from './verification-artifact.js'

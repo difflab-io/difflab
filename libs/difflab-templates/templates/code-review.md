@@ -28,7 +28,7 @@ mode: '{{normal | adversarial}}'
 
 ## Reliability/Testing
 
-[Apply `/difflab-bdd`. Analyze tests against the component's behavior flowchart (converging state branches, `e2e` > `integration` > `unit`, and human-verifiable outputs such as screenshots, replays, file dumps, snapshots, JSON outputs, or debug logs). Propose a concrete `[M/A/D/R]` BDD test tree reorganization (`given` -> `when` -> `then` with hoisted fixtures) when tests are flat, repeat downstream assertions across converged states, or obscure setup. Flag tests that only verify external dependencies rather than the repository's source behavior. Report executed checks and limits honestly.]
+[Apply `/difflab-bdd` and `/difflab-verify`. Analyze tests against the component's behavior flowchart (converging state branches, `e2e` > `integration` > `unit`, and human-verifiable outputs such as video replays, screenshots, pretty logs, before/after JSON payloads, snapshots, or debug logs). Propose a concrete `[M/A/D/R]` BDD test tree reorganization (`given` -> `when` -> `then` with hoisted fixtures) when tests are flat, repeat downstream assertions across converged states, or obscure setup. Flag tests that only verify external dependencies, omit meaningful human-verifiable artifacts, skip direct artifact inspection, or cheat verification through excessive mocking or tautological assertions. Report executed checks and limits honestly.]
 
 ## Documentation
 
@@ -69,6 +69,7 @@ State each finding once here, with its issue, effect, and useful fix. Use short,
 
 ## Verification and Limits
 
+- **Verification report:** [path to `evidence/review-evidence.md` and verdict after directly opening and inspecting human-verifiable artifacts.]
 - **Checks run:** [command and result.]
 - **Not verified:** [environment, path, behavior, or applicable repository guidance that could not be checked.]
 - **Rubric:** [path to the copied YAML rubric with completed criterion results. Disclose missing, pending, skipped, or stale results.]
