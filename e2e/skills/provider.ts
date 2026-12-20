@@ -4,6 +4,7 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { VerificationArtifact, type ParsedVerificationArtifact } from 'difflab-templates'
+import { readTextOrNull } from 'utils/fsx'
 import { createTempDirectory } from 'utils/testx'
 
 // Constants -------------------------------------------------------------------
@@ -142,8 +143,8 @@ async function runLiveOrRecord(input: {
 
     const evidenceRel = `.difflab/plans/${PLAN_SLUG}/evidence/phase-1-evidence.md`
     const evidenceFull = join(checkout, evidenceRel)
-    const evidenceMarkdown = await readFileOrNull(evidenceFull)
-    const logsTxt = await readFileOrNull(join(planDir, 'logs.txt'))
+    const evidenceMarkdown = await readTextOrNull(evidenceFull)
+    const logsTxt = await readTextOrNull(join(planDir, 'logs.txt'))
     const parsedReport = evidenceMarkdown
       ? VerificationArtifact.parse({ slug: 'phase-1-evidence', reportMd: evidenceMarkdown }).data
       : null
@@ -298,14 +299,6 @@ async function walkSortedFiles(dir: string): Promise<string[]> {
     }
   }
   return results
-}
-
-async function readFileOrNull(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, 'utf8')
-  } catch {
-    return null
-  }
 }
 
 function parseMode(raw: string | undefined): SkillEvalMode {
