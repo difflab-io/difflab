@@ -1,7 +1,7 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { createHmac } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb } from 'difflab-db'
@@ -38,11 +38,13 @@ const SELF_HOSTED = {
 
 const HOSTED = {
   url: process.env.DIFFLAB_E2E_BASE_URL?.trim().replace(/\/+$/, '') ?? '',
+  wsUrl: process.env.DIFFLAB_RUNNER_WS_URL?.trim() ?? '',
   token: process.env.DIFFLAB_E2E_TOKEN?.trim() ?? '',
   org: process.env.DIFFLAB_E2E_ORG?.trim() ?? '',
   workspace: process.env.DIFFLAB_E2E_WORKSPACE?.trim() ?? 'DIFFLAB',
   bypassHeader: process.env.DIFFLAB_E2E_BYPASS_HEADER?.trim() ?? '',
   bypassValue: process.env.DIFFLAB_E2E_BYPASS_VALUE?.trim() ?? '',
+  gceLive: process.env.DIFFLAB_E2E_GCE_LIVE === '1',
   enabled: Boolean(
     process.env.DIFFLAB_E2E_BASE_URL?.trim() &&
     process.env.DIFFLAB_E2E_TOKEN?.trim() &&
@@ -1791,9 +1793,16 @@ describeHosted('given Mode 3: hosted difflab-io deployment', () => {
   const modeDir = join(RUNNER_OUTPUTS, 'mode-hosted')
   const apiOutDir = join(modeDir, 'api')
   const logsOutDir = join(modeDir, 'logs')
+  const runSuffix = Date.now().toString(36).slice(-6)
+  const hostedTmuxSession = `difflab-e2e-hosted-tmux-${runSuffix}`
+  const hostedHerdrSession = `difflab-e2e-hosted-${runSuffix}`
+  const tmuxRunnerName = `Hosted E2E Tmux ${runSuffix}`
+  const herdrRunnerName = `Hosted E2E Herdr ${runSuffix}`
 
   let ctx: E2ETestContext
   let localDaemon: SpawnedDaemon | null = null
+  let herdrDaemon: SpawnedDaemon | null = null
+  const registeredRunnerIds = new Set<string>()
 
   const hostedHeaders = (extra: Record<string, string> = {}): Record<string, string> => ({
     authorization: `Bearer ${HOSTED.token}`,
@@ -1803,84 +1812,214 @@ describeHosted('given Mode 3: hosted difflab-io deployment', () => {
     ...extra,
   })
 
+  const hostedDaemonEnv = (): Record<string, string> => ({
+    DIFFLAB_API_TOKEN: HOSTED.token,
+    ...(HOSTED.bypassHeader && HOSTED.bypassValue
+      ? {
+          DIFFLAB_E2E_BYPASS_HEADER: HOSTED.bypassHeader,
+          DIFFLAB_E2E_BYPASS_VALUE: HOSTED.bypassValue,
+        }
+      : {}),
+  })
+
+  const buildHostedUpArgs = (
+    mux: 'tmux' | 'herdr',
+    session: string,
+    displayName: string,
+  ): string[] => [
+    'sandbox',
+    'up',
+    '--env',
+    'local',
+    '--org',
+    HOSTED.org,
+    '--url',
+    HOSTED.url,
+    ...(HOSTED.wsUrl ? ['--ws-url', HOSTED.wsUrl] : []),
+    '--mux',
+    mux,
+    '--session',
+    session,
+    '--max-concurrency',
+    '1',
+    '--name',
+    displayName,
+  ]
+
   beforeAll(async () => {
     await mkdir(apiOutDir, { recursive: true })
     await mkdir(logsOutDir, { recursive: true })
     ctx = await createE2EContext('cli', 'runner', 'mode-hosted')
+  }, 30_000)
 
-    const home = join(ctx.rootDir, 'hosted-home')
+  afterAll(async () => {
+    await localDaemon?.stop()
+    await herdrDaemon?.stop()
+    killTmuxSession(hostedTmuxSession)
+    if (HAS_HERDR) {
+      cleanupHerdrSession(hostedHerdrSession)
+    }
+    if (registeredRunnerIds.size > 0) {
+      await sleep(300)
+      for (const runnerId of registeredRunnerIds) {
+        await dismissHostedRunner(HOSTED.url, runnerId, hostedHeaders())
+      }
+    }
+    await ctx?.cleanup()
+  })
+
+  it('registers local tmux daemon against hosted difflab-io (over WSS when configured) and completes a dispatched job', async () => {
+    const home = join(ctx.rootDir, 'hosted-tmux-home')
     await mkdir(home, { recursive: true })
     localDaemon = spawnRunnerDaemon({
       apiUrl: HOSTED.url,
       difflabHome: home,
       cwd: ctx.workspaceDir,
-      extraEnv: {
-        DIFFLAB_API_TOKEN: HOSTED.token,
-        ...(HOSTED.bypassHeader && HOSTED.bypassValue
-          ? {
-              DIFFLAB_E2E_BYPASS_HEADER: HOSTED.bypassHeader,
-              DIFFLAB_E2E_BYPASS_VALUE: HOSTED.bypassValue,
-            }
-          : {}),
-      },
-      args: [
-        'sandbox',
-        'up',
-        '--env',
-        'local',
-        '--org',
-        HOSTED.org,
-        '--url',
-        HOSTED.url,
-        '--mux',
-        'tmux',
-        '--max-concurrency',
-        '1',
-        '--name',
-        'Hosted E2E Laptop',
-      ],
+      extraEnv: hostedDaemonEnv(),
+      args: buildHostedUpArgs('tmux', hostedTmuxSession, tmuxRunnerName),
       logFile: join(logsOutDir, 'daemon-local.jsonl'),
     })
 
-    await waitForCondition(async () => {
-      const ov = await fetchJson<{ connectedWorkstations: Array<{ status: string }> }>(
+    try {
+      const runnerId = await waitForHostedRunnerOnline(
+        HOSTED.url,
+        HOSTED.org,
+        tmuxRunnerName,
+        hostedHeaders(),
+        25_000,
+      )
+      registeredRunnerIds.add(runnerId)
+
+      const overview = await fetchJson(
         `${HOSTED.url}/api/sandboxes/overview?orgSlug=${encodeURIComponent(HOSTED.org)}`,
         { headers: hostedHeaders() },
       )
-      return ov.connectedWorkstations.some((w) => w.status === 'online')
-    }, 25_000)
-  }, 45_000)
+      await writeJsonArtifact(join(apiOutDir, 'overview-local.json'), overview)
 
-  afterAll(async () => {
-    await localDaemon?.stop()
-    await ctx?.cleanup()
-  })
+      const dispatched = await fetchJson<{
+        job: { id: string }
+        routing: { target: string; reason: string }
+      }>(`${HOSTED.url}/api/sandboxes/dispatch`, {
+        method: 'POST',
+        headers: hostedHeaders({ 'content-type': 'application/json' }),
+        body: JSON.stringify({
+          orgSlug: HOSTED.org,
+          workspaceKey: HOSTED.workspace,
+          flowName: 'autoreview',
+          executionTarget: 'local',
+          command: 'echo HOSTED_RUNNER_OK',
+        }),
+      })
+      await writeJsonArtifact(join(apiOutDir, 'dispatch-local.json'), dispatched)
+      const done = await waitForJobTerminal(HOSTED.url, dispatched.job.id, hostedHeaders(), 30_000)
+      expect(dispatched.routing.target).toBe('local')
+      expect(done.status).toBe('completed')
+    } finally {
+      await localDaemon?.stop()
+      localDaemon = null
+    }
+  }, 60_000)
 
-  it('registers local daemon against hosted difflab-io and completes a dispatched job', async () => {
-    const overview = await fetchJson(
-      `${HOSTED.url}/api/sandboxes/overview?orgSlug=${encodeURIComponent(HOSTED.org)}`,
-      { headers: hostedHeaders() },
-    )
-    await writeJsonArtifact(join(apiOutDir, 'overview-local.json'), overview)
+  const itHerdr = HAS_HERDR ? it : it.skip
 
-    const dispatched = await fetchJson<{
-      job: { id: string }
-      routing: { target: string; reason: string }
-    }>(`${HOSTED.url}/api/sandboxes/dispatch`, {
-      method: 'POST',
-      headers: hostedHeaders({ 'content-type': 'application/json' }),
-      body: JSON.stringify({
-        orgSlug: HOSTED.org,
-        workspaceKey: HOSTED.workspace,
-        flowName: 'autoreview',
-        command: 'echo HOSTED_RUNNER_OK',
-      }),
-    })
-    await writeJsonArtifact(join(apiOutDir, 'dispatch-local.json'), dispatched)
-    const done = await waitForJobTerminal(HOSTED.url, dispatched.job.id, hostedHeaders(), 30_000)
-    expect(dispatched.routing.target).toBe('local')
-    expect(done.status).toBe('completed')
-  }, 40_000)
+  itHerdr(
+    'registers local Herdr daemon against hosted difflab-io with mode-0600 env.sh isolation and completes a dispatched job',
+    async () => {
+      const herdrHome = join(ctx.rootDir, 'hosted-herdr-home')
+      await mkdir(herdrHome, { recursive: true })
+      herdrDaemon = spawnRunnerDaemon({
+        apiUrl: HOSTED.url,
+        difflabHome: herdrHome,
+        cwd: ctx.workspaceDir,
+        extraEnv: hostedDaemonEnv(),
+        args: buildHostedUpArgs('herdr', hostedHerdrSession, herdrRunnerName),
+        logFile: join(logsOutDir, 'daemon-herdr.jsonl'),
+      })
+
+      try {
+        const runnerId = await waitForHostedRunnerOnline(
+          HOSTED.url,
+          HOSTED.org,
+          herdrRunnerName,
+          hostedHeaders(),
+          25_000,
+        )
+        registeredRunnerIds.add(runnerId)
+
+        const overview = await fetchJson(
+          `${HOSTED.url}/api/sandboxes/overview?orgSlug=${encodeURIComponent(HOSTED.org)}`,
+          { headers: hostedHeaders() },
+        )
+        await writeJsonArtifact(join(apiOutDir, 'overview-herdr.json'), overview)
+
+        const dispatched = await fetchJson<{
+          job: { id: string }
+          routing: { target: string; reason: string }
+        }>(`${HOSTED.url}/api/sandboxes/dispatch`, {
+          method: 'POST',
+          headers: hostedHeaders({ 'content-type': 'application/json' }),
+          body: JSON.stringify({
+            orgSlug: HOSTED.org,
+            workspaceKey: HOSTED.workspace,
+            flowName: 'autospec',
+            executionTarget: 'local',
+            command: 'echo HOSTED_HERDR_OK',
+          }),
+        })
+        await writeJsonArtifact(join(apiOutDir, 'dispatch-herdr.json'), dispatched)
+        const done = await waitForJobTerminal(
+          HOSTED.url,
+          dispatched.job.id,
+          hostedHeaders(),
+          45_000,
+        )
+        expect(dispatched.routing.target).toBe('local')
+        expect(done.status).toBe('completed')
+
+        // Verify mode-0600 env.sh was written locally instead of inlining secrets into Herdr PTY input
+        const envFile = join(herdrHome, 'runners', 'jobs', dispatched.job.id, 'env.sh')
+        const envStat = await stat(envFile)
+        expect(envStat.mode & 0o777).toBe(0o600)
+      } finally {
+        await herdrDaemon?.stop()
+        herdrDaemon = null
+      }
+    },
+    90_000,
+  )
+
+  const itGceLive = HOSTED.gceLive ? it : it.skip
+
+  itGceLive(
+    'dispatches a remote flow to a live GCE sandbox on hosted difflab-io and waits for completion',
+    async () => {
+      const dispatched = await fetchJson<{
+        job: { id: string }
+        routing: { target: string; reason: string; sandboxId?: string }
+      }>(`${HOSTED.url}/api/sandboxes/dispatch`, {
+        method: 'POST',
+        headers: hostedHeaders({ 'content-type': 'application/json' }),
+        body: JSON.stringify({
+          orgSlug: HOSTED.org,
+          workspaceKey: HOSTED.workspace,
+          flowName: 'autoreview',
+          executionTarget: 'remote',
+          command: 'echo HOSTED_GCE_REMOTE_OK',
+        }),
+      })
+      await writeJsonArtifact(join(apiOutDir, 'dispatch-remote.json'), dispatched)
+      expect(dispatched.routing.target).toBe('remote')
+
+      const done = await waitForJobTerminal(HOSTED.url, dispatched.job.id, hostedHeaders(), 360_000)
+      const overview = await fetchJson(
+        `${HOSTED.url}/api/sandboxes/overview?orgSlug=${encodeURIComponent(HOSTED.org)}`,
+        { headers: hostedHeaders() },
+      )
+      await writeJsonArtifact(join(apiOutDir, 'overview-remote.json'), overview)
+      expect(done.status).toBe('completed')
+    },
+    420_000,
+  )
 })
 
 // Helpers ---------------------------------------------------------------------
@@ -2016,6 +2155,64 @@ function killTmuxSession(session: string): void {
     execFileSync('tmux', ['kill-session', '-t', session], { stdio: 'ignore' })
   } catch {
     // Tmux or session may not exist.
+  }
+}
+
+function cleanupHerdrSession(session: string): void {
+  if (!session) return
+  try {
+    execFileSync('herdr', ['session', 'stop', session], { stdio: 'ignore' })
+  } catch {
+    // Session may already be stopped.
+  }
+  try {
+    execFileSync('herdr', ['session', 'delete', session], { stdio: 'ignore' })
+  } catch {
+    // Session may already be removed.
+  }
+}
+
+async function waitForHostedRunnerOnline(
+  baseUrl: string,
+  orgSlug: string,
+  displayName: string,
+  headers: Record<string, string>,
+  timeoutMs: number,
+): Promise<string> {
+  let matchedRunnerId = ''
+  await waitForCondition(async () => {
+    const ov = await fetchJson<{
+      connectedWorkstations: Array<{
+        id: string
+        runnerId: string | null
+        displayName: string
+        status: string
+      }>
+    }>(`${baseUrl}/api/sandboxes/overview?orgSlug=${encodeURIComponent(orgSlug)}`, { headers })
+    const match = ov.connectedWorkstations.find(
+      (w) => w.displayName === displayName && w.status === 'online',
+    )
+    if (match) {
+      matchedRunnerId = match.runnerId ?? match.id
+      return true
+    }
+    return false
+  }, timeoutMs)
+  return matchedRunnerId
+}
+
+async function dismissHostedRunner(
+  baseUrl: string,
+  runnerId: string,
+  headers: Record<string, string>,
+): Promise<void> {
+  try {
+    await fetch(`${baseUrl}/api/sandboxes/runners/${encodeURIComponent(runnerId)}`, {
+      method: 'DELETE',
+      headers,
+    })
+  } catch {
+    // Best-effort cleanup of temporary E2E runner rows.
   }
 }
 

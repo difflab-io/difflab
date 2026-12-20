@@ -35,12 +35,15 @@ const SELF_HOSTED = {
 
 const HOSTED = {
   url: process.env.DIFFLAB_E2E_BASE_URL?.trim().replace(/\/+$/, '') ?? '',
+  wsUrl: process.env.DIFFLAB_RUNNER_WS_URL?.trim() ?? '',
   token: process.env.DIFFLAB_E2E_TOKEN?.trim() ?? '',
   org: process.env.DIFFLAB_E2E_ORG?.trim() ?? '',
+  workspace: process.env.DIFFLAB_E2E_WORKSPACE?.trim() ?? 'DIFFLAB',
   cookie:
     process.env.DIFFLAB_E2E_COOKIE?.trim() || process.env.DIFFLAB_E2E_USER1_COOKIE?.trim() || '',
   bypassHeader: process.env.DIFFLAB_E2E_BYPASS_HEADER?.trim() ?? '',
   bypassValue: process.env.DIFFLAB_E2E_BYPASS_VALUE?.trim() ?? '',
+  gceLive: process.env.DIFFLAB_E2E_GCE_LIVE === '1',
   enabled: Boolean(
     process.env.DIFFLAB_E2E_BASE_URL?.trim() &&
     process.env.DIFFLAB_E2E_TOKEN?.trim() &&
@@ -589,60 +592,253 @@ describeHosted('given Mode 3: hosted difflab-io Sandboxes UI (Playwright)', () =
   const modeDir = join(RUNNER_OUTPUTS, 'mode-hosted')
   const screenshotsDir = join(modeDir, 'screenshots')
   const tracesDir = join(modeDir, 'traces')
+  const hostedRunnerName = 'Hosted UI E2E Runner'
+  const hostedTmuxSession = `difflab-web-hosted-${Date.now().toString(36).slice(-5)}`
 
+  let ctx: E2ETestContext
   let browser: Browser
   let browserContext: BrowserContext
   let page: Page
+  let localDaemon: SpawnedDaemon | null = null
+  let hostedRunnerId = ''
+  const serverErrors: Array<{ status: number; url: string }> = []
+  const pageErrors: string[] = []
+
+  const hostedHeaders = (extra: Record<string, string> = {}): Record<string, string> => ({
+    authorization: `Bearer ${HOSTED.token}`,
+    ...(HOSTED.bypassHeader && HOSTED.bypassValue
+      ? { [HOSTED.bypassHeader]: HOSTED.bypassValue }
+      : {}),
+    ...extra,
+  })
 
   beforeAll(async () => {
     await mkdir(screenshotsDir, { recursive: true })
     await mkdir(tracesDir, { recursive: true })
+    ctx = await createE2EContext('web', 'runner', 'mode-hosted')
+
     browser = await chromium.launch()
     browserContext = await browser.newContext({
       viewport: { width: 1280, height: 800 },
-      extraHTTPHeaders: {
-        authorization: `Bearer ${HOSTED.token}`,
-        ...(HOSTED.cookie ? { cookie: HOSTED.cookie } : {}),
-        ...(HOSTED.bypassHeader && HOSTED.bypassValue
-          ? { [HOSTED.bypassHeader]: HOSTED.bypassValue }
-          : {}),
-      },
+      extraHTTPHeaders: hostedHeaders(HOSTED.cookie ? { cookie: HOSTED.cookie } : {}),
     })
     await browserContext.tracing.start({ screenshots: true, snapshots: true })
     page = await browserContext.newPage()
-  }, 30_000)
+    page.on('response', (res) => {
+      if (res.status() >= 500) {
+        serverErrors.push({ status: res.status(), url: res.url() })
+      }
+    })
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message)
+    })
+
+    const localHome = join(ctx.rootDir, 'hosted-ui-home')
+    await mkdir(localHome, { recursive: true })
+    localDaemon = spawnRunnerDaemon({
+      apiUrl: HOSTED.url,
+      difflabHome: localHome,
+      cwd: ctx.workspaceDir,
+      extraEnv: {
+        DIFFLAB_API_TOKEN: HOSTED.token,
+        ...(HOSTED.bypassHeader && HOSTED.bypassValue
+          ? {
+              DIFFLAB_E2E_BYPASS_HEADER: HOSTED.bypassHeader,
+              DIFFLAB_E2E_BYPASS_VALUE: HOSTED.bypassValue,
+            }
+          : {}),
+      },
+      args: [
+        'sandbox',
+        'up',
+        '--env',
+        'local',
+        '--org',
+        HOSTED.org,
+        '--url',
+        HOSTED.url,
+        ...(HOSTED.wsUrl ? ['--ws-url', HOSTED.wsUrl] : []),
+        '--mux',
+        'tmux',
+        '--session',
+        hostedTmuxSession,
+        '--max-concurrency',
+        '1',
+        '--name',
+        hostedRunnerName,
+      ],
+    })
+
+    await waitForCondition(async () => {
+      const ov = await fetchJson<{
+        connectedWorkstations: Array<{
+          id: string
+          runnerId: string | null
+          displayName: string
+          status: string
+        }>
+      }>(`${HOSTED.url}/api/sandboxes/overview?orgSlug=${encodeURIComponent(HOSTED.org)}`, {
+        headers: hostedHeaders(),
+      })
+      const match = ov.connectedWorkstations.find(
+        (w) => w.displayName === hostedRunnerName && w.status === 'online',
+      )
+      if (match) {
+        hostedRunnerId = match.runnerId ?? match.id
+        return true
+      }
+      return false
+    }, 25_000)
+  }, 45_000)
 
   afterAll(async () => {
+    await localDaemon?.stop()
+    if (hostedTmuxSession) {
+      try {
+        execFileSync('tmux', ['kill-session', '-t', hostedTmuxSession], { stdio: 'ignore' })
+      } catch {
+        // Tmux or session may not exist.
+      }
+    }
+    if (hostedRunnerId) {
+      await sleep(300)
+      await fetch(`${HOSTED.url}/api/sandboxes/runners/${encodeURIComponent(hostedRunnerId)}`, {
+        method: 'DELETE',
+        headers: hostedHeaders(),
+      }).catch(() => undefined)
+    }
     await browserContext?.tracing
       .stop({ path: join(tracesDir, 'mode-hosted.zip') })
       .catch(() => undefined)
     await browserContext?.close()
     await browser?.close()
+    await ctx?.cleanup()
   })
 
-  it('renders Active and Sandbox Config tabs on hosted difflab-io with zero 5xx responses', async () => {
-    const serverErrors: number[] = []
-    page.on('response', (res) => {
-      if (res.status() >= 500) serverErrors.push(res.status())
-    })
-
+  it('verifies local runner online, running flow, and completed transitions on hosted Active tab', async () => {
     await page.goto(`${HOSTED.url}/${encodeURIComponent(HOSTED.org)}/sandboxes`, {
       waitUntil: 'networkidle',
+    })
+    await page.getByTestId('refresh-sandboxes-button').click()
+    await page.waitForSelector(`text=${hostedRunnerName}`, { timeout: 15_000 })
+    const onlineText = await page.getByTestId('connected-workstations-card').innerText()
+    expect(onlineText).toContain(hostedRunnerName)
+    expect(onlineText.toLowerCase()).toContain('online')
+    await page.screenshot({
+      path: join(screenshotsDir, 'sandboxes-active-local-online.png'),
+      fullPage: true,
+    })
+
+    // Dispatch a local flow holding its slot long enough to observe in the UI
+    const dispatched = await fetchJson<{ job: { id: string } }>(
+      `${HOSTED.url}/api/sandboxes/dispatch`,
+      {
+        method: 'POST',
+        headers: hostedHeaders({ 'content-type': 'application/json' }),
+        body: JSON.stringify({
+          orgSlug: HOSTED.org,
+          workspaceKey: HOSTED.workspace,
+          flowName: 'autoreview',
+          executionTarget: 'local',
+          command: 'sleep 6 && echo HOSTED_UI_LOCAL_OK',
+        }),
+      },
+    )
+
+    await waitForCondition(async () => {
+      const res = await fetchJson<{ job: { status: string } }>(
+        `${HOSTED.url}/api/sandboxes/dispatch/${encodeURIComponent(dispatched.job.id)}`,
+        { headers: hostedHeaders() },
+      )
+      return res.job.status === 'running' || res.job.status === 'claimed'
+    }, 15_000)
+
+    await page.getByTestId('refresh-sandboxes-button').click()
+    await page.waitForSelector(`[data-testid="running-flow-${dispatched.job.id}"]`, {
+      timeout: 15_000,
     })
     await page.screenshot({
       path: join(screenshotsDir, 'sandboxes-active-local-running.png'),
       fullPage: true,
     })
 
+    // Wait for completion and verify UI clears the running flow on Refresh
+    const done = await waitForJobTerminal(HOSTED.url, dispatched.job.id, hostedHeaders(), 45_000)
+    expect(done.status).toBe('completed')
+
+    await page.getByTestId('refresh-sandboxes-button').click()
+    await page.waitForSelector(`[data-testid="running-flow-${dispatched.job.id}"]`, {
+      state: 'detached',
+      timeout: 15_000,
+    })
+    await page.screenshot({
+      path: join(screenshotsDir, 'sandboxes-active-local-completed.png'),
+      fullPage: true,
+    })
+
+    expect(serverErrors).toHaveLength(0)
+    expect(pageErrors).toHaveLength(0)
+  }, 90_000)
+
+  const itGceLive = HOSTED.gceLive ? it : it.skip
+
+  itGceLive(
+    'dispatches a remote GCE flow, verifies Remote Sandboxes card via Refresh, and waits for completion',
+    async () => {
+      await page.goto(`${HOSTED.url}/${encodeURIComponent(HOSTED.org)}/sandboxes`, {
+        waitUntil: 'networkidle',
+      })
+
+      const dispatched = await fetchJson<{
+        job: { id: string }
+        routing: { target: string; reason: string }
+      }>(`${HOSTED.url}/api/sandboxes/dispatch`, {
+        method: 'POST',
+        headers: hostedHeaders({ 'content-type': 'application/json' }),
+        body: JSON.stringify({
+          orgSlug: HOSTED.org,
+          workspaceKey: HOSTED.workspace,
+          flowName: 'autoreview',
+          executionTarget: 'remote',
+          command: 'echo HOSTED_UI_REMOTE_OK',
+        }),
+      })
+      expect(dispatched.routing.target).toBe('remote')
+
+      await waitForCondition(async () => {
+        await page.getByTestId('refresh-sandboxes-button').click()
+        await sleep(1_000)
+        const count = await page
+          .locator('[data-testid="active-sandboxes-card"] [data-testid^="sandbox-row-"]')
+          .count()
+        return count > 0
+      }, 60_000)
+
+      await page.screenshot({
+        path: join(screenshotsDir, 'sandboxes-active-remote.png'),
+        fullPage: true,
+      })
+
+      const done = await waitForJobTerminal(HOSTED.url, dispatched.job.id, hostedHeaders(), 360_000)
+      expect(done.status).toBe('completed')
+      expect(serverErrors).toHaveLength(0)
+      expect(pageErrors).toHaveLength(0)
+    },
+    420_000,
+  )
+
+  it('renders Sandbox Config tab on hosted difflab-io with zero 5xx responses and zero page errors', async () => {
     await page.goto(`${HOSTED.url}/${encodeURIComponent(HOSTED.org)}/sandboxes?tab=config`, {
       waitUntil: 'networkidle',
     })
+    await expect(page.getByTestId('workstation-config-card').isVisible()).resolves.toBe(true)
     await page.screenshot({
       path: join(screenshotsDir, 'sandboxes-config-webhooks.png'),
       fullPage: true,
     })
 
     expect(serverErrors).toHaveLength(0)
+    expect(pageErrors).toHaveLength(0)
   }, 45_000)
 })
 
@@ -706,6 +902,30 @@ async function fetchJson<T = unknown>(url: string, init?: RequestInit): Promise<
     throw new Error(`HTTP ${res.status} for ${url}: ${body}`)
   }
   return (await res.json()) as T
+}
+
+async function waitForJobTerminal(
+  baseUrl: string,
+  jobId: string,
+  headers: Record<string, string>,
+  timeoutMs: number,
+): Promise<{ id: string; status: string }> {
+  const deadline = Date.now() + timeoutMs
+  let lastStatus = 'unknown'
+  while (Date.now() < deadline) {
+    const res = await fetch(`${baseUrl}/api/sandboxes/dispatch/${encodeURIComponent(jobId)}`, {
+      headers,
+    })
+    if (res.ok) {
+      const payload = (await res.json()) as { job: { id: string; status: string } }
+      lastStatus = payload.job.status
+      if (lastStatus === 'completed' || lastStatus === 'failed' || lastStatus === 'cancelled') {
+        return payload.job
+      }
+    }
+    await sleep(250)
+  }
+  throw new Error(`Timed out waiting for job ${jobId} to finish (last status=${lastStatus})`)
 }
 
 async function waitForCondition(
