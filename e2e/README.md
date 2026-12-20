@@ -50,8 +50,8 @@ e2e/
 | Migrations suite | `mise run e2e:migrations` | Run published old-CLI upgrade specs with retained `before/` and `after/` artifact snapshots. |
 | Smoke check | `mise run e2e:smoke` | Run fast help, projects, and project-service smoke specs. |
 | List specs | `mise run e2e:list` | Print all E2E `.spec.ts` files. |
-| Skill verify evals (replay) | `mise run e2e:skills` | Run opt-in Promptfoo `difflab-verify` evals in zero-cost replay mode from `e2e/skills/recordings/` (not run by `mise run e2e`). |
-| Skill verify evals (live / record) | `mise run e2e:skills:live` / `mise run e2e:skills:record` | Run `difflab-verify` live against a coding agent CLI (`DIFFLAB_SKILL_EVAL_AGENT=claude\|codex\|agy\|opencode`) and optionally refresh committed recordings. |
+| Skill verify evals (CI replay only) | `mise run e2e:skills` | Run opt-in Promptfoo `difflab-verify` evals in zero-cost replay mode from `e2e/skills/recordings/` (CI regression check only—never use replay for live verification; excluded from `mise run e2e`). |
+| Skill verify evals (live / record) | `mise run e2e:skills:live` / `mise run e2e:skills:record` | Run `difflab-verify` live against a coding agent CLI (`DIFFLAB_SKILL_EVAL_AGENT=claude\|codex\|agy\|opencode`) for real live verification and optionally refresh committed CI recordings. |
 | Install Playwright Chromium | `mise run //e2e/web:playwright:install` | Install headless Chromium for `e2e/web/ui-browser.spec.ts` (falls back to system Chrome in CI). |
 
 ## Playwright Browser UI & Deployed Preview Tests

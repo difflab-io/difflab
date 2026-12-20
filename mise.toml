@@ -641,7 +641,7 @@ fi
 '''
 
 [tasks."e2e:skills"]
-description = "Run opt-in Promptfoo E2E evals for difflab-verify in deterministic zero-cost replay mode (excluded from default e2e)"
+description = "Run opt-in Promptfoo E2E evals for difflab-verify in zero-cost CI replay mode only (not for live verification; excluded from default e2e)"
 depends = ["install"]
 run = '''
 set -eu
@@ -650,7 +650,7 @@ DIFFLAB_SKILL_EVAL_MODE=replay bunx --no-install promptfoo eval --no-cache -c e2
 '''
 
 [tasks."e2e:skills:live"]
-description = "Run opt-in Promptfoo E2E evals for difflab-verify live against a coding agent CLI without overwriting committed recordings"
+description = "Run opt-in Promptfoo E2E evals for difflab-verify live against a coding agent CLI for real live verification (never overwrites recordings)"
 depends = ["install", "//apps/difflab-cli:build"]
 run = '''
 set -eu

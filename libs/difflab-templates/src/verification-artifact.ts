@@ -17,6 +17,7 @@ const EVIDENCE_SOURCES: readonly VerificationEvidenceSource[] = ['bdd', 'supplem
 const EVIDENCE_HEADING_PATTERN = /^###\s+(.+)$/gm
 const ARTIFACT_LINE_PATTERN = /^-\s+\*\*Artifact:\*\*\s*(.+)$/im
 const SOURCE_LINE_PATTERN = /^-\s+\*\*Source:\*\*\s*(.+)$/im
+const PROVES_LINE_PATTERN = /^-\s+\*\*Proves:\*\*\s*(.+)$/im
 const OBSERVED_LINE_PATTERN = /^-\s+\*\*Observed:\*\*\s*(.+)$/im
 const MARKDOWN_LINK_PATTERN = /^!?\[[^\]]*\]\(([^)]+)\)/
 const NONE_SENTINEL_PATTERN = /^none\.?$/i
@@ -52,6 +53,7 @@ export type VerificationEvidenceEntry = {
   criterion: string
   artifactPath: string | null
   source: VerificationEvidenceSource | null
+  proves: string
   observed: string
 }
 
@@ -62,6 +64,7 @@ export type ParsedVerificationArtifact = {
   target: string | null
   revision: string | null
   verifier: string | null
+  methodology: string | null
   evidence: VerificationEvidenceEntry[]
   artifactsInspectedCount: number
   artifactPaths: string[]
@@ -89,6 +92,7 @@ export function parseVerificationArtifact(
   const target = fm?.target ?? null
   const revision = fm?.revision ?? null
   const verifier = fm?.verifier ?? null
+  const methodology = cleanTemplateText(extractBodyMarkdownSection(body, 'Methodology'))
 
   const evidenceSection = extractBodyMarkdownSection(body, 'Evidence')
   const evidence = parseEvidenceEntries(evidenceSection)
@@ -110,6 +114,7 @@ export function parseVerificationArtifact(
     target,
     revision,
     verifier,
+    methodology,
     evidence,
     artifactsInspectedCount: inspectedEntries.length,
     artifactPaths,
@@ -157,12 +162,14 @@ function parseEvidenceEntries(section: string | null): VerificationEvidenceEntry
 
     const artifactPath = parseArtifactPath(ARTIFACT_LINE_PATTERN.exec(body)?.[1])
     const source = parseEvidenceSource(SOURCE_LINE_PATTERN.exec(body)?.[1])
+    const proves = cleanTemplateText(PROVES_LINE_PATTERN.exec(body)?.[1]) ?? ''
     const observed = cleanTemplateText(OBSERVED_LINE_PATTERN.exec(body)?.[1]) ?? ''
 
     entries.push({
       criterion,
       artifactPath,
       source,
+      proves,
       observed,
     })
   }

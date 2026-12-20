@@ -578,18 +578,24 @@ describe('VerificationArtifact', () => {
       '',
       '# Verification: Phase 1 verification',
       '',
+      '## Methodology',
+      '',
+      'Ran real HTTP API against local Postgres and headless Chromium with zero mocks.',
+      '',
       '## Evidence',
       '',
       '### Valid invite creates membership',
       '',
       '- **Artifact:** [invite-before-after.json](./artifacts/phase-1/invite-before-after.json)',
       '- **Source:** bdd',
+      '- **Proves:** Exercises real POST /api/invitations/accept against live Postgres.',
       '- **Observed:** HTTP 201 returned membershipId mem_01 and second call returned HTTP 409.',
       '',
       '### Banner renders project name',
       '',
       '- **Artifact:** [banner.png](./artifacts/phase-1/banner.png)',
       '- **Source:** supplemental',
+      '- **Proves:** Renders the live SvelteKit banner route in headless Chromium.',
       '- **Observed:** Screenshot displays Join Project Atlas with enabled accept button.',
       '',
       '## Issues and Limits',
@@ -618,6 +624,12 @@ describe('VerificationArtifact', () => {
       expect(doc.hasIssues()).toBe(false)
       expect(doc.data.artifactsInspectedCount).toBe(2)
       expect(doc.data.supplementalCount).toBe(1)
+      expect(doc.data.methodology).toBe(
+        'Ran real HTTP API against local Postgres and headless Chromium with zero mocks.',
+      )
+      expect(doc.data.evidence[0]?.proves).toBe(
+        'Exercises real POST /api/invitations/accept against live Postgres.',
+      )
       expect(doc.data.artifactPaths).toEqual([
         './artifacts/phase-1/invite-before-after.json',
         './artifacts/phase-1/banner.png',

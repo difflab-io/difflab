@@ -107,7 +107,7 @@ sections:
         scope: review
         default_severity: blocking
         issue: >-
-          Tests or verification evidence omit human-verifiable artifacts, cite raw test-runner pass/fail logs instead of prettified application debug logs or real CLI/API/UI outputs, produce opaque or context-free artifacts lacking clear before/after state and event chains, skip direct artifact inspection, or cheat verification through excessive mocking, tautological assertions, or stale results.
+          Tests or verification evidence omit methodology or what each artifact actually proves, omit human-verifiable artifacts, cite raw test-runner pass/fail logs instead of prettified application debug logs or real CLI/API/UI outputs, use CI-only replay mode for live verification or overclaim mocked/replayed results as live verification, produce opaque artifacts lacking clear before/after state and event chains, skip direct artifact inspection, or cheat verification through excessive mocking, tautological assertions, or stale results.
         results: []
       - id: testing.relevance
         scope: applicable-file

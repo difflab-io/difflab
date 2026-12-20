@@ -8,7 +8,7 @@
 
 ## Validation
 
-{{Concrete human-verifiable evidence proving the claimed behavior: inline screenshots or video replays, collapsible <details> excerpts of pretty logs or before/after JSON payloads, migration diffs, or links to published verification reports. Do not pad this section with trivial test-pass lines that CI already runs. Disclose anything not verified.}}
+{{Brief methodology plus concrete human-verifiable evidence proving the claimed behavior: state what each check actually exercises (live boundaries vs any mocks or CI-only replays), then embed inline screenshots or video replays, collapsible <details> excerpts of pretty logs or before/after JSON payloads, migration diffs, or links to published verification reports. Never present CI-only replay runs or trivial test-pass lines as live verification. Disclose anything not verified live.}}
 
 ## Further Work
 

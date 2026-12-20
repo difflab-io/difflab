@@ -14,9 +14,9 @@ Follow these steps for every `verify` invocation, whether called standalone, at 
 ## 2. Collect BDD artifacts first, then supplement exhaustively
 
 1. Read [verifiability standards](../standards.md).
-2. Run or locate fresh BDD suite artifacts matching the target (`e2e` > `integration` > `unit`), such as retained outputs under `e2e/outputs/`, snapshots, traces, or pretty logs. Make sure that every artifact reflects the current revision.
-3. Open and inspect each BDD artifact directly (view screenshots or video frames, read prettified application-generated debug logs or real CLI invocation outputs, read before/after JSON payloads or diffs). Never rely on test assertions, exit codes, or test-runner pass/fail logs (`bun test`, `jest`, `pytest` summaries); citing test-runner output as evidence is a verification cheat. Evaluate every artifact against the four-point quality test in [verifiability standards](../standards.md): authentic source, clear before-and-after state, clear chain of events, and human-readable presentation.
-4. Check whether the inspected BDD artifacts prove every acceptance criterion and edge case and pass all four quality criteria. If any artifact is missing, stale, opaque, or insufficient (for example raw command output lacking before/after file trees or context), run supplemental verification against the real public boundary, capture a clear before -> action -> after artifact, and open and inspect it directly.
+2. Run or locate fresh, live BDD suite artifacts matching the target (`e2e` > `integration` > `unit`), such as retained outputs under `e2e/outputs/`, snapshots, traces, or pretty logs. Make sure that every artifact reflects the current revision and came from a live run—never run verification suites in replay mode (replays exist strictly for zero-cost CI regression checks, not live verification).
+3. Open and inspect each BDD artifact directly (view screenshots or video frames, read prettified application-generated debug logs or real CLI invocation outputs, read before/after JSON payloads or diffs). Never rely on test assertions, exit codes, recorded replays, or test-runner pass/fail logs (`bun test`, `jest`, `pytest` summaries); citing test-runner output or a replay run as live evidence is a verification cheat. Evaluate every artifact against the four-point quality test in [verifiability standards](../standards.md): authentic live source, clear before-and-after state, clear chain of events tied to code, and Simple English human-readable presentation.
+4. Check whether the inspected BDD artifacts prove every acceptance criterion and edge case and pass all four quality criteria. If any artifact is missing, stale, opaque, replay-only, or insufficient (for example raw command output lacking before/after file trees or context), run live supplemental verification against the real public boundary, capture a clear before -> action -> after artifact, and open and inspect it directly.
 5. In `--adversarial` mode, actively test negative cases, boundary inputs, and failure paths, and audit tests for mocked-away logic or tautological assertions.
 
 ## 3. Store artifacts and scaffold the report
@@ -28,10 +28,11 @@ Follow these steps for every `verify` invocation, whether called standalone, at 
    scaffold({name:"verification-report", cwd:<absolute repository root>, path:".difflab/plans/YYMMDD-{slug}/evidence", filename:"phase-N-evidence.md"})
    ```
 
-   If MCP `scaffold` lacks `verification-report` or is unavailable, run `difflab templates scaffold verification-report <relative-evidence-dir> <filename> --cwd <absolute repository root>`. If an older local template is installed, preserve the 5-field YAML frontmatter (`title`, `verdict`, `target`, `revision`, `verifier`) and 3 sections (`## Evidence`, `## Issues and Limits`, `## Verdict`).
+   If MCP `scaffold` lacks `verification-report` or is unavailable, run `difflab templates scaffold verification-report <relative-evidence-dir> <filename> --cwd <absolute repository root>`. If an older local template is installed, preserve the 5-field YAML frontmatter (`title`, `verdict`, `target`, `revision`, `verifier`) and 4 sections (`## Methodology`, `## Evidence`, `## Issues and Limits`, `## Verdict`).
 
-3. Fill every `### <criterion>` subsection under `## Evidence` with `- **Artifact:**`, `- **Source:**` (`bdd` or `supplemental`), `- **Observed:**` citing concrete details observed inside the opened artifact, and an inline image preview (`![caption](path)`) or short annotated fenced snippet.
-4. Record every defect, verification cheat, low-value artifact, or inspection limit under `## Issues and Limits` (or `- None.` when clean).
+3. Write `## Methodology` before `## Evidence`, stating the exact live boundaries exercised, inputs or fixtures used, and any mocks, stubs, or CI-only replays (disclosing explicitly what was not verified live).
+4. Fill every `### <criterion>` subsection under `## Evidence` with `- **Artifact:**`, `- **Source:**` (`bdd` or `supplemental`), `- **Proves:**` stating the exact behavior and real boundary the artifact actually exercises (plus any mock or scope limit), `- **Observed:**` citing concrete details observed inside the opened artifact, and an inline image preview (`![caption](path)`) or short annotated fenced snippet.
+5. Record every defect, verification cheat, low-value artifact, or inspection limit under `## Issues and Limits` (or `- None.` when clean).
 
 ## 4. Assign verdict and log
 
