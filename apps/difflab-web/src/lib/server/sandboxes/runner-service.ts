@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   DEFAULT_LOCAL_JOB_LEASE_MS,
   DEFAULT_REMOTE_JOB_LEASE_MS,
@@ -300,7 +301,7 @@ export class SandboxRunnerService {
         target: route.assignedTarget,
         reason: route.routingReason,
         ...(route.selectedRunnerId ? { runnerId: route.selectedRunnerId } : {}),
-        ...(route.targetSandboxId ? { sandboxId: route.targetSandboxId } : {}),
+        ...(route.routedSandboxId ? { sandboxId: route.routedSandboxId } : {}),
       },
     }
   }
@@ -433,8 +434,16 @@ export class SandboxRunnerService {
       presenceLeaseMs: presenceLeaseTtlMs,
     })
 
-    if (input.environment === 'remote' && sandboxId) {
-      await db.sandboxes.updateSandboxStatus(sandboxId, 'ready').catch(() => null)
+    if (input.environment === 'remote') {
+      const promoted = sandboxId
+        ? await db.sandboxes.updateSandboxStatus(sandboxId, 'ready').catch(() => null)
+        : null
+      if (!promoted && orgId !== 'local') {
+        const orgSandbox = await db.sandboxes.findOrgSandbox(orgId).catch(() => null)
+        if (orgSandbox && matchesRemoteRunnerToSandbox(orgSandbox, runner)) {
+          await db.sandboxes.updateSandboxStatus(orgSandbox.id, 'ready').catch(() => null)
+        }
+      }
     }
 
     return {
@@ -1069,6 +1078,7 @@ export class SandboxRunnerService {
     routingReason: DispatchRoutingDecision['reason']
     selectedRunnerId?: string
     targetSandboxId: string | null
+    routedSandboxId: string | null
   }> {
     if (args.executionTarget === 'local') {
       const localOnline = await this.findAvailableLocalRunner(
@@ -1082,6 +1092,7 @@ export class SandboxRunnerService {
         routingReason: 'forced_local',
         selectedRunnerId: localOnline?.id,
         targetSandboxId: null,
+        routedSandboxId: null,
       }
     }
     if (args.executionTarget === 'remote') {
@@ -1099,7 +1110,8 @@ export class SandboxRunnerService {
         assignedTarget: 'remote',
         routingReason: 'forced_remote',
         selectedRunnerId: remoteResult.runnerId,
-        targetSandboxId: remoteResult.sandboxId,
+        targetSandboxId: null,
+        routedSandboxId: remoteResult.sandboxId,
       }
     }
 
@@ -1115,6 +1127,7 @@ export class SandboxRunnerService {
         routingReason: 'local_online',
         selectedRunnerId: freeLocal.id,
         targetSandboxId: null,
+        routedSandboxId: null,
       }
     }
 
@@ -1126,7 +1139,8 @@ export class SandboxRunnerService {
         assignedTarget: 'remote',
         routingReason,
         selectedRunnerId: onlineRemote.id,
-        targetSandboxId: onlineRemote.sandboxId,
+        targetSandboxId: null,
+        routedSandboxId: onlineRemote.sandboxId,
       }
     }
     if (this.resolveOptionalProvider()) {
@@ -1143,13 +1157,15 @@ export class SandboxRunnerService {
       return {
         assignedTarget: 'remote',
         routingReason,
-        targetSandboxId: woken.sandboxId,
+        targetSandboxId: null,
+        routedSandboxId: woken.sandboxId,
       }
     }
     return {
       assignedTarget: 'local',
       routingReason: 'queued_waiting_for_local_runner',
       targetSandboxId: null,
+      routedSandboxId: null,
     }
   }
 
@@ -1244,7 +1260,7 @@ export class SandboxRunnerService {
       args.org.id !== 'local'
         ? await args.db.sandboxes.findOrgSandbox(args.org.id).catch(() => null)
         : null
-    const sandboxId = existingSandbox?.id ?? `sandbox-${instanceName}`
+    const sandboxId = existingSandbox?.id ?? randomUUID()
     const runnerToken = await signSandboxRunnerToken(
       {
         organizationId: args.org.id,
@@ -1279,7 +1295,7 @@ export class SandboxRunnerService {
     if (args.org.id !== 'local') {
       const saved = await args.db.sandboxes
         .upsertSandbox({
-          id: existingSandbox?.id,
+          id: sandboxId,
           organizationId: args.org.id,
           userId: null,
           providerKind: provider.kind,
@@ -1638,13 +1654,27 @@ function buildActiveSandboxesOverview(
   return activeSandboxes
 }
 
+function matchesRemoteRunnerToSandbox(
+  sandbox: Pick<Sandbox, 'id' | 'instanceName'>,
+  runner: Pick<SandboxRunner, 'sandboxId' | 'runnerKey' | 'displayName'>,
+): boolean {
+  if (runner.sandboxId === sandbox.id) return true
+  if (runner.sandboxId === `sandbox-${sandbox.instanceName}`) return true
+  if (runner.runnerKey === sandbox.instanceName) return true
+  if (runner.runnerKey.includes(`:${sandbox.instanceName}`)) return true
+  return (
+    runner.displayName === sandbox.instanceName ||
+    runner.displayName.startsWith(`${sandbox.instanceName} `)
+  )
+}
+
 function findMatchingRemoteRunner(
   sandbox: Pick<Sandbox, 'id' | 'instanceName'>,
   remoteRunners: readonly SandboxRunner[],
 ): SandboxRunner | null {
   return (
     remoteRunners.find((r) => r.sandboxId === sandbox.id) ??
-    remoteRunners.find((r) => r.runnerKey === sandbox.instanceName) ??
+    remoteRunners.find((r) => matchesRemoteRunnerToSandbox(sandbox, r)) ??
     null
   )
 }

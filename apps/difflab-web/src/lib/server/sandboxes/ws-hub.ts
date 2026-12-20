@@ -22,6 +22,7 @@ import {
 export const SANDBOX_RUNNER_WS_PATH = '/api/sandboxes/runners/ws'
 
 const PING_INTERVAL_MS = 15_000
+const DEFAULT_QUEUE_POLL_INTERVAL_MS = 2_000
 
 const runnerRegisterFrameSchema = z.strictObject({
   type: z.literal('runner.register'),
@@ -128,6 +129,7 @@ type ConnectedRunnerEntry = {
 export type SandboxRunnerWsHubOptions = {
   readonly authProvider: AuthProvider
   readonly runnerService?: SandboxRunnerService
+  readonly queuePollIntervalMs?: number
   readonly logger?: ILogLayer
 }
 
@@ -141,6 +143,7 @@ export class SandboxRunnerWsHub implements RunnerWsNotifier {
   private readonly connections = new Set<ConnectedRunnerEntry>()
   private readonly byRunnerId = new Map<string, ConnectedRunnerEntry>()
   private readonly pingTimer: ReturnType<typeof setInterval>
+  private readonly queuePollTimer: ReturnType<typeof setInterval>
 
   constructor(options: SandboxRunnerWsHubOptions) {
     this.authProvider = options.authProvider
@@ -167,6 +170,22 @@ export class SandboxRunnerWsHub implements RunnerWsNotifier {
     }, PING_INTERVAL_MS)
     if (typeof this.pingTimer.unref === 'function') {
       this.pingTimer.unref()
+    }
+
+    const queuePollIntervalMs = options.queuePollIntervalMs ?? DEFAULT_QUEUE_POLL_INTERVAL_MS
+    this.queuePollTimer = setInterval(() => {
+      for (const entry of this.byRunnerId.values()) {
+        if (
+          entry.runner &&
+          entry.runner.status === 'online' &&
+          entry.activeJobs < entry.runner.maxConcurrency
+        ) {
+          void this.drainQueuedJobs(entry)
+        }
+      }
+    }, queuePollIntervalMs)
+    if (typeof this.queuePollTimer.unref === 'function') {
+      this.queuePollTimer.unref()
     }
   }
 
@@ -223,6 +242,7 @@ export class SandboxRunnerWsHub implements RunnerWsNotifier {
   /** Stop the ping timer and close all active WebSocket connections cleanly. */
   close(): void {
     clearInterval(this.pingTimer)
+    clearInterval(this.queuePollTimer)
     registerGlobalRunnerWsNotifier(null)
     for (const entry of this.connections) {
       entry.socket.close(1001, 'Server shutting down')

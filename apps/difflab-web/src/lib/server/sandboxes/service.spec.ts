@@ -7,8 +7,8 @@ import { generateEd25519Keypair } from 'utils/sshx'
 import type { AuthenticatedSession } from '../auth/index.js'
 import {
   SandboxProviderUnavailableError,
-  SshPoolSandboxProvider,
-  WebhookSandboxProvider,
+  sshPoolSandboxProvider,
+  webhookSandboxProvider,
   type SandboxProvider,
 } from './providers.js'
 import { SandboxRunnerService } from './runner-service.js'
@@ -201,7 +201,7 @@ describe('Given an active user sandbox (converged state)', () => {
   let tmuxHandle: SandboxHandle
 
   beforeAll(async () => {
-    const provider = new SshPoolSandboxProvider({
+    const provider = sshPoolSandboxProvider({
       hosts: ['10.20.30.40'],
       user: 'openbase',
       hostPublicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPinnedHostKey',
@@ -274,7 +274,7 @@ describe('When delegating compute to a signed outbound sandbox webhook', () => {
     let receivedSignature = ''
     let receivedBody = ''
 
-    const provider = new WebhookSandboxProvider({
+    const provider = webhookSandboxProvider({
       baseUrl: 'https://runner.example.test',
       signingSecret: secret,
       fetchImpl: (async (_url: RequestInfo | URL, init?: RequestInit) => {
@@ -564,6 +564,86 @@ describe('given live provider reconciliation inside SandboxRunnerService.getOver
     const card = overview.activeSandboxes.find((s) => s.id === sandbox.id)
     expect(card).toBeDefined()
     expect(card?.status).toBe('bootstrapping')
+  })
+
+  it('when remote dispatch wakes a fresh sandbox, then JWT sandboxId matches persisted sandboxes.id, overview shows one ready card, and the remote runner claims the job', async () => {
+    // Arrange — terminate any prior org sandbox so prepareRemoteCompute allocates a fresh UUID
+    const prior = await db.sandboxes.findOrgSandbox(orgId)
+    if (prior) {
+      await db.sandboxes.updateSandboxStatus(prior.id, 'terminated')
+    }
+    let capturedToken = ''
+    const provider: SandboxProvider = {
+      kind: 'webhook',
+      async acquire(input) {
+        capturedToken = input.runnerToken ?? ''
+        return {
+          externalId: `gce:proj:us-central1-a:${input.instanceName}`,
+          instanceName: input.instanceName,
+          sshHost: null,
+          status: 'bootstrapping',
+        }
+      },
+      async status() {
+        return 'ready'
+      },
+      async release() {},
+    }
+    const jwtSecret = 'sandbox-runner-e2e-test-secret-32-bytes!'
+    const runnerService = new SandboxRunnerService({ db, provider, jwtSecret })
+
+    // Act 1 — dispatch a remote flow which wakes a fresh sandbox
+    const dispatched = await runnerService.dispatch(ownerSession, {
+      orgSlug: 'acme-sandboxes',
+      workspaceKey: 'DIFFLAB',
+      flowName: 'autospec',
+      executionTarget: 'remote',
+    })
+    const persistedSandbox = await db.sandboxes.findOrgSandbox(orgId)
+    expect(persistedSandbox).not.toBeNull()
+    expect(dispatched.job.targetSandboxId).toBeNull()
+    expect(capturedToken.length).toBeGreaterThan(20)
+
+    // Act 2 — remote runner registers using the minted JWT sandboxId and claims the queued job
+    const [, payloadB64] = capturedToken.split('.')
+    const claims = JSON.parse(Buffer.from(payloadB64!, 'base64url').toString('utf8')) as {
+      sandboxId: string
+    }
+    expect(claims.sandboxId).toBe(persistedSandbox!.id)
+
+    const remoteSession: AuthenticatedSession = {
+      userId: null,
+      organizationId: orgId,
+      via: 'bearer',
+      runnerScope: {
+        scope: 'sandbox_runner',
+        organizationId: orgId,
+        sandboxId: claims.sandboxId,
+        userId: null,
+      },
+    }
+    const registered = await runnerService.registerRunner(remoteSession, {
+      environment: 'remote',
+      runnerKey: `remote:${claims.sandboxId}:${persistedSandbox!.instanceName}`,
+      displayName: `${persistedSandbox!.instanceName} (remote)`,
+      sandboxId: claims.sandboxId,
+      muxBackend: 'tmux',
+      maxConcurrency: 4,
+    })
+    const claimed = await runnerService.claimNextJob(remoteSession, registered.runner.id)
+    const overview = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+
+    // Assert — single merged ready sandbox card and claimed job
+    expect(claimed?.job.id).toBe(dispatched.job.id)
+    const matchingCards = overview.activeSandboxes.filter((s) =>
+      s.displayName.startsWith(persistedSandbox!.instanceName),
+    )
+    expect(matchingCards).toHaveLength(1)
+    expect(matchingCards[0]?.status).toBe('ready')
+    expect(matchingCards[0]?.runnerId).toBe(registered.runner.id)
+
+    // Clean up remote runner so subsequent tests stay isolated
+    await runnerService.disconnectRunner(remoteSession, registered.runner.id)
   })
 })
 

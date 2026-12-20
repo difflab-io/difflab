@@ -433,6 +433,8 @@ export function buildCleanEnv(overrides: Record<string, string | undefined>): No
   delete base.PORT
   delete base.ORIGIN
   base.GIT_CEILING_DIRECTORIES = OUTPUTS_ROOT
+  base.MISE_CEILING_PATHS = OUTPUTS_ROOT
+  base.MISE_TRUSTED_CONFIG_PATHS = REPO_ROOT
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined) {
       delete base[key]
