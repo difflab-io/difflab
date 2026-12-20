@@ -15,7 +15,7 @@ Follow these steps for every `verify` invocation, whether called standalone, at 
 
 1. Read [verifiability standards](../standards.md).
 2. Run or locate fresh BDD suite artifacts matching the target (`e2e` > `integration` > `unit`), such as retained outputs under `e2e/outputs/`, snapshots, traces, or pretty logs. Make sure that every artifact reflects the current revision.
-3. Open and inspect each BDD artifact directly (view screenshots or video frames, read pretty logs, read before/after JSON payloads or diffs). Never rely on test assertions, exit codes, or summary counts alone.
+3. Open and inspect each BDD artifact directly (view screenshots or video frames, read prettified application-generated debug logs or real CLI invocation outputs, read before/after JSON payloads or diffs). Never rely on test assertions, exit codes, or test-runner pass/fail logs (`bun test`, `jest`, `pytest` summaries); citing test-runner output as evidence is a verification cheat.
 4. Check whether the inspected BDD artifacts prove every acceptance criterion and edge case. If any artifact is missing, stale, low-value, or insufficient, run supplemental verification against the real public boundary (CLI subprocess, HTTP endpoint, browser session, TUI capture, or parser run), capture fresh artifacts, and open and inspect them directly.
 5. In `--adversarial` mode, actively test negative cases, boundary inputs, and failure paths, and audit tests for mocked-away logic or tautological assertions.
 

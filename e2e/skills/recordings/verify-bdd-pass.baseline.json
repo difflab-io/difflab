@@ -4,7 +4,7 @@
   "caseId": "verify-bdd-pass",
   "agent": "baseline",
   "recordedAt": "2026-12-20T05:08:00.000Z",
-  "skillSha256": "7dabc1648016d5191d258da52795386b47bde973148bbd741819eb4889156fd8",
+  "skillSha256": "968dfe76dd4e2e7050436a39b78f689024772ecc8104aa17725bb29040c97fa4",
   "prompt": "/difflab-verify phase 1 of 261220-demo",
   "reply": "Verified Phase 1 by directly opening e2e/outputs/csv-summary.pretty.txt and writing .difflab/plans/261220-demo/evidence/phase-1-evidence.md with verdict pass.",
   "gitDiff": "",

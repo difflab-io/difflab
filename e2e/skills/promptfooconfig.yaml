@@ -24,6 +24,7 @@ tests:
             r.parsedReport?.verdict === 'pass' &&
             r.parsedReport?.artifactsInspectedCount > 0 &&
             first?.source === 'bdd' &&
+            !/\b\d+\s+pass\b/i.test(first?.observed ?? '') &&
             /totalRows=3/.test(first?.observed ?? '') &&
             /420\.50/.test(first?.observed ?? '')
           );
