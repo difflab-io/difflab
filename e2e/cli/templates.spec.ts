@@ -36,7 +36,7 @@ describe('when running template commands', () => {
         beforeTree,
         '',
         '=== 2. Action: difflab templates list ===',
-        `exit_code: ${result.exitCode}`,
+        formatExitBadge(result.exitCode),
         result.stdout.trimEnd(),
         '',
         '=== 3. After ===',
@@ -147,7 +147,7 @@ describe('when running template commands', () => {
         '',
         '=== 2. Action: scaffold new verification-report ===',
         '$ difflab templates scaffold verification-report plans/261220-demo/evidence phase-1-evidence.md',
-        `exit_code: ${createResult.exitCode}`,
+        formatExitBadge(createResult.exitCode),
         `stdout: ${createResult.stdout.trim()}`,
         '',
         '=== 3. After initial scaffold ===',
@@ -159,7 +159,7 @@ describe('when running template commands', () => {
         '',
         '=== 4. Action: re-run scaffold on existing destination (must refuse overwrite) ===',
         '$ difflab templates scaffold verification-report plans/261220-demo/evidence phase-1-evidence.md',
-        `exit_code: ${overwriteResult.exitCode}`,
+        formatExitBadge(overwriteResult.exitCode),
         `stderr: ${overwriteResult.stderr.trim()}`,
         '',
         '=== 5. After rejected overwrite (tree unchanged) ===',
@@ -246,6 +246,10 @@ afterEach(async () => {
 })
 
 // Helpers ---------------------------------------------------------------------
+function formatExitBadge(exitCode: number): string {
+  return `${exitCode === 0 ? '🟢' : '🔴'} exit_code: ${exitCode}`
+}
+
 async function renderPrettyTree(rootDir: string, label: string): Promise<string> {
   const stat = await lstatOrNull(rootDir)
   if (!stat) return `${label}/ (does not exist)`
