@@ -139,7 +139,8 @@
   }
 
   function handleFilterChange(next: string | undefined) {
-    if (!next || next === 'all') {
+    if (!next || next === activeFilter) return
+    if (next === 'all') {
       void goto(
         buildUrl({ mine: null, ownerType: null, executorType: null, harness: null, model: null }),
       )

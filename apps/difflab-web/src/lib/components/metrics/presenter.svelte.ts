@@ -1,3 +1,4 @@
+import { untrack } from 'svelte'
 import type { MetricsApiPayload } from '$lib/server/api/services/metrics/index.js'
 import {
   bucketLaborSaved,
@@ -111,6 +112,7 @@ export type MetricsDataSource = {
  */
 export class MetricsAnalyticsPresenter {
   private readonly getSource: () => MetricsAnalyticsSource
+  private lastMetrics: MetricsApiPayload
   private lastInitialSlice: SliceDimension
 
   showFormula = $state(false)
@@ -127,7 +129,8 @@ export class MetricsAnalyticsPresenter {
   constructor(getSource: () => MetricsAnalyticsSource) {
     this.getSource = getSource
     const initial = getSource()
-    hydrateIdentityCatalog(initial.metrics.catalog)
+    this.lastMetrics = initial.metrics
+    hydrateIdentityCatalog(initial.metrics?.catalog)
     this.lastInitialSlice = initial.initialSlice ?? 'off'
     if (this.lastInitialSlice !== 'off') {
       this.sliceBy = this.lastInitialSlice
@@ -139,10 +142,14 @@ export class MetricsAnalyticsPresenter {
     return this.getSource()
   }
 
-  /** Active metrics API payload. */
+  /** Active metrics API payload (retains last valid payload during route teardown). */
   get metrics(): MetricsApiPayload {
-    const m = this.getSource().metrics
-    hydrateIdentityCatalog(m.catalog)
+    const m = this.getSource()?.metrics
+    if (!m) return this.lastMetrics
+    if (m !== this.lastMetrics) {
+      this.lastMetrics = m
+      hydrateIdentityCatalog(m.catalog)
+    }
     return m
   }
 
@@ -544,15 +551,20 @@ export class MetricsAnalyticsPresenter {
 
   /** Reset `sliceBy` to `'off'` if scope changes invalidate the current dimension. */
   syncSliceValidity(): void {
-    const nextInitial = this.source.initialSlice ?? 'off'
-    if (nextInitial !== this.lastInitialSlice) {
-      this.lastInitialSlice = nextInitial
-      this.sliceBy = nextInitial
-      this.hoveredSeries = null
-    }
-    if (this.sliceBy !== 'off' && this.effectiveSliceBy === 'off') {
-      this.sliceBy = 'off'
-    }
+    const src = this.getSource()
+    if (!src?.metrics) return
+    const nextInitial = src.initialSlice ?? 'off'
+    const currentEffective = this.effectiveSliceBy
+    untrack(() => {
+      if (nextInitial !== this.lastInitialSlice) {
+        this.lastInitialSlice = nextInitial
+        this.sliceBy = nextInitial
+        this.hoveredSeries = null
+      }
+      if (this.sliceBy !== 'off' && currentEffective === 'off') {
+        this.sliceBy = 'off'
+      }
+    })
   }
 
   /** Toggle sort direction or select a new breakdown column. */
@@ -789,6 +801,7 @@ export class MetricsWorkChartsPresenter {
  */
 export class MetricsDataPresenter {
   private readonly getSource: () => MetricsDataSource
+  private lastMetrics: MetricsApiPayload
 
   groupBy = $state<WorkItemGroupBy>('issue')
   statusFilter = $state<WorkTabStatusFilter>('all')
@@ -801,15 +814,20 @@ export class MetricsDataPresenter {
   constructor(getSource: () => MetricsDataSource) {
     this.getSource = getSource
     const initial = getSource()
-    hydrateIdentityCatalog(initial.metrics.catalog)
+    this.lastMetrics = initial.metrics
+    hydrateIdentityCatalog(initial.metrics?.catalog)
     if (initial.initialWorkKey) {
       this.selectedWorkKey = initial.initialWorkKey
     }
   }
 
   get metrics(): MetricsApiPayload {
-    const m = this.getSource().metrics
-    hydrateIdentityCatalog(m.catalog)
+    const m = this.getSource()?.metrics
+    if (!m) return this.lastMetrics
+    if (m !== this.lastMetrics) {
+      this.lastMetrics = m
+      hydrateIdentityCatalog(m.catalog)
+    }
     return m
   }
 

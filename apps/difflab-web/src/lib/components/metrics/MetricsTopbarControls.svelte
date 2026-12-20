@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { Tabs, TabsList, TabsTrigger } from '@cloudvoyant/helical-svelte'
-  import { goto } from '$app/navigation'
   import { LineChart, Table2 } from 'lucide-svelte'
   import { metricsStyles } from './styles.js'
 
@@ -45,28 +43,34 @@
     if (model) params.set('model', model)
     return `${basePath}/${nextTab}?${params.toString()}`
   }
+
+  const analyticsHref = $derived(buildTabUrl('analytics'))
+  const dataHref = $derived(buildTabUrl('data'))
 </script>
 
-<div class={metricsStyles.tabsTrack}>
-  <Tabs
-    value={tab}
-    onValueChange={(details) => {
-      const next = details.value
-      if (next === 'analytics' || next === 'data') {
-        void goto(buildTabUrl(next), { replaceState: true, noScroll: true })
-      }
-    }}
-    class="gap-0"
-  >
-    <TabsList aria-label="Metrics views" class={metricsStyles.tabsList}>
-      <TabsTrigger value="analytics" class={metricsStyles.tabTrigger}>
-        <LineChart class="size-3" aria-hidden="true" />
-        Analytics
-      </TabsTrigger>
-      <TabsTrigger value="data" class={metricsStyles.tabTrigger}>
-        <Table2 class="size-3" aria-hidden="true" />
-        Data
-      </TabsTrigger>
-    </TabsList>
-  </Tabs>
-</div>
+<nav aria-label="Metrics views" class={metricsStyles.tabsTrack}>
+  <div role="tablist" aria-label="Metrics views" class={metricsStyles.tabsList}>
+    <a
+      role="tab"
+      aria-selected={tab === 'analytics'}
+      href={analyticsHref}
+      data-sveltekit-replacestate
+      data-sveltekit-noscroll
+      class={`${metricsStyles.tabTrigger} inline-flex items-center gap-1.5 aria-selected:bg-background aria-selected:shadow-xs`}
+    >
+      <LineChart class="size-3" aria-hidden="true" />
+      Analytics
+    </a>
+    <a
+      role="tab"
+      aria-selected={tab === 'data'}
+      href={dataHref}
+      data-sveltekit-replacestate
+      data-sveltekit-noscroll
+      class={`${metricsStyles.tabTrigger} inline-flex items-center gap-1.5 aria-selected:bg-background aria-selected:shadow-xs`}
+    >
+      <Table2 class="size-3" aria-hidden="true" />
+      Data
+    </a>
+  </div>
+</nav>

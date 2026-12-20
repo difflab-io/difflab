@@ -27,10 +27,16 @@ let agentAliasMap = new Map<string, string>()
  * Hydrate the in-memory harness and agent lookup tables from DB-seeded catalog rows
  * (returned by `db.catalog.getSnapshot()` or `GET /api/metrics`).
  */
-export function hydrateIdentityCatalog(catalog: {
-  agents?: readonly AgentCatalogEntry[]
-  harnesses?: readonly HarnessCatalogEntry[]
-}): void {
+export function hydrateIdentityCatalog(
+  catalog:
+    | {
+        agents?: readonly AgentCatalogEntry[]
+        harnesses?: readonly HarnessCatalogEntry[]
+      }
+    | null
+    | undefined,
+): void {
+  if (!catalog) return
   if (catalog.harnesses && catalog.harnesses.length > 0) {
     const nextBySlug = new Map<string, HarnessCatalogEntry>()
     const nextAliases = new Map<string, string>()

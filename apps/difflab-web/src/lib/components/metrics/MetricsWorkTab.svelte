@@ -176,7 +176,10 @@
       size="sm"
       onValueChange={(d) => {
         const v = d.value[0]
-        if (v === 'issue' || v === 'pr' || v === 'branch' || v === 'run') {
+        if (
+          (v === 'issue' || v === 'pr' || v === 'branch' || v === 'run') &&
+          v !== presenter.groupBy
+        ) {
           presenter.groupBy = v
           presenter.expandedGroups = {}
         }
@@ -232,7 +235,10 @@
       size="sm"
       onValueChange={(d) => {
         const v = d.value[0]
-        if (v === 'all' || v === 'outliers' || v === 'bugs' || v === 'failed') {
+        if (
+          (v === 'all' || v === 'outliers' || v === 'bugs' || v === 'failed') &&
+          v !== presenter.statusFilter
+        ) {
           presenter.statusFilter = v
         }
       }}
