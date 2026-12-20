@@ -1,4 +1,4 @@
-import { defineCodingHarnessAdapter } from '../core/harness.js'
+import { defineCodingHarnessAdapter } from './contract.js'
 
 // API -------------------------------------------------------------------------
 /** OpenCode CLI (`opencode`) harness adapter. */

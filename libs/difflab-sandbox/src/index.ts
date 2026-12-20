@@ -30,31 +30,6 @@ export {
   SandboxProviderUnavailableError,
 } from './errors.js'
 export {
-  agyHarnessAdapter,
-  buildFlowPrompt,
-  claudeHarnessAdapter,
-  codexHarnessAdapter,
-  cursorHarnessAdapter,
-  DEFAULT_HARNESS_ENTRIES,
-  defineCodingHarnessAdapter,
-  getHarnessAdapter,
-  HARNESS_AUTO_ORDER,
-  openCodeHarnessAdapter,
-  piHarnessAdapter,
-  resolveHarnessEntryConfig,
-  resolveHarnessKind,
-  type CodingHarnessAdapter,
-  type CodingHarnessAdapterDefinition,
-  type CodingHarnessEntryConfig,
-  type CodingHarnessesConfig,
-  type CodingHarnessKind,
-  type HarnessCommandSpec,
-  type HarnessExecInput,
-  type HarnessPostRunMode,
-  type HarnessStreamEvent,
-  type ResolvedHarnessKind,
-} from './harness/adapter.js'
-export {
   HarnessOrchestrator,
   type HarnessOrchestratorRunOptions,
   type HarnessOrchestratorRunResult,
@@ -102,6 +77,7 @@ export { sshPoolSandboxProvider, type SshPoolSandboxProviderOptions } from './pr
 export { webhookSandboxProvider, type WebhookSandboxProviderOptions } from './provider/webhook.js'
 export {
   buildFlowCommand,
+  buildFlowPrompt,
   dispatchFlowToSandbox,
   formatFlowExecutionLine,
   LOCAL_HERDR_SANDBOX_SESSION,

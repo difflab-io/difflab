@@ -1,22 +1,5 @@
 // API -------------------------------------------------------------------------
 export {
-  DEFAULT_HARNESS_ENTRIES,
-  defineCodingHarnessAdapter,
-  HARNESS_AUTO_ORDER,
-  type CodingHarnessAdapter,
-  type CodingHarnessAdapterDefinition,
-  type CodingHarnessEntryConfig,
-  type CodingHarnessesConfig,
-  type CodingHarnessKind,
-  type HarnessCommandSpec,
-  type HarnessExecInput,
-  type HarnessModelUsage,
-  type HarnessPostRunMode,
-  type HarnessResultUsage,
-  type HarnessStreamEvent,
-  type ResolvedHarnessKind,
-} from './harness.js'
-export {
   defaultMuxCommandRunner,
   defineMuxAdapter,
   normalizeMuxSession,

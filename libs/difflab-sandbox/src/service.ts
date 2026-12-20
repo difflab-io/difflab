@@ -35,7 +35,7 @@ import {
   type SandboxRunnerDaemonResult,
 } from './daemon.js'
 import { ensureLocalDockerWorkstation } from './docker.js'
-import { buildFlowPrompt, resolveHarnessEntryConfig } from './harness/adapter.js'
+import { resolveHarnessEntryConfig } from 'diffagent-agent-gateway'
 import {
   HarnessOrchestrator,
   type HarnessOrchestratorRunOptions,
@@ -681,6 +681,13 @@ export function formatFlowExecutionLine(input: {
     return `- **Execution:** remote (${input.provider ?? 'sandbox'}, instance \`${input.instanceName ?? 'remote'}\`, mux \`${input.muxBackend}\`, session \`${input.session}\`)`
   }
   return `- **Execution:** local (${input.localMode ?? 'host'}, mux \`${input.muxBackend}\`, session \`${input.session}\`)`
+}
+
+/** Build the standard `/difflab-flow go <flowName>` prompt text with optional extra instructions. */
+export function buildFlowPrompt(flowName: string, prompt?: string): string {
+  const header = `/difflab-flow go ${flowName}`
+  const trimmed = prompt?.trim()
+  return trimmed ? `${header}\n\n${trimmed}` : header
 }
 
 /** Build the autonomous agent CLI command for a flow launch (`auto`, `agy`, `opencode`, `codex`, `claude`, `pi`, or `cursor`). */

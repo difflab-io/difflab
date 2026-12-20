@@ -1,24 +1,16 @@
 import { spawnSync } from 'node:child_process'
-import {
-  DEFAULT_HARNESS_ENTRIES,
-  defineCodingHarnessAdapter,
-  HARNESS_AUTO_ORDER,
-  type CodingHarnessAdapter,
-  type CodingHarnessAdapterDefinition,
-  type CodingHarnessEntryConfig,
-  type CodingHarnessesConfig,
-  type CodingHarnessKind,
-  type HarnessCommandSpec,
-  type HarnessExecInput,
-  type HarnessModelUsage,
-  type HarnessPostRunMode,
-  type HarnessResultUsage,
-  type HarnessStreamEvent,
-  type ResolvedHarnessKind,
-} from '../core/harness.js'
 import { agyHarnessAdapter } from './agy.js'
 import { claudeHarnessAdapter } from './claude.js'
 import { codexHarnessAdapter } from './codex.js'
+import {
+  DEFAULT_HARNESS_ENTRIES,
+  HARNESS_AUTO_ORDER,
+  type CodingHarnessAdapter,
+  type CodingHarnessEntryConfig,
+  type CodingHarnessesConfig,
+  type CodingHarnessKind,
+  type ResolvedHarnessKind,
+} from './contract.js'
 import { cursorHarnessAdapter } from './cursor.js'
 import { openCodeHarnessAdapter } from './opencode.js'
 import { piHarnessAdapter } from './pi.js'
@@ -34,36 +26,12 @@ const HARNESS_ADAPTERS: Record<ResolvedHarnessKind, CodingHarnessAdapter> = {
 }
 
 // API -------------------------------------------------------------------------
-export {
-  agyHarnessAdapter,
-  claudeHarnessAdapter,
-  codexHarnessAdapter,
-  cursorHarnessAdapter,
-  DEFAULT_HARNESS_ENTRIES,
-  defineCodingHarnessAdapter,
-  HARNESS_AUTO_ORDER,
-  openCodeHarnessAdapter,
-  piHarnessAdapter,
-  type CodingHarnessAdapter,
-  type CodingHarnessAdapterDefinition,
-  type CodingHarnessEntryConfig,
-  type CodingHarnessesConfig,
-  type CodingHarnessKind,
-  type HarnessCommandSpec,
-  type HarnessExecInput,
-  type HarnessModelUsage,
-  type HarnessPostRunMode,
-  type HarnessResultUsage,
-  type HarnessStreamEvent,
-  type ResolvedHarnessKind,
-}
-
 /** Return the concrete `CodingHarnessAdapter` for `kind`. */
 export function getHarnessAdapter(kind: ResolvedHarnessKind): CodingHarnessAdapter {
   return HARNESS_ADAPTERS[kind]
 }
 
-/** Resolve the effective configuration for `kind` by merging `DEFAULT_HARNESS_ENTRIES` with user overrides. */
+/** Resolve the effective configuration for `kind` by merging `DEFAULT_HARNESS_ENTRIES` with caller overrides. */
 export function resolveHarnessEntryConfig(
   kind: ResolvedHarnessKind,
   harnesses?: CodingHarnessesConfig,
@@ -96,13 +64,6 @@ export function resolveHarnessKind(
     }
   }
   return 'agy'
-}
-
-/** Build the standard `/difflab-flow go <flowName>` prompt text with optional extra instructions. */
-export function buildFlowPrompt(flowName: string, prompt?: string): string {
-  const header = `/difflab-flow go ${flowName}`
-  const trimmed = prompt?.trim()
-  return trimmed ? `${header}\n\n${trimmed}` : header
 }
 
 // Helpers ---------------------------------------------------------------------

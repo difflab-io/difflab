@@ -1,4 +1,4 @@
-import { defineCodingHarnessAdapter } from '../core/harness.js'
+import { defineCodingHarnessAdapter } from './contract.js'
 
 // API -------------------------------------------------------------------------
 /** OpenAI Codex CLI (`codex`) harness adapter with `codex exec --json` parsing and `codex resume` handoff. */

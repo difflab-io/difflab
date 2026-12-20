@@ -4,10 +4,17 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
   extractHarnessTranscriptUsage,
+  getHarnessAdapter,
   normalizeHarnessId,
   resolveAgyTranscriptPath,
+  resolveHarnessEntryConfig,
+  resolveHarnessKind,
+  type HarnessCommandSpec,
   type HarnessId,
+  type HarnessModelUsage,
+  type HarnessResultUsage,
   type HarnessUsageData,
+  type ResolvedHarnessKind,
 } from 'diffagent-agent-gateway'
 import {
   defaultUserConfig,
@@ -17,15 +24,6 @@ import {
   type HarnessPostRunMode,
 } from 'difflab-config'
 import { createLibLogger } from 'utils/logx'
-import {
-  getHarnessAdapter,
-  resolveHarnessEntryConfig,
-  resolveHarnessKind,
-  type HarnessCommandSpec,
-  type HarnessModelUsage,
-  type HarnessResultUsage,
-  type ResolvedHarnessKind,
-} from './adapter.js'
 
 // Constants -------------------------------------------------------------------
 const logger = createLibLogger('sandbox')

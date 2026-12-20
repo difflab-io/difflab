@@ -1,4 +1,4 @@
-import { defineCodingHarnessAdapter } from '../core/harness.js'
+import { defineCodingHarnessAdapter } from './contract.js'
 
 // API -------------------------------------------------------------------------
 /** Claude Code (`claude`) harness adapter with stream-JSON parsing and `--resume` handoff. */

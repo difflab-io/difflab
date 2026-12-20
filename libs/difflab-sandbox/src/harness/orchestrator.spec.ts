@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { defaultUserConfig } from 'difflab-config'
 import {
   agyHarnessAdapter,
   DEFAULT_HARNESS_ENTRIES,
   getHarnessAdapter,
   type HarnessCommandSpec,
-} from './adapter.js'
+} from 'diffagent-agent-gateway'
+import { defaultUserConfig } from 'difflab-config'
 import { HarnessOrchestrator, type HarnessRunExit } from './orchestrator.js'
 
 // Setup -----------------------------------------------------------------------

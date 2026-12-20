@@ -2,12 +2,13 @@
 
 ## Overview
 
-`libs/diffagent-agent-gateway` is an unpublished local workspace library that isolates coding-agent harness integrations (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`) from Difflab-specific runtime and persistence code. Today it owns harness identification, fast host detection, native hook/shim installation and inspection, normalized session/log capture, and harness-agnostic token/cost payload and JSONL transcript extraction. It is designed to grow to own agent-specific delegation (for deterministic E2E testing) and AG-UI chat adapters, and to be extracted cleanly into the `diffagent` repository without carrying Difflab database, config, or CLI dependencies. Publishing this package to npm, managing Difflab SQLite/PostgreSQL storage, and pricing-catalog lookups are out of scope.
+`libs/diffagent-agent-gateway` is an unpublished local workspace library that isolates coding-agent harness integrations (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`) from Difflab-specific runtime and persistence code. Today it owns harness identification, fast host detection, declarative CLI/stream/resume harness adapters (`defineCodingHarnessAdapter`), native hook/shim installation and inspection, normalized session/log capture, and harness-agnostic token/cost payload and JSONL transcript extraction. It is designed to grow to own agent-specific delegation (for deterministic E2E testing) and AG-UI chat adapters, and to be extracted cleanly into the `diffagent` repository without carrying Difflab database, config, or CLI dependencies. Publishing this package to npm, managing Difflab SQLite/PostgreSQL storage, and pricing-catalog lookups are out of scope.
 
 ## Requirement
 
 ### Functional
 
+- Provide declarative `defineCodingHarnessAdapter` CLI invocation, stream-JSON parsing, display formatting, and interactive resume adapters for all six supported harnesses (`agy`, `claude`, `codex`, `cursor`, `opencode`, `pi`).
 - Detect installed coding harnesses (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`) on a host using config paths and `PATH` executable checks without launching interactive binaries.
 - Inspect and idempotently install or upgrade native hook entries and zero-dependency local ESM shims for any caller-supplied `HarnessHookTarget` (`binary`, `args`, `id`, `shimFilename`, `shimMarkerPrefix`), preserving unrelated user settings and existing hooks.
 - Extract normalized session metadata, turn/tool log entries (`HarnessSessionData`, `HarnessSessionLogEntry`), and per-model token counts and optional explicit USD costs (`ModelUsageData`, `HarnessUsageData`) from inline hook JSON payloads and harness-native JSONL transcripts (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`).
@@ -106,7 +107,8 @@ sequenceDiagram
 
 | Subpath | Contents |
 | :-- | :-- |
-| `diffagent-agent-gateway` | Full re-export of harness registry, hooks manager/adapters, session/log capture, and usage parsers. |
+| `diffagent-agent-gateway` | Full re-export of harness registry, CLI/stream/resume adapters, hooks manager/adapters, session/log capture, and usage parsers. |
+| `diffagent-agent-gateway/adapters` | `defineCodingHarnessAdapter`, `getHarnessAdapter`, `resolveHarnessEntryConfig`, `resolveHarnessKind`, `DEFAULT_HARNESS_ENTRIES`, and the six per-harness CLI adapters. |
 | `diffagent-agent-gateway/hooks` | `HarnessHookTarget`, `HarnessHookAdapter`, `HarnessHookManager`, per-harness adapters, and shim builders. |
 | `diffagent-agent-gateway/session` | `extractHarnessSession`, `parseHarnessSessionPayload`, `HarnessSessionData`, `HarnessSessionLogEntry`. |
 | `diffagent-agent-gateway/usage` | `extractRawHarnessUsage`, `parseRawHarnessUsagePayload`, `ModelUsageData`, `HarnessUsageData`. |

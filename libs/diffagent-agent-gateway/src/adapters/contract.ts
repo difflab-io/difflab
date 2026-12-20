@@ -1,15 +1,8 @@
-import type {
-  CodingHarnessEntryConfig,
-  CodingHarnessesConfig,
-  CodingHarnessKind,
-  HarnessPostRunMode,
-} from 'difflab-config'
-
 // Constants -------------------------------------------------------------------
 /** Priority order used when resolving `harnesses.default = 'auto'`. */
 export const HARNESS_AUTO_ORDER = ['agy', 'claude', 'codex', 'opencode', 'pi', 'cursor'] as const
 
-/** Per-harness default configuration merged with optional overrides from `$DIFFLAB_HOME/config.yaml`. */
+/** Per-harness default CLI options merged with optional caller overrides. */
 export const DEFAULT_HARNESS_ENTRIES: Record<ResolvedHarnessKind, CodingHarnessEntryConfig> = {
   agy: {
     binary: 'agy',
@@ -56,8 +49,41 @@ export const DEFAULT_HARNESS_ENTRIES: Record<ResolvedHarnessKind, CodingHarnessE
 }
 
 // Types -----------------------------------------------------------------------
+/** Supported coding harness identifiers (`auto` picks the first installed CLI). */
+export type CodingHarnessKind = 'auto' | 'agy' | 'claude' | 'codex' | 'opencode' | 'pi' | 'cursor'
+
 /** Concrete (non-`auto`) coding harness identifier. */
 export type ResolvedHarnessKind = Exclude<CodingHarnessKind, 'auto'>
+
+/** Permission mode passed to coding harness CLIs. */
+export type HarnessPermissionMode = 'bypass' | 'full-auto' | 'default'
+
+/** Structured or plain output format emitted by coding harness CLIs. */
+export type HarnessOutputFormat = 'stream-json' | 'json' | 'text'
+
+/** Post-turn handoff mode for interactive terminals (`resume-interactive` or `exit`). */
+export type HarnessPostRunMode = 'resume-interactive' | 'exit'
+
+/** Per-harness CLI configuration options passed to adapter command builders. */
+export type CodingHarnessEntryConfig = {
+  binary?: string | undefined
+  permissionMode?: HarnessPermissionMode | undefined
+  outputFormat?: HarnessOutputFormat | undefined
+  postRun?: HarnessPostRunMode | undefined
+  model?: string | undefined
+  extraArgs: string[]
+}
+
+/** Collection of default and per-harness CLI override options. */
+export type CodingHarnessesConfig = {
+  default: CodingHarnessKind
+  agy?: CodingHarnessEntryConfig | undefined
+  claude?: CodingHarnessEntryConfig | undefined
+  codex?: CodingHarnessEntryConfig | undefined
+  opencode?: CodingHarnessEntryConfig | undefined
+  pi?: CodingHarnessEntryConfig | undefined
+  cursor?: CodingHarnessEntryConfig | undefined
+}
 
 /** Command invocation descriptor returned by a `CodingHarnessAdapter`. */
 export type HarnessCommandSpec = {
@@ -129,13 +155,6 @@ export type CodingHarnessAdapterDefinition = {
     config: CodingHarnessEntryConfig,
     bin: string,
   ) => HarnessCommandSpec | null
-}
-
-export type {
-  CodingHarnessEntryConfig,
-  CodingHarnessesConfig,
-  CodingHarnessKind,
-  HarnessPostRunMode,
 }
 
 // API -------------------------------------------------------------------------

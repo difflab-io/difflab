@@ -5,6 +5,12 @@ import { chmod, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/pr
 import { homedir, hostname } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import {
+  getHarnessAdapter,
+  resolveHarnessEntryConfig,
+  resolveHarnessKind,
+  type ResolvedHarnessKind,
+} from 'diffagent-agent-gateway'
+import {
   DEFAULT_PROJECTS_DIR,
   DEFAULT_WORKTREES_DIR,
   defaultUserConfig,
@@ -22,13 +28,6 @@ import { createLibLogger } from 'utils/logx'
 import WebSocket from 'ws'
 import { SandboxDaemonError } from './errors.js'
 import {
-  buildFlowPrompt,
-  getHarnessAdapter,
-  resolveHarnessEntryConfig,
-  resolveHarnessKind,
-  type ResolvedHarnessKind,
-} from './harness/adapter.js'
-import {
   HarnessOrchestrator,
   type HarnessRunExit,
   type HarnessRunMeta,
@@ -39,6 +38,7 @@ import {
   type MuxAdapter,
   type MuxLaunchWindowResult,
 } from './mux/adapter.js'
+import { buildFlowPrompt } from './service.js'
 import { DIFFLAB_FLOWS_SESSION, normalizeMuxWindow, sanitizeMuxSessionName } from './workstation.js'
 
 // Constants -------------------------------------------------------------------

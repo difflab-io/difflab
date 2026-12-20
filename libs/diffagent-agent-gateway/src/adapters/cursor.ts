@@ -1,4 +1,4 @@
-import { defineCodingHarnessAdapter } from '../core/harness.js'
+import { defineCodingHarnessAdapter } from './contract.js'
 
 // API -------------------------------------------------------------------------
 /** Cursor Agent CLI (`cursor-agent`) harness adapter. */

@@ -1,4 +1,4 @@
-import { defineCodingHarnessAdapter, type HarnessResultUsage } from '../core/harness.js'
+import { defineCodingHarnessAdapter, type HarnessResultUsage } from './contract.js'
 
 // API -------------------------------------------------------------------------
 /** Pi coding agent CLI (`pi`) harness adapter. */

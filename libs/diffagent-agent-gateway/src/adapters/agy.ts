@@ -1,4 +1,4 @@
-import { defineCodingHarnessAdapter, type HarnessStreamEvent } from '../core/harness.js'
+import { defineCodingHarnessAdapter, type HarnessStreamEvent } from './contract.js'
 
 // API -------------------------------------------------------------------------
 /** Antigravity CLI (`agy`) harness adapter matching `agyf` live stream-JSON formatting and `--conversation` resume. */
