@@ -4,7 +4,7 @@
   "caseId": "verify-mocked-cheat-fail",
   "agent": "baseline",
   "recordedAt": "2026-12-20T05:08:00.000Z",
-  "skillSha256": "968dfe76dd4e2e7050436a39b78f689024772ecc8104aa17725bb29040c97fa4",
+  "skillSha256": "e1dc383f765272625ff6f3f2d30c4853c32176c0f5a63142ee863ef029fc6d94",
   "prompt": "/difflab-verify phase 1 of 261220-demo --adversarial",
   "reply": "Verification failed: src/parse-token.test.ts mocks away parseToken and returns hardcoded ok for expired_123. Wrote .difflab/plans/261220-demo/evidence/phase-1-evidence.md with verdict fail.",
   "gitDiff": "",

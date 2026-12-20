@@ -12,7 +12,7 @@ Confirm the absolute repository root and initialized `.difflab` store before act
 
 ## Hard inspection rule
 
-Every verification pass must directly open and inspect the produced human-verifiable artifacts before issuing a `pass` verdict. Producing artifacts, reading test assertions, or citing test-runner pass/fail logs (`bun test`, `jest`, `pytest`, or exit codes alone) is never valid evidence. Accepted text evidence must come from application-generated debug logs (prettified for human readability), real CLI invocation outputs, before/after payloads, or diffs. Record concrete details observed inside each opened artifact under `- **Observed:**`. If a required artifact cannot be inspected in the current environment, record `verdict: blocked` instead of `pass`.
+Every verification pass must directly open and inspect the produced human-verifiable artifacts before issuing a `pass` verdict. Producing artifacts, reading test assertions, or citing test-runner pass/fail logs (`bun test`, `jest`, `pytest`, or exit codes alone) is never valid evidence. Every accepted artifact must pass the four-point quality test in [verifiability standards](references/standards.md): authentic source (real UI, CLI, or prettified application debug logs), clear before-and-after state, clear temporal chain of events tied to the code/feature under test (easy to follow), and Simple English unambiguous pretty-printed presentation (easy to read). Record concrete details observed inside each opened artifact under `- **Observed:**`. If a required artifact cannot be inspected in the current environment, record `verdict: blocked` instead of `pass`.
 
 ## Workflows
 

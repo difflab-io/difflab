@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { lstatOrNull } from 'utils/fsx'
@@ -22,9 +22,30 @@ describe('when running template commands', () => {
   it('templates list should exit 0 without creating local.sqlite and install all built-in templates', async () => {
     // Arrange
     const ctx = await openContext('templates-list--exit-0-without-db-and-install-templates')
+    const templatesDir = join(ctx.difflabHome, 'templates')
+    const beforeTree = await renderPrettyTree(templatesDir, '$DIFFLAB_HOME/templates')
 
     // Act
     const result = await ctx.runCli(['templates', 'list'])
+    const afterTree = await renderPrettyTree(templatesDir, '$DIFFLAB_HOME/templates')
+    await writeFile(
+      join(ctx.rootDir, 'verification-trace.txt'),
+      [
+        '=== 1. Before ===',
+        `Location: ${templatesDir}`,
+        beforeTree,
+        '',
+        '=== 2. Action: difflab templates list ===',
+        `exit_code: ${result.exitCode}`,
+        result.stdout.trimEnd(),
+        '',
+        '=== 3. After ===',
+        `Location: ${templatesDir}`,
+        afterTree,
+        '',
+      ].join('\n'),
+      'utf8',
+    )
 
     // Assert
     expect(result.exitCode).toBe(0)
@@ -33,18 +54,12 @@ describe('when running template commands', () => {
     expect(result.stdout).toContain('flow-instance —')
     expect(result.stdout).toContain('verification-report —')
     expect(await lstatOrNull(join(ctx.difflabHome, 'local.sqlite'))).toBeNull()
+    expect(await lstatOrNull(join(templatesDir, 'spec-driven-plan.md'))).not.toBeNull()
+    expect(await lstatOrNull(join(templatesDir, 'verification-report.md'))).not.toBeNull()
     expect(
-      await lstatOrNull(join(ctx.difflabHome, 'templates', 'spec-driven-plan.md')),
+      await lstatOrNull(join(templatesDir, 'examples', 'verification-phase.md')),
     ).not.toBeNull()
-    expect(
-      await lstatOrNull(join(ctx.difflabHome, 'templates', 'verification-report.md')),
-    ).not.toBeNull()
-    expect(
-      await lstatOrNull(join(ctx.difflabHome, 'templates', 'examples', 'verification-phase.md')),
-    ).not.toBeNull()
-    expect(
-      await lstatOrNull(join(ctx.difflabHome, 'templates', 'examples', 'pull-request-ui.md')),
-    ).not.toBeNull()
+    expect(await lstatOrNull(join(templatesDir, 'examples', 'pull-request-ui.md'))).not.toBeNull()
   })
 
   it('built dist/index.js should list and install bundled templates from difflab-templates', async () => {
@@ -97,9 +112,12 @@ describe('when running template commands', () => {
   it('templates scaffold should write a verification report into evidence/phase-1-evidence.md without overwriting existing reports', async () => {
     // Arrange
     const ctx = await openContext('templates-scaffold--verification-report-evidence')
+    const planDir = join(ctx.workspaceDir, 'plans', '261220-demo')
+    const targetFile = join(planDir, 'evidence', 'phase-1-evidence.md')
+    const beforeTree = await renderPrettyTree(planDir, '$WORKSPACE/plans/261220-demo')
 
     // Act
-    const first = await ctx.runCli([
+    const createResult = await ctx.runCli([
       'templates',
       'scaffold',
       'verification-report',
@@ -108,7 +126,9 @@ describe('when running template commands', () => {
       '--cwd',
       ctx.workspaceDir,
     ])
-    const second = await ctx.runCli([
+    const afterCreateTree = await renderPrettyTree(planDir, '$WORKSPACE/plans/261220-demo')
+    const createdContent = await readFile(targetFile, 'utf8')
+    const overwriteResult = await ctx.runCli([
       'templates',
       'scaffold',
       'verification-report',
@@ -117,21 +137,46 @@ describe('when running template commands', () => {
       '--cwd',
       ctx.workspaceDir,
     ])
+    const afterOverwriteTree = await renderPrettyTree(planDir, '$WORKSPACE/plans/261220-demo')
+    await writeFile(
+      join(ctx.rootDir, 'verification-trace.txt'),
+      [
+        '=== 1. Before scaffolding ===',
+        `Location: ${planDir}`,
+        beforeTree,
+        '',
+        '=== 2. Action: scaffold new verification-report ===',
+        '$ difflab templates scaffold verification-report plans/261220-demo/evidence phase-1-evidence.md',
+        `exit_code: ${createResult.exitCode}`,
+        `stdout: ${createResult.stdout.trim()}`,
+        '',
+        '=== 3. After initial scaffold ===',
+        `Location: ${planDir}`,
+        afterCreateTree,
+        '',
+        '--- File preview (phase-1-evidence.md) ---',
+        createdContent.trimEnd(),
+        '',
+        '=== 4. Action: re-run scaffold on existing destination (must refuse overwrite) ===',
+        '$ difflab templates scaffold verification-report plans/261220-demo/evidence phase-1-evidence.md',
+        `exit_code: ${overwriteResult.exitCode}`,
+        `stderr: ${overwriteResult.stderr.trim()}`,
+        '',
+        '=== 5. After rejected overwrite (tree unchanged) ===',
+        `Location: ${planDir}`,
+        afterOverwriteTree,
+        '',
+      ].join('\n'),
+      'utf8',
+    )
 
     // Assert
-    expect(first.exitCode).toBe(0)
-    expect(second.exitCode).toBe(1)
-    expect(second.stderr).toContain('already exists')
-    const targetFile = join(
-      ctx.workspaceDir,
-      'plans',
-      '261220-demo',
-      'evidence',
-      'phase-1-evidence.md',
-    )
-    const content = await readFile(targetFile, 'utf8')
-    expect(content).toContain('## Evidence')
-    expect(content).toContain('## Verdict')
+    expect(createResult.exitCode).toBe(0)
+    expect(overwriteResult.exitCode).toBe(1)
+    expect(overwriteResult.stderr).toContain('already exists')
+    expect(createdContent).toContain('## Evidence')
+    expect(createdContent).toContain('## Verdict')
+    expect(await readFile(targetFile, 'utf8')).toBe(createdContent)
   })
 
   it('templates scaffold should exit 1 without overwriting given an existing destination file', async () => {
@@ -199,3 +244,29 @@ afterEach(async () => {
     await current.cleanup()
   }
 })
+
+// Helpers ---------------------------------------------------------------------
+async function renderPrettyTree(rootDir: string, label: string): Promise<string> {
+  const stat = await lstatOrNull(rootDir)
+  if (!stat) return `${label}/ (does not exist)`
+  const lines = [`${label}/`]
+  await appendTreeEntries(rootDir, '', lines)
+  return lines.join('\n')
+}
+
+async function appendTreeEntries(dir: string, prefix: string, lines: string[]): Promise<void> {
+  const entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  )
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index]
+    if (!entry) continue
+    const isLast = index === entries.length - 1
+    const connector = isLast ? '└── ' : '├── '
+    const suffix = entry.isDirectory() ? '/' : ''
+    lines.push(`${prefix}${connector}${entry.name}${suffix}`)
+    if (entry.isDirectory()) {
+      await appendTreeEntries(join(dir, entry.name), `${prefix}${isLast ? '    ' : '│   '}`, lines)
+    }
+  }
+}

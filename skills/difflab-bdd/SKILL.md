@@ -63,9 +63,9 @@ src/
 
 Apply [verifiability standards](../difflab-verify/references/standards.md) when designing every test suite so tests prove observable behavior without coupling to internal implementation details:
 
-- Capture artifacts matching the application surface that humans and verifiers can open and inspect directly: video replays, Playwright traces, and screenshots for UI flows; application-generated debug logs (prettified for human readability) and real CLI invocation `stdout`/`stderr` captures for CLIs and services; before/after JSON payloads and file diffs for APIs and migrations; terminal session recordings and ANSI-stripped screen snapshots for TUIs; and structured protocol transcripts for daemons or MCP servers.
+- Capture artifacts matching the application surface that pass the four-point quality test in [verifiability standards](../difflab-verify/references/standards.md): authentic source (real UI, real CLI, or prettified application debug logs), clear before-and-after state (for example a before file tree with location, command/application logs, and an after file tree showing created files), clear chain of events, and human-readable presentation that a reviewer can follow without reading test code.
 - Emit structured debug logs from the application under test (with a pretty-printed readable view) in integration and e2e tests to expose internal invariants without coupling tests to private function mocks or implementation details. Never substitute test-runner pass/fail logs (`bun test`, `jest`, `pytest`) for application debug logs or CLI outputs.
-- Never design tests that cheat verification by mocking away the unit under test, asserting only exit codes or call counts without observable output, citing test-runner logs as evidence, or generating empty or tautological artifacts.
+- Never design tests that cheat verification by mocking away the unit under test, asserting only exit codes or call counts without observable output, citing test-runner logs as evidence, or generating opaque, context-free, or tautological artifacts.
 
 ## 5. What not to test
 
