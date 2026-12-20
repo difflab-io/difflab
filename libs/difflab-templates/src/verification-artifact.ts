@@ -17,8 +17,8 @@ const SOURCE_PREFIX_PATTERN = /^(bdd|supplemental)(?:\s*(?:\((.+)\)|[—:-]\s*(.
 const EVIDENCE_HEADING_PATTERN = /^###\s+(.+)$/gm
 const ARTIFACT_LINE_PATTERN = /^-\s+\*\*Artifact:\*\*\s*(.+)$/im
 const SOURCE_LINE_PATTERN = /^-\s+\*\*Source:\*\*\s*(.+)$/im
-const PROVES_LINE_PATTERN = /^-\s+\*\*Proves:\*\*\s*(.+)$/im
-const OBSERVED_LINE_PATTERN = /^-\s+\*\*Observed:\*\*\s*(.+)$/im
+const METHODOLOGY_LINE_PATTERN = /^-\s+\*\*Methodology:\*\*\s*(.+)$/im
+const OBSERVED_HEADER_PATTERN = /^-\s+\*\*Observed:\*\*[ \t]*(.*)$/im
 const MARKDOWN_LINK_PATTERN = /^!?\[[^\]]*\]\(([^)]+)\)/
 const NONE_SENTINEL_PATTERN = /^none\.?$/i
 
@@ -54,7 +54,7 @@ export type VerificationEvidenceEntry = {
   artifactPath: string | null
   source: VerificationEvidenceSource | null
   sourceDetail: string | null
-  proves: string
+  methodology: string
   observed: string
 }
 
@@ -160,15 +160,15 @@ function parseEvidenceEntries(section: string | null): VerificationEvidenceEntry
 
     const artifactPath = parseArtifactPath(ARTIFACT_LINE_PATTERN.exec(body)?.[1])
     const { source, sourceDetail } = parseEvidenceSource(SOURCE_LINE_PATTERN.exec(body)?.[1])
-    const proves = cleanTemplateText(PROVES_LINE_PATTERN.exec(body)?.[1]) ?? ''
-    const observed = cleanTemplateText(OBSERVED_LINE_PATTERN.exec(body)?.[1]) ?? ''
+    const methodology = cleanTemplateText(METHODOLOGY_LINE_PATTERN.exec(body)?.[1]) ?? ''
+    const observed = parseObservedText(body)
 
     entries.push({
       criterion,
       artifactPath,
       source,
       sourceDetail,
-      proves,
+      methodology,
       observed,
     })
   }
@@ -196,4 +196,26 @@ function parseEvidenceSource(raw: string | undefined): {
   const detailRaw = match[2] ?? match[3]
   const sourceDetail = detailRaw ? cleanOptionalValue(detailRaw) : null
   return { source, sourceDetail }
+}
+
+function parseObservedText(body: string): string {
+  const match = OBSERVED_HEADER_PATTERN.exec(body)
+  if (!match || match.index === undefined) return ''
+
+  const inline = cleanTemplateText(match[1])
+  const afterLine = body.slice(match.index + match[0].length)
+  const nestedBullets: string[] = []
+
+  for (const line of afterLine.split(/\r?\n/)) {
+    if (line === '' && nestedBullets.length === 0) continue
+    const bulletMatch = /^[ \t]+[-*]\s+(.+)$/.exec(line)
+    if (bulletMatch?.[1]) {
+      const cleaned = cleanTemplateText(bulletMatch[1])
+      if (cleaned) nestedBullets.push(cleaned)
+      continue
+    }
+    break
+  }
+
+  return [inline, ...nestedBullets].filter(Boolean).join(' ')
 }

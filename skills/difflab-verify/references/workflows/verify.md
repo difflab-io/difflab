@@ -33,8 +33,8 @@ Follow these steps for every `verify` invocation, whether called standalone, at 
 3. Fill every `### <criterion>` subsection under `## Evidence`—covering **both** change-specific criteria and `### Baseline regression: <core flow>` entries—with:
    - `- **Artifact:**` link to the inspected file.
    - `- **Source:**` `bdd (<spec-file> — "<test-name>")` for BDD-produced artifacts, or `supplemental (<live-action>)` for verifier-run checks.
-   - `- **Proves:**` explaining exactly what the test file or live check verifies and naming the real unmocked dependencies exercised (confirming key dependencies are not mocked away), plus any scope limit or CI-only replay disclosure.
-   - `- **Observed:**` citing concrete details observed inside the opened artifact, attributed to labeled external test-harness logs, internal service debug logs, or visual captures (never phrased as manual commands when `Source` is `bdd`), followed by an inline image preview (`![caption](path)`) or short annotated fenced snippet.
+   - `- **Methodology:**` short human-readable statement of how it ran (for example `Live browser UI snapshots`, `Outside-in test logs + live CLI output`, or `Test logs + service debug logs`), disclosing any mocks or CI-only replays so key dependencies are not silently mocked away.
+   - `- **Observed:**` short plain-English sentence(s) or concise bullets describing what was seen inside the opened artifact (for example `"Logs show no templates before, installed templates after the CLI call."`), avoiding clutter from file or class names and never phrasing BDD captures as manual commands, followed by an inline image preview (`![caption](path)`) or short annotated fenced snippet.
 4. Record every defect, missing baseline regression snapshot, verification cheat, low-value artifact, or inspection limit under `## Issues and Limits` (or `- None.` when clean).
 
 ## 4. Assign verdict and log

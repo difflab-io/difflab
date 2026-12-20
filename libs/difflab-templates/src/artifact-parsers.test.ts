@@ -584,14 +584,16 @@ describe('VerificationArtifact', () => {
       '',
       '- **Artifact:** [invite-before-after.json](./artifacts/phase-1/invite-before-after.json)',
       '- **Source:** bdd (e2e/api/invitations.spec.ts — "accepting an invitation creates membership once")',
-      '- **Proves:** Exercises real POST /api/invitations/accept against live Postgres.',
-      '- **Observed:** HTTP 201 returned membershipId mem_01 and second call returned HTTP 409.',
+      '- **Methodology:** Outside-in test logs + service debug logs (live API and Postgres)',
+      '- **Observed:**',
+      '  - Before acceptance, zero memberships exist.',
+      '  - First call returned HTTP 201 and second call returned HTTP 409.',
       '',
       '### Banner renders project name',
       '',
       '- **Artifact:** [banner.png](./artifacts/phase-1/banner.png)',
       '- **Source:** supplemental',
-      '- **Proves:** Renders the live SvelteKit banner route in headless Chromium.',
+      '- **Methodology:** Live browser UI screenshot (headless Chromium)',
       '- **Observed:** Screenshot displays Join Project Atlas with enabled accept button.',
       '',
       '## Issues and Limits',
@@ -624,11 +626,17 @@ describe('VerificationArtifact', () => {
       expect(doc.data.evidence[0]?.sourceDetail).toBe(
         'e2e/api/invitations.spec.ts — "accepting an invitation creates membership once"',
       )
-      expect(doc.data.evidence[0]?.proves).toBe(
-        'Exercises real POST /api/invitations/accept against live Postgres.',
+      expect(doc.data.evidence[0]?.methodology).toBe(
+        'Outside-in test logs + service debug logs (live API and Postgres)',
+      )
+      expect(doc.data.evidence[0]?.observed).toBe(
+        'Before acceptance, zero memberships exist. First call returned HTTP 201 and second call returned HTTP 409.',
       )
       expect(doc.data.evidence[1]?.source).toBe('supplemental')
       expect(doc.data.evidence[1]?.sourceDetail).toBeNull()
+      expect(doc.data.evidence[1]?.methodology).toBe(
+        'Live browser UI screenshot (headless Chromium)',
+      )
       expect(doc.data.artifactPaths).toEqual([
         './artifacts/phase-1/invite-before-after.json',
         './artifacts/phase-1/banner.png',

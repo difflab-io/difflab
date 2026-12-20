@@ -14,8 +14,8 @@ verifier: '{{actual-model-identity}}'
 
 - **Artifact:** [{{artifact-name}}]({{relative-artifact-path}})
 - **Source:** {{bdd (<spec-file> — "<test-name>") | supplemental (<live-action>)}}
-- **Proves:** {{Exactly what the test file or live check verifies, naming the real unmocked dependencies exercised (confirming key dependencies are not mocked away), plus any scope limit or CI-only replay disclosure.}}
-- **Observed:** {{Concrete details observed inside the opened artifact (attributed to the service debug logs, outside-in test artifact, or visual capture—never phrased as manual commands when Source is bdd).}}
+- **Methodology:** {{Short plain phrase for how it ran (for example "Outside-in test logs + live CLI output", "Live browser snapshots", or "Test logs + service debug logs"), noting any mocks or CI-only replays.}}
+- **Observed:** {{Short plain-English sentence or concise bullets stating what the artifact shows (for example "Logs show no templates before, installed templates after the CLI call."). Avoid listing file or class names.}}
 
 <!-- Optional inline preview: embed visual artifacts with ![caption](relative-path) or paste a short, optionally annotated fenced snippet for text, JSON, diff, or log artifacts. -->
 
@@ -23,8 +23,8 @@ verifier: '{{actual-model-identity}}'
 
 - **Artifact:** [{{baseline-artifact-name}}]({{relative-baseline-artifact-path}})
 - **Source:** {{bdd (<spec-file> — "<test-name>") | supplemental (<live-action>)}}
-- **Proves:** {{Live end-to-end baseline flow exercised against the current revision with zero mocks or replays, proving the product's core behavior did not regress even on internal or stacked-PR refactors.}}
-- **Observed:** {{Concrete visual or functional state observed directly inside the opened baseline snapshot or trace.}}
+- **Methodology:** {{Short plain phrase for the live baseline check (for example "Live browser UI snapshots + API logs"), with zero mocks or replays.}}
+- **Observed:** {{Short plain-English sentence or concise bullets stating the visual or functional state seen inside the baseline snapshot.}}
 
 ## Issues and Limits
 

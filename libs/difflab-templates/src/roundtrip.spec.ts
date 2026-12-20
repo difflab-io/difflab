@@ -550,12 +550,12 @@ describe('scaffold -> parse round-trip parity', () => {
           'bdd (e2e/cli/templates.spec.ts — "templates scaffold writes verification report")',
         )
         .replace(
-          /\{\{Exactly what[^}]+\}\}/,
-          'Exercises real difflab templates list and scaffold subprocesses against an isolated DIFFLAB_HOME without mocking TemplateService.',
+          /\{\{Short plain phrase for how it ran[^}]+\}\}/,
+          'Outside-in test logs + live CLI output (no mocks)',
         )
         .replace(
-          /\{\{Concrete details observed[^}]+\}\}/,
-          'Outside-in trace captured by e2e/cli/templates.spec.ts shows verification-report.md unpacked and parsed with verdict pass.',
+          /\{\{Short plain-English sentence or concise bullets stating what the artifact shows[^}]+\}\}/,
+          'Logs show no report before, created report after CLI call.',
         )
         .replace(
           /\{\{Core end-to-end product flow[^}]+\}\}/,
@@ -571,12 +571,12 @@ describe('scaffold -> parse round-trip parity', () => {
           'bdd (e2e/cli/templates.spec.ts — "templates list installs built-in templates")',
         )
         .replace(
-          /\{\{Live end-to-end baseline flow[^}]+\}\}/,
-          'Exercises the real built difflab CLI listing all bundled templates without mocks or replays.',
+          /\{\{Short plain phrase for the live baseline check[^}]+\}\}/,
+          'Outside-in test logs + live CLI output (no mocks or replays)',
         )
         .replace(
-          /\{\{Concrete visual or functional state[^}]+\}\}/,
-          'Outside-in trace confirms all 23 templates unpack cleanly with exit code 0.',
+          /\{\{Short plain-English sentence or concise bullets stating the visual or functional state[^}]+\}\}/,
+          'Logs show no templates before, all bundled templates installed after CLI call.',
         )
         .replace(
           '{{Defect, verification cheat, low-value artifact, or inspection limit, or None.}}',
@@ -649,8 +649,8 @@ describe('scaffold -> parse round-trip parity', () => {
       expect(verificationDoc.data.evidence[0]?.sourceDetail).toBe(
         'e2e/cli/templates.spec.ts — "templates scaffold writes verification report"',
       )
-      expect(verificationDoc.data.evidence[0]?.proves).toBe(
-        'Exercises real difflab templates list and scaffold subprocesses against an isolated DIFFLAB_HOME without mocking TemplateService.',
+      expect(verificationDoc.data.evidence[0]?.methodology).toBe(
+        'Outside-in test logs + live CLI output (no mocks)',
       )
       expect(verificationDoc.data.artifactPaths).toEqual([
         './artifacts/phase-1/templates-output.txt',

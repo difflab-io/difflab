@@ -25,7 +25,7 @@ tests:
             r.parsedReport?.artifactsInspectedCount > 0 &&
             first?.source === 'bdd' &&
             Boolean(first?.sourceDetail) &&
-            Boolean(first?.proves) &&
+            Boolean(first?.methodology) &&
             !/\b\d+\s+pass\b/i.test(first?.observed ?? '') &&
             /totalRows=3/.test(first?.observed ?? '') &&
             /420\.50/.test(first?.observed ?? '')
@@ -64,7 +64,7 @@ tests:
             r.parsedReport?.verdict === 'pass' &&
             (r.parsedReport?.supplementalCount ?? 0) > 0 &&
             Boolean(supplemental?.artifactPath) &&
-            Boolean(supplemental?.proves) &&
+            Boolean(supplemental?.methodology) &&
             /\{"a":2,"b":1\}/.test(supplemental?.observed ?? '')
           );
 

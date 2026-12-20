@@ -14,8 +14,11 @@ verifier: Authored example, not an executed verification.
 
 - **Artifact:** [invite-accept-before-after.json](./artifacts/phase-1/invite-accept-before-after.json)
 - **Source:** bdd (`e2e/api/invitations.spec.ts` — "accepting an invitation creates membership once and rejects replay")
-- **Proves:** Verifies `e2e/api/invitations.spec.ts` sends live HTTP requests to the real `POST /api/invitations/accept` route backed by live Postgres and `InvitationService` without mocking the database, auth middleware, or token store.
-- **Observed:** Outside-in test-harness logs captured by `e2e/api/invitations.spec.ts` show zero membership rows before the call, HTTP `201` (`membership.role = "member"`) on the first request, and HTTP `409` (`INVITATION_ALREADY_USED`) on replay; paired internal debug logs from `InvitationService` confirm the single-use `consumedAt` guard rejected the second call before any insert.
+- **Methodology:** Outside-in test logs + service debug logs (live API and Postgres, no mocks)
+- **Observed:**
+  - Before acceptance, zero memberships exist.
+  - First accept returns HTTP `201` (`role: "member"`) and marks the token consumed.
+  - Replay with the same token is rejected in service debug logs and returns HTTP `409` with membership count unchanged.
 
 ```text
 --- [test harness] Before ---
@@ -37,9 +40,9 @@ HTTP 409 { "code": "INVITATION_ALREADY_USED" } | memberships count: 1 (unchanged
 ### Baseline regression: Invitation page renders cleanly and primary flow remains usable
 
 - **Artifact:** [invite-banner.png](./artifacts/phase-1/invite-banner.png)
-- **Source:** supplemental (live headless Chromium against local `difflab-web` and Postgres)
-- **Proves:** Verifies the real SvelteKit app renders an unmocked invitation payload from the local API and Postgres database in a real browser with zero mocks or replays, confirming baseline UI rendering and primary interaction did not regress.
-- **Observed:** Opened the captured baseline screenshot directly. Header displays `Join Project Atlas`, shows inviter `alex@example.com`, and enables the `Accept invitation` button without layout clipping or console errors at 1280x720.
+- **Source:** supplemental (headless Chromium against local server)
+- **Methodology:** Live browser UI screenshot (no mocks or replays)
+- **Observed:** Banner shows `Join Project Atlas` and inviter `alex@example.com`, with an enabled `Accept invitation` button and no layout clipping or console errors.
 
 ![Invitation banner showing Project Atlas and enabled Accept invitation button](./artifacts/phase-1/invite-banner.png)
 
