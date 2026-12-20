@@ -15,6 +15,7 @@ import {
   type ExecutorType,
   type FlowDispatchJob,
   type MuxBackend,
+  type Sandbox,
   type SandboxLocalInterruptionPolicy,
   type SandboxPolicy,
   type SandboxRunner,
@@ -943,92 +944,18 @@ export class SandboxRunnerService {
     }
 
     const nowMs = Date.parse(nowIso)
-    const connectedWorkstations: ActiveMachineOverview[] = runners
-      .filter((r) => {
-        if (r.environment !== 'local') return false
-        const runningFlows = jobsByRunnerId.get(r.id) ?? []
-        if (r.status !== 'offline' || runningFlows.length > 0) return true
-        return isRecentlyOffline(r, nowMs, this.staleOfflineRunnerTtlMs)
-      })
-      .map((runner) => ({
-        kind: 'workstation',
-        id: runner.id,
-        displayName: runner.displayName,
-        ownerLabel: runner.userId,
-        status: runner.status,
-        runnerId: runner.id,
-        sandboxId: null,
-        providerKind: 'local',
-        muxBackend: runner.muxBackend,
-        muxSession: runner.muxSession,
-        defaultHarness: runner.defaultHarness,
-        activeJobs: runner.activeJobs,
-        maxConcurrency: runner.maxConcurrency,
-        lastHeartbeatAt: runner.lastHeartbeatAt,
-        runningFlows: jobsByRunnerId.get(runner.id) ?? [],
-      }))
-
-    const remoteRunners = runners.filter((r) => r.environment === 'remote')
-    const matchedRemoteRunnerIds = new Set<string>()
-    const activeSandboxes: ActiveMachineOverview[] = []
-    for (const sandbox of sandboxes) {
-      const matchingRunner =
-        remoteRunners.find((r) => r.sandboxId === sandbox.id) ??
-        remoteRunners.find((r) => r.runnerKey === sandbox.instanceName) ??
-        null
-      if (matchingRunner) {
-        matchedRemoteRunnerIds.add(matchingRunner.id)
-      }
-      const runningFlows = matchingRunner ? (jobsByRunnerId.get(matchingRunner.id) ?? []) : []
-      if (
-        (sandbox.status === 'stopped' || sandbox.status === 'terminated') &&
-        runningFlows.length === 0
-      ) {
-        continue
-      }
-      const activeSession = sessions.find((s: SandboxSession) => s.sandboxId === sandbox.id) ?? null
-      activeSandboxes.push({
-        kind: 'sandbox',
-        id: sandbox.id,
-        displayName: sandbox.instanceName,
-        ownerLabel: sandbox.userId,
-        status: sandbox.status,
-        runnerId: matchingRunner?.id ?? null,
-        sandboxId: sandbox.id,
-        providerKind: sandbox.providerKind,
-        muxBackend: matchingRunner?.muxBackend ?? activeSession?.muxBackend ?? 'herdr',
-        muxSession:
-          matchingRunner?.muxSession ?? activeSession?.muxSessionName ?? DEFAULT_FLOWS_SESSION,
-        defaultHarness: matchingRunner?.defaultHarness ?? null,
-        activeJobs: matchingRunner?.activeJobs ?? runningFlows.length,
-        maxConcurrency: matchingRunner?.maxConcurrency ?? 1,
-        lastHeartbeatAt: matchingRunner?.lastHeartbeatAt ?? sandbox.lastActiveAt,
-        runningFlows,
-      })
-    }
-
-    for (const orphanRemote of remoteRunners) {
-      if (matchedRemoteRunnerIds.has(orphanRemote.id)) continue
-      const runningFlows = jobsByRunnerId.get(orphanRemote.id) ?? []
-      if (orphanRemote.status === 'offline' && runningFlows.length === 0) continue
-      activeSandboxes.push({
-        kind: 'sandbox',
-        id: orphanRemote.sandboxId ?? orphanRemote.id,
-        displayName: orphanRemote.displayName,
-        ownerLabel: orphanRemote.userId,
-        status: orphanRemote.status === 'online' ? 'ready' : orphanRemote.status,
-        runnerId: orphanRemote.id,
-        sandboxId: orphanRemote.sandboxId,
-        providerKind: 'webhook',
-        muxBackend: orphanRemote.muxBackend,
-        muxSession: orphanRemote.muxSession,
-        defaultHarness: orphanRemote.defaultHarness,
-        activeJobs: orphanRemote.activeJobs,
-        maxConcurrency: orphanRemote.maxConcurrency,
-        lastHeartbeatAt: orphanRemote.lastHeartbeatAt,
-        runningFlows,
-      })
-    }
+    const connectedWorkstations = buildConnectedWorkstationsOverview(
+      runners,
+      jobsByRunnerId,
+      nowMs,
+      this.staleOfflineRunnerTtlMs,
+    )
+    const activeSandboxes = buildActiveSandboxesOverview(
+      sandboxes,
+      sessions,
+      runners,
+      jobsByRunnerId,
+    )
 
     return {
       organizationId: org.id,
@@ -1508,6 +1435,110 @@ export class SandboxRunnerService {
 }
 
 // Helpers ---------------------------------------------------------------------
+function buildConnectedWorkstationsOverview(
+  runners: readonly SandboxRunner[],
+  jobsByRunnerId: ReadonlyMap<string, FlowDispatchJob[]>,
+  nowMs: number,
+  staleOfflineTtlMs: number,
+): ActiveMachineOverview[] {
+  return runners
+    .filter((r) => {
+      if (r.environment !== 'local') return false
+      const runningFlows = jobsByRunnerId.get(r.id) ?? []
+      if (r.status !== 'offline' || runningFlows.length > 0) return true
+      return isRecentlyOffline(r, nowMs, staleOfflineTtlMs)
+    })
+    .map((runner) => ({
+      kind: 'workstation',
+      id: runner.id,
+      displayName: runner.displayName,
+      ownerLabel: runner.userId,
+      status: runner.status,
+      runnerId: runner.id,
+      sandboxId: null,
+      providerKind: 'local',
+      muxBackend: runner.muxBackend,
+      muxSession: runner.muxSession,
+      defaultHarness: runner.defaultHarness,
+      activeJobs: runner.activeJobs,
+      maxConcurrency: runner.maxConcurrency,
+      lastHeartbeatAt: runner.lastHeartbeatAt,
+      runningFlows: jobsByRunnerId.get(runner.id) ?? [],
+    }))
+}
+
+function buildActiveSandboxesOverview(
+  sandboxes: readonly Sandbox[],
+  sessions: readonly SandboxSession[],
+  runners: readonly SandboxRunner[],
+  jobsByRunnerId: ReadonlyMap<string, FlowDispatchJob[]>,
+): ActiveMachineOverview[] {
+  const remoteRunners = runners.filter((r) => r.environment === 'remote')
+  const matchedRemoteRunnerIds = new Set<string>()
+  const activeSandboxes: ActiveMachineOverview[] = []
+
+  for (const sandbox of sandboxes) {
+    const matchingRunner =
+      remoteRunners.find((r) => r.sandboxId === sandbox.id) ??
+      remoteRunners.find((r) => r.runnerKey === sandbox.instanceName) ??
+      null
+    if (matchingRunner) {
+      matchedRemoteRunnerIds.add(matchingRunner.id)
+    }
+    const runningFlows = matchingRunner ? (jobsByRunnerId.get(matchingRunner.id) ?? []) : []
+    if (
+      (sandbox.status === 'stopped' || sandbox.status === 'terminated') &&
+      runningFlows.length === 0
+    ) {
+      continue
+    }
+    const activeSession = sessions.find((s) => s.sandboxId === sandbox.id) ?? null
+    activeSandboxes.push({
+      kind: 'sandbox',
+      id: sandbox.id,
+      displayName: sandbox.instanceName,
+      ownerLabel: sandbox.userId,
+      status: sandbox.status,
+      runnerId: matchingRunner?.id ?? null,
+      sandboxId: sandbox.id,
+      providerKind: sandbox.providerKind,
+      muxBackend: matchingRunner?.muxBackend ?? activeSession?.muxBackend ?? 'herdr',
+      muxSession:
+        matchingRunner?.muxSession ?? activeSession?.muxSessionName ?? DEFAULT_FLOWS_SESSION,
+      defaultHarness: matchingRunner?.defaultHarness ?? null,
+      activeJobs: matchingRunner?.activeJobs ?? runningFlows.length,
+      maxConcurrency: matchingRunner?.maxConcurrency ?? 1,
+      lastHeartbeatAt: matchingRunner?.lastHeartbeatAt ?? sandbox.lastActiveAt,
+      runningFlows,
+    })
+  }
+
+  for (const orphanRemote of remoteRunners) {
+    if (matchedRemoteRunnerIds.has(orphanRemote.id)) continue
+    const runningFlows = jobsByRunnerId.get(orphanRemote.id) ?? []
+    if (orphanRemote.status === 'offline' && runningFlows.length === 0) continue
+    activeSandboxes.push({
+      kind: 'sandbox',
+      id: orphanRemote.sandboxId ?? orphanRemote.id,
+      displayName: orphanRemote.displayName,
+      ownerLabel: orphanRemote.userId,
+      status: orphanRemote.status === 'online' ? 'ready' : orphanRemote.status,
+      runnerId: orphanRemote.id,
+      sandboxId: orphanRemote.sandboxId,
+      providerKind: 'webhook',
+      muxBackend: orphanRemote.muxBackend,
+      muxSession: orphanRemote.muxSession,
+      defaultHarness: orphanRemote.defaultHarness,
+      activeJobs: orphanRemote.activeJobs,
+      maxConcurrency: orphanRemote.maxConcurrency,
+      lastHeartbeatAt: orphanRemote.lastHeartbeatAt,
+      runningFlows,
+    })
+  }
+
+  return activeSandboxes
+}
+
 function isRecentlyOffline(
   runner: Pick<SandboxRunner, 'lastHeartbeatAt' | 'updatedAt'>,
   nowMs: number,
