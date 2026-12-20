@@ -30,8 +30,12 @@ Follow these steps for every `verify` invocation, whether called standalone, at 
 
    If MCP `scaffold` lacks `verification-report` or is unavailable, run `difflab templates scaffold verification-report <relative-evidence-dir> <filename> --cwd <absolute repository root>`. If an older local template is installed, preserve the 5-field YAML frontmatter (`title`, `verdict`, `target`, `revision`, `verifier`) and 4 sections (`## Methodology`, `## Evidence`, `## Issues and Limits`, `## Verdict`).
 
-3. Write `## Methodology` before `## Evidence`, stating the exact live boundaries exercised, inputs or fixtures used, and any mocks, stubs, or CI-only replays (disclosing explicitly what was not verified live).
-4. Fill every `### <criterion>` subsection under `## Evidence` with `- **Artifact:**`, `- **Source:**` (`bdd` or `supplemental`), `- **Proves:**` stating the exact behavior and real boundary the artifact actually exercises (plus any mock or scope limit), `- **Observed:**` citing concrete details observed inside the opened artifact, and an inline image preview (`![caption](path)`) or short annotated fenced snippet.
+3. Write `## Methodology` before `## Evidence`, stating which BDD suite(s) or live commands ran, what real binary, service, database, or filesystem they exercised, whether outside-in test artifact logging or application debug logging was enabled, that verification inspected the produced artifacts directly, and any mocks, stubs, or CI-only replays (disclosing explicitly what was not verified live).
+4. Fill every `### <criterion>` subsection under `## Evidence` with:
+   - `- **Artifact:**` link to the inspected file.
+   - `- **Source:**` `bdd (<spec-file> — "<test-name>")` for BDD-produced artifacts, or `supplemental (<live-action>)` for verifier-run checks.
+   - `- **Proves:**` explaining exactly what the test file or live check verifies and naming the real unmocked dependencies exercised (confirming key dependencies are not mocked away), plus any scope limit.
+   - `- **Observed:**` citing concrete details observed inside the opened artifact, attributed to the service debug logs or outside-in test artifact (never phrased as manual commands when `Source` is `bdd`), followed by an inline image preview (`![caption](path)`) or short annotated fenced snippet.
 5. Record every defect, verification cheat, low-value artifact, or inspection limit under `## Issues and Limits` (or `- None.` when clean).
 
 ## 4. Assign verdict and log

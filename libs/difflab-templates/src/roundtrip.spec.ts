@@ -543,8 +543,8 @@ describe('scaffold -> parse round-trip parity', () => {
         .replace("'{{actual-model-identity}}'", 'Gemini Neon')
         .replace('{{title}}', 'Phase 1 template verification')
         .replace(
-          '{{How verification ran: real boundaries exercised, inputs or fixtures used, and any mocks, stubs, or recorded replays.}}',
-          'Ran built difflab CLI subprocess in an isolated temp directory with zero mocks.',
+          /\{\{How verification ran:[^}]+\}\}/,
+          'BDD suite (e2e/cli/templates.spec.ts) ran built difflab CLI subprocess in an isolated temp directory with zero mocks.',
         )
         .replace(
           '{{Acceptance criterion or behavior under test}}',
@@ -552,14 +552,17 @@ describe('scaffold -> parse round-trip parity', () => {
         )
         .replace('{{artifact-name}}', 'templates-output.txt')
         .replace('{{relative-artifact-path}}', './artifacts/phase-1/templates-output.txt')
-        .replace('{{bdd | supplemental}}', 'bdd')
         .replace(
-          '{{Exact behavior and real boundary this artifact actually exercises, plus any mock, stub, or replay limit.}}',
-          'Exercises real difflab templates list and scaffold subprocesses against an isolated DIFFLAB_HOME.',
+          /\{\{bdd[^}]+\}\}/,
+          'bdd (e2e/cli/templates.spec.ts — "templates scaffold writes verification report")',
         )
         .replace(
-          '{{Concrete details observed inside the opened artifact, such as visual state and timestamps, exact before/after JSON fields, or pretty log lines.}}',
-          'Inspected templates-output.txt: verification-report.md unpacked and parsed with verdict pass.',
+          /\{\{Exactly what[^}]+\}\}/,
+          'Exercises real difflab templates list and scaffold subprocesses against an isolated DIFFLAB_HOME without mocking TemplateService.',
+        )
+        .replace(
+          /\{\{Concrete details observed[^}]+\}\}/,
+          'Outside-in trace captured by e2e/cli/templates.spec.ts shows verification-report.md unpacked and parsed with verdict pass.',
         )
         .replace(
           '{{Defect, verification cheat, low-value artifact, or inspection limit, or None.}}',
@@ -629,10 +632,14 @@ describe('scaffold -> parse round-trip parity', () => {
       expect(verificationDoc.hasInspectedArtifacts()).toBe(true)
       expect(verificationDoc.hasIssues()).toBe(false)
       expect(verificationDoc.data.methodology).toBe(
-        'Ran built difflab CLI subprocess in an isolated temp directory with zero mocks.',
+        'BDD suite (e2e/cli/templates.spec.ts) ran built difflab CLI subprocess in an isolated temp directory with zero mocks.',
+      )
+      expect(verificationDoc.data.evidence[0]?.source).toBe('bdd')
+      expect(verificationDoc.data.evidence[0]?.sourceDetail).toBe(
+        'e2e/cli/templates.spec.ts — "templates scaffold writes verification report"',
       )
       expect(verificationDoc.data.evidence[0]?.proves).toBe(
-        'Exercises real difflab templates list and scaffold subprocesses against an isolated DIFFLAB_HOME.',
+        'Exercises real difflab templates list and scaffold subprocesses against an isolated DIFFLAB_HOME without mocking TemplateService.',
       )
       expect(verificationDoc.data.artifactPaths).toEqual([
         './artifacts/phase-1/templates-output.txt',

@@ -587,7 +587,7 @@ describe('VerificationArtifact', () => {
       '### Valid invite creates membership',
       '',
       '- **Artifact:** [invite-before-after.json](./artifacts/phase-1/invite-before-after.json)',
-      '- **Source:** bdd',
+      '- **Source:** bdd (e2e/api/invitations.spec.ts — "accepting an invitation creates membership once")',
       '- **Proves:** Exercises real POST /api/invitations/accept against live Postgres.',
       '- **Observed:** HTTP 201 returned membershipId mem_01 and second call returned HTTP 409.',
       '',
@@ -627,9 +627,15 @@ describe('VerificationArtifact', () => {
       expect(doc.data.methodology).toBe(
         'Ran real HTTP API against local Postgres and headless Chromium with zero mocks.',
       )
+      expect(doc.data.evidence[0]?.source).toBe('bdd')
+      expect(doc.data.evidence[0]?.sourceDetail).toBe(
+        'e2e/api/invitations.spec.ts — "accepting an invitation creates membership once"',
+      )
       expect(doc.data.evidence[0]?.proves).toBe(
         'Exercises real POST /api/invitations/accept against live Postgres.',
       )
+      expect(doc.data.evidence[1]?.source).toBe('supplemental')
+      expect(doc.data.evidence[1]?.sourceDetail).toBeNull()
       expect(doc.data.artifactPaths).toEqual([
         './artifacts/phase-1/invite-before-after.json',
         './artifacts/phase-1/banner.png',

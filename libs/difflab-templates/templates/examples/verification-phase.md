@@ -10,30 +10,40 @@ verifier: Authored example, not an executed verification.
 
 ## Methodology
 
-Exercised the real HTTP API against an isolated local Postgres database with zero mocked services, and captured desktop UI state in headless Chromium at 1280x720. No mocks or canned recordings were used.
+BDD suite (`e2e/api/invitations.spec.ts`) ran the local `difflab-web` server against an isolated live Postgres database with service debug logging and outside-in before/after payload logging enabled; verification inspected the produced BDD artifacts directly, plus a live headless Chromium screenshot at 1280x720 for UI rendering. No mocks or replays were used.
 
 ## Evidence
 
 ### Valid single-use invite creates membership and rejects replay
 
 - **Artifact:** [invite-accept-before-after.json](./artifacts/phase-1/invite-accept-before-after.json)
-- **Source:** bdd
-- **Proves:** Exercises real `POST /api/invitations/accept` transaction boundaries and database uniqueness constraints against live Postgres.
-- **Observed:** First `POST /api/invitations/accept` returned HTTP `201` with `membership.role = "member"` and `token.consumedAt = "2026-12-19T14:22:08Z"`. Second call with the same token returned HTTP `409` (`INVITATION_ALREADY_USED`) with zero new membership rows.
+- **Source:** bdd (`e2e/api/invitations.spec.ts` — "accepting an invitation creates membership once and rejects replay")
+- **Proves:** Verifies `e2e/api/invitations.spec.ts` sends live HTTP requests to the real `POST /api/invitations/accept` route backed by live Postgres and `InvitationService` without mocking the database, auth middleware, or token store.
+- **Observed:** Outside-in test-harness logs captured by `e2e/api/invitations.spec.ts` show zero membership rows before the call, HTTP `201` (`membership.role = "member"`) on the first request, and HTTP `409` (`INVITATION_ALREADY_USED`) on replay; paired internal debug logs from `InvitationService` confirm the single-use `consumedAt` guard rejected the second call before any insert.
 
-```json
-{
-  "firstCall": { "status": 201, "membershipId": "mem_01", "consumedAt": "2026-12-19T14:22:08Z" },
-  "secondCall": { "status": 409, "code": "INVITATION_ALREADY_USED" }
-}
+```text
+--- [test harness] Before ---
+memberships count: 0
+
+--- [app debug] InvitationService (first request) ---
+🔵 DEBUG|2026-12-19T14:22:08Z: [InvitationService] accepted token=tok_01 membershipId=mem_01 consumedAt=2026-12-19T14:22:08Z
+
+--- [test harness] After first request ---
+HTTP 201 { "membershipId": "mem_01", "role": "member", "consumedAt": "2026-12-19T14:22:08Z" }
+
+--- [app debug] InvitationService (replay request) ---
+🟡 WARN|2026-12-19T14:22:09Z: [InvitationService] rejected already-consumed token=tok_01
+
+--- [test harness] After replay request ---
+HTTP 409 { "code": "INVITATION_ALREADY_USED" } | memberships count: 1 (unchanged)
 ```
 
 ### Invite banner renders project name before acceptance
 
 - **Artifact:** [invite-banner.png](./artifacts/phase-1/invite-banner.png)
-- **Source:** supplemental
-- **Proves:** Renders the real SvelteKit invitation route in headless Chromium with an unmocked invitation payload from the local API.
-- **Observed:** Opened screenshot directly. Header displays `Join Project Atlas`, shows inviter `alex@example.com`, and enables the `Accept invitation` button without clipping at 1280x720.
+- **Source:** supplemental (headless Chromium against local `difflab-web`)
+- **Proves:** Verifies the real SvelteKit invitation route renders an unmocked invitation payload from the local API and Postgres database in a real browser.
+- **Observed:** Opened the captured screenshot directly. The rendered banner displays `Join Project Atlas`, shows inviter `alex@example.com`, and enables the `Accept invitation` button without clipping at 1280x720.
 
 ![Invitation banner showing Project Atlas and enabled Accept invitation button](./artifacts/phase-1/invite-banner.png)
 

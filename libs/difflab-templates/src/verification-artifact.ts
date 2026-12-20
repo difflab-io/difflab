@@ -13,7 +13,7 @@ import {
 
 // Constants -------------------------------------------------------------------
 const VERIFICATION_VERDICTS: readonly VerificationVerdict[] = ['pass', 'fail', 'blocked']
-const EVIDENCE_SOURCES: readonly VerificationEvidenceSource[] = ['bdd', 'supplemental']
+const SOURCE_PREFIX_PATTERN = /^(bdd|supplemental)(?:\s*(?:\((.+)\)|[—:-]\s*(.+)))?$/i
 const EVIDENCE_HEADING_PATTERN = /^###\s+(.+)$/gm
 const ARTIFACT_LINE_PATTERN = /^-\s+\*\*Artifact:\*\*\s*(.+)$/im
 const SOURCE_LINE_PATTERN = /^-\s+\*\*Source:\*\*\s*(.+)$/im
@@ -53,6 +53,7 @@ export type VerificationEvidenceEntry = {
   criterion: string
   artifactPath: string | null
   source: VerificationEvidenceSource | null
+  sourceDetail: string | null
   proves: string
   observed: string
 }
@@ -161,7 +162,7 @@ function parseEvidenceEntries(section: string | null): VerificationEvidenceEntry
     const body = section.slice(start, next?.index ?? section.length)
 
     const artifactPath = parseArtifactPath(ARTIFACT_LINE_PATTERN.exec(body)?.[1])
-    const source = parseEvidenceSource(SOURCE_LINE_PATTERN.exec(body)?.[1])
+    const { source, sourceDetail } = parseEvidenceSource(SOURCE_LINE_PATTERN.exec(body)?.[1])
     const proves = cleanTemplateText(PROVES_LINE_PATTERN.exec(body)?.[1]) ?? ''
     const observed = cleanTemplateText(OBSERVED_LINE_PATTERN.exec(body)?.[1]) ?? ''
 
@@ -169,6 +170,7 @@ function parseEvidenceEntries(section: string | null): VerificationEvidenceEntry
       criterion,
       artifactPath,
       source,
+      sourceDetail,
       proves,
       observed,
     })
@@ -185,12 +187,16 @@ function parseArtifactPath(raw: string | undefined): string | null {
   return cleanOptionalValue(candidate)
 }
 
-function parseEvidenceSource(raw: string | undefined): VerificationEvidenceSource | null {
-  const cleaned = cleanOptionalValue(raw)
-    ?.replace(/^`+|`+$/g, '')
-    .toLowerCase()
-  if (!cleaned) return null
-  return EVIDENCE_SOURCES.includes(cleaned as VerificationEvidenceSource)
-    ? (cleaned as VerificationEvidenceSource)
-    : null
+function parseEvidenceSource(raw: string | undefined): {
+  source: VerificationEvidenceSource | null
+  sourceDetail: string | null
+} {
+  const cleaned = cleanOptionalValue(raw)?.replace(/^`+|`+$/g, '')
+  if (!cleaned) return { source: null, sourceDetail: null }
+  const match = SOURCE_PREFIX_PATTERN.exec(cleaned)
+  if (!match?.[1]) return { source: null, sourceDetail: null }
+  const source = match[1].toLowerCase() as VerificationEvidenceSource
+  const detailRaw = match[2] ?? match[3]
+  const sourceDetail = detailRaw ? cleanOptionalValue(detailRaw) : null
+  return { source, sourceDetail }
 }
