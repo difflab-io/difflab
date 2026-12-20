@@ -72,6 +72,7 @@ export {
   createSandboxProviderHandler,
   type CreateSandboxProviderHandlerOptions,
 } from './provider/http-server.js'
+export { createSandboxProviderFromEnv } from './provider/env.js'
 export { scriptSandboxProvider, type ScriptSandboxProviderOptions } from './provider/script.js'
 export { sshPoolSandboxProvider, type SshPoolSandboxProviderOptions } from './provider/ssh-pool.js'
 export { webhookSandboxProvider, type WebhookSandboxProviderOptions } from './provider/webhook.js'
@@ -111,3 +112,10 @@ export {
   normalizeMuxWindow,
   sanitizeMuxSessionName,
 } from './workstation.js'
+export {
+  SANDBOX_RUNNER_WS_PATH,
+  SandboxRunnerWsHub,
+  type SandboxRunnerWsBackend,
+  type SandboxRunnerWsHubOptions,
+  type SandboxRunnerWsNotifier,
+} from './ws-hub.js'

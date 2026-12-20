@@ -3,9 +3,14 @@ import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadDifflabConfig } from 'difflab-config'
+import { SandboxRunnerWsHub } from 'difflab-sandbox/ws-hub'
 import { configureAppLogger, createAppLogger } from 'utils/logx'
 import { createAuthProvider } from './lib/server/auth/index.js'
-import { SandboxRunnerWsHub } from './lib/server/sandboxes/ws-hub.js'
+import {
+  JobLeaseConflictError,
+  registerGlobalRunnerWsNotifier,
+  SandboxRunnerService,
+} from './lib/server/sandboxes/runner-service.js'
 
 // Constants -------------------------------------------------------------------
 const DEFAULT_HOST = '0.0.0.0'
@@ -18,7 +23,13 @@ export async function startDifflabWebServer(): Promise<void> {
   const logger = createAppLogger(['web', 'server'])
   const config = loadDifflabConfig()
   const authProvider = createAuthProvider(config)
-  const wsHub = new SandboxRunnerWsHub({ authProvider })
+  const runnerService = new SandboxRunnerService()
+  const wsHub = new SandboxRunnerWsHub({
+    authenticateRequest: (request) => authProvider.resolveRequest(request),
+    backend: runnerService,
+    isLeaseConflictError: (error) => error instanceof JobLeaseConflictError,
+    onRegisterNotifier: (notifier) => registerGlobalRunnerWsNotifier(notifier),
+  })
 
   const baseDir = fileURLToPath(new URL('.', import.meta.url))
   const siblingHandler = resolve(baseDir, 'handler.js')

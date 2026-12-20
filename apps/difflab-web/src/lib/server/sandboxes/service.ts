@@ -16,7 +16,7 @@ import {
   createSandboxProviderFromEnv,
   SandboxProviderUnavailableError,
   type SandboxProvider,
-} from './providers.js'
+} from 'difflab-sandbox/provider'
 import { isValidEd25519PublicKey, signOpenSshUserCertificate } from 'utils/sshx'
 import {
   buildMuxAttachCommand,

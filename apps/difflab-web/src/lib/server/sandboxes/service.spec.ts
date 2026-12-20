@@ -10,7 +10,7 @@ import {
   sshPoolSandboxProvider,
   webhookSandboxProvider,
   type SandboxProvider,
-} from './providers.js'
+} from 'difflab-sandbox/provider'
 import { SandboxRunnerService } from './runner-service.js'
 import { SandboxForbiddenError, SandboxService, type SandboxHandle } from './service.js'
 

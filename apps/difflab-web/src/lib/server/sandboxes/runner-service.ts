@@ -38,7 +38,7 @@ import {
   createSandboxProviderFromEnv,
   SandboxProviderUnavailableError,
   type SandboxProvider,
-} from './providers.js'
+} from 'difflab-sandbox/provider'
 import { DbDispatchQueueProvider, type DispatchQueueProvider } from './queue.js'
 import { SandboxForbiddenError } from './service.js'
 import { buildSandboxInstanceName, mergeWorkstationMiseToml } from 'difflab-sandbox/workstation'

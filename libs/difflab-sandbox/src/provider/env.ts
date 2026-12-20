@@ -1,24 +1,10 @@
-import {
-  SandboxProviderUnavailableError,
-  scriptSandboxProvider,
-  sshPoolSandboxProvider,
-  webhookSandboxProvider,
-  type ProviderAcquireInput,
-  type ProviderAcquireResult,
-  type SandboxProvider,
-} from 'difflab-sandbox/provider'
+import { SandboxProviderUnavailableError } from '../errors.js'
+import type { SandboxProvider } from './contract.js'
+import { scriptSandboxProvider } from './script.js'
+import { sshPoolSandboxProvider } from './ssh-pool.js'
+import { webhookSandboxProvider } from './webhook.js'
 
 // API -------------------------------------------------------------------------
-export {
-  SandboxProviderUnavailableError,
-  scriptSandboxProvider,
-  sshPoolSandboxProvider,
-  webhookSandboxProvider,
-  type ProviderAcquireInput,
-  type ProviderAcquireResult,
-  type SandboxProvider,
-}
-
 /** Create a `SandboxProvider` from deployment environment variables (`DIFFLAB_SANDBOX_*`). */
 export function createSandboxProviderFromEnv(
   env: NodeJS.ProcessEnv = process.env,

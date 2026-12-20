@@ -14,7 +14,8 @@
     "./core": "./src/core/index.ts",
     "./errors": "./src/errors.ts",
     "./provider": "./src/provider/index.ts",
-    "./workstation": "./src/workstation.ts"
+    "./workstation": "./src/workstation.ts",
+    "./ws-hub": "./src/ws-hub.ts"
   },
   "scripts": {
     "build": "echo 'Source-only library: no build required'",
