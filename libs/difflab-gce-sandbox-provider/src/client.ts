@@ -16,6 +16,7 @@ const DEFAULT_IDLE_SHUTDOWN_MINUTES = 30
 export type GceComputeClientOptions = {
   readonly project: string
   readonly zone: string
+  readonly instanceTemplate?: string
   readonly machineType?: string
   readonly diskSizeGb?: number
   readonly sourceImage?: string
@@ -74,11 +75,23 @@ type GceInstanceResource = {
   }>
 }
 
+type GceInstanceTemplateResource = {
+  name?: string
+  selfLink?: string
+  properties?: {
+    labels?: Record<string, string>
+    metadata?: {
+      items?: Array<{ key: string; value: string }>
+    }
+  }
+}
+
 // API -------------------------------------------------------------------------
 /** Lightweight GCE Compute Engine REST v1 client for persistent Difflab sandbox VMs. */
 export class GceComputeClient {
   private readonly project: string
   private readonly zone: string
+  private readonly instanceTemplate?: string
   private readonly machineType: string
   private readonly diskSizeGb: number
   private readonly sourceImage: string
@@ -98,6 +111,7 @@ export class GceComputeClient {
   constructor(options: GceComputeClientOptions) {
     this.project = options.project
     this.zone = options.zone
+    this.instanceTemplate = options.instanceTemplate?.trim() || undefined
     this.machineType = options.machineType?.trim() || DEFAULT_MACHINE_TYPE
     this.diskSizeGb = options.diskSizeGb ?? DEFAULT_DISK_SIZE_GB
     this.sourceImage = options.sourceImage?.trim() || DEFAULT_IMAGE_FAMILY
@@ -120,61 +134,97 @@ export class GceComputeClient {
     const token = await this.getAccessToken()
     const instanceName = normalizeGceName(input.instanceName)
     const externalId = this.formatExternalId(instanceName)
-    const metadataItems = this.buildRunnerMetadataItems(input, instanceName)
 
     const existing = await this.getInstance(instanceName, token)
     if (!existing) {
-      logger.info('Creating new persistent GCE sandbox VM', {
-        project: this.project,
-        zone: this.zone,
-        instanceName,
-        machineType: this.machineType,
-        idleShutdownMinutes: this.idleShutdownMinutes,
-      })
-      const createPayload = {
-        name: instanceName,
-        machineType: `zones/${this.zone}/machineTypes/${this.machineType}`,
-        tags: { items: [...this.tags] },
-        labels: {
-          'managed-by': 'difflab',
+      if (this.instanceTemplate) {
+        const template = await this.getInstanceTemplate(this.instanceTemplate, token)
+        const templateMetadata = template.properties?.metadata?.items ?? []
+        const templateLabels = template.properties?.labels ?? {}
+        const runnerMetadata = this.buildRunnerMetadataItems(
+          input,
+          instanceName,
+          !hasStartupScript(templateMetadata),
+        )
+        const mergedMetadata = mergeMetadataItems(templateMetadata, runnerMetadata)
+        const mergedLabels: Record<string, string> = {
+          ...templateLabels,
+          ...(templateLabels['managed-by'] ? {} : { 'managed-by': 'difflab' }),
           'difflab-org': normalizeGceLabel(input.orgSlug),
-        },
-        disks: [
+        }
+        logger.info('Creating new persistent GCE sandbox VM from instance template', {
+          project: this.project,
+          zone: this.zone,
+          instanceName,
+          instanceTemplate: this.instanceTemplate,
+          idleShutdownMinutes: this.idleShutdownMinutes,
+        })
+        await this.computeRequest(
+          `/projects/${encodeURIComponent(this.project)}/zones/${encodeURIComponent(this.zone)}/instances?sourceInstanceTemplate=${encodeURIComponent(this.instanceTemplate)}`,
+          'POST',
+          token,
           {
-            boot: true,
-            autoDelete: false,
-            initializeParams: {
-              sourceImage: this.sourceImage,
-              diskSizeGb: String(this.diskSizeGb),
+            name: instanceName,
+            labels: mergedLabels,
+            metadata: {
+              items: mergedMetadata,
             },
           },
-        ],
-        networkInterfaces: [
-          {
-            network: this.network,
-            ...(this.subnetwork ? { subnetwork: this.subnetwork } : {}),
+        )
+      } else {
+        const metadataItems = this.buildRunnerMetadataItems(input, instanceName, true)
+        logger.info('Creating new persistent GCE sandbox VM', {
+          project: this.project,
+          zone: this.zone,
+          instanceName,
+          machineType: this.machineType,
+          idleShutdownMinutes: this.idleShutdownMinutes,
+        })
+        const createPayload = {
+          name: instanceName,
+          machineType: `zones/${this.zone}/machineTypes/${this.machineType}`,
+          tags: { items: [...this.tags] },
+          labels: {
+            'managed-by': 'difflab',
+            'difflab-org': normalizeGceLabel(input.orgSlug),
           },
-        ],
-        ...(this.serviceAccountEmail
-          ? {
-              serviceAccounts: [
-                {
-                  email: this.serviceAccountEmail,
-                  scopes: ['https://www.googleapis.com/auth/cloud-platform'],
-                },
-              ],
-            }
-          : {}),
-        metadata: {
-          items: metadataItems,
-        },
+          disks: [
+            {
+              boot: true,
+              autoDelete: false,
+              initializeParams: {
+                sourceImage: this.sourceImage,
+                diskSizeGb: String(this.diskSizeGb),
+              },
+            },
+          ],
+          networkInterfaces: [
+            {
+              network: this.network,
+              ...(this.subnetwork ? { subnetwork: this.subnetwork } : {}),
+            },
+          ],
+          ...(this.serviceAccountEmail
+            ? {
+                serviceAccounts: [
+                  {
+                    email: this.serviceAccountEmail,
+                    scopes: ['https://www.googleapis.com/auth/cloud-platform'],
+                  },
+                ],
+              }
+            : {}),
+          metadata: {
+            items: metadataItems,
+          },
+        }
+        await this.computeRequest(
+          `/projects/${encodeURIComponent(this.project)}/zones/${encodeURIComponent(this.zone)}/instances`,
+          'POST',
+          token,
+          createPayload,
+        )
       }
-      await this.computeRequest(
-        `/projects/${encodeURIComponent(this.project)}/zones/${encodeURIComponent(this.zone)}/instances`,
-        'POST',
-        token,
-        createPayload,
-      )
       return {
         externalId,
         instanceName,
@@ -187,8 +237,14 @@ export class GceComputeClient {
       }
     }
 
-    // Rotate runner metadata without recreating the VM or persistent disk.
-    const mergedItems = mergeMetadataItems(existing.metadata?.items ?? [], metadataItems)
+    // Rotate runner metadata without recreating the VM or persistent disk (and without clobbering template startup-script).
+    const existingItems = existing.metadata?.items ?? []
+    const metadataItems = this.buildRunnerMetadataItems(
+      input,
+      instanceName,
+      !this.instanceTemplate && !hasStartupScript(existingItems),
+    )
+    const mergedItems = mergeMetadataItems(existingItems, metadataItems)
     await this.computeRequest(
       `/projects/${encodeURIComponent(this.project)}/zones/${encodeURIComponent(this.zone)}/instances/${encodeURIComponent(instanceName)}/setMetadata`,
       'POST',
@@ -273,6 +329,7 @@ export class GceComputeClient {
   private buildRunnerMetadataItems(
     input: EnsureRunningVmInput,
     instanceName: string,
+    includeFallbackStartupScript: boolean,
   ): Array<{ key: string; value: string }> {
     const items: Array<{ key: string; value: string }> = [
       { key: 'difflab-instance-name', value: instanceName },
@@ -283,11 +340,13 @@ export class GceComputeClient {
       { key: 'difflab-mux-session', value: input.muxSession },
       { key: 'difflab-mise-toml', value: input.mergedMiseToml },
       { key: 'difflab-idle-shutdown-minutes', value: String(this.idleShutdownMinutes) },
-      {
+    ]
+    if (includeFallbackStartupScript) {
+      items.push({
         key: 'startup-script',
         value: renderGceStartupScript(instanceName, this.idleShutdownMinutes),
-      },
-    ]
+      })
+    }
     if (input.fnoxToml !== null) {
       items.push({ key: 'difflab-fnox-toml', value: input.fnoxToml })
     }
@@ -327,6 +386,25 @@ export class GceComputeClient {
       throw new GceComputeApiError('GCP metadata server returned no access_token', 502)
     }
     return payload.access_token
+  }
+
+  private async getInstanceTemplate(
+    templateRef: string,
+    token: string,
+  ): Promise<GceInstanceTemplateResource> {
+    const url = resolveInstanceTemplateUrl(templateRef, this.computeBaseUrl, this.project)
+    const res = await this.fetchImpl(url, {
+      method: 'GET',
+      headers: { authorization: `Bearer ${token}` },
+    })
+    if (!res.ok) {
+      const text = await res.text()
+      throw new GceComputeApiError(
+        `GCE getInstanceTemplate failed (HTTP ${res.status}): ${text}`,
+        res.status,
+      )
+    }
+    return (await res.json()) as GceInstanceTemplateResource
   }
 
   private async getInstance(
@@ -393,6 +471,39 @@ function mapGceStatus(status?: string): 'ready' | 'stopped' | 'missing' {
     default:
       return 'missing'
   }
+}
+
+function hasStartupScript(items: readonly { key: string; value: string }[]): boolean {
+  return items.some(
+    (item) =>
+      (item.key === 'startup-script' || item.key === 'startup-script-url') &&
+      item.value.trim().length > 0,
+  )
+}
+
+function resolveInstanceTemplateUrl(
+  templateRef: string,
+  computeBaseUrl: string,
+  defaultProject: string,
+): string {
+  const trimmed = templateRef.trim()
+  const gceOriginMatch = /^https:\/\/(?:compute|www)\.googleapis\.com\/compute\/v1(\/.*)$/i.exec(
+    trimmed,
+  )
+  if (gceOriginMatch?.[1]) {
+    return `${computeBaseUrl}${gceOriginMatch[1]}`
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed
+  }
+  if (trimmed.startsWith('/projects/')) {
+    return `${computeBaseUrl}${trimmed}`
+  }
+  if (trimmed.startsWith('projects/')) {
+    return `${computeBaseUrl}/${trimmed}`
+  }
+  const normalized = trimmed.replace(/^\/+/, '')
+  return `${computeBaseUrl}/projects/${encodeURIComponent(defaultProject)}/${normalized}`
 }
 
 function mergeMetadataItems(

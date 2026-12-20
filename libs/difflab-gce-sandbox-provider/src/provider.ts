@@ -55,6 +55,8 @@ export class GceSandboxProvider implements SandboxProvider {
     return GceSandboxProvider.withOptions({
       project,
       zone,
+      instanceTemplate:
+        env.DIFFLAB_GCE_INSTANCE_TEMPLATE?.trim() || env.VM_TEMPLATE_SELF_LINK?.trim() || undefined,
       machineType: env.DIFFLAB_GCE_MACHINE_TYPE?.trim() || 'e2-standard-4',
       diskSizeGb: Number.isFinite(diskSizeRaw) && diskSizeRaw > 0 ? diskSizeRaw : 50,
       sourceImage: env.DIFFLAB_GCE_SOURCE_IMAGE?.trim() || undefined,

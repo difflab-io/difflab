@@ -69,6 +69,126 @@ describe('given GceSandboxProvider with a mocked GCE Compute Engine API', () => 
     })
   })
 
+  describe('when acquiring a new sandbox with an OpenBase instanceTemplate configured', () => {
+    it('then it fetches the template, uses sourceInstanceTemplate, and merges template startup-script and OpenBase labels with per-acquire difflab metadata', async () => {
+      // Arrange
+      const calls: RecordedGceCall[] = []
+      const templateSelfLink =
+        'https://www.googleapis.com/compute/v1/projects/difflab-prod/global/instanceTemplates/difflab-preview-sandbox-tmpl'
+      const openbaseStartupScript =
+        '#!/usr/bin/env bash\n# openbase 15m idle shutdown + sandbox_bootstrap\n'
+      const fetchImpl = createMockGceFetch(calls, {
+        existingInstance: null,
+        instanceTemplate: {
+          name: 'difflab-preview-sandbox-tmpl',
+          selfLink: templateSelfLink,
+          properties: {
+            labels: {
+              'managed-by': 'openbase',
+              openbase: 'vm',
+              env: 'preview-feature-diff-372',
+            },
+            metadata: {
+              items: [
+                { key: 'startup-script', value: openbaseStartupScript },
+                { key: 'openbase-idle-shutdown-minutes', value: '15' },
+                { key: 'difflab-runner-token', value: 'placeholder-token' },
+              ],
+            },
+          },
+        },
+      })
+      const provider = GceSandboxProvider.fromEnv(
+        {
+          DIFFLAB_GCE_PROJECT: 'difflab-prod',
+          DIFFLAB_GCE_ZONE: 'us-central1-a',
+          VM_TEMPLATE_SELF_LINK: templateSelfLink,
+          GCP_ACCESS_TOKEN: 'fake-gcp-token',
+        },
+        fetchImpl,
+      )
+
+      // Act
+      const result = await provider.acquire(sampleAcquireInput)
+
+      // Assert
+      expect(result.externalId).toBe('gce:difflab-prod:us-central1-a:difflab-acme-user-alice')
+      expect(result.status).toBe('bootstrapping')
+
+      const templateGet = calls.find(
+        (c) =>
+          c.method === 'GET' && c.url.includes('/instanceTemplates/difflab-preview-sandbox-tmpl'),
+      )
+      expect(templateGet).toBeDefined()
+
+      const createCall = calls.find(
+        (c) => c.method === 'POST' && c.url.includes('/instances?sourceInstanceTemplate='),
+      )
+      expect(createCall).toBeDefined()
+      expect(createCall?.url).toContain(
+        `sourceInstanceTemplate=${encodeURIComponent(templateSelfLink)}`,
+      )
+      // Template owns disks, machineType, and networkInterfaces
+      expect(createCall?.body?.disks).toBeUndefined()
+      expect(createCall?.body?.machineType).toBeUndefined()
+      expect(createCall?.body?.networkInterfaces).toBeUndefined()
+
+      // OpenBase labels preserved without overwriting managed-by=openbase
+      const labels = createCall?.body?.labels as Record<string, string> | undefined
+      expect(labels?.['managed-by']).toBe('openbase')
+      expect(labels?.openbase).toBe('vm')
+      expect(labels?.env).toBe('preview-feature-diff-372')
+      expect(labels?.['difflab-org']).toBe('acme')
+
+      // Template startup-script and OpenBase metadata preserved alongside per-acquire difflab keys
+      const metadata = createCall?.body?.metadata as
+        { items?: Array<{ key: string; value: string }> } | undefined
+      const metaMap = new Map((metadata?.items ?? []).map((item) => [item.key, item.value]))
+      expect(metaMap.get('startup-script')).toBe(openbaseStartupScript)
+      expect(metaMap.get('openbase-idle-shutdown-minutes')).toBe('15')
+      expect(metaMap.get('difflab-runner-token')).toBe('runner-jwt-secret-1')
+      expect(metaMap.get('difflab-api-url')).toBe('https://app.difflab.io')
+      expect(metaMap.get('difflab-ws-url')).toBe('wss://app.difflab.io/api/sandboxes/runners/ws')
+    })
+
+    it('then restarting an existing template-created stopped VM preserves its OpenBase startup-script on setMetadata', async () => {
+      // Arrange
+      const calls: RecordedGceCall[] = []
+      const openbaseStartupScript = '#!/usr/bin/env bash\n# openbase bootstrap\n'
+      const fetchImpl = createMockGceFetch(calls, {
+        existingInstance: {
+          name: 'difflab-acme-user-alice',
+          status: 'TERMINATED',
+          metadata: {
+            fingerprint: 'fp-openbase',
+            items: [
+              { key: 'startup-script', value: openbaseStartupScript },
+              { key: 'difflab-runner-token', value: 'expired-token' },
+            ],
+          },
+        },
+      })
+      const provider = GceSandboxProvider.withOptions({
+        project: 'difflab-prod',
+        zone: 'us-central1-a',
+        instanceTemplate: 'projects/difflab-prod/global/instanceTemplates/difflab-preview-sandbox',
+        accessToken: 'fake-gcp-token',
+        fetchImpl,
+      })
+
+      // Act
+      await provider.acquire({ ...sampleAcquireInput, runnerToken: 'fresh-token-3' })
+
+      // Assert
+      const setMeta = calls.find((c) => c.url.endsWith('/setMetadata'))
+      const items = (setMeta?.body?.items as Array<{ key: string; value: string }>) ?? []
+      const metaMap = new Map(items.map((item) => [item.key, item.value]))
+      expect(metaMap.get('startup-script')).toBe(openbaseStartupScript)
+      expect(metaMap.get('difflab-runner-token')).toBe('fresh-token-3')
+      expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/start'))).toBe(true)
+    })
+  })
+
   describe('when acquiring an existing stopped GCE VM', () => {
     it('then it updates VM metadata with the rotated runnerToken and starts the instance without recreating the disk', async () => {
       // Arrange
@@ -232,7 +352,10 @@ describe('given createGceSandboxProviderHandler mounted behind HMAC verification
 // Helpers ---------------------------------------------------------------------
 function createMockGceFetch(
   calls: RecordedGceCall[],
-  state: { existingInstance: Record<string, unknown> | null },
+  state: {
+    existingInstance: Record<string, unknown> | null
+    instanceTemplate?: Record<string, unknown> | null
+  },
 ): typeof fetch {
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const url =
@@ -243,6 +366,13 @@ function createMockGceFetch(
         ? (JSON.parse(init.body) as Record<string, unknown>)
         : null
     calls.push({ method, url, body })
+
+    if (method === 'GET' && url.includes('/instanceTemplates/')) {
+      if (!state.instanceTemplate) {
+        return new Response(JSON.stringify({ error: { code: 404 } }), { status: 404 })
+      }
+      return new Response(JSON.stringify(state.instanceTemplate), { status: 200 })
+    }
 
     if (method === 'GET' && url.includes('/instances/')) {
       if (!state.existingInstance) {
