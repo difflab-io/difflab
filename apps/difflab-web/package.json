@@ -16,6 +16,8 @@
     "@cloudvoyant/helical-svelte": "^0.25.1",
     "@cloudvoyant/helical-ui": "^0.25.1",
     "@difflab/ui": "workspace:*",
+    "@linear/sdk": "^104.3.0",
+    "@octokit/webhooks-methods": "^6.0.0",
     "@tanstack/charts": "^1.5.0",
     "better-auth": "^1.7.28",
     "class-variance-authority": "0.7.1",

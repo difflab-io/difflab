@@ -1,18 +1,11 @@
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  createHmac,
-  randomBytes,
-  timingSafeEqual,
-} from 'node:crypto'
+import { createHash } from 'node:crypto'
 import type { WebhookProvider } from 'difflab-db'
+import { CompactEncrypt, compactDecrypt } from 'jose'
 
 // Constants -------------------------------------------------------------------
-const AES_ALGORITHM = 'aes-256-gcm'
-const IV_BYTES = 12
-const AUTH_TAG_BYTES = 16
 const FALLBACK_DEV_ENCRYPTION_KEY = 'difflab-local-dev-webhook-encryption-key'
+const TEXT_ENCODER = new TextEncoder()
+const TEXT_DECODER = new TextDecoder()
 
 // Types -----------------------------------------------------------------------
 /** Error thrown when an inbound webhook fails cryptographic signature or replay verification (HTTP 401). */
@@ -65,52 +58,35 @@ export type WebhookRuleFilter = {
 /** Pluggable inbound webhook provider contract (`github`, `linear`, and future providers). */
 export interface WebhookAdapter {
   readonly provider: WebhookProvider
-  verifySignature(rawBody: Buffer, headers: Headers, secret: string, nowMs?: number): boolean
+  readonly signatureHeader: string
+  verifySignature(rawBody: Buffer, headers: Headers, secret: string): Promise<boolean>
+  signPayload(rawBody: Buffer, secret: string): Promise<string>
   parseEvent(rawBody: Buffer, headers: Headers): NormalizedWebhookEvent
 }
 
 // API -------------------------------------------------------------------------
-/** Compute a lowercase hex HMAC-SHA256 digest of raw payload bytes. */
-export function computeHmacSha256Hex(rawBody: Buffer, secret: string): string {
-  return createHmac('sha256', secret).update(rawBody).digest('hex')
+/** Define a declarative Vite-style `WebhookAdapter`. */
+export function defineWebhookAdapter(adapter: WebhookAdapter): WebhookAdapter {
+  return adapter
 }
 
-/** Verify a hex HMAC-SHA256 signature against `rawBody` in constant time. */
-export function verifyHmacSha256Hex(rawBody: Buffer, providedHex: string, secret: string): boolean {
-  if (!secret || !providedHex) return false
-  const expected = computeHmacSha256Hex(rawBody, secret)
-  const expectedBuf = Buffer.from(expected, 'utf8')
-  const providedBuf = Buffer.from(providedHex.trim().toLowerCase(), 'utf8')
-  if (expectedBuf.length !== providedBuf.length) return false
-  return timingSafeEqual(expectedBuf, providedBuf)
-}
-
-/** Encrypt a webhook signing secret at rest with AES-256-GCM using `DIFFLAB_ENCRYPTION_KEY`. */
-export function encryptWebhookSecret(
+/** Encrypt a webhook signing secret at rest as a compact JWE (`dir` + `A256GCM`) via `jose`. */
+export async function encryptWebhookSecret(
   plaintext: string,
   encryptionKey: string = resolveWebhookEncryptionKey(),
-): string {
-  const key = deriveAesKey(encryptionKey)
-  const iv = randomBytes(IV_BYTES)
-  const cipher = createCipheriv(AES_ALGORITHM, key, iv)
-  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
-  const authTag = cipher.getAuthTag()
-  return Buffer.concat([iv, authTag, encrypted]).toString('base64')
+): Promise<string> {
+  return await new CompactEncrypt(TEXT_ENCODER.encode(plaintext))
+    .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
+    .encrypt(deriveEncryptionKey(encryptionKey))
 }
 
-/** Decrypt an AES-256-GCM encrypted webhook signing secret. */
-export function decryptWebhookSecret(
-  ciphertextBase64: string,
+/** Decrypt a `jose` compact JWE webhook signing secret encrypted by `encryptWebhookSecret`. */
+export async function decryptWebhookSecret(
+  ciphertextJwe: string,
   encryptionKey: string = resolveWebhookEncryptionKey(),
-): string {
-  const key = deriveAesKey(encryptionKey)
-  const packed = Buffer.from(ciphertextBase64, 'base64')
-  const iv = packed.subarray(0, IV_BYTES)
-  const authTag = packed.subarray(IV_BYTES, IV_BYTES + AUTH_TAG_BYTES)
-  const encrypted = packed.subarray(IV_BYTES + AUTH_TAG_BYTES)
-  const decipher = createDecipheriv(AES_ALGORITHM, key, iv)
-  decipher.setAuthTag(authTag)
-  return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8')
+): Promise<string> {
+  const { plaintext } = await compactDecrypt(ciphertextJwe, deriveEncryptionKey(encryptionKey))
+  return TEXT_DECODER.decode(plaintext)
 }
 
 /** Resolve the encryption key used for stored webhook secrets (`DIFFLAB_ENCRYPTION_KEY`). */
@@ -160,6 +136,6 @@ export function matchesWebhookRuleFilter(
 }
 
 // Helpers ---------------------------------------------------------------------
-function deriveAesKey(rawKey: string): Buffer {
-  return createHash('sha256').update(rawKey, 'utf8').digest()
+function deriveEncryptionKey(rawKey: string): Uint8Array {
+  return new Uint8Array(createHash('sha256').update(rawKey, 'utf8').digest())
 }

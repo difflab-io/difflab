@@ -16,7 +16,6 @@ import { getWebRuntime } from '../runtime.js'
 import { SandboxRunnerService } from '../sandboxes/runner-service.js'
 import { SandboxForbiddenError } from '../sandboxes/service.js'
 import {
-  computeHmacSha256Hex,
   decryptWebhookSecret,
   encryptWebhookSecret,
   matchesWebhookRuleFilter,
@@ -24,8 +23,8 @@ import {
   WebhookUnauthorizedError,
   type WebhookAdapter,
 } from './adapter.js'
-import { GithubWebhookAdapter } from './github.js'
-import { LinearWebhookAdapter } from './linear.js'
+import { githubWebhookAdapter } from './github.js'
+import { linearWebhookAdapter } from './linear.js'
 
 // Types -----------------------------------------------------------------------
 /** Result returned by `WebhookService.ingestWebhook`. */
@@ -73,8 +72,8 @@ export class WebhookService {
     this.publicBaseUrl = options.publicBaseUrl
     this.logger = options.logger ?? createAppLogger(['web', 'api', 'webhooks'])
     this.adapters = {
-      github: new GithubWebhookAdapter(),
-      linear: new LinearWebhookAdapter(),
+      github: githubWebhookAdapter,
+      linear: linearWebhookAdapter,
     }
   }
 
@@ -237,7 +236,7 @@ export class WebhookService {
     const db = await this.getDb()
     const orgId = await this.resolveOrgId(db, session, input.orgSlug, { requireAdmin: true })
     const signingSecret = input.signingSecret?.trim() || randomBytes(24).toString('hex')
-    const secretCiphertext = encryptWebhookSecret(signingSecret, this.encryptionKey)
+    const secretCiphertext = await encryptWebhookSecret(signingSecret, this.encryptionKey)
     const integration = await db.webhooks.createIntegration({
       organizationId: orgId,
       workspaceId: input.workspaceId ?? null,
@@ -355,19 +354,19 @@ export class WebhookService {
       throw new WorkspaceNotFoundError(`Webhook integration not found: ${integrationId}`)
     }
     await this.assertOrgAccess(db, session, integration.organizationId, { requireAdmin: true })
-    const secret = this.resolveSecretForIntegration(integration)
+    const secret = await this.resolveSecretForIntegration(integration)
     if (!secret) {
       throw new WebhookUnauthorizedError('Integration has no configured signing secret')
     }
 
     const nowMs = Date.now()
     const headers = new Headers()
+    const adapter = this.adapters[integration.provider]
     let bodyBuffer: Buffer
     if (integration.provider === 'github') {
       bodyBuffer = Buffer.from(JSON.stringify({ zen: 'Difflab synthetic ping' }), 'utf8')
       headers.set('x-github-event', 'ping')
       headers.set('x-github-delivery', `synthetic-ping-${nowMs}`)
-      headers.set('x-hub-signature-256', `sha256=${computeHmacSha256Hex(bodyBuffer, secret)}`)
     } else {
       bodyBuffer = Buffer.from(
         JSON.stringify({
@@ -379,8 +378,8 @@ export class WebhookService {
         'utf8',
       )
       headers.set('linear-delivery', `synthetic-ping-${nowMs}`)
-      headers.set('linear-signature', computeHmacSha256Hex(bodyBuffer, secret))
     }
+    headers.set(adapter.signatureHeader, await adapter.signPayload(bodyBuffer, secret))
 
     const result = await this.ingestWebhook(
       integration.provider,
@@ -411,8 +410,8 @@ export class WebhookService {
       if (!integration || integration.provider !== provider || integration.status === 'disabled') {
         throw new WebhookUnauthorizedError('Unknown or disabled webhook integration')
       }
-      const secret = this.resolveSecretForIntegration(integration)
-      if (!secret || !adapter.verifySignature(rawBody, headers, secret)) {
+      const secret = await this.resolveSecretForIntegration(integration)
+      if (!secret || !(await adapter.verifySignature(rawBody, headers, secret))) {
         throw new WebhookUnauthorizedError(`Invalid ${provider} webhook signature or timestamp`)
       }
       return integration
@@ -420,18 +419,20 @@ export class WebhookService {
 
     const candidates = await db.webhooks.findActiveIntegrationsByProvider(provider)
     for (const candidate of candidates) {
-      const secret = this.resolveSecretForIntegration(candidate)
-      if (secret && adapter.verifySignature(rawBody, headers, secret)) {
+      const secret = await this.resolveSecretForIntegration(candidate)
+      if (secret && (await adapter.verifySignature(rawBody, headers, secret))) {
         return candidate
       }
     }
     throw new WebhookUnauthorizedError(`Invalid ${provider} webhook signature or timestamp`)
   }
 
-  private resolveSecretForIntegration(integration: WebhookIntegration): string | null {
+  private async resolveSecretForIntegration(
+    integration: WebhookIntegration,
+  ): Promise<string | null> {
     if (integration.secretCiphertext) {
       try {
-        return decryptWebhookSecret(integration.secretCiphertext, this.encryptionKey)
+        return await decryptWebhookSecret(integration.secretCiphertext, this.encryptionKey)
       } catch {
         return null
       }

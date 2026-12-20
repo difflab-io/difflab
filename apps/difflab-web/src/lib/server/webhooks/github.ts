@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { verifyHmacSha256Hex, type NormalizedWebhookEvent, type WebhookAdapter } from './adapter.js'
+import { sign as signGithubWebhook, verify as verifyGithubWebhook } from '@octokit/webhooks-methods'
+import { defineWebhookAdapter, type NormalizedWebhookEvent } from './adapter.js'
 
 // Types -----------------------------------------------------------------------
 type GithubActor = {
@@ -47,15 +48,24 @@ type GithubWebhookPayload = {
 }
 
 // API -------------------------------------------------------------------------
-/** GitHub webhook adapter verifying `X-Hub-Signature-256` and normalizing ping, PR, review, and comment events. */
-export class GithubWebhookAdapter implements WebhookAdapter {
-  readonly provider = 'github' as const
+/** GitHub webhook adapter verifying `X-Hub-Signature-256` via `@octokit/webhooks-methods` and normalizing events. */
+export const githubWebhookAdapter = defineWebhookAdapter({
+  provider: 'github',
+  signatureHeader: 'x-hub-signature-256',
 
-  verifySignature(rawBody: Buffer, headers: Headers, secret: string): boolean {
-    const header = headers.get('x-hub-signature-256')
-    if (!header?.startsWith('sha256=')) return false
-    return verifyHmacSha256Hex(rawBody, header.slice('sha256='.length), secret)
-  }
+  async verifySignature(rawBody: Buffer, headers: Headers, secret: string): Promise<boolean> {
+    const header = headers.get('x-hub-signature-256')?.trim()
+    if (!secret || !header) return false
+    try {
+      return await verifyGithubWebhook(secret, rawBody.toString('utf8'), header)
+    } catch {
+      return false
+    }
+  },
+
+  async signPayload(rawBody: Buffer, secret: string): Promise<string> {
+    return await signGithubWebhook(secret, rawBody.toString('utf8'))
+  },
 
   parseEvent(rawBody: Buffer, headers: Headers): NormalizedWebhookEvent {
     const eventHeader = (headers.get('x-github-event') ?? 'unknown').trim().toLowerCase()
@@ -95,8 +105,8 @@ export class GithubWebhookAdapter implements WebhookAdapter {
         labels: extractGithubLabels(payload),
       },
     }
-  }
-}
+  },
+})
 
 // Helpers ---------------------------------------------------------------------
 function resolveGithubExternalRef(

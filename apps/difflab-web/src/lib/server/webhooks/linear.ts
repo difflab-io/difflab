@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto'
-import { verifyHmacSha256Hex, type NormalizedWebhookEvent, type WebhookAdapter } from './adapter.js'
-
-// Constants -------------------------------------------------------------------
-const MAX_TIMESTAMP_DRIFT_MS = 60_000
+import { LINEAR_WEBHOOK_SIGNATURE_HEADER, LinearWebhookClient } from '@linear/sdk/webhooks'
+import { sign as signHmacSha256 } from '@octokit/webhooks-methods'
+import { defineWebhookAdapter, type NormalizedWebhookEvent } from './adapter.js'
 
 // Types -----------------------------------------------------------------------
 type LinearActor = {
@@ -41,36 +40,25 @@ type LinearWebhookPayload = {
 }
 
 // API -------------------------------------------------------------------------
-/** Linear webhook adapter verifying `Linear-Signature` and the 60-second `webhookTimestamp` replay window. */
-export class LinearWebhookAdapter implements WebhookAdapter {
-  readonly provider = 'linear' as const
+/** Linear webhook adapter verifying `Linear-Signature` and replay timestamps via `@linear/sdk/webhooks`. */
+export const linearWebhookAdapter = defineWebhookAdapter({
+  provider: 'linear',
+  signatureHeader: LINEAR_WEBHOOK_SIGNATURE_HEADER,
 
-  verifySignature(
-    rawBody: Buffer,
-    headers: Headers,
-    secret: string,
-    nowMs: number = Date.now(),
-  ): boolean {
-    const signature = headers.get('linear-signature')?.trim()
-    if (!signature) return false
-    if (!verifyHmacSha256Hex(rawBody, signature, secret)) {
-      return false
-    }
-    let payload: LinearWebhookPayload
+  async verifySignature(rawBody: Buffer, headers: Headers, secret: string): Promise<boolean> {
+    const signature = headers.get(LINEAR_WEBHOOK_SIGNATURE_HEADER)?.trim()
+    if (!secret || !signature) return false
     try {
-      payload = JSON.parse(rawBody.toString('utf8')) as LinearWebhookPayload
+      return new LinearWebhookClient(secret).verify(rawBody, signature)
     } catch {
       return false
     }
-    if (
-      typeof payload.webhookTimestamp !== 'number' ||
-      !Number.isFinite(payload.webhookTimestamp)
-    ) {
-      return false
-    }
-    const drift = Math.abs(nowMs - payload.webhookTimestamp)
-    return drift <= MAX_TIMESTAMP_DRIFT_MS
-  }
+  },
+
+  async signPayload(rawBody: Buffer, secret: string): Promise<string> {
+    const sig = await signHmacSha256(secret, rawBody.toString('utf8'))
+    return sig.replace(/^sha256=/, '')
+  },
 
   parseEvent(rawBody: Buffer, headers: Headers): NormalizedWebhookEvent {
     const payload = JSON.parse(rawBody.toString('utf8')) as LinearWebhookPayload
@@ -104,8 +92,8 @@ export class LinearWebhookAdapter implements WebhookAdapter {
         stateName: payload.data?.state?.name,
       },
     }
-  }
-}
+  },
+})
 
 // Helpers ---------------------------------------------------------------------
 function resolveLinearDeliveryKey(
