@@ -143,7 +143,8 @@ export const VerificationArtifact = defineArtifact({
 })
 
 // Helpers ---------------------------------------------------------------------
-function parseEvidenceEntries(section: string | null): VerificationEvidenceEntry[] {
+/** Parse `###` evidence entries from a `## Evidence` section (shared with `RegressionArtifact`). */
+export function parseEvidenceEntries(section: string | null): VerificationEvidenceEntry[] {
   if (!section) return []
   const headings = [...section.matchAll(EVIDENCE_HEADING_PATTERN)]
   const entries: VerificationEvidenceEntry[] = []

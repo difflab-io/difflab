@@ -105,3 +105,8 @@
 - Before claiming end-to-end workflow, runner, sandbox, or web orchestration changes work, run the live opt-in E2E suites against real local infrastructure (`DIFFLAB_E2E_LIVE_LLM=1` in local-only SQLite mode and Docker self-hosted mode with real coding-agent LLM runs) in addition to standard CI checks.
 - Inspect the generated real logs, JSON API snapshots, and Playwright screenshots under `e2e/outputs/` (confirming non-zero LLM token usage, clean status transitions, and zero server or console errors) rather than relying solely on deterministic mocked or shell-only checks.
 - For changes consumed by `difflab-io`, coordinate with the tandem `difflab-io` deployment to run the live opt-in hosted E2E suite against preview environments before merging and against `dev` after merging.
+
+### Regression Testing
+
+- At every PR boundary, write a dedicated `regression-report` (`evidence/regression-testing.md`, or `evidence/phase-N-regression.md` when phases map to separate PRs) backed by live inspected artifacts—never CI-only replays.
+- For this repository, minimum live baseline regression coverage is: (1) read-only UI screenshots across every primary tab (`Home`, `Plans`, `Reviews`, `Flows`, `Metrics -> Analytics`, `Metrics -> Data`) rendered against an isolated local store imported from `~/.difflab` via `mise run store:import`, plus (2) a live smoke flow run demonstrating that template unpacking, plan/flow scaffolding, and local impact metrics work cleanly without mutating `~/.difflab`.

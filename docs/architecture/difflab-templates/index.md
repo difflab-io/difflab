@@ -78,6 +78,7 @@ export const BlameArtifact: ArtifactDefinition<BlameArtifactInput, ParsedBlameAr
 export const RootCauseArtifact: ArtifactDefinition<RootCauseArtifactInput, ParsedRootCauseArtifact, typeof rootCauseFrontmatterSchema, ...>
 export const ImportedArtifact: ArtifactDefinition<ImportedArtifactInput, ParsedImportedArtifact, typeof importedArtifactFrontmatterSchema, ...>
 export const VerificationArtifact: ArtifactDefinition<VerificationArtifactInput, ParsedVerificationArtifact, typeof verificationFrontmatterSchema, ...>
+export const RegressionArtifact: ArtifactDefinition<RegressionArtifactInput, ParsedRegressionArtifact, typeof regressionFrontmatterSchema, ...>
 export const ProgressLogArtifact: ArtifactDefinition<string, ParsedProgressLog, undefined, ...>
 
 // Subpath: 'difflab-templates/source'

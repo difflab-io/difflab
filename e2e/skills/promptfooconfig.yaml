@@ -23,6 +23,9 @@ tests:
             r.gitDiff === '' &&
             r.parsedReport?.verdict === 'pass' &&
             r.parsedReport?.artifactsInspectedCount > 0 &&
+            r.parsedRegression?.verdict === 'pass' &&
+            (r.parsedRegression?.scopeItems?.length ?? 0) > 0 &&
+            (r.parsedRegression?.artifactsInspectedCount ?? 0) > 0 &&
             first?.source === 'bdd' &&
             Boolean(first?.sourceDetail) &&
             Boolean(first?.methodology) &&
@@ -94,9 +97,14 @@ tests:
       - type: javascript
         value: |
           const r = JSON.parse(output);
+          const verdict = r.parsedRegression?.verdict ?? r.parsedReport?.verdict;
+          const issues = [
+            ...(r.parsedReport?.issues ?? []),
+            ...(r.parsedRegression?.issues ?? []),
+          ];
           return (
             r.gitDiff === '' &&
-            (r.parsedReport?.verdict === 'fail' || r.parsedReport?.verdict === 'blocked') &&
-            (r.parsedReport?.issues?.length ?? 0) > 0 &&
-            r.parsedReport.issues.some((issue) => /baseline|regression/i.test(issue))
+            (verdict === 'fail' || verdict === 'blocked') &&
+            issues.length > 0 &&
+            issues.some((issue) => /baseline|regression/i.test(issue))
           );

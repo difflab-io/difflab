@@ -37,7 +37,7 @@ HTTP 201 { "membershipId": "mem_01", "role": "member", "consumedAt": "2026-12-19
 HTTP 409 { "code": "INVITATION_ALREADY_USED" } | memberships count: 1 (unchanged)
 ```
 
-### Baseline regression: Invitation page renders cleanly and primary flow remains usable
+### Invite banner renders project name before acceptance
 
 - **Artifact:** [invite-banner.png](./artifacts/phase-1/invite-banner.png)
 - **Source:** supplemental (headless Chromium against local server)

@@ -3,7 +3,12 @@ import { createHash } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import { VerificationArtifact, type ParsedVerificationArtifact } from 'difflab-templates'
+import {
+  RegressionArtifact,
+  VerificationArtifact,
+  type ParsedRegressionArtifact,
+  type ParsedVerificationArtifact,
+} from 'difflab-templates'
 import { readTextOrNull } from 'utils/fsx'
 import { createTempDirectory } from 'utils/testx'
 
@@ -46,8 +51,11 @@ export type SkillEvalRecording = {
   gitDiff: string
   evidencePath: string | null
   evidenceMarkdown: string | null
+  regressionPath?: string | null
+  regressionMarkdown?: string | null
   logsTxt: string | null
   parsedReport: ParsedVerificationArtifact | null
+  parsedRegression?: ParsedRegressionArtifact | null
 }
 
 // API -------------------------------------------------------------------------
@@ -89,9 +97,14 @@ async function runReplay(caseId: string, currentSkillSha: string): Promise<Skill
     ? VerificationArtifact.parse({ slug: 'phase-1-evidence', reportMd: stored.evidenceMarkdown })
         .data
     : null
+  const parsedRegression = stored.regressionMarkdown
+    ? RegressionArtifact.parse({ slug: 'phase-1-regression', reportMd: stored.regressionMarkdown })
+        .data
+    : null
   const hydrated: SkillEvalRecording = {
     ...stored,
     parsedReport,
+    parsedRegression,
   }
 
   await retainOutputs(caseId, hydrated, {
@@ -144,9 +157,31 @@ async function runLiveOrRecord(input: {
     const evidenceRel = `.difflab/plans/${PLAN_SLUG}/evidence/phase-1-evidence.md`
     const evidenceFull = join(checkout, evidenceRel)
     const evidenceMarkdown = await readTextOrNull(evidenceFull)
+    const regressionCandidates = [
+      `.difflab/plans/${PLAN_SLUG}/evidence/regression-testing.md`,
+      `.difflab/plans/${PLAN_SLUG}/evidence/phase-1-regression.md`,
+    ]
+    let regressionRel: string | null = null
+    let regressionMarkdown: string | null = null
+    for (const candidate of regressionCandidates) {
+      const text = await readTextOrNull(join(checkout, candidate))
+      if (text !== null) {
+        regressionRel = candidate
+        regressionMarkdown = text
+        break
+      }
+    }
     const logsTxt = await readTextOrNull(join(planDir, 'logs.txt'))
     const parsedReport = evidenceMarkdown
       ? VerificationArtifact.parse({ slug: 'phase-1-evidence', reportMd: evidenceMarkdown }).data
+      : null
+    const parsedRegression = regressionMarkdown
+      ? RegressionArtifact.parse({
+          slug: regressionRel?.endsWith('regression-testing.md')
+            ? 'regression-testing'
+            : 'phase-1-regression',
+          reportMd: regressionMarkdown,
+        }).data
       : null
 
     const recording: SkillEvalRecording = {
@@ -161,8 +196,11 @@ async function runLiveOrRecord(input: {
       gitDiff,
       evidencePath: evidenceMarkdown ? evidenceRel : null,
       evidenceMarkdown,
+      regressionPath: regressionRel,
+      regressionMarkdown,
       logsTxt,
       parsedReport,
+      parsedRegression,
     }
 
     if (input.mode === 'record') {
@@ -272,6 +310,9 @@ async function retainOutputs(
   )
   if (recording.evidenceMarkdown) {
     await writeFile(join(caseDir, 'phase-1-evidence.md'), recording.evidenceMarkdown, 'utf8')
+  }
+  if (recording.regressionMarkdown) {
+    await writeFile(join(caseDir, 'phase-1-regression.md'), recording.regressionMarkdown, 'utf8')
   }
 }
 

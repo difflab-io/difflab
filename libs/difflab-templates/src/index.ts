@@ -75,6 +75,15 @@ export {
   type ProgressLogEntry,
 } from './progress-log.js'
 export {
+  parseRegressionArtifact,
+  RegressionArtifact,
+  regressionFrontmatterSchema,
+  type ParsedRegressionArtifact,
+  type RegressionArtifactInput,
+  type RegressionFrontmatter,
+  type RegressionScopeSource,
+} from './regression-artifact.js'
+export {
   parseReviewArtifact,
   ReviewArtifact,
   reviewFrontmatterSchema,

@@ -53,12 +53,15 @@ describe('when running template commands', () => {
     expect(result.stdout).toContain('software-architecture-design —')
     expect(result.stdout).toContain('flow-instance —')
     expect(result.stdout).toContain('verification-report —')
+    expect(result.stdout).toContain('regression-report —')
     expect(await lstatOrNull(join(ctx.difflabHome, 'local.sqlite'))).toBeNull()
     expect(await lstatOrNull(join(templatesDir, 'spec-driven-plan.md'))).not.toBeNull()
     expect(await lstatOrNull(join(templatesDir, 'verification-report.md'))).not.toBeNull()
+    expect(await lstatOrNull(join(templatesDir, 'regression-report.md'))).not.toBeNull()
     expect(
       await lstatOrNull(join(templatesDir, 'examples', 'verification-phase.md')),
     ).not.toBeNull()
+    expect(await lstatOrNull(join(templatesDir, 'examples', 'regression-pr.md'))).not.toBeNull()
     expect(await lstatOrNull(join(templatesDir, 'examples', 'pull-request-ui.md'))).not.toBeNull()
   })
 
@@ -76,6 +79,7 @@ describe('when running template commands', () => {
     expect(result.stdout).toContain('spec-driven-plan —')
     expect(result.stdout).toContain('flow-instance —')
     expect(result.stdout).toContain('verification-report —')
+    expect(result.stdout).toContain('regression-report —')
     expect(
       await lstatOrNull(join(ctx.difflabHome, 'templates', 'spec-driven-plan.md')),
     ).not.toBeNull()
@@ -84,6 +88,9 @@ describe('when running template commands', () => {
     ).not.toBeNull()
     expect(
       await lstatOrNull(join(ctx.difflabHome, 'templates', 'verification-report.md')),
+    ).not.toBeNull()
+    expect(
+      await lstatOrNull(join(ctx.difflabHome, 'templates', 'regression-report.md')),
     ).not.toBeNull()
   })
 
