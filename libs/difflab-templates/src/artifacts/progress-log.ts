@@ -1,4 +1,4 @@
-import { defineArtifact } from './artifact.js'
+import { defineArtifact } from '../artifact.js'
 
 // Constants -------------------------------------------------------------------
 const LOG_LINE_PATTERN = /^\[(\d{2})(\d{2})(\d{2})\s+(\d{2}):(\d{2}):(\d{2})\]:(?:\s*(.*))?$/

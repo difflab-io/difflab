@@ -28,17 +28,17 @@ Never overwrite an existing report file.
 2. Execute the selected baseline checks **live** against the current revision—never run regression checks in CI-only replay mode and never mock away core dependencies. Use isolated stores or read-only local snapshots so live user data (such as `~/.difflab`) is never mutated.
 3. Directly open and inspect every produced artifact (view every captured tab screenshot or video frame, read outside-in before/after traces and labeled prettified application debug logs). Never sign off from exit codes or test-runner pass counts alone.
 
-## 4. Scaffold `regression-report` and assign verdict
+## 4. Scaffold `verification-report` (`kind: regression`) and assign verdict
 
-1. Scaffold without overwriting:
+1. Scaffold using the unified `verification-report` template without overwriting, setting `kind: regression`:
 
    ```text
-   scaffold({name:"regression-report", cwd:<absolute repository root>, path:"<relative-evidence-dir>", filename:"regression-testing.md"})
+   scaffold({name:"verification-report", cwd:<absolute repository root>, path:"<relative-evidence-dir>", filename:"regression-testing.md"})
    ```
 
-   If MCP `scaffold` lacks `regression-report`, run `difflab templates scaffold regression-report <relative-evidence-dir> <filename> --cwd <absolute repository root>`.
+   If MCP `scaffold` lacks `verification-report`, run `difflab templates scaffold verification-report <relative-evidence-dir> <filename> --cwd <absolute repository root>`.
 
-2. List every selected check and its discovery source (`AGENTS.md`, `e2e/` suite, or inferred capability) under `## Scope`.
+2. Under `## Scope`, explicitly record what must be tested and why—citing `AGENTS.md` verification/regression guidance and overrides, selected `e2e/` checks, and any inferred core capabilities.
 3. Fill every `### <core capability or baseline flow>` subsection under `## Evidence` with:
    - `- **Artifact:**` link to the inspected file.
    - `- **Source:**` `bdd (<spec-file> — "<test-name>")` or `supplemental (<live-action>)`.

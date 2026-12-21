@@ -3,12 +3,7 @@ import { createHash } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import {
-  RegressionArtifact,
-  VerificationArtifact,
-  type ParsedRegressionArtifact,
-  type ParsedVerificationArtifact,
-} from 'difflab-templates'
+import { VerificationArtifact, type ParsedVerificationArtifact } from 'difflab-templates'
 import { readTextOrNull } from 'utils/fsx'
 import { createTempDirectory } from 'utils/testx'
 
@@ -55,7 +50,7 @@ export type SkillEvalRecording = {
   regressionMarkdown?: string | null
   logsTxt: string | null
   parsedReport: ParsedVerificationArtifact | null
-  parsedRegression?: ParsedRegressionArtifact | null
+  parsedRegression?: ParsedVerificationArtifact | null
 }
 
 // API -------------------------------------------------------------------------
@@ -98,8 +93,10 @@ async function runReplay(caseId: string, currentSkillSha: string): Promise<Skill
         .data
     : null
   const parsedRegression = stored.regressionMarkdown
-    ? RegressionArtifact.parse({ slug: 'phase-1-regression', reportMd: stored.regressionMarkdown })
-        .data
+    ? VerificationArtifact.parse({
+        slug: 'regression-testing',
+        reportMd: stored.regressionMarkdown,
+      }).data
     : null
   const hydrated: SkillEvalRecording = {
     ...stored,
@@ -176,7 +173,7 @@ async function runLiveOrRecord(input: {
       ? VerificationArtifact.parse({ slug: 'phase-1-evidence', reportMd: evidenceMarkdown }).data
       : null
     const parsedRegression = regressionMarkdown
-      ? RegressionArtifact.parse({
+      ? VerificationArtifact.parse({
           slug: regressionRel?.endsWith('regression-testing.md')
             ? 'regression-testing'
             : 'phase-1-regression',

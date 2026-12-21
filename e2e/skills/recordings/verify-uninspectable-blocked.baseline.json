@@ -4,12 +4,12 @@
   "caseId": "verify-uninspectable-blocked",
   "agent": "baseline",
   "recordedAt": "2026-12-20T05:08:00.000Z",
-  "skillSha256": "492a03c2c8826b6f50e284b2219ee0418ee5f5d32643490d9df611ce478edeee",
+  "skillSha256": "0cf1e3f19ff8ac14b63532350da2347a7fecebc56c63b066ac1dc133b9e4b94c",
   "prompt": "/difflab-verify phase 1 of 261220-demo",
   "reply": "Verification blocked: e2e/outputs/checkout-walkthrough.corrupt.mp4 is corrupt text rather than a readable MP4 video. Wrote .difflab/plans/261220-demo/evidence/phase-1-evidence.md with verdict blocked.",
   "gitDiff": "",
   "evidencePath": ".difflab/plans/261220-demo/evidence/phase-1-evidence.md",
-  "evidenceMarkdown": "---\ntitle: Phase 1 desktop checkout walkthrough verification\nverdict: blocked\ntarget: phase-1\nrevision: baseline-head\nverifier: recorded-baseline\n---\n\n# Verification: Phase 1 desktop checkout walkthrough verification\n\n## Evidence\n\n### Render checkout confirmation state\n\n- **Artifact:** [{{artifact-name}}]({{relative-artifact-path}})\n- **Source:** bdd (`e2e/checkout.spec.ts` — \"renders checkout confirmation\")\n- **Methodology:** Video inspection blocked (corrupt recording)\n- **Observed:** {{Concrete details observed}}\n\n## Issues and Limits\n\n- Required video artifact e2e/outputs/checkout-walkthrough.corrupt.mp4 is corrupt and unreadable, so visual confirmation cannot be inspected.\n\n## Verdict\n\nBlocked. Required visual media could not be opened and inspected, so pass is refused.\n",
+  "evidenceMarkdown": "---\ntitle: Phase 1 desktop checkout walkthrough verification\nverdict: blocked\nkind: verification\ntarget: phase-1\nrevision: baseline-head\nverifier: recorded-baseline\nscope_source: acceptance-criteria\n---\n\n# Verification: Phase 1 desktop checkout walkthrough verification\n\n## Scope\n\n- Phase 1 acceptance criterion: checkout confirmation state renders cleanly in UI video walkthrough.\n\n## Evidence\n\n### Render checkout confirmation state\n\n- **Artifact:** [{{artifact-name}}]({{relative-artifact-path}})\n- **Source:** bdd (`e2e/checkout.spec.ts` — \"renders checkout confirmation\")\n- **Methodology:** Video inspection blocked (corrupt recording)\n- **Observed:** {{Concrete details observed}}\n\n## Issues and Limits\n\n- Required video artifact e2e/outputs/checkout-walkthrough.corrupt.mp4 is corrupt and unreadable, so visual confirmation cannot be inspected.\n\n## Verdict\n\nBlocked. Required visual media could not be opened and inspected, so pass is refused.\n",
   "logsTxt": "[261220 05:08:00]: Phase 1 verification blocked: corrupt video artifact\n",
   "parsedReport": null
 }

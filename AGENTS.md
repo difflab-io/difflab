@@ -108,5 +108,5 @@
 
 ### Regression Testing
 
-- At every PR boundary, write a dedicated `regression-report` (`evidence/regression-testing.md`, or `evidence/phase-N-regression.md` when phases map to separate PRs) backed by live inspected artifacts—never CI-only replays.
+- At every PR boundary, write a separate baseline regression verification report using `verification-report` (`kind: regression`, saved at `evidence/regression-testing.md`, or `evidence/phase-N-regression.md` when phases map to separate PRs) backed by live inspected artifacts—never CI-only replays.
 - For this repository, minimum live baseline regression coverage is: (1) read-only UI screenshots across every primary tab (`Home`, `Plans`, `Reviews`, `Flows`, `Metrics -> Analytics`, `Metrics -> Data`) rendered against an isolated local store imported from `~/.difflab` via `mise run store:import`, plus (2) a live smoke flow run demonstrating that template unpacking, plan/flow scaffolding, and local impact metrics work cleanly without mutating `~/.difflab`.

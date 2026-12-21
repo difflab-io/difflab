@@ -6,7 +6,7 @@ import {
   parseFlowArtifact,
   parseLogTimestamps,
   parseSlugDateIso,
-} from './index.js'
+} from '../index.js'
 
 // Tests -----------------------------------------------------------------------
 describe('parseFlowArtifact', () => {

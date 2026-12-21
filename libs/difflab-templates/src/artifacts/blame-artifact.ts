@@ -1,11 +1,11 @@
 import type { z } from 'zod'
-import { defineArtifact, type ArtifactParseContext } from './artifact.js'
+import { defineArtifact, type ArtifactParseContext } from '../artifact.js'
 import {
   baseArtifactFrontmatterSchema,
   extractBodyEnumField,
   extractBodyUrlOrValueField,
   parseCommonArtifactHeader,
-} from './common.js'
+} from '../common.js'
 import {
   cleanOptionalValue,
   createFrontmatterEnumSchema,
@@ -14,7 +14,7 @@ import {
   extractFirstUrl,
   frontmatterOptionalSchema,
   parseLeadingFrontmatter,
-} from './markdown.js'
+} from '../markdown.js'
 
 // Constants -------------------------------------------------------------------
 const BLAME_CONFIDENCES: readonly BlameConfidence[] = ['high', 'medium', 'low']

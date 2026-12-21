@@ -48,8 +48,7 @@ flowchart LR
 - `src/errors.ts` defines the `DifflabTemplateError` base class and `TemplateError`, `UnknownTemplateError`, `TemplateSourceError`, and `TemplateDestinationExistsError`.
 - `src/common.ts` centralizes shared base Zod frontmatter schemas (`baseArtifactFrontmatterSchema`, `importProvenanceFrontmatterSchema`) and shared artifact header parsing (`parseCommonArtifactHeader`, `extractEnumField`, `extractUrlOrValueField`, `extractIssueRef`, `parseSlugDateIso`) for fields common across templates (`title`, `status`, `date`, `branchName`, `issueRef`, `pr`).
 - `src/markdown.ts` centralizes shared pure YAML/Markdown helpers (`splitLeadingFrontmatter` backed by `yaml`, `parseFrontmatter`, `serializeYamlFrontmatter`, `parseArtifactMarkdownMeta`, `extractMetadataField`, `extractMarkdownSection`, `extractBulletItems`, `isTemplatePlaceholder`, `cleanTemplateText`, `cleanOptionalValue`, `extractFirstUrl`, and reusable Zod frontmatter field schemas).
-- `src/progress-log.ts` defines `ProgressLogArtifact`, `parseProgressLog`, and `parseLogTimestamps` for `logs.txt`.
-- `src/flow-artifact.ts`, `src/plan-artifact.ts`, `src/review-artifact.ts`, `src/blame-artifact.ts`, `src/root-cause-artifact.ts`, `src/imported-artifact.ts`, and `src/verification-artifact.ts` define one `defineArtifact` contract per artifact kind.
+- `src/artifacts/` isolates one `defineArtifact` contract per artifact kind (`progress-log.ts`, `flow-artifact.ts`, `plan-artifact.ts`, `review-artifact.ts`, `blame-artifact.ts`, `root-cause-artifact.ts`, `imported-artifact.ts`, and `verification-artifact.ts`) away from core library plumbing (`artifact.ts`, `common.ts`, `markdown.ts`, `errors.ts`, `service.ts`, `source.ts`).
 - `src/source.ts` (`difflab-templates/source`) declares the template `catalog` and `embeddedSource` via Bun `with { type: 'text' }` imports (plus `src/templates.d.ts` ambient module declarations).
 - `src/service.ts` (`difflab-templates/service`) implements `TemplateService` (`listTemplates`, `inspectTemplates`, `scaffoldFromTemplate`), including self-contained `.difflab` symlink validation and legacy `projects/ -> workspaces/` migration via `difflab-config` and `utils/fsx`.
 - `src/index.ts` re-exports only pure contracts, helpers, and error types with zero implementation code.
@@ -78,7 +77,6 @@ export const BlameArtifact: ArtifactDefinition<BlameArtifactInput, ParsedBlameAr
 export const RootCauseArtifact: ArtifactDefinition<RootCauseArtifactInput, ParsedRootCauseArtifact, typeof rootCauseFrontmatterSchema, ...>
 export const ImportedArtifact: ArtifactDefinition<ImportedArtifactInput, ParsedImportedArtifact, typeof importedArtifactFrontmatterSchema, ...>
 export const VerificationArtifact: ArtifactDefinition<VerificationArtifactInput, ParsedVerificationArtifact, typeof verificationFrontmatterSchema, ...>
-export const RegressionArtifact: ArtifactDefinition<RegressionArtifactInput, ParsedRegressionArtifact, typeof regressionFrontmatterSchema, ...>
 export const ProgressLogArtifact: ArtifactDefinition<string, ParsedProgressLog, undefined, ...>
 
 // Subpath: 'difflab-templates/source'

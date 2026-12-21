@@ -8,7 +8,19 @@
 
 ## Validation
 
-{{Concrete human-verifiable evidence proving both the changed behavior and baseline end-to-end regression safety (live UI render and core user flows, even on internal refactors or stacked PRs): note the short methodology for each check (for example "Live browser snapshots" or "Outside-in test logs + CLI output", disclosing any mocks or CI-only replays), summarize what was observed in short plain sentences or bullets without listing file or class names, and embed screenshots, collapsible <details> log excerpts, or verification report links. Never present CI-only replay runs or trivial test-pass lines as live verification. Disclose anything not verified live.}}
+<!-- Optional: include ### Testing ONLY if there is something non-obvious beyond CI (for example testing against tandem branches/linked PRs, manual commands, or live runs not executed in CI). Omit this subsection otherwise. -->
+
+### Verification
+
+#### {{Topic or behavior verified}}
+
+{{Short methodology note (e.g. "Outside-in test logs + CLI output" or "Live browser screenshots") and concise plain-English bullets stating what was observed, with inline screenshots or collapsible <details> log/payload excerpts. Never pad with trivial CI test-pass counts.}}
+
+### Regression Testing
+
+#### {{Core capability or baseline flow verified}}
+
+{{Live baseline regression evidence guided by AGENTS.md, the repository's full E2E suite, or inferred core capabilities (for example read-only UI snapshots across primary tabs or a live end-to-end smoke flow), plus links to published verification/regression reports. Disclose anything not verified live.}}
 
 ## Further Work
 

@@ -27,16 +27,16 @@ Inspect every artifact against all four criteria before accepting it as evidence
 
 Verifying only the narrow changed slice misses regressions introduced by internal library, backend, or CLI refactors across phases and stacked PRs. Every PR and phase boundary verification must therefore produce **two** sibling reports backed by live, directly inspected evidence:
 
-1. **Change-specific verification (`verification-report`):** Proves the new or modified behavior introduced in the phase or PR (`evidence/phase-N-evidence.md` or `evidence/review-evidence.md`).
-2. **Baseline end-to-end regression (`regression-report`):** Uses its own `regression-report` template in a separate doc—`evidence/regression-testing.md` when one PR covers the plan or during code review, or `evidence/phase-N-regression.md` per phase when phases map to separate PR boundaries—with dedicated `## Scope` and `## Evidence` sections proving core end-to-end product flows did not regress.
+1. **Change-specific verification (`kind: verification`):** Proves the new or modified behavior introduced in the phase or PR (`evidence/phase-N-evidence.md` or `evidence/review-evidence.md`).
+2. **Baseline end-to-end regression (`kind: regression`):** Uses the same `verification-report` template in a separate doc—`evidence/regression-testing.md` when one PR covers the plan or during code review, or `evidence/phase-N-regression.md` per phase when phases map to separate PR boundaries—with its `## Scope` section determining required baseline checks and its `## Evidence` section proving core end-to-end product flows did not regress.
 
-Determine required baseline regression checks in priority order and record `scope_source` (`e2e-suite`, `capability-inference`, or `mixed`):
+Determine `## Scope` for every report in priority order and record `scope_source` (`acceptance-criteria`, `e2e-suite`, `capability-inference`, or `mixed`):
 
-1. **Check `AGENTS.md` first:** Read root and package `AGENTS.md` files for Verification or Regression Testing instructions that fine-tune required checks, isolated store setup, tabs, smoke flows, or exclusions.
-2. **Discover from the full E2E suite:** Inspect the repository's E2E and automated verification suites (such as `e2e/`, Playwright/Cypress specs, and `mise.toml` E2E tasks, excluding CI-only replay suites) to select live end-to-end checks covering core user surfaces.
+1. **Check `AGENTS.md` first:** Read root and package `AGENTS.md` files for Verification or Regression Testing guidance and overrides that fine-tune required checks, isolated store setup, tabs, smoke flows, or exclusions.
+2. **Discover from the full E2E suite (for regression):** Inspect the repository's E2E and automated verification suites (such as `e2e/`, Playwright/Cypress specs, and `mise.toml` E2E tasks, excluding CI-only replay suites) to select live end-to-end checks covering core user surfaces.
 3. **Infer missing capabilities when E2E coverage is absent or incomplete:** Inspect app routes, navigation tabs, CLI subcommands, and local store/dev tasks to identify core user-facing capabilities not covered by automated E2E specs, and capture live supplemental baseline snapshots for them (for example read-only screenshots of every UI tab against an isolated local store synced from a real store, core search flows, or an end-to-end smoke flow producing plans, flows, and metrics).
 
-Never skip `regression-report` on internal refactor PRs and never defer it to the end of a stacked PR series. If a phase or PR boundary lacks a live passing `regression-report`, treat it as a verification gap (`fail` or `blocked`) rather than issuing `pass` on narrow module-only artifacts.
+Never skip baseline regression verification on internal refactor PRs and never defer it to the end of a stacked PR series. If a phase or PR boundary lacks a live passing regression report (`kind: regression`), treat it as a verification gap (`fail` or `blocked`) rather than issuing `pass` on narrow module-only artifacts.
 
 ## Preview and storage rules
 

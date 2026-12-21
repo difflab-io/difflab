@@ -10,12 +10,21 @@ Let project owners invite teammates to an organization workspace without sharing
 
 ## Validation
 
-### Atomic acceptance and replay rejection (before and after API payloads)
+### Testing
 
-First acceptance creates one membership and stamps `consumedAt`; replaying the exact same token fails with `409 INVITATION_ALREADY_USED` and leaves membership counts unchanged.
+- Verified live against tandem `difflab-io` preview branch `feature/invite-emails` (`DIFFLAB_E2E_LIVE_LLM=1`, not run in commit CI).
+
+### Verification
+
+#### Atomic acceptance and replay rejection
+
+- **Methodology:** Outside-in test logs + service debug logs (live API and Postgres, no mocks)
+- **Observed:**
+  - First acceptance returns HTTP `201` and stamps `consumedAt`.
+  - Replay with the same token returns HTTP `409` (`INVITATION_ALREADY_USED`) and leaves membership count unchanged.
 
 <details>
-<summary>Before/after API transcript (from evidence/artifacts/phase-1/invite-accept-before-after.json)</summary>
+<summary>Before/after API transcript</summary>
 
 ```json
 {
@@ -32,7 +41,13 @@ First acceptance creates one membership and stamps `consumedAt`; replaying the e
 
 </details>
 
-- Full verification report published to the PR Artifacts tab (`review-evidence.md`, verdict `pass`).
+### Regression Testing
+
+#### Core workspace navigation and member listing
+
+- **Methodology:** Live browser read-only tab snapshots + API pretty logs (headless Chromium, no mocks)
+- **Observed:** Workspace home, member settings, and primary navigation tabs all load with HTTP `200` and zero console errors.
+- Full verification and regression reports published to the PR Artifacts tab (`review-evidence.md`, `regression-testing.md`).
 
 ## Further Work
 
@@ -41,4 +56,4 @@ Add invitation resend and owner revocation in a separate change.
 ## References
 
 - Issue: EX-12 (example)
-- Verification: `.difflab/reviews/261219-project-invites/evidence/review-evidence.md`
+- Verification: `.difflab/reviews/261219-project-invites/evidence/review-evidence.md`, `.difflab/reviews/261219-project-invites/evidence/regression-testing.md`

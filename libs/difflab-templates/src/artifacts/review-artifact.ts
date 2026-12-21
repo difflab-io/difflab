@@ -1,10 +1,10 @@
 import type { z } from 'zod'
-import { defineArtifact, type ArtifactParseContext } from './artifact.js'
+import { defineArtifact, type ArtifactParseContext } from '../artifact.js'
 import {
   baseArtifactFrontmatterSchema,
   extractBodyEnumField,
   parseCommonArtifactHeader,
-} from './common.js'
+} from '../common.js'
 import {
   cleanOptionalValue,
   cleanTemplateText,
@@ -13,7 +13,7 @@ import {
   extractBodyMetadataField,
   frontmatterOptionalSchema,
   parseLeadingFrontmatter,
-} from './markdown.js'
+} from '../markdown.js'
 
 // Constants -------------------------------------------------------------------
 const REVIEW_MODES: readonly ReviewMode[] = ['normal', 'adversarial']
