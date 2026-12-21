@@ -99,3 +99,9 @@
 - Name tests after user or domain behavior rather than internal helper names or chains of endpoints.
 - [Proposed] Prefer outside-in testing (`e2e` > `integration` > `unit`) over verbose AI-generated unit tests.
 - [Proposed] Prefer human-verifiable test outputs for end-to-end and integration tests, such as snapshots, test logs, or JSON request/response outputs.
+
+## Verification
+
+- Before claiming end-to-end workflow, runner, sandbox, or web orchestration changes work, run the live opt-in E2E suites against real local infrastructure (`DIFFLAB_E2E_LIVE_LLM=1` in local-only SQLite mode and Docker self-hosted mode with real coding-agent LLM runs) in addition to standard CI checks.
+- Inspect the generated real logs, JSON API snapshots, and Playwright screenshots under `e2e/outputs/` (confirming non-zero LLM token usage, clean status transitions, and zero server or console errors) rather than relying solely on deterministic mocked or shell-only checks.
+- For changes consumed by `difflab-io`, coordinate with the tandem `difflab-io` deployment to run the live opt-in hosted E2E suite against preview environments before merging and against `dev` after merging.
