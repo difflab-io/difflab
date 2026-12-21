@@ -10,9 +10,7 @@ import {
 import {
   cleanOptionalValue,
   createFrontmatterEnumSchema,
-  extractBodyMarkdownSection,
   extractBodyMetadataField,
-  extractBulletItems,
   extractFirstUrl,
   frontmatterOptionalSchema,
   parseLeadingFrontmatter,
@@ -61,11 +59,10 @@ export type ParsedRootCauseArtifact = {
   originatingTicket: string | null
   originatingFlowOrPlan: string | null
   recommendedScope: RootCauseRecommendedScope | null
-  verificationCriteria: string[]
 }
 
 // API -------------------------------------------------------------------------
-/** Parse a `ROOTCAUSE.md` document into structured provenance, escalation scope, and verification criteria. */
+/** Parse a `ROOTCAUSE.md` document into structured provenance and escalation scope fields. */
 export function parseRootCauseArtifact(
   input: RootCauseArtifactInput,
   context?: ArtifactParseContext<typeof rootCauseFrontmatterSchema>,
@@ -100,9 +97,6 @@ export function parseRootCauseArtifact(
   const recommendedScope =
     fm?.recommended_scope ?? extractBodyEnumField(body, 'Recommended scope', RECOMMENDED_SCOPES)
 
-  const verificationSection = extractBodyMarkdownSection(body, 'Verification criteria')
-  const verificationCriteria = extractBulletItems(verificationSection)
-
   return {
     title: header.title,
     status: header.status,
@@ -114,7 +108,6 @@ export function parseRootCauseArtifact(
     originatingTicket,
     originatingFlowOrPlan,
     recommendedScope,
-    verificationCriteria,
   }
 }
 

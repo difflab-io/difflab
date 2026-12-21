@@ -29,7 +29,7 @@ describe('BlameArtifact', () => {
       // Assert
       expect(doc.frontmatter?.confidence).toBe('high')
       expect(doc.data.blamedCommit).toBe('deadbeef1234')
-      expect(doc.data.affectedFiles).toEqual(['apps/difflab-cli/src/services/sync.ts'])
+      expect(doc.data.originatingFlowRunId).toBe('261215-autospec')
       expect(doc.hasAttribution()).toBe(true)
       expect(doc.isHighConfidence()).toBe(true)
     })
@@ -43,20 +43,16 @@ describe('BlameArtifact', () => {
       '- **Confidence:** high',
       '- **Blamed commit:** deadbeef1234',
       '- **Originating PR:** https://github.com/difflab-io/difflab/pull/28',
-      '',
-      '## Affected files and symbols',
-      '',
-      '- `libs/difflab-templates/src/service.ts`: line 80',
     ].join('\n')
 
-    it('when parsed, then legacy bullet metadata and affected files are extracted', () => {
+    it('when parsed, then legacy bullet metadata and attribution fields are extracted', () => {
       // Act
       const doc = BlameArtifact.parse({ blameMd })
 
       // Assert
       expect(doc.data.title).toBe('Missing template lookup in CLI')
       expect(doc.data.blamedCommit).toBe('deadbeef1234')
-      expect(doc.data.affectedFiles).toEqual(['libs/difflab-templates/src/service.ts'])
+      expect(doc.data.originatingPr).toBe('https://github.com/difflab-io/difflab/pull/28')
       expect(doc.isHighConfidence()).toBe(true)
     })
   })
@@ -99,19 +95,15 @@ describe('RootCauseArtifact', () => {
       '- **Status:** completed',
       '- **Blame artifact:** .difflab/blames/261215-vite-import/BLAME.md',
       '- **Recommended scope:** escalate-to-autospec',
-      '',
-      '## Verification criteria',
-      '',
-      '- `mise run //apps/difflab-web:build` succeeds.',
     ].join('\n')
 
-    it('when parsed, then escalation flag and criteria are extracted', () => {
+    it('when parsed, then escalation scope and blame link are extracted', () => {
       // Act
       const doc = RootCauseArtifact.parse({ rootCauseMd })
 
       // Assert
       expect(doc.data.recommendedScope).toBe('escalate-to-autospec')
-      expect(doc.data.verificationCriteria).toHaveLength(1)
+      expect(doc.hasBlameLink()).toBe(true)
       expect(doc.shouldEscalate()).toBe(true)
     })
   })
