@@ -1,24 +1,22 @@
 import type { z } from 'zod'
-import { defineArtifact, type ArtifactParseContext } from './artifact.js'
+import { defineArtifact, type ArtifactParseContext } from '../artifact.js'
 import {
   baseArtifactFrontmatterSchema,
   extractBodyEnumField,
   extractBodyUrlOrValueField,
   parseCommonArtifactHeader,
-} from './common.js'
+} from '../common.js'
 import {
   cleanOptionalValue,
   createFrontmatterEnumSchema,
-  extractBodyMarkdownSection,
   extractBodyMetadataField,
   extractFirstUrl,
   frontmatterOptionalSchema,
   parseLeadingFrontmatter,
-} from './markdown.js'
+} from '../markdown.js'
 
 // Constants -------------------------------------------------------------------
 const BLAME_CONFIDENCES: readonly BlameConfidence[] = ['high', 'medium', 'low']
-const AFFECTED_FILE_PATTERN = /^-\s+`([^`]+)`/
 
 /** Zod schema validating leading YAML frontmatter for `BLAME.md` artifacts. */
 export const blameFrontmatterSchema = baseArtifactFrontmatterSchema
@@ -55,11 +53,10 @@ export type ParsedBlameArtifact = {
   originatingPr: string | null
   originatingFlowRunId: string | null
   originatingAuthor: string | null
-  affectedFiles: string[]
 }
 
 // API -------------------------------------------------------------------------
-/** Parse a `BLAME.md` report into structured regression attribution fields and affected file paths. */
+/** Parse a `BLAME.md` report into structured regression attribution fields. */
 export function parseBlameArtifact(
   input: BlameArtifactInput,
   context?: ArtifactParseContext<typeof blameFrontmatterSchema>,
@@ -87,9 +84,6 @@ export function parseBlameArtifact(
     fm?.originating_author ??
     cleanOptionalValue(extractBodyMetadataField(body, 'Originating author'))
 
-  const affectedSection = extractBodyMarkdownSection(body, 'Affected files and symbols')
-  const affectedFiles = extractAffectedFiles(affectedSection)
-
   return {
     title: header.title,
     status: header.status,
@@ -100,7 +94,6 @@ export function parseBlameArtifact(
     originatingPr,
     originatingFlowRunId,
     originatingAuthor,
-    affectedFiles,
   }
 }
 
@@ -123,16 +116,3 @@ export const BlameArtifact = defineArtifact({
     isHighConfidence: (parsed: ParsedBlameArtifact): boolean => parsed.confidence === 'high',
   },
 })
-
-// Helpers ---------------------------------------------------------------------
-function extractAffectedFiles(section: string | null): string[] {
-  if (!section) return []
-  const files: string[] = []
-  for (const rawLine of section.split(/\r?\n/)) {
-    const match = AFFECTED_FILE_PATTERN.exec(rawLine.trim())
-    if (!match?.[1]) continue
-    const cleaned = cleanOptionalValue(match[1])
-    if (cleaned) files.push(cleaned)
-  }
-  return files
-}

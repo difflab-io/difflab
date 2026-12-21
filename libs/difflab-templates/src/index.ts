@@ -15,7 +15,69 @@ export {
   type BlameConfidence,
   type BlameFrontmatter,
   type ParsedBlameArtifact,
-} from './blame-artifact.js'
+} from './artifacts/blame-artifact.js'
+export {
+  extractHandoffPrUrl,
+  FlowArtifact,
+  flowFrontmatterSchema,
+  parseFlowArtifact,
+  type FlowArtifactInput,
+  type FlowFrontmatter,
+  type ParsedFlowArtifact,
+} from './artifacts/flow-artifact.js'
+export {
+  ImportedArtifact,
+  importedArtifactFrontmatterSchema,
+  parseImportedArtifact,
+  type ImportedArtifactFrontmatter,
+  type ImportedArtifactInput,
+  type ParsedImportedArtifact,
+} from './artifacts/imported-artifact.js'
+export {
+  parsePlanArtifact,
+  PlanArtifact,
+  planFrontmatterSchema,
+  type ParsedPlanArtifact,
+  type PlanArtifactInput,
+  type PlanFrontmatter,
+} from './artifacts/plan-artifact.js'
+export {
+  parseLogTimestamps,
+  parseProgressLog,
+  ProgressLogArtifact,
+  type ParsedProgressLog,
+  type ProgressLogEntry,
+} from './artifacts/progress-log.js'
+export {
+  parseReviewArtifact,
+  ReviewArtifact,
+  reviewFrontmatterSchema,
+  type ParsedReviewArtifact,
+  type ReviewArtifactInput,
+  type ReviewFindingsSummary,
+  type ReviewFrontmatter,
+  type ReviewMode,
+} from './artifacts/review-artifact.js'
+export {
+  parseRootCauseArtifact,
+  RootCauseArtifact,
+  rootCauseFrontmatterSchema,
+  type ParsedRootCauseArtifact,
+  type RootCauseArtifactInput,
+  type RootCauseFrontmatter,
+  type RootCauseRecommendedScope,
+} from './artifacts/root-cause-artifact.js'
+export {
+  parseVerificationArtifact,
+  VerificationArtifact,
+  verificationFrontmatterSchema,
+  type ParsedVerificationArtifact,
+  type VerificationArtifactInput,
+  type VerificationFrontmatter,
+  type VerificationKind,
+  type VerificationScopeSource,
+  type VerificationVerdict,
+} from './artifacts/verification-artifact.js'
 export {
   baseArtifactFrontmatterSchema,
   extractIssueRef,
@@ -35,23 +97,6 @@ export {
   UnknownTemplateError,
 } from './errors.js'
 export {
-  extractHandoffPrUrl,
-  FlowArtifact,
-  flowFrontmatterSchema,
-  parseFlowArtifact,
-  type FlowArtifactInput,
-  type FlowFrontmatter,
-  type ParsedFlowArtifact,
-} from './flow-artifact.js'
-export {
-  ImportedArtifact,
-  importedArtifactFrontmatterSchema,
-  parseImportedArtifact,
-  type ImportedArtifactFrontmatter,
-  type ImportedArtifactInput,
-  type ParsedImportedArtifact,
-} from './imported-artifact.js'
-export {
   parseArtifactMarkdownMeta,
   parseFrontmatter,
   serializeYamlFrontmatter,
@@ -59,57 +104,3 @@ export {
   type ArtifactMarkdownMeta,
   type FrontmatterSplitResult,
 } from './markdown.js'
-export {
-  parsePlanArtifact,
-  PlanArtifact,
-  planFrontmatterSchema,
-  type ParsedPlanArtifact,
-  type PlanArtifactInput,
-  type PlanFrontmatter,
-} from './plan-artifact.js'
-export {
-  parseLogTimestamps,
-  parseProgressLog,
-  ProgressLogArtifact,
-  type ParsedProgressLog,
-  type ProgressLogEntry,
-} from './progress-log.js'
-export {
-  parseRegressionArtifact,
-  RegressionArtifact,
-  regressionFrontmatterSchema,
-  type ParsedRegressionArtifact,
-  type RegressionArtifactInput,
-  type RegressionFrontmatter,
-  type RegressionScopeSource,
-} from './regression-artifact.js'
-export {
-  parseReviewArtifact,
-  ReviewArtifact,
-  reviewFrontmatterSchema,
-  type ParsedReviewArtifact,
-  type ReviewArtifactInput,
-  type ReviewFindingsSummary,
-  type ReviewFrontmatter,
-  type ReviewMode,
-} from './review-artifact.js'
-export {
-  parseRootCauseArtifact,
-  RootCauseArtifact,
-  rootCauseFrontmatterSchema,
-  type ParsedRootCauseArtifact,
-  type RootCauseArtifactInput,
-  type RootCauseFrontmatter,
-  type RootCauseRecommendedScope,
-} from './root-cause-artifact.js'
-export {
-  parseVerificationArtifact,
-  VerificationArtifact,
-  verificationFrontmatterSchema,
-  type ParsedVerificationArtifact,
-  type VerificationArtifactInput,
-  type VerificationEvidenceEntry,
-  type VerificationEvidenceSource,
-  type VerificationFrontmatter,
-  type VerificationVerdict,
-} from './verification-artifact.js'

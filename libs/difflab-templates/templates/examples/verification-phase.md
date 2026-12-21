@@ -1,12 +1,19 @@
 ---
 title: Phase 1 invitation token acceptance verification
 verdict: pass
+kind: verification
 target: phase-1
 revision: 9a4c2f1
 verifier: Authored example, not an executed verification.
+scope_source: mixed
 ---
 
 # Verification: Phase 1 invitation token acceptance verification
+
+## Scope
+
+- Checked `AGENTS.md` verification guidance: requires live local Postgres API tests and headless Chromium visual checks with zero mocks.
+- Phase 1 acceptance criteria: single-use invite token creates membership once, rejects replay with HTTP `409`, and displays project name and inviter on the banner.
 
 ## Evidence
 

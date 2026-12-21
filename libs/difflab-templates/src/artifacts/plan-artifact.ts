@@ -1,15 +1,15 @@
 import type { z } from 'zod'
-import { defineArtifact, type ArtifactParseContext } from './artifact.js'
+import { defineArtifact, type ArtifactParseContext } from '../artifact.js'
 import {
   baseArtifactFrontmatterSchema,
   parseCommonArtifactHeader,
   parseSlugDateIso,
-} from './common.js'
+} from '../common.js'
 import {
   cleanTemplateText,
   extractBodyMarkdownSection,
   parseLeadingFrontmatter,
-} from './markdown.js'
+} from '../markdown.js'
 import { parseProgressLog } from './progress-log.js'
 
 // Constants -------------------------------------------------------------------

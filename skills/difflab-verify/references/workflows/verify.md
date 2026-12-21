@@ -22,27 +22,22 @@ Follow these steps for every `verify` invocation, whether called standalone, at 
 ## 3. Store artifacts and scaffold the report
 
 1. Copy or save human-verifiable artifacts up to `10 MiB` into the non-dot colocated directory `evidence/artifacts/<scope>/`. Leave recordings larger than `10 MiB` in `e2e/outputs/` and record their path and SHA-256.
-2. Scaffold `verification-report` without overwriting (and scaffold `regression-report` per [regression testing](regression.md) at every PR boundary):
+2. Scaffold `verification-report` without overwriting (one report for change verification and a sibling report for baseline regression per [regression testing](regression.md) at every PR boundary):
 
    ```text
    scaffold({name:"verification-report", cwd:<absolute repository root>, path:".difflab/plans/YYMMDD-{slug}/evidence", filename:"phase-N-evidence.md"})
-   scaffold({name:"regression-report", cwd:<absolute repository root>, path:".difflab/plans/YYMMDD-{slug}/evidence", filename:"regression-testing.md"})
+   scaffold({name:"verification-report", cwd:<absolute repository root>, path:".difflab/plans/YYMMDD-{slug}/evidence", filename:"regression-testing.md"})
    ```
 
-   If MCP `scaffold` lacks `verification-report` or `regression-report` or is unavailable, run `difflab templates scaffold <template> <relative-evidence-dir> <filename> --cwd <absolute repository root>`. Preserve the YAML frontmatter and sections (`verification-report`: `## Evidence`, `## Issues and Limits`, `## Verdict`; `regression-report`: `scope_source` frontmatter plus `## Scope`, `## Evidence`, `## Issues and Limits`, `## Verdict`).
+   If MCP `scaffold` lacks `verification-report` or is unavailable, run `difflab templates scaffold verification-report <relative-evidence-dir> <filename> --cwd <absolute repository root>`.
 
-3. In `phase-N-evidence.md` (or `review-evidence.md`), record change-specific `### <criterion>` subsections under `## Evidence`. In `regression-testing.md` (or `phase-N-regression.md` for per-phase PR boundaries), list every selected `AGENTS.md`, E2E, and capability-inferred baseline check under `## Scope` and record its inspected evidence under `## Evidence`. Fill every `###` entry in both reports with:
-   - `- **Artifact:**` link to the inspected file.
-   - `- **Source:**` `bdd (<spec-file> — "<test-name>")` for BDD-produced artifacts, or `supplemental (<live-action>)` for verifier-run checks.
-   - `- **Methodology:**` short human-readable statement of how it ran (for example `Live browser tab snapshots`, `Outside-in test logs + live CLI output`, or `Test logs + service debug logs`), disclosing any mocks or CI-only replays so key dependencies are not silently mocked away.
-   - `- **Observed:**` short plain-English sentence(s) or concise bullets describing what was seen inside the opened artifact (for example `"Logs show no templates before, installed templates after the CLI call."`), avoiding clutter from file or class names and never phrasing BDD captures as manual commands, followed by an inline image preview (`![caption](path)`) or short annotated fenced snippet.
-4. Record every defect, missing baseline regression snapshot, verification cheat, low-value artifact, or inspection limit under `## Issues and Limits` (or `- None.` when clean).
+3. Follow the scaffolded template's frontmatter, section structure, and placeholder instructions alongside [verifiability standards](../standards.md). Record what was scoped (including any `AGENTS.md` guidance and overrides), concrete observations from directly opened artifacts without phrasing BDD captures as manual commands, and any defects, gaps, verification cheats, or inspection limits.
 
 ## 4. Assign verdict and log
 
-1. Assign `verdict` independently on both reports (overall boundary verification passes only when **both** `verification-report` and `regression-report` have `verdict: pass`):
+1. Assign each report's verdict independently per the template instructions (overall boundary verification passes only when **both** the change verification report and baseline regression report pass):
    - `pass`: every required criterion or baseline regression check is backed by directly opened, fresh, live, non-cheated artifacts with concrete observed details, and zero defects remain.
-   - `fail`: any behavior defect, missing `regression-report` or baseline regression coverage at a PR/phase boundary, mocked-away test, tautological artifact, replay-as-live-verification cheat, or unverified claim was found.
+   - `fail`: any behavior defect, missing baseline regression report or coverage at a PR/phase boundary, mocked-away test, tautological artifact, replay-as-live-verification cheat, or unverified claim was found.
    - `blocked`: required live runs or artifacts (including baseline regression snapshots) could not be generated or opened in the current environment. Never substitute `pass` when inspection or baseline coverage was skipped.
 2. When running inside a plan or flow with a physical `logs.txt`, append one summary line via MCP `log_append` (for example `Phase 1 verification complete: pass (evidence + regression)` or `Phase 1 verification failed: <reason>`).
 3. Report both verification and regression report paths, verdicts, inspected artifact paths, supplemental checks run, and any issues or limits.

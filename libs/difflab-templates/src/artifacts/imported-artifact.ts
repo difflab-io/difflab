@@ -1,17 +1,17 @@
 import type { z } from 'zod'
-import { defineArtifact, type ArtifactParseContext } from './artifact.js'
+import { defineArtifact, type ArtifactParseContext } from '../artifact.js'
 import {
   baseArtifactFrontmatterSchema,
   importProvenanceFrontmatterSchema,
   parseCommonArtifactHeader,
-} from './common.js'
+} from '../common.js'
 import {
   cleanTemplateText,
   extractBodyMarkdownSection,
   extractBulletItems,
   frontmatterOptionalSchema,
   parseLeadingFrontmatter,
-} from './markdown.js'
+} from '../markdown.js'
 
 // Constants -------------------------------------------------------------------
 /** Zod schema validating leading YAML frontmatter for `imported-artifact.md` wrappers. */

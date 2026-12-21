@@ -9,14 +9,24 @@ Show invited teammates the target project name and inviter email before they acc
 
 ## Validation
 
-### Desktop and narrow-viewport invitation flow (attached via `gh pr create --attach`)
+### Verification
 
-Opened and inspected both screenshots directly against commit `9a4c2f1`: the banner displays `Join Project Atlas` from `alex@example.com`, keeps action buttons aligned at 1280x720 and 390x844, and renders the inline expired-token alert without console errors.
+#### Desktop and narrow-viewport invitation banner
+
+- **Methodology:** Live browser UI screenshots + walkthrough video (attached via `gh pr create --attach`, no mocks)
+- **Observed:**
+  - Banner displays `Join Project Atlas` from `alex@example.com` cleanly at 1280x720 and 390x844.
+  - Expired-token alert renders inline without console or hydration errors.
 
 ![Before: generic confirmation modal without project context](./artifacts/review/invite-before.png) ![After: invitation banner showing Project Atlas and inviter email](./artifacts/review/invite-after.png)
 
-- Walkthrough recording attached inline via `--attach './artifacts/review/invite-flow.webm#Invitation acceptance walkthrough'`.
-- Full reviewer verification report published to the PR Artifacts tab (`review-evidence.md`, verdict `pass`).
+### Regression Testing
+
+#### Core app tabs and navigation
+
+- **Methodology:** Live browser read-only tab snapshots against isolated local store (no mocks or replays)
+- **Observed:** Home, Plans, Reviews, Flows, and Metrics tabs all render cleanly with HTTP `200` and zero console errors.
+- Full verification and regression reports published to the PR Artifacts tab (`review-evidence.md`, `regression-testing.md`).
 
 ## Further Work
 
@@ -25,4 +35,4 @@ None.
 ## References
 
 - Issue: EX-18 (example)
-- Verification: `.difflab/reviews/261219-invite-banner/evidence/review-evidence.md`
+- Verification: `.difflab/reviews/261219-invite-banner/evidence/review-evidence.md`, `.difflab/reviews/261219-invite-banner/evidence/regression-testing.md`

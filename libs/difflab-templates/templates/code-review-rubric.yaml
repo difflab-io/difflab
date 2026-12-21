@@ -107,7 +107,7 @@ sections:
         scope: review
         default_severity: blocking
         issue: >-
-          Tests or verification evidence omit how each artifact was produced, omit human-verifiable artifacts, omit a passing dedicated regression-report with live E2E or capability-inferred baseline snapshots at a PR or phase boundary, cite raw test-runner pass/fail logs instead of labeled outside-in traces or prettified application debug logs, use CI-only replay mode for live verification or overclaim mocked/replayed results as live verification, produce opaque artifacts lacking clear before/after state and event chains, skip direct artifact inspection, or cheat verification through excessive mocking, tautological assertions, or stale results.
+          Tests or verification evidence omit scope determination (including AGENTS.md overrides), omit how each artifact was produced, omit human-verifiable artifacts, omit a passing baseline regression verification report at a PR or phase boundary, cite raw test-runner pass/fail logs instead of labeled outside-in traces or prettified application debug logs, use CI-only replay mode for live verification or overclaim mocked/replayed results as live verification, produce opaque artifacts lacking clear before/after state and event chains, skip direct artifact inspection, or cheat verification through excessive mocking, tautological assertions, or stale results.
         results: []
       - id: testing.relevance
         scope: applicable-file
