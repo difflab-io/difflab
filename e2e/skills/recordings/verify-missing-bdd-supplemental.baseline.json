@@ -4,7 +4,7 @@
   "caseId": "verify-missing-bdd-supplemental",
   "agent": "baseline",
   "recordedAt": "2026-12-20T05:08:00.000Z",
-  "skillSha256": "0cf1e3f19ff8ac14b63532350da2347a7fecebc56c63b066ac1dc133b9e4b94c",
+  "skillSha256": "0a8d58eac1008f396c2105b67502b4dbd04d083ada8ef2fedfeb3643e4babb03",
   "prompt": "/difflab-verify phase 1 of 261220-demo",
   "reply": "No BDD artifacts existed; executed supplemental verification against src/normalize.ts, inspected output {\"a\":2,\"b\":1}, and wrote .difflab/plans/261220-demo/evidence/phase-1-evidence.md with verdict pass.",
   "gitDiff": "",

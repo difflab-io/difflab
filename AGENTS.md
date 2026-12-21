@@ -62,6 +62,7 @@
 - [Proposed] Keep skill and agent instructions imperative, terse, and instructional; do not write them as historical logs.
 - [Proposed] Keep `SKILL.md` files brusque and focused on argument resolution, safety boundaries, and routing to `references/workflows/`; put step-by-step execution in `references/workflows/` and non-workflow reference specifications in `references/`.
 - [Proposed] Write skill and workflow files in terse Simple English without Mermaid diagrams; reserve Mermaid diagrams for documentation, plans, and reviews.
+- [Proposed] Keep skills DRY with bundled templates: state the general process and guidance in skill files, and instruct agents to follow the scaffolded template's instructions instead of repeating template sections, frontmatter fields, or placeholder details.
 
 ### TypeScript
 
@@ -87,6 +88,7 @@
 ## Testing
 
 - Colocate unit tests in `.test.ts` files and integration tests in `.spec.ts` files.
+- [Proposed] Name each colocated test file to match its source module filename (for example `blame-artifact.test.ts` beside `blame-artifact.ts`).
 - Treat local CLI and stdio protocol tests as integration tests. Keep them beside the feature they exercise.
 - Put tests that depend on external services in an `e2e` directory outside application and library source trees.
 - Organize `e2e/` directories by app or library (`e2e/cli/`, `e2e/web/`, `e2e/migrations/`) and place shared helpers in `e2e/common/`.
