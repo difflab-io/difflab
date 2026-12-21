@@ -27,6 +27,12 @@ e2e/
 │   ├── local-upgrade.spec.ts    real published old difflab CLI -> migration -> repeated MCP/CLI ops with before/after artifacts
 │   ├── migrate.spec.ts          difflab migrate --check, local upgrade, --push mismatch blocking, --map remap, and personal-org push
 │   └── cutover.spec.ts          two-worktree seamless upgrade and local-to-remote org cutover journeys
+├── skills/                      opt-in Promptfoo E2E suite for difflab-verify (excluded from default mise run e2e)
+│   ├── fixtures/                isolated fixture repos (bdd-pass, mocked-cheat, missing-bdd, uninspectable-media, narrow-no-baseline)
+│   ├── recordings/              committed zero-cost CI replay recordings
+│   ├── promptfooconfig.yaml     deterministic replay assertions ($0 CI-safe)
+│   ├── promptfooconfig.live.yaml live/record assertions with optional llm-rubric checks
+│   └── provider.ts              Promptfoo exec provider supporting replay, live, and record modes
 └── outputs/<suite>/<spec>/<test-slug>/   retained git-ignored artifacts per test
     ├── cli.log                  CLI commands, exit codes, stdout/stderr, and MCP JSON-RPC payloads
     ├── api.log                  difflab-web startup events and wide-event HTTP JSONL logs
@@ -44,6 +50,8 @@ e2e/
 | Migrations suite | `mise run e2e:migrations` | Run published old-CLI upgrade specs with retained `before/` and `after/` artifact snapshots. |
 | Smoke check | `mise run e2e:smoke` | Run fast help, projects, and project-service smoke specs. |
 | List specs | `mise run e2e:list` | Print all E2E `.spec.ts` files. |
+| Skill verify evals (CI replay only) | `mise run e2e:skills` | Run opt-in Promptfoo `difflab-verify` evals in zero-cost replay mode from `e2e/skills/recordings/` (CI regression check only—never use replay for live verification; excluded from `mise run e2e`). |
+| Skill verify evals (live / record) | `mise run e2e:skills:live` / `mise run e2e:skills:record` | Run `difflab-verify` live against a coding agent CLI (`DIFFLAB_SKILL_EVAL_AGENT=claude\|codex\|agy\|opencode`) for real live verification and optionally refresh committed CI recordings. |
 | Install Playwright Chromium | `mise run //e2e/web:playwright:install` | Install headless Chromium for `e2e/web/ui-browser.spec.ts` (falls back to system Chrome in CI). |
 
 ## Playwright Browser UI & Deployed Preview Tests

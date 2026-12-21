@@ -15,3 +15,9 @@ Official references: [draft notes API](https://docs.gitlab.com/api/draft_notes/)
 For an explicit `--squash`, check project squash options and the instance's merge capability. Request `squash: true` through `PUT /projects/:id/merge_requests/:merge_request_iid/merge`, with the verified expected source `sha`. Do not request source-branch deletion. Stop if project policy prohibits squash or the instance cannot apply it. Never substitute a regular merge followed by history cleanup.
 
 After completion, read merged state, `squash_commit_sha`, and `merge_commit_sha`. Project merge policy can create a merge commit in addition to the squash commit. Identify the actual resulting target-branch commit from the completed operation and observe CI for that SHA/ref, not the intermediate squash commit when a separate merge commit exists. Never change project merge policy implicitly. See the official [merge operation](https://docs.gitlab.com/api/merge_requests/#merge-a-merge-request).
+
+## Verification artifacts and inline media
+
+- **Project uploads API (`POST /projects/:id/uploads`):** Upload approved screenshots, video replays, or verification attachments via authenticated multipart upload (for example `glab api -X POST projects/:id/uploads -F file=@<path>`) and embed the returned Markdown link (`![alt](/uploads/...)` or `[name](/uploads/...)`) inside `## Validation` or a review note. Respect instance upload size limits and confirm before uploading sensitive logs.
+- **CI job artifacts (`artifacts:expose_as`):** When verification runs in GitLab CI, expose reports or replays through `artifacts:expose_as` so GitLab links them directly on the MR widget.
+- **Compact text and fallbacks:** Embed concise pretty logs and before/after JSON payloads in collapsible `<details>` blocks. Never commit temporary verification media into tracked Git history to host an image URL.

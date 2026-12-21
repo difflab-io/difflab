@@ -4,8 +4,10 @@ import {
   ImportedArtifact,
   PlanArtifact,
   ProgressLogArtifact,
+  RegressionArtifact,
   ReviewArtifact,
   RootCauseArtifact,
+  VerificationArtifact,
   parseArtifactMarkdownMeta,
   splitLeadingFrontmatter,
 } from './index.js'
@@ -560,6 +562,277 @@ describe('parseArtifactMarkdownMeta', () => {
       expect(plan.frontmatter).toBeNull()
       expect(plan.data.status).toBe('in progress')
       expect(plan.data.branchName).toBe('feature/recover')
+    })
+  })
+})
+
+describe('VerificationArtifact', () => {
+  describe('given a frontmatter-backed verification report with inspected evidence entries', () => {
+    const raw = [
+      '---',
+      'title: Phase 1 verification',
+      'verdict: pass',
+      'target: phase-1',
+      'revision: abc1234',
+      'verifier: Gemini Neon',
+      '---',
+      '',
+      '# Verification: Phase 1 verification',
+      '',
+      '## Evidence',
+      '',
+      '### Valid invite creates membership',
+      '',
+      '- **Artifact:** [invite-before-after.json](./artifacts/phase-1/invite-before-after.json)',
+      '- **Source:** bdd (e2e/api/invitations.spec.ts — "accepting an invitation creates membership once")',
+      '- **Methodology:** Outside-in test logs + service debug logs (live API and Postgres)',
+      '- **Observed:**',
+      '  - Before acceptance, zero memberships exist.',
+      '  - First call returned HTTP 201 and second call returned HTTP 409.',
+      '',
+      '### Banner renders project name',
+      '',
+      '- **Artifact:** [banner.png](./artifacts/phase-1/banner.png)',
+      '- **Source:** supplemental',
+      '- **Methodology:** Live browser UI screenshot (headless Chromium)',
+      '- **Observed:** Screenshot displays Join Project Atlas with enabled accept button.',
+      '',
+      '## Issues and Limits',
+      '',
+      '- None.',
+      '',
+      '## Verdict',
+      '',
+      'Pass. Both artifacts were inspected directly.',
+    ].join('\n')
+
+    it('when parsed, then isPassed and hasInspectedArtifacts are true with extracted paths and counts', () => {
+      // Act
+      const doc = VerificationArtifact.parse({ slug: 'phase-1-evidence', reportMd: raw })
+
+      // Assert
+      expect(doc.frontmatter).toEqual({
+        title: 'Phase 1 verification',
+        verdict: 'pass',
+        target: 'phase-1',
+        revision: 'abc1234',
+        verifier: 'Gemini Neon',
+      })
+      expect(doc.isPassed()).toBe(true)
+      expect(doc.hasInspectedArtifacts()).toBe(true)
+      expect(doc.hasIssues()).toBe(false)
+      expect(doc.data.artifactsInspectedCount).toBe(2)
+      expect(doc.data.supplementalCount).toBe(1)
+      expect(doc.data.evidence[0]?.source).toBe('bdd')
+      expect(doc.data.evidence[0]?.sourceDetail).toBe(
+        'e2e/api/invitations.spec.ts — "accepting an invitation creates membership once"',
+      )
+      expect(doc.data.evidence[0]?.methodology).toBe(
+        'Outside-in test logs + service debug logs (live API and Postgres)',
+      )
+      expect(doc.data.evidence[0]?.observed).toBe(
+        'Before acceptance, zero memberships exist. First call returned HTTP 201 and second call returned HTTP 409.',
+      )
+      expect(doc.data.evidence[1]?.source).toBe('supplemental')
+      expect(doc.data.evidence[1]?.sourceDetail).toBeNull()
+      expect(doc.data.evidence[1]?.methodology).toBe(
+        'Live browser UI screenshot (headless Chromium)',
+      )
+      expect(doc.data.artifactPaths).toEqual([
+        './artifacts/phase-1/invite-before-after.json',
+        './artifacts/phase-1/banner.png',
+      ])
+    })
+  })
+
+  describe('given a verification report claiming pass without inspected evidence', () => {
+    const raw = [
+      '---',
+      'title: Empty pass claim',
+      'verdict: pass',
+      'target: phase-1',
+      'revision: abc1234',
+      'verifier: Gemini Neon',
+      '---',
+      '',
+      '# Verification: Empty pass claim',
+      '',
+      '## Evidence',
+      '',
+      '### Uninspected behavior',
+      '',
+      '- **Artifact:** [{{artifact-name}}]({{relative-artifact-path}})',
+      '- **Source:** bdd',
+      '- **Observed:** {{Concrete details observed}}',
+      '',
+      '## Issues and Limits',
+      '',
+      '- None.',
+    ].join('\n')
+
+    it('when parsed, then isPassed and hasInspectedArtifacts are false', () => {
+      // Act
+      const doc = VerificationArtifact.parse({ reportMd: raw })
+
+      // Assert
+      expect(doc.data.verdict).toBe('pass')
+      expect(doc.data.artifactsInspectedCount).toBe(0)
+      expect(doc.hasInspectedArtifacts()).toBe(false)
+      expect(doc.isPassed()).toBe(false)
+    })
+  })
+
+  describe('given a failed or blocked verification report with recorded issues', () => {
+    const raw = [
+      '---',
+      'title: Mocked suite failure',
+      'verdict: fail',
+      'target: review',
+      'revision: def5678',
+      'verifier: Gemini Neon',
+      '---',
+      '',
+      '# Verification: Mocked suite failure',
+      '',
+      '## Evidence',
+      '',
+      '### Auth flow check',
+      '',
+      '- **Artifact:** [auth-test.log](./artifacts/review/auth-test.log)',
+      '- **Source:** supplemental',
+      '- **Observed:** Test mocked verifyToken and returned hardcoded ok without hitting parser.',
+      '',
+      '## Issues and Limits',
+      '',
+      '- Verification cheat: auth test mocks away the behavior under test.',
+    ].join('\n')
+
+    it('when parsed, then isPassed is false and hasIssues is true', () => {
+      // Act
+      const doc = VerificationArtifact.parse({ reportMd: raw })
+
+      // Assert
+      expect(doc.data.verdict).toBe('fail')
+      expect(doc.isPassed()).toBe(false)
+      expect(doc.hasInspectedArtifacts()).toBe(true)
+      expect(doc.hasIssues()).toBe(true)
+      expect(doc.data.issues).toEqual([
+        'Verification cheat: auth test mocks away the behavior under test.',
+      ])
+    })
+  })
+
+  describe('given malformed YAML frontmatter in a verification report', () => {
+    const raw = ['---', 'verdict: [broken', '---', '', '# Verification: Broken'].join('\n')
+
+    it('when parsed, then parsing degrades cleanly without throwing and isPassed is false', () => {
+      // Act
+      const doc = VerificationArtifact.parse({ reportMd: raw })
+
+      // Assert
+      expect(doc.frontmatter).toBeNull()
+      expect(doc.data.verdict).toBeNull()
+      expect(doc.isPassed()).toBe(false)
+    })
+  })
+})
+
+describe('RegressionArtifact', () => {
+  describe('given a frontmatter-backed regression report with scope and inspected evidence', () => {
+    const raw = [
+      '---',
+      'title: PR #37 baseline regression',
+      'verdict: pass',
+      'target: review',
+      'revision: 5234f81',
+      'verifier: Gemini Neon',
+      'scope_source: mixed',
+      '---',
+      '',
+      '# Regression: PR #37 baseline regression',
+      '',
+      '## Scope',
+      '',
+      '- Selected from e2e suite: live browser inbox rendering.',
+      '- Inferred from app routes: read-only tab snapshots against isolated local store.',
+      '',
+      '## Evidence',
+      '',
+      '### Read-only tab snapshots',
+      '',
+      '- **Artifact:** [tab-plans.png](./artifacts/review/tab-plans.png)',
+      '- **Source:** supplemental (headless Chromium against isolated store)',
+      '- **Methodology:** Live browser read-only tab snapshots (no mocks)',
+      '- **Observed:**',
+      '  - Plans, Reviews, Flows, and Metrics tabs all load cleanly.',
+      '  - Zero console or hydration errors occurred.',
+      '',
+      '## Issues and Limits',
+      '',
+      '- None.',
+      '',
+      '## Verdict',
+      '',
+      'Pass. All baseline checks passed.',
+    ].join('\n')
+
+    it('when parsed, then scopeSource, scopeItems, evidence, and isPassed are extracted', () => {
+      // Act
+      const doc = RegressionArtifact.parse({ slug: 'review-regression', reportMd: raw })
+
+      // Assert
+      expect(doc.frontmatter?.scope_source).toBe('mixed')
+      expect(doc.data.scopeSource).toBe('mixed')
+      expect(doc.data.scopeItems).toEqual([
+        'Selected from e2e suite: live browser inbox rendering.',
+        'Inferred from app routes: read-only tab snapshots against isolated local store.',
+      ])
+      expect(doc.data.evidence[0]?.methodology).toBe(
+        'Live browser read-only tab snapshots (no mocks)',
+      )
+      expect(doc.data.evidence[0]?.observed).toBe(
+        'Plans, Reviews, Flows, and Metrics tabs all load cleanly. Zero console or hydration errors occurred.',
+      )
+      expect(doc.isPassed()).toBe(true)
+      expect(doc.hasInspectedArtifacts()).toBe(true)
+      expect(doc.hasIssues()).toBe(false)
+    })
+  })
+
+  describe('given a regression report claiming pass without declared scope items', () => {
+    const raw = [
+      '---',
+      'title: Empty scope claim',
+      'verdict: pass',
+      'target: phase-1',
+      'revision: 5234f81',
+      'verifier: Gemini Neon',
+      'scope_source: e2e-suite',
+      '---',
+      '',
+      '# Regression: Empty scope claim',
+      '',
+      '## Scope',
+      '',
+      '- {{Core baseline check}}',
+      '',
+      '## Evidence',
+      '',
+      '### Smoke flow',
+      '',
+      '- **Artifact:** [smoke.txt](./artifacts/phase-1/smoke.txt)',
+      '- **Source:** bdd (e2e/smoke.spec.ts)',
+      '- **Methodology:** Live CLI output',
+      '- **Observed:** Exits 0 cleanly.',
+    ].join('\n')
+
+    it('when parsed, then isPassed is false because scopeItems is empty', () => {
+      // Act
+      const doc = RegressionArtifact.parse({ reportMd: raw })
+
+      // Assert
+      expect(doc.data.scopeItems).toEqual([])
+      expect(doc.isPassed()).toBe(false)
     })
   })
 })

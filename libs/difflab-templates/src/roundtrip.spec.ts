@@ -7,8 +7,10 @@ import {
   FlowArtifact,
   ImportedArtifact,
   PlanArtifact,
+  RegressionArtifact,
   ReviewArtifact,
   RootCauseArtifact,
+  VerificationArtifact,
   baseArtifactFrontmatterSchema,
   parseArtifactMarkdownMeta,
   parseFrontmatter,
@@ -79,6 +81,20 @@ describe('scaffold -> parse round-trip parity', () => {
           dir: 'plans/261219-i1',
           file: 'PLAN.md',
           parse: (raw: string) => ImportedArtifact.parse({ slug: '261219-i1', markdown: raw }),
+        },
+        {
+          template: 'verification-report',
+          dir: 'plans/261220-v1/evidence',
+          file: 'phase-1-evidence.md',
+          parse: (raw: string) =>
+            VerificationArtifact.parse({ slug: 'phase-1-evidence', reportMd: raw }),
+        },
+        {
+          template: 'regression-report',
+          dir: 'plans/261220-v1/evidence',
+          file: 'phase-1-regression.md',
+          parse: (raw: string) =>
+            RegressionArtifact.parse({ slug: 'phase-1-regression', reportMd: raw }),
         },
       ] as const
 
@@ -521,6 +537,81 @@ describe('scaffold -> parse round-trip parity', () => {
         reviewMd: await readFile(reviewFile, 'utf8'),
       })
 
+      const verificationFile = await service.scaffoldFromTemplate(
+        'verification-report',
+        cwd,
+        'plans/261220-verify/evidence',
+        'phase-1-evidence.md',
+      )
+      const filledVerification = (await readFile(verificationFile, 'utf8'))
+        .replace("'{{title}}'", "'Phase 1 template verification'")
+        .replace("'{{pass | fail | blocked}}'", 'pass')
+        .replace("'{{phase-or-review-target}}'", 'phase-1')
+        .replace("'{{commit-sha-or-working-tree}}'", '5137cb4')
+        .replace("'{{actual-model-identity}}'", 'Gemini Neon')
+        .replace('{{title}}', 'Phase 1 template verification')
+        .replace(
+          '{{Acceptance criterion or behavior under test}}',
+          'Scaffolded report parses cleanly',
+        )
+        .replace('{{artifact-name}}', 'templates-output.txt')
+        .replace('{{relative-artifact-path}}', './artifacts/phase-1/templates-output.txt')
+        .replace(
+          /\{\{bdd[^}]+\}\}/,
+          'bdd (e2e/cli/templates.spec.ts — "templates scaffold writes verification report")',
+        )
+        .replace(
+          /\{\{Short plain phrase for how it ran[^}]+\}\}/,
+          'Outside-in test logs + live CLI output (no mocks)',
+        )
+        .replace(
+          /\{\{Short plain-English sentence or concise bullets stating what the artifact shows[^}]+\}\}/,
+          'Logs show no report before, created report after CLI call.',
+        )
+        .replace(
+          '{{Defect, verification cheat, low-value artifact, or inspection limit, or None.}}',
+          'None.',
+        )
+      await writeFile(verificationFile, filledVerification, 'utf8')
+      const verificationDoc = VerificationArtifact.parse({
+        slug: 'phase-1-evidence',
+        reportMd: await readFile(verificationFile, 'utf8'),
+      })
+
+      const regressionFile = await service.scaffoldFromTemplate(
+        'regression-report',
+        cwd,
+        'plans/261220-verify/evidence',
+        'phase-1-regression.md',
+      )
+      const filledRegression = (await readFile(regressionFile, 'utf8'))
+        .replace("'{{title}}'", "'Phase 1 baseline regression'")
+        .replace("'{{pass | fail | blocked}}'", 'pass')
+        .replace("'{{phase-or-review-target}}'", 'phase-1')
+        .replace("'{{commit-sha-or-working-tree}}'", '5234f81')
+        .replace("'{{actual-model-identity}}'", 'Gemini Neon')
+        .replace("'{{e2e-suite | capability-inference | mixed}}'", 'mixed')
+        .replace('{{title}}', 'Phase 1 baseline regression')
+        .replace(
+          /\{\{Core baseline check[^}]+\}\}/,
+          'Read-only UI tab snapshots against local store',
+        )
+        .replace('{{Core capability or baseline flow}}', 'UI tabs render cleanly')
+        .replace('{{artifact-name}}', 'tab-plans.png')
+        .replace('{{relative-artifact-path}}', './artifacts/phase-1/tab-plans.png')
+        .replace(/\{\{bdd[^}]+\}\}/, 'supplemental (headless Chromium)')
+        .replace(/\{\{Short plain phrase[^}]+\}\}/, 'Live browser tab snapshots (no mocks)')
+        .replace(
+          /\{\{Short plain-English sentence[^}]+\}\}/,
+          'Plans, Reviews, Flows, and Metrics tabs render cleanly.',
+        )
+        .replace(/\{\{Regression defect[^}]+\}\}/, 'None.')
+      await writeFile(regressionFile, filledRegression, 'utf8')
+      const regressionDoc = RegressionArtifact.parse({
+        slug: 'phase-1-regression',
+        reportMd: await readFile(regressionFile, 'utf8'),
+      })
+
       // Assert
       expect(importedDoc.frontmatter?.compatibility_notes).toEqual(['normalized header spacing'])
       expect(importedDoc.data.title).toBe('Legacy Plan Title')
@@ -567,6 +658,34 @@ describe('scaffold -> parse round-trip parity', () => {
       })
       expect(reviewDoc.data.title).toBe('PR #36 YAML frontmatter')
       expect(reviewDoc.data.mode).toBe('normal')
+
+      expect(verificationDoc.frontmatter).toEqual({
+        title: 'Phase 1 template verification',
+        verdict: 'pass',
+        target: 'phase-1',
+        revision: '5137cb4',
+        verifier: 'Gemini Neon',
+      })
+      expect(verificationDoc.isPassed()).toBe(true)
+      expect(verificationDoc.hasInspectedArtifacts()).toBe(true)
+      expect(verificationDoc.hasIssues()).toBe(false)
+      expect(verificationDoc.data.evidence[0]?.source).toBe('bdd')
+      expect(verificationDoc.data.evidence[0]?.sourceDetail).toBe(
+        'e2e/cli/templates.spec.ts — "templates scaffold writes verification report"',
+      )
+      expect(verificationDoc.data.evidence[0]?.methodology).toBe(
+        'Outside-in test logs + live CLI output (no mocks)',
+      )
+      expect(verificationDoc.data.artifactPaths).toEqual([
+        './artifacts/phase-1/templates-output.txt',
+      ])
+
+      expect(regressionDoc.frontmatter?.scope_source).toBe('mixed')
+      expect(regressionDoc.isPassed()).toBe(true)
+      expect(regressionDoc.data.scopeItems).toEqual([
+        'Read-only UI tab snapshots against local store',
+      ])
+      expect(regressionDoc.data.artifactPaths).toEqual(['./artifacts/phase-1/tab-plans.png'])
     })
   })
 })

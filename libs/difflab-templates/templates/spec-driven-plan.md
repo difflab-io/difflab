@@ -60,6 +60,7 @@ issue: '{{issue-or-none}}'
 - [ ] Validation
   - [ ] [Make sure that the observable application or module contract passes its test.]
   - [ ] [Run format, lint, and build tasks.]
+  - [ ] [Verify phase outputs in `evidence/phase-1-evidence.md` via `/difflab-verify` and record baseline regression in `evidence/regression-testing.md` or `evidence/phase-1-regression.md` for per-phase PR boundaries, requiring `verdict: pass`.]
   - [ ] [If execution authorizes commits and expects CI, commit changes and make sure that CI passes.]
 
 ### Phase 2: [Outcome]
@@ -71,6 +72,7 @@ issue: '{{issue-or-none}}'
 - [ ] Validation
   - [ ] [Make sure that the observable application or module contract passes its test.]
   - [ ] [Run format, lint, and build tasks.]
+  - [ ] [Verify phase outputs in `evidence/phase-2-evidence.md` via `/difflab-verify` and record baseline regression in `evidence/regression-testing.md` or `evidence/phase-2-regression.md` for per-phase PR boundaries, requiring `verdict: pass`.]
   - [ ] [If execution authorizes commits and expects CI, commit changes and make sure that CI passes.]
 
 ### Phase 3: [Outcome]
@@ -82,6 +84,7 @@ issue: '{{issue-or-none}}'
 - [ ] Validation
   - [ ] [Make sure that the observable application or module contract passes its test.]
   - [ ] [Run format, lint, and build tasks.]
+  - [ ] [Verify phase outputs in `evidence/phase-3-evidence.md` via `/difflab-verify` and record baseline regression in `evidence/regression-testing.md` or `evidence/phase-3-regression.md` for per-phase PR boundaries, requiring `verdict: pass`.]
   - [ ] [If execution authorizes commits and expects CI, commit changes and make sure that CI passes.]
 
 ## References

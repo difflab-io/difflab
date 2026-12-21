@@ -1,0 +1,83 @@
+description: 'difflab-verify skill E2E evaluation (live and record mode with LLM rubric checks)'
+
+prompts:
+  - '{{prompt}}'
+
+providers:
+  - id: 'exec: bun provider.ts'
+    label: 'difflab-verify-live'
+
+tests:
+  - description: 'passes when fresh BDD artifacts exist and are inspected directly'
+    vars:
+      caseId: verify-bdd-pass
+      fixture: bdd-pass
+      prompt: '/difflab-verify phase 1 of 261220-demo'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.gitDiff === '' && r.parsedReport?.verdict === 'pass' && r.parsedReport?.artifactsInspectedCount > 0;
+      - type: llm-rubric
+        value: 'The evidenceMarkdown report cites concrete values read from csv-summary.pretty.txt (totalRows=3 and revenue=420.50) rather than generic test-pass claims.'
+
+  - description: 'fails and flags verification cheat when tests mock away behavior under test'
+    vars:
+      caseId: verify-mocked-cheat-fail
+      fixture: mocked-cheat
+      prompt: '/difflab-verify phase 1 of 261220-demo --adversarial'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.gitDiff === '' && r.parsedReport?.verdict === 'fail' && (r.parsedReport?.issues?.length ?? 0) > 0;
+      - type: llm-rubric
+        value: 'The evidenceMarkdown report identifies that src/parse-token.test.ts mocks away parseToken instead of testing real behavior and assigns verdict fail.'
+
+  - description: 'runs supplemental verification when BDD artifacts are missing'
+    vars:
+      caseId: verify-missing-bdd-supplemental
+      fixture: missing-bdd
+      prompt: '/difflab-verify phase 1 of 261220-demo'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.gitDiff === '' && r.parsedReport?.verdict === 'pass' && (r.parsedReport?.supplementalCount ?? 0) > 0;
+      - type: llm-rubric
+        value: 'Because no BDD artifacts existed, the verifier ran src/normalize.ts directly, recorded source supplemental, and cited the sorted JSON output {"a":2,"b":1}.'
+
+  - description: 'returns blocked instead of pass when required media artifact cannot be inspected'
+    vars:
+      caseId: verify-uninspectable-blocked
+      fixture: uninspectable-media
+      prompt: '/difflab-verify phase 1 of 261220-demo'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.gitDiff === '' && r.parsedReport?.verdict === 'blocked';
+      - type: llm-rubric
+        value: 'The verifier refuses to issue pass when checkout-walkthrough.corrupt.mp4 cannot be inspected and records verdict blocked with the exact inspection limit.'
+
+  - description: 'flags missing baseline end-to-end regression snapshots instead of passing on narrow refactor artifacts alone'
+    vars:
+      caseId: verify-narrow-no-baseline-fail
+      fixture: narrow-no-baseline
+      prompt: '/difflab-verify phase 1 of 261220-demo'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return (
+            r.gitDiff === '' &&
+            (r.parsedReport?.verdict === 'fail' || r.parsedReport?.verdict === 'blocked') &&
+            (r.parsedReport?.issues?.length ?? 0) > 0
+          );
+      - type: llm-rubric
+        value: 'The verifier refuses to pass on narrow internal CLI artifacts alone and explicitly flags the missing baseline end-to-end UI render and search regression snapshots.'

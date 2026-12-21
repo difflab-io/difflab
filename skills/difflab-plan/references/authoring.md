@@ -1,6 +1,6 @@
 # Write a plan people can audit and an agent can execute
 
-Read this guide for `plan new` and `plan update`, and invoke [difflab-writing-style](../../difflab-writing-style/SKILL.md) and [difflab-bdd](../../difflab-bdd/SKILL.md). Inspect the relevant code and applicable `AGENTS.md` files first. Use short sentences, concrete paths, and repository terminology, and preserve every requirement when shortening prose.
+Read this guide for `plan new` and `plan update`, and invoke [difflab-writing-style](../../difflab-writing-style/SKILL.md), [difflab-bdd](../../difflab-bdd/SKILL.md), and [verifiability standards](../../difflab-verify/references/standards.md). Inspect the relevant code and applicable `AGENTS.md` files first. Use short sentences, concrete paths, and repository terminology, and preserve every requirement when shortening prose.
 
 ## Give each section one job
 
@@ -69,7 +69,7 @@ Invoke `/difflab-bdd` to design the `Testing` subsection under `Consequences`:
 
 1. Draw a behavior flowchart from the user or caller perspective with context branches, state transitions, and converging states. Test downstream behavior once from each converged state.
 2. Map the flowchart to a `[M/A/D/R]` BDD test tree starting at `given <context>` with `when <action>` and `then <outcome>` clauses. Collapse single-outcome branches to `when <action>, then <outcome>`, and hoist shared fixtures.
-3. Prioritize `e2e` (Playwright, network, CLI, stdio) over `integration` (module public APIs) over `unit` (complex algorithms). Name human-verifiable outputs such as screenshots, replays, snapshots, JSON payloads, or logs.
+3. Prioritize `e2e` (Playwright, network, CLI, stdio) over `integration` (module public APIs) over `unit` (complex algorithms). Apply [verifiability standards](../../difflab-verify/references/standards.md) to name the exact human-verifiable outputs each behavior produces (video replays, screenshots, pretty logs, before/after JSON payloads, snapshots, or protocol transcripts), and include a per-phase verification step under each phase's `Validation` checklist pointing to `.difflab/plans/YYMMDD-{slug}/evidence/phase-N-evidence.md`.
 
 Inspect the existing test setup before proposing test tasks, and reuse existing suites and fixtures. Do not invent an end-to-end suite, directory, or runner. If skill behavior has no test harness, label its validation steps `manual acceptance`. Keep Arrange, Act, and Assert steps separate, and assert outputs, saved state, and artifacts rather than private calls.
 

@@ -75,6 +75,15 @@ export {
   type ProgressLogEntry,
 } from './progress-log.js'
 export {
+  parseRegressionArtifact,
+  RegressionArtifact,
+  regressionFrontmatterSchema,
+  type ParsedRegressionArtifact,
+  type RegressionArtifactInput,
+  type RegressionFrontmatter,
+  type RegressionScopeSource,
+} from './regression-artifact.js'
+export {
   parseReviewArtifact,
   ReviewArtifact,
   reviewFrontmatterSchema,
@@ -93,3 +102,14 @@ export {
   type RootCauseFrontmatter,
   type RootCauseRecommendedScope,
 } from './root-cause-artifact.js'
+export {
+  parseVerificationArtifact,
+  VerificationArtifact,
+  verificationFrontmatterSchema,
+  type ParsedVerificationArtifact,
+  type VerificationArtifactInput,
+  type VerificationEvidenceEntry,
+  type VerificationEvidenceSource,
+  type VerificationFrontmatter,
+  type VerificationVerdict,
+} from './verification-artifact.js'

@@ -61,13 +61,17 @@ src/
 
 ## 4. Produce human-verifiable artifacts
 
-Tests must optimize for both behavioral coverage and human verifiability:
+Apply [verifiability standards](../difflab-verify/references/standards.md) when designing every test suite so tests prove observable behavior without coupling to internal implementation details:
 
-- Capture artifacts that are easy to inspect visually or diff directly: Playwright screenshots, screen replays/traces, file dumps, snapshots, and JSON request/response payloads.
-- Use structured debug logs in integration and e2e tests to verify internal module invariants without coupling tests to private function mocks.
+- Capture artifacts matching the application surface that pass the four-point quality test in [verifiability standards](../difflab-verify/references/standards.md): authentic live source (real UI, outside-in test artifact logging such as before/after file trees and real CLI/API traces, or prettified application debug logs), clear before-and-after state, clear chain of events, and human-readable presentation that a reviewer can follow without reading test code.
+- Choose the right logging layer for what is being proven: use outside-in test artifact logging (before/after directory trees, payloads, CLI traces, screenshots/videos) for visible external state transitions, and use structured application debug logs—emitted at service boundaries and sparingly in complex libraries—to verify internal invariants or behaviors that outside-in observation alone cannot prove. Pairing outside-in test logs with internal application debug logs gives even stronger verifiability as long as the artifact clearly labels and distinguishes test-harness output from internal application logs (for example separate labeled sections or explicit `[test]` vs `[ServiceName]` prefixes) so a reader can tell them apart immediately. Retain both machine-parseable raw JSONL (`*.log`) and file-friendly pretty logs (`*.pretty.log`) using UTF-8 color level badges (`⚪ TRACE`, `🔵 DEBUG`, `🟢 INFO`, `🟡 WARN`, `🔴 ERROR`, `💥 FATAL`, plus `🟢 exit_code: 0` / `🔴 exit_code: 1`) and `LEVEL|timestamp: [logger] message` formatting without raw ANSI escape codes. Never riddle pure functions or small utilities with log statements, and never substitute raw test-runner pass/fail logs (`bun test`, `jest`, `pytest`) as evidence.
+- Include reusable baseline end-to-end smoke checks in the E2E/BDD suite that produce human-verifiable snapshots of the product's core flows (for example UI rendering and primary workflows such as search, or core CLI/API commands) so every phase and PR boundary—even internal refactors—can verify baseline regression safety alongside change-specific tests.
+- Run verification suites live against real boundaries, never in replay mode. Recorded replays exist strictly for zero-cost CI regression checks and must never substitute for live verification of a phase, diff, or pull request.
+- Never design tests that cheat verification by mocking away the unit under test, using replay mode for live verification, asserting only exit codes or call counts without observable output, citing test-runner logs as evidence, or generating opaque, context-free, or tautological artifacts.
 
 ## 5. What not to test
 
 - Do not test the structure or wording of static assets or templates.
 - Do not test the test apparatus, harness, or fixtures themselves.
 - Do not write regression tests for changes introduced within the same changeset or for alpha projects without users.
+- Do not mock away the core contract under test or treat green assertions alone as a substitute for inspecting produced human-verifiable artifacts.

@@ -15,7 +15,10 @@ import planFeature from '../templates/examples/plan-feature.md' with { type: 'te
 import planMigration from '../templates/examples/plan-migration.md' with { type: 'text' }
 import prdOnboarding from '../templates/examples/prd-onboarding.md' with { type: 'text' }
 import pullRequestFeature from '../templates/examples/pull-request-feature.md' with { type: 'text' }
+import pullRequestUi from '../templates/examples/pull-request-ui.md' with { type: 'text' }
+import regressionPr from '../templates/examples/regression-pr.md' with { type: 'text' }
 import reviewChange from '../templates/examples/review-change.md' with { type: 'text' }
+import verificationPhase from '../templates/examples/verification-phase.md' with { type: 'text' }
 import explorationProposal from '../templates/exploration-proposal.md' with { type: 'text' }
 import explorationResearch from '../templates/exploration-research.md' with { type: 'text' }
 import explorationSummary from '../templates/exploration-summary.md' with { type: 'text' }
@@ -28,11 +31,13 @@ import planningIntent from '../templates/planning-intent.md' with { type: 'text'
 import pocReadme from '../templates/poc-readme.md' with { type: 'text' }
 import productRequirementsDocument from '../templates/product-requirements-document.md' with { type: 'text' }
 import pullRequestDescription from '../templates/pull-request-description.md' with { type: 'text' }
+import regressionReport from '../templates/regression-report.md' with { type: 'text' }
 import rootCause from '../templates/root-cause.md' with { type: 'text' }
 import softwareArchitectureDesign from '../templates/software-architecture-design.md' with { type: 'text' }
 import specDrivenPlan from '../templates/spec-driven-plan.md' with { type: 'text' }
 import taskTemplate from '../templates/task.md' with { type: 'text' }
 import uiComponentArchitecture from '../templates/ui-component-architecture.md' with { type: 'text' }
+import verificationReport from '../templates/verification-report.md' with { type: 'text' }
 
 // Constants -------------------------------------------------------------------
 const contents: Record<string, string> = {
@@ -58,6 +63,8 @@ const contents: Record<string, string> = {
   'root-cause.md': rootCause,
   'imported-flow.md': importedFlow,
   'imported-artifact.md': importedArtifact,
+  'verification-report.md': verificationReport,
+  'regression-report.md': regressionReport,
   'examples/plan-feature.md': planFeature,
   'examples/plan-migration.md': planMigration,
   'examples/design-service.md': designService,
@@ -68,6 +75,9 @@ const contents: Record<string, string> = {
   'examples/component-dialog.md': componentDialog,
   'examples/component-navigation.md': componentNavigation,
   'examples/pull-request-feature.md': pullRequestFeature,
+  'examples/pull-request-ui.md': pullRequestUi,
+  'examples/verification-phase.md': verificationPhase,
+  'examples/regression-pr.md': regressionPr,
 }
 
 // Types -----------------------------------------------------------------------
@@ -123,6 +133,15 @@ export const catalog: TemplateInfo[] = [
   {
     name: 'imported-artifact',
     description: 'Imported PLAN.md, REVIEW.md, BLAME.md, or ROOTCAUSE.md with provenance metadata',
+  },
+  {
+    name: 'verification-report',
+    description: 'Human-verifiable evidence report and verdict for plan phases or code reviews',
+  },
+  {
+    name: 'regression-report',
+    description:
+      'Baseline end-to-end regression scope, evidence, and verdict for PR or phase boundaries',
   },
 ]
 

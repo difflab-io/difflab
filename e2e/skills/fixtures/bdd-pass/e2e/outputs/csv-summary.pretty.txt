@@ -1,0 +1,5 @@
+$ bun run src/summarize.ts fixtures/orders.csv
+exit_code: 0
+totalRows=3
+revenue=420.50
+currency=USD
