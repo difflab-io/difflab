@@ -5,23 +5,26 @@
   "type": "module",
   "packageManager": "bun@1.4.2",
   "scripts": {
-    "build": "bun --bun vite build",
+    "build": "bun --bun vite build && bun build src/server.ts --target bun --outfile build/server.js",
     "clean": "rm -rf .svelte-kit .vercel build coverage",
     "codegen": "bun scripts/generate-openapi.ts",
     "test": "bun test",
     "dev": "bun --bun vite dev",
-    "start": "bun build/index.js"
+    "start": "bun build/server.js"
   },
   "dependencies": {
     "@cloudvoyant/helical-svelte": "^0.25.1",
     "@cloudvoyant/helical-ui": "^0.25.1",
     "@difflab/ui": "workspace:*",
+    "@linear/sdk": "^104.3.0",
+    "@octokit/webhooks-methods": "^6.0.0",
     "@tanstack/charts": "^1.5.0",
     "better-auth": "^1.7.28",
     "class-variance-authority": "0.7.1",
     "d3-shape": "^3.2.1",
     "difflab-config": "workspace:*",
     "difflab-db": "workspace:*",
+    "difflab-sandbox": "workspace:*",
     "difflab-storage": "workspace:*",
     "difflab-templates": "workspace:*",
     "hono": "^4.12.0",
@@ -33,6 +36,7 @@
     "sanitize-html": "2.17.0",
     "shiki": "^3.0.0",
     "utils": "workspace:*",
+    "ws": "^8.23.2",
     "zod": "4.6.5"
   },
   "devDependencies": {
@@ -44,6 +48,7 @@
     "@types/bun": "1.4.2",
     "@types/d3-shape": "^3.2.0",
     "@types/sanitize-html": "^2.16.2",
+    "@types/ws": "^8.18.2",
     "manim-web": "^0.3.24",
     "openapi-typescript": "^7.13.0",
     "prettier": "3.9.8",

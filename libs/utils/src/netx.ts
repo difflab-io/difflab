@@ -26,6 +26,27 @@ export function findFreePort(host = DEFAULT_HOST): Promise<number> {
   })
 }
 
+/** Verify that `port` on `host` can be bound, throwing an `Error` if the port is already in use. */
+export function assertPortAvailable(host: string, port: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer()
+    probe.once('error', (error: NodeJS.ErrnoException) => {
+      if (error.code === 'EADDRINUSE') {
+        reject(
+          new Error(
+            `Port ${port} on ${host} is already in use. Stop the existing server or choose a different --port.`,
+          ),
+        )
+        return
+      }
+      reject(error)
+    })
+    probe.listen(port, host, () => {
+      probe.close(() => resolve())
+    })
+  })
+}
+
 /** Poll `url` until it returns an OK HTTP response, throwing on timeout or abort. */
 export async function waitForHttpOk(url: string, options: WaitForHttpOptions): Promise<void> {
   const intervalMs = options.intervalMs ?? DEFAULT_POLL_INTERVAL_MS

@@ -7,6 +7,7 @@ import {
 } from 'difflab-client-ts'
 import { loadDifflabConfig, readRepoConfig, type DifflabConfig } from 'difflab-config'
 import { DifflabDb, DifflabDbError } from 'difflab-db'
+import { SandboxService } from 'difflab-sandbox'
 import { lstatOrNull } from 'utils/fsx'
 import {
   canonicalGitUrl,
@@ -16,7 +17,6 @@ import {
 } from 'utils/gitx'
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 import { MissingGlobalConfig, MissingRepoConfig, RepoStoreError } from './errors.js'
-import { SandboxService } from './sandbox/index.js'
 import { AuthService } from './services/auth.js'
 import { ArtifactSyncService } from './services/sync.js'
 import { WorkspaceService } from './services/workspace.js'
@@ -135,7 +135,6 @@ export function createCliContext(options: CliContextOptions = {}): CliContext {
 
   const sandbox = SandboxService.withOptions({
     config,
-    logger,
     home: options.home,
     env,
   })

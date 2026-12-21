@@ -42,9 +42,603 @@ description = "Run fast web and CLI smoke specs"
 depends = ["install"]
 run = "bun test --timeout 30000 e2e/web/workspace-service.spec.ts e2e/cli/help.spec.ts e2e/cli/workspaces.spec.ts"
 
+[tasks."e2e:runner"]
+description = "Run local/cloud sandbox runner daemon, setup, and Sandboxes UI E2E specs"
+depends = ["install", "//apps/difflab-web:build"]
+run = "bun test --timeout 60000 e2e/cli/runner.spec.ts e2e/web/runner.spec.ts e2e/cli/setup.spec.ts"
+
 [tasks."e2e:list"]
 description = "List all end-to-end spec files"
 run = "find e2e/web e2e/cli e2e/migrations -name '*.spec.ts' | sort"
+
+[tasks."dev:up"]
+description = "Start an isolated Difflab server + runner daemon (.tmp/difflab-home, session difflab-flows-dev) locally or against Docker Compose (--docker)"
+depends = ["install"]
+shell = "bash -c"
+usage = '''
+flag "--docker" help="Start and connect to the Docker Compose cloud stack (apps/difflab-web/docker-compose.yml, port 4878)"
+flag "--remote-runner" help="With --docker, also mint a runner token and start the Compose remote-runner container"
+flag "--port <port>" help="Server port (default: 18787 local, 4878 for --docker)"
+flag "--session <name>" help="Isolated mux session name (default: difflab-flows-dev)" default="difflab-flows-dev"
+flag "--mux <backend>" help="Mux backend: herdr|tmux (default: herdr)" default="herdr"
+flag "--max-concurrency <n>" help="Runner concurrency limit (default: 2)" default="2"
+flag "--org <slug>" help="With --docker, target organization slug (default: difflab-dev)" default="difflab-dev"
+flag "--build" help="Force rebuilding apps/difflab-web (or Docker image with --docker) before starting"
+flag "--no-runner" help="Start only the server/Compose stack without starting the local runner daemon"
+flag "--no-seed" help="Skip auto-seeding the E2E workspace when .tmp/difflab-home/config.yaml is missing"
+'''
+run = '''
+set -euo pipefail
+session="${usage_session:-difflab-flows-dev}"
+mux="${usage_mux:-herdr}"
+concurrency="${usage_max_concurrency:-2}"
+
+if [[ "${usage_docker:-false}" == "true" ]]; then
+  compose_file="$PWD/apps/difflab-web/docker-compose.yml"
+  port="${usage_port:-${DIFFLAB_WEB_PORT:-4878}}"
+  org_slug="${usage_org:-difflab-dev}"
+  url="http://127.0.0.1:${port}"
+  ui_url="http://localhost:${port}"
+  export DIFFLAB_WEB_PORT="$port"
+
+  compose_up_args=(up -d)
+  if [[ "${usage_build:-false}" == "true" ]] || ! docker image inspect difflab-web:local >/dev/null 2>&1; then
+    compose_up_args+=(--build)
+  fi
+  docker compose -f "$compose_file" "${compose_up_args[@]}"
+
+  echo "Waiting for Docker Compose Difflab server at ${url}/api/health..."
+  ready=false
+  for _ in $(seq 1 60); do
+    if curl -fsS "${url}/api/health" >/dev/null 2>&1; then
+      ready=true
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$ready" != "true" ]]; then
+    echo "Timed out waiting for ${url}/api/health" >&2
+    exit 1
+  fi
+
+  identity_json="$(bun apps/difflab-web/scripts/seed-dev-store.ts --docker --bootstrap-identity-json --org "$org_slug")"
+  export DIFFLAB_USER_ID="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.userId)')"
+  export DIFFLAB_ORG="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgId)')"
+  resolved_org_slug="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgSlug)')"
+  export DIFFLAB_MODE="cloud"
+  export DIFFLAB_API_URL="$url"
+  export DIFFLAB_API_TOKEN="${DIFFLAB_API_TOKEN:-difflab-self-hosted-dev-token}"
+
+  if [[ "${usage_remote_runner:-false}" == "true" ]]; then
+    token_json="$(curl -fsS -X POST "${url}/api/sandboxes/runners/token" \
+      -H "content-type: application/json" \
+      -H "authorization: Bearer ${DIFFLAB_API_TOKEN}" \
+      -H "x-difflab-user: ${DIFFLAB_USER_ID}" \
+      -H "x-difflab-org: ${DIFFLAB_ORG}" \
+      -d "{\"sandboxId\":\"compose-remote-runner\",\"orgSlug\":\"${resolved_org_slug}\"}")"
+    remote_runner_token="$(printf '%s' "$token_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.token)')"
+    if [[ -z "${GITHUB_TOKEN:-}" ]] && command -v gh >/dev/null 2>&1; then
+      gh_token="$(gh auth token 2>/dev/null || true)"
+      if [[ -n "$gh_token" ]]; then
+        export GITHUB_TOKEN="$gh_token"
+      fi
+    fi
+    if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+      export GIT_CONFIG_COUNT="1"
+    fi
+    if [[ -z "${OPENROUTER_API_KEY:-}" ]]; then
+      echo "Warning: OPENROUTER_API_KEY is not set in your shell; remote-runner pi flows will fail without a provider key." >&2
+    fi
+    remote_build_args=()
+    if [[ "${usage_build:-false}" == "true" ]] || ! docker image inspect difflab-remote-runner:local >/dev/null 2>&1; then
+      remote_build_args+=(--build)
+    fi
+    DIFFLAB_RUNNER_TOKEN="$remote_runner_token" docker compose -f "$compose_file" --profile remote-runner up -d "${remote_build_args[@]}" remote-runner
+  fi
+
+  if [[ "${usage_no_runner:-false}" != "true" ]]; then
+    unset DIFFLAB_RUNNER_TOKEN
+    bun apps/difflab-cli/src/index.ts sandbox up -d \
+      --env local \
+      --url "$url" \
+      --org "$DIFFLAB_ORG" \
+      --session "$session" \
+      --mux "$mux" \
+      --max-concurrency "$concurrency" \
+      --name "Compose Dev Runner ($mux)"
+  fi
+
+  if [[ "${usage_no_seed:-false}" != "true" ]]; then
+    has_local_e2e=false
+    if [[ -f "$DIFFLAB_HOME/config.yaml" ]] && grep -qE '^[[:space:]]*E2E:' "$DIFFLAB_HOME/config.yaml"; then
+      has_local_e2e=true
+    fi
+    has_server_e2e=false
+    if workspaces_json="$(curl -fsS \
+      -H "authorization: Bearer ${DIFFLAB_API_TOKEN}" \
+      -H "x-difflab-user: ${DIFFLAB_USER_ID}" \
+      -H "x-difflab-org: ${DIFFLAB_ORG}" \
+      "${url}/api/workspaces" 2>/dev/null)" && printf '%s' "$workspaces_json" | bun -e '
+      const data = JSON.parse(await Bun.stdin.text());
+      const ws = (data.workspaces ?? []).find((w) => w.key === "E2E");
+      process.exit(ws && Array.isArray(ws.gitRemotes) && ws.gitRemotes.length > 0 ? 0 : 1);
+    '; then
+      has_server_e2e=true
+    fi
+    if [[ "$has_local_e2e" != "true" || "$has_server_e2e" != "true" ]]; then
+      bun apps/difflab-web/scripts/seed-dev-store.ts --docker --port "$port" --session "$session" --mux "$mux" --org "$resolved_org_slug"
+    fi
+  fi
+
+  echo ""
+  echo "Docker Compose Difflab dev stack is up (global ~/.difflab and difflab-flows untouched):"
+  echo "  Store:     $DIFFLAB_HOME"
+  echo "  UI:        ${ui_url}/${resolved_org_slug}/sandboxes"
+  echo "  Dex login: alice@example.com / password"
+  echo "  Session:   $session ($mux)"
+  echo "  Seed E2E:  mise run store:seed --docker"
+  echo "  Dispatch:  mise run dev:dispatch --docker"
+  echo "  Stop:      mise run dev:down --docker"
+  exit 0
+fi
+
+port="${usage_port:-18787}"
+url="http://127.0.0.1:${port}"
+entrypoint="$PWD/apps/difflab-web/build/server.js"
+
+if [[ "${usage_build:-false}" == "true" || ! -f "$entrypoint" ]] || [[ -n "$(find apps/difflab-web/src libs/difflab-db/src libs/difflab-sandbox/src -type f -newer "$entrypoint" -print -quit 2>/dev/null)" ]]; then
+  mise run //apps/difflab-web:build
+fi
+
+export DIFFLAB_MODE="local"
+export DIFFLAB_WEB_ENTRYPOINT="$entrypoint"
+bun apps/difflab-cli/src/index.ts server up -d --port "$port" --no-open
+
+if [[ "${usage_no_runner:-false}" != "true" ]]; then
+  bun apps/difflab-cli/src/index.ts sandbox up -d \
+    --env local \
+    --url "$url" \
+    --session "$session" \
+    --mux "$mux" \
+    --max-concurrency "$concurrency" \
+    --name "Worktree Dev Runner ($mux)"
+fi
+
+if [[ "${usage_no_seed:-false}" != "true" ]] && { [[ ! -f "$DIFFLAB_HOME/config.yaml" ]] || ! grep -qE '^[[:space:]]*E2E:' "$DIFFLAB_HOME/config.yaml"; }; then
+  bun apps/difflab-web/scripts/seed-dev-store.ts --port "$port" --session "$session" --mux "$mux"
+fi
+
+echo ""
+echo "Isolated Difflab dev stack is up (global ~/.difflab and difflab-flows untouched):"
+echo "  Store:     $DIFFLAB_HOME"
+echo "  UI:        ${url}/local/sandboxes"
+echo "  Session:   $session ($mux)"
+echo "  Seed E2E:  mise run store:seed"
+echo "  Dispatch:  mise run dev:dispatch"
+echo "  Stop:      mise run dev:down"
+'''
+
+[tasks."store:seed"]
+description = "Seed a live E2E workspace linked to difflab-io/difflab-e2e, isolated runner config, bundled flows, and GitHub webhook rules (local or --docker)"
+depends = ["install"]
+shell = "bash -c"
+usage = '''
+flag "--docker" help="Seed against the Docker Compose cloud stack (port 4878)"
+flag "--port <port>" help="Server port override (default: 18787 local, 4878 for --docker)"
+flag "--workspace <key>" help="Workspace key to seed (default: E2E)" default="E2E"
+flag "--repo <url>" help="Git repository URL to clone and link (default: https://github.com/difflab-io/difflab-e2e)" default="https://github.com/difflab-io/difflab-e2e"
+flag "--projects-dir <dir>" help="Isolated checkout root (default: .tmp/projects)"
+flag "--session <name>" help="Isolated mux session name (default: difflab-flows-dev)" default="difflab-flows-dev"
+flag "--mux <backend>" help="Mux backend: herdr|tmux (default: herdr)" default="herdr"
+flag "--agent <kind>" help="Preferred coding harness (default: agy)" default="agy"
+flag "--org <slug>" help="With --docker, organization slug (default: difflab-dev)" default="difflab-dev"
+flag "--skip-clone" help="Skip git clone if running offline"
+'''
+run = '''
+set -euo pipefail
+args=(
+  --workspace "${usage_workspace:-E2E}"
+  --repo "${usage_repo:-https://github.com/difflab-io/difflab-e2e}"
+  --session "${usage_session:-difflab-flows-dev}"
+  --mux "${usage_mux:-herdr}"
+  --agent "${usage_agent:-agy}"
+  --org "${usage_org:-difflab-dev}"
+)
+if [[ "${usage_docker:-false}" == "true" ]]; then
+  args+=(--docker)
+fi
+if [[ -n "${usage_port:-}" ]]; then
+  args+=(--port "$usage_port")
+fi
+if [[ -n "${usage_projects_dir:-}" ]]; then
+  args+=(--projects-dir "$usage_projects_dir")
+fi
+if [[ "${usage_skip_clone:-false}" == "true" ]]; then
+  args+=(--skip-clone)
+fi
+exec bun apps/difflab-web/scripts/seed-dev-store.ts "${args[@]}"
+'''
+
+[tasks."dev:runner"]
+description = "Start the isolated runner daemon in the foreground against the dev server (or --docker for Docker Compose)"
+depends = ["install"]
+shell = "bash -c"
+usage = '''
+flag "--docker" help="Connect to the local Docker Compose stack (port 4878)"
+flag "--compose" help="Alias for --docker"
+flag "--port <port>" help="Server port (default: 18787 local, 4878 for --docker)"
+flag "--session <name>" help="Isolated mux session name (default: difflab-flows-dev)" default="difflab-flows-dev"
+flag "--mux <backend>" help="Mux backend: herdr|tmux (default: herdr)" default="herdr"
+flag "--max-concurrency <n>" help="Runner concurrency limit (default: 2)" default="2"
+flag "--org <slug>" help="With --docker, organization slug (default: difflab-dev)" default="difflab-dev"
+'''
+run = '''
+set -euo pipefail
+session="${usage_session:-difflab-flows-dev}"
+mux="${usage_mux:-herdr}"
+concurrency="${usage_max_concurrency:-2}"
+if [[ "${usage_docker:-false}" == "true" || "${usage_compose:-false}" == "true" ]]; then
+  port="${usage_port:-${DIFFLAB_WEB_PORT:-4878}}"
+  url="http://127.0.0.1:${port}"
+  identity_json="$(bun apps/difflab-web/scripts/seed-dev-store.ts --docker --bootstrap-identity-json --org "${usage_org:-difflab-dev}")"
+  export DIFFLAB_USER_ID="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.userId)')"
+  export DIFFLAB_ORG="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgId)')"
+  export DIFFLAB_MODE="cloud"
+  export DIFFLAB_API_URL="$url"
+  export DIFFLAB_API_TOKEN="${DIFFLAB_API_TOKEN:-difflab-self-hosted-dev-token}"
+  exec bun apps/difflab-cli/src/index.ts sandbox up \
+    --env local \
+    --url "$url" \
+    --org "$DIFFLAB_ORG" \
+    --session "$session" \
+    --mux "$mux" \
+    --max-concurrency "$concurrency" \
+    --name "Compose Dev Runner ($mux)"
+fi
+url="http://127.0.0.1:${usage_port:-18787}"
+export DIFFLAB_MODE="local"
+exec bun apps/difflab-cli/src/index.ts sandbox up \
+  --env local \
+  --url "$url" \
+  --session "$session" \
+  --mux "$mux" \
+  --max-concurrency "$concurrency" \
+  --name "Worktree Dev Runner ($mux)"
+'''
+
+[tasks."dev:dispatch"]
+description = "Dispatch real coding-harness flows (default: autospec purely functional tic-tac-toe -> autoreview) locally or against Docker Compose (--docker)"
+depends = ["install"]
+shell = "bash -c"
+usage = '''
+flag "--docker" help="Dispatch to the local Docker Compose stack (port 4878)"
+flag "--compose" help="Alias for --docker"
+flag "--remote" help="Force remote sandbox execution (shorthand for --target remote)"
+flag "--target <target>" help="Dispatch execution target: auto|local|remote (default: auto)" default="auto"
+flag "--flow <name>" help="Single flow name to dispatch (omit to run the default autospec -> autoreview chain)"
+flag "--workspace <key>" help="Workspace key (defaults to E2E when seeded, else DIFFLAB)"
+flag "--port <port>" help="Server port (default: 18787 local, 4878 for --docker)"
+flag "--prompt <text>" help="Custom prompt passed to the real coding harness"
+flag "--command <cmd>" help="Override with a raw shell command instead of invoking the coding harness"
+flag "--smoke" help="Run a fast shell smoke command instead of invoking a real coding harness"
+flag "--no-wait" help="With the default chain, do not wait for the second-stage autoreview job to finish"
+flag "--open-pr" help="With the default chain, also push the autospec branch and open a draft GitHub PR"
+flag "--org <slug>" help="With --docker, organization slug (default: difflab-dev)" default="difflab-dev"
+'''
+run = '''
+set -euo pipefail
+workspace="${usage_workspace:-E2E}"
+
+is_docker=false
+if [[ "${usage_docker:-false}" == "true" || "${usage_compose:-false}" == "true" ]]; then
+  is_docker=true
+fi
+
+dispatch_target="${usage_target:-auto}"
+if [[ "${usage_remote:-false}" == "true" ]]; then
+  dispatch_target="remote"
+fi
+
+curl_auth=()
+cli_org_args=()
+if [[ "$is_docker" == "true" ]]; then
+  port="${usage_port:-${DIFFLAB_WEB_PORT:-4878}}"
+  url="http://127.0.0.1:${port}"
+  ui_url="http://localhost:${port}"
+  identity_json="$(bun apps/difflab-web/scripts/seed-dev-store.ts --docker --bootstrap-identity-json --org "${usage_org:-difflab-dev}")"
+  export DIFFLAB_USER_ID="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.userId)')"
+  export DIFFLAB_ORG="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgId)')"
+  owner_slug="$(printf '%s' "$identity_json" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.orgSlug)')"
+  export DIFFLAB_MODE="cloud"
+  export DIFFLAB_API_URL="$url"
+  export DIFFLAB_API_TOKEN="${DIFFLAB_API_TOKEN:-difflab-self-hosted-dev-token}"
+  curl_auth=(-H "authorization: Bearer ${DIFFLAB_API_TOKEN}" -H "x-difflab-user: ${DIFFLAB_USER_ID}" -H "x-difflab-org: ${DIFFLAB_ORG}")
+  cli_org_args=(--org "$DIFFLAB_ORG")
+else
+  port="${usage_port:-18787}"
+  url="http://127.0.0.1:${port}"
+  ui_url="$url"
+  owner_slug="local"
+  export DIFFLAB_MODE="local"
+fi
+
+# Ensure E2E workspace & difflab-e2e repo mapping exist in BOTH config.yaml and the target server DB
+if [[ "$workspace" == "E2E" ]]; then
+  has_local_e2e=false
+  if [[ -f "$DIFFLAB_HOME/config.yaml" ]] && grep -qE '^[[:space:]]*E2E:' "$DIFFLAB_HOME/config.yaml"; then
+    has_local_e2e=true
+  fi
+  has_server_e2e=false
+  if workspaces_json="$(curl -fsS "${curl_auth[@]}" "${url}/api/workspaces" 2>/dev/null)" && printf '%s' "$workspaces_json" | bun -e '
+    const data = JSON.parse(await Bun.stdin.text());
+    const ws = (data.workspaces ?? []).find((w) => w.key === "E2E");
+    process.exit(ws && Array.isArray(ws.gitRemotes) && ws.gitRemotes.length > 0 ? 0 : 1);
+  '; then
+    has_server_e2e=true
+  fi
+  if [[ "$has_local_e2e" != "true" || "$has_server_e2e" != "true" ]]; then
+    seed_args=(--workspace E2E)
+    if [[ "$is_docker" == "true" ]]; then
+      seed_args+=(--docker --org "${usage_org:-difflab-dev}")
+      if [[ -n "${usage_port:-}" ]]; then seed_args+=(--port "$usage_port"); fi
+    else
+      seed_args+=(--port "${usage_port:-18787}")
+    fi
+    bun apps/difflab-web/scripts/seed-dev-store.ts "${seed_args[@]}"
+  fi
+fi
+
+wait_for_job() {
+  local job_id="$1"
+  local label="$2"
+  local last_status=""
+  for _ in $(seq 1 300); do
+    local body status
+    body="$(curl -fsS "${curl_auth[@]}" "${url}/api/sandboxes/dispatch/${job_id}")"
+    status="$(printf '%s' "$body" | bun -e 'console.log(JSON.parse(await Bun.stdin.text()).job.status)')"
+    if [[ "$status" != "$last_status" ]]; then
+      echo "  [${label}] job=${job_id} status=${status}" >&2
+      last_status="$status"
+    fi
+    if [[ "$status" == "completed" ]]; then
+      printf '%s' "$body"
+      return 0
+    fi
+    if [[ "$status" == "failed" || "$status" == "cancelled" || "$status" == "interrupted" ]]; then
+      echo "  [${label}] job=${job_id} ended with status=${status}" >&2
+      return 1
+    fi
+    sleep 2
+  done
+  echo "  [${label}] timed out waiting for job=${job_id}" >&2
+  return 1
+}
+
+# Single-flow mode when --flow, --command, or --smoke is explicitly requested
+if [[ -n "${usage_flow:-}" || -n "${usage_command:-}" || "${usage_smoke:-false}" == "true" ]]; then
+  flow="${usage_flow:-autoreview}"
+  extra_args=()
+  if [[ -n "${usage_command:-}" ]]; then
+    extra_args+=(--command "$usage_command")
+  elif [[ "${usage_smoke:-false}" == "true" ]]; then
+    default_cmd="echo Running ${flow} on \"\$(hostname)\" in \"\$PWD\" on \"\$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo detached)\" && ls -ld .difflab && sleep 2 && echo DIFFLAB_DEV_OK"
+    extra_args+=(--command "$default_cmd")
+  else
+    slug_stamp="$(date -u +%y%m%d-%H%M%S)"
+    default_prompt="Inspect this repository (including git status, recent commits, and any open PRs), write a concise review under .difflab/reviews/${slug_stamp}-${flow}/REVIEW.md with '# Review: ${flow}' and '- **Status:** completed', and record a matching flow summary under .difflab/flows/${slug_stamp}-${flow}/FLOW.md with '# Flow run: ${flow}', '- **Status:** completed', and '- **Job ID:** ' followed by the value of DIFFLAB_JOB_ID from the environment. Keep it brief and factual."
+    extra_args+=(-p "${usage_prompt:-$default_prompt}")
+  fi
+  dispatch_out="$(bun apps/difflab-cli/src/index.ts flow go "$flow" --dispatch --target "$dispatch_target" --workspace "$workspace" --url "$url" "${cli_org_args[@]}" "${extra_args[@]}")"
+  echo "$dispatch_out"
+  dispatched_job_id="$(printf '%s\n' "$dispatch_out" | sed -n 's/.*job=\([a-zA-Z0-9-]*\).*/\1/p' | head -n 1)"
+  if [[ -n "$dispatched_job_id" && "${usage_no_wait:-false}" != "true" && "$dispatch_target" == "remote" ]]; then
+    wait_for_job "$dispatched_job_id" "$flow" >/dev/null
+  fi
+  echo "  Flows UI:   ${ui_url}/${owner_slug}/${workspace}/flows"
+  echo "  Reviews UI: ${ui_url}/${owner_slug}/${workspace}/reviews"
+  echo "  Sandboxes:  ${ui_url}/${owner_slug}/sandboxes"
+  exit 0
+fi
+
+# Default chained real-harness workflow: 1) autospec purely functional tic-tac-toe -> 2) PR-opened webhook -> local-first autoreview
+slug_stamp="$(date -u +%y%m%d-%H%M%S)"
+pr_instruction="commit your changes on this worktree branch (do not push or merge)"
+if [[ "${usage_open_pr:-false}" == "true" ]]; then
+  pr_instruction="commit your changes on this worktree branch, push the branch to origin, and open a draft GitHub pull request with gh pr create --draft --fill"
+fi
+autospec_prompt="${usage_prompt:-Create a new Tic-Tac-Toe game in this repository in a purely functional TypeScript style (immutable board/state types, pure move/turn/winner/draw transition functions with zero mutation or classes, plus comprehensive Bun unit tests under src/tic-tac-toe/). Run bun test to verify all tests pass, ${pr_instruction}, write a concise plan under .difflab/plans/${slug_stamp}-tic-tac-toe/PLAN.md with '# Plan: Purely functional Tic-Tac-Toe' and '- **Status:** completed', and record the flow summary under .difflab/flows/${slug_stamp}-autospec/FLOW.md with '# Flow run: autospec', '- **Status:** completed', and '- **Job ID:** ' followed by the value of DIFFLAB_JOB_ID from the environment.}"
+
+echo "Stage 1/2: Dispatching autospec (purely functional Tic-Tac-Toe)..."
+autospec_out="$(bun apps/difflab-cli/src/index.ts flow go autospec --dispatch --target "$dispatch_target" --workspace "$workspace" --url "$url" "${cli_org_args[@]}" -p "$autospec_prompt")"
+echo "$autospec_out"
+autospec_job_id="$(printf '%s\n' "$autospec_out" | sed -n 's/.*job=\([a-zA-Z0-9-]*\).*/\1/p' | head -n 1)"
+if [[ -z "$autospec_job_id" ]]; then
+  echo "Failed to parse autospec job ID" >&2
+  exit 1
+fi
+echo "  Attach mux: herdr session attach difflab-flows-dev"
+echo "  Sandboxes:  ${ui_url}/${owner_slug}/sandboxes"
+
+autospec_body="$(wait_for_job "$autospec_job_id" "autospec")"
+autospec_flow_run_id="$(printf '%s' "$autospec_body" | bun -e 'console.log(JSON.parse(await Bun.stdin.text()).job.flowRunId || "")')"
+autospec_short_id="$(printf '%s' "$autospec_job_id" | tr -cd 'a-zA-Z0-9' | cut -c1-8)"
+autospec_branch="feature/autospec-${autospec_short_id}"
+
+mode_tag="local"
+if [[ "$is_docker" == "true" ]]; then
+  mode_tag="docker"
+fi
+webhook_file="$DIFFLAB_HOME/dev-webhook-${mode_tag}.json"
+autoreview_job_id=""
+
+if [[ -f "$webhook_file" && "$dispatch_target" != "remote" ]]; then
+  echo ""
+  echo "Stage 2/2: Delivering signed GitHub pull_request.opened webhook for branch ${autospec_branch}..."
+  pr_number="$(( ( $(date +%s) % 9000 ) + 100 ))"
+  pr_url=""
+  if [[ "${usage_open_pr:-false}" == "true" ]] && command -v gh >/dev/null 2>&1; then
+    repo_full="$(bun -e "console.log(JSON.parse(await Bun.file('$webhook_file').text()).repoFullName || '')")"
+    if [[ -n "$repo_full" ]]; then
+      pr_info="$(gh pr list --repo "$repo_full" --head "$autospec_branch" --json number,url --jq '.[0] // empty' 2>/dev/null || true)"
+      if [[ -n "$pr_info" ]]; then
+        pr_number="$(printf '%s' "$pr_info" | bun -e 'console.log(JSON.parse(await Bun.stdin.text()).number || "")')"
+        pr_url="$(printf '%s' "$pr_info" | bun -e 'console.log(JSON.parse(await Bun.stdin.text()).url || "")')"
+      fi
+    fi
+  fi
+
+  webhook_res="$(WEBHOOK_FILE="$webhook_file" AUTOSPEC_BRANCH="$autospec_branch" PR_NUMBER="$pr_number" PR_URL="$pr_url" bun -e '
+    import { createHmac, randomUUID } from "node:crypto"
+    const cfg = JSON.parse(await Bun.file(process.env.WEBHOOK_FILE!).text())
+    const prNum = Number(process.env.PR_NUMBER || "101")
+    const branch = process.env.AUTOSPEC_BRANCH!
+    const payload = JSON.stringify({
+      action: "opened",
+      sender: { id: 1001, login: "dev-user", email: "alice@example.com" },
+      repository: {
+        full_name: cfg.repoFullName,
+        clone_url: cfg.repoUrl,
+        html_url: cfg.repoUrl,
+      },
+      pull_request: {
+        number: prNum,
+        title: `Purely functional Tic-Tac-Toe (branch ${branch})`,
+        draft: false,
+        html_url: process.env.PR_URL || `${cfg.repoUrl}/pull/${prNum}`,
+        head: { ref: branch },
+        user: { id: 1001, login: "dev-user", email: "alice@example.com" },
+      },
+    })
+    const sig = createHmac("sha256", cfg.signingSecret).update(payload).digest("hex")
+    const res = await fetch(cfg.webhookUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": "pull_request",
+        "x-github-delivery": randomUUID(),
+        "x-hub-signature-256": `sha256=${sig}`,
+      },
+      body: payload,
+    })
+    const text = await res.text()
+    if (!res.ok) throw new Error(`Webhook delivery failed (HTTP ${res.status}): ${text}`)
+    console.log(text)
+  ')"
+  echo "  Webhook response: $webhook_res"
+  autoreview_job_id="$(printf '%s' "$webhook_res" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.dispatchJobIds?.[0] || "")')"
+  if [[ -z "$autoreview_job_id" ]]; then
+    echo "Webhook did not dispatch an autoreview job (check trigger rules)" >&2
+    exit 1
+  fi
+  job_check="$(curl -fsS "${curl_auth[@]}" "${url}/api/sandboxes/dispatch/${autoreview_job_id}")"
+  assigned_target="$(printf '%s' "$job_check" | bun -e 'console.log(JSON.parse(await Bun.stdin.text()).job.assignedTarget)')"
+  external_ref="$(printf '%s' "$job_check" | bun -e 'console.log(JSON.parse(await Bun.stdin.text()).job.externalRef ?? "")')"
+  echo "  Routing check: job=${autoreview_job_id} externalRef=${external_ref} assignedTarget=${assigned_target}"
+  if [[ "$assigned_target" != "local" ]]; then
+    echo "Expected local-first webhook routing (assignedTarget=local), got assignedTarget=${assigned_target}" >&2
+    exit 1
+  fi
+else
+  echo ""
+  echo "Stage 2/2: Dispatching autoreview (${dispatch_target}) against branch ${autospec_branch}..."
+  review_stamp="$(date -u +%y%m%d-%H%M%S)"
+  autoreview_prompt="Review the purely functional Tic-Tac-Toe implementation created on git branch ${autospec_branch} (inspect git log and git diff main...${autospec_branch}, check purity/immutability, edge cases, and test coverage, and run bun test on that commit/branch if helpful). Write a thorough review under .difflab/reviews/${review_stamp}-autoreview/REVIEW.md with '# Review: Purely functional Tic-Tac-Toe' and '- **Status:** completed', and record the flow summary under .difflab/flows/${review_stamp}-autoreview/FLOW.md with '# Flow run: autoreview', '- **Status:** completed', and '- **Job ID:** ' followed by the value of DIFFLAB_JOB_ID from the environment."
+  parent_args=()
+  if [[ -n "$autospec_flow_run_id" ]]; then
+    parent_args+=(--parent-flow-run-id "$autospec_flow_run_id")
+  fi
+  autoreview_out="$(bun apps/difflab-cli/src/index.ts flow go autoreview --dispatch --target "$dispatch_target" --branch "$autospec_branch" --workspace "$workspace" --url "$url" "${cli_org_args[@]}" "${parent_args[@]}" -p "$autoreview_prompt")"
+  echo "$autoreview_out"
+  autoreview_job_id="$(printf '%s\n' "$autoreview_out" | sed -n 's/.*job=\([a-zA-Z0-9-]*\).*/\1/p' | head -n 1)"
+fi
+
+if [[ "${usage_no_wait:-false}" != "true" && -n "$autoreview_job_id" ]]; then
+  wait_for_job "$autoreview_job_id" "autoreview" >/dev/null
+fi
+
+echo ""
+echo "Chained autospec -> PR-opened webhook -> local-first autoreview finished:"
+echo "  Plans UI:     ${ui_url}/${owner_slug}/${workspace}/plans"
+echo "  Flows UI:     ${ui_url}/${owner_slug}/${workspace}/flows"
+echo "  Reviews UI:   ${ui_url}/${owner_slug}/${workspace}/reviews"
+echo "  Analytics UI: ${ui_url}/${owner_slug}/metrics/analytics"
+echo "  Sandboxes UI: ${ui_url}/${owner_slug}/sandboxes"
+'''
+
+[tasks."dev:status"]
+description = "Show isolated dev runner, server (or --docker Compose), and store status"
+depends = ["install"]
+shell = "bash -c"
+usage = '''
+flag "--docker" help="Include Docker Compose container status"
+'''
+run = '''
+set -euo pipefail
+echo "Store: $DIFFLAB_HOME"
+if [[ "${usage_docker:-false}" == "true" ]]; then
+  docker compose -f "$PWD/apps/difflab-web/docker-compose.yml" --profile remote-runner ps
+else
+  if [[ -f "$DIFFLAB_HOME/server.json" ]]; then
+    echo "Server: $(cat "$DIFFLAB_HOME/server.json")"
+  else
+    echo "Server: stopped"
+  fi
+fi
+DIFFLAB_MODE=local bun apps/difflab-cli/src/index.ts sandbox status
+'''
+
+[tasks."dev:down"]
+description = "Stop the isolated dev runner daemon and local server (or --docker Compose stack) without touching global processes or ~/.difflab"
+depends = ["install"]
+shell = "bash -c"
+usage = '''
+flag "--docker" help="Tear down the Docker Compose stack instead of the local isolated server"
+flag "--port <port>" help="Local dev server port to clean up if orphaned (default: 18787)" default="18787"
+flag "--clean" help="Also close finished ok:/fail: tabs in the isolated mux session"
+flag "--reset" help="Also wipe .tmp/difflab-home (and Compose volumes with --docker) after stopping"
+'''
+run = '''
+set -euo pipefail
+export DIFFLAB_MODE="local"
+port="${usage_port:-18787}"
+down_args=()
+if [[ "${usage_clean:-false}" == "true" ]]; then
+  down_args+=(--clean)
+fi
+bun apps/difflab-cli/src/index.ts sandbox down "${down_args[@]}" || true
+pkill -f "$PWD/apps/difflab-cli/src/index.ts sandbox up" 2>/dev/null || true
+
+if [[ "${usage_docker:-false}" == "true" ]]; then
+  compose_down_args=(--profile remote-runner down)
+  if [[ "${usage_reset:-false}" == "true" ]]; then
+    compose_down_args+=(-v)
+  fi
+  docker compose -f "$PWD/apps/difflab-web/docker-compose.yml" "${compose_down_args[@]}" || true
+else
+  bun apps/difflab-cli/src/index.ts server down || true
+  if command -v lsof >/dev/null 2>&1; then
+    orphan_pids="$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null || true)"
+    if [[ -n "$orphan_pids" ]]; then
+      for pid in $orphan_pids; do
+        if ps -p "$pid" -o args= 2>/dev/null | grep -Fq "$PWD/apps/difflab-web/build/server.js"; then
+          kill -TERM "$pid" 2>/dev/null || true
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.2
+          done
+          if kill -0 "$pid" 2>/dev/null; then
+            kill -KILL "$pid" 2>/dev/null || true
+          fi
+        fi
+      done
+    fi
+  fi
+fi
+
+if [[ "${usage_reset:-false}" == "true" ]]; then
+  mise run store:reset
+fi
+'''
 
 [tasks."store:import"]
 description = "Import a read-only snapshot of ~/.difflab into the isolated .tmp/difflab-home store without mutating ~/.difflab"

@@ -48,7 +48,7 @@ services:
   s3-init:
     image: difflab-web:local
     pull_policy: never
-    working_dir: /app/apps/difflab-web
+    working_dir: /app/libs/difflab-storage
     network_mode: service:rustfs
     depends_on:
       rustfs:
@@ -98,6 +98,7 @@ services:
       OIDC_CLIENT_ID: difflab-web
       OIDC_CLIENT_SECRET: difflab-dex-dev-secret
       SESSION_SECRET: difflab-self-hosted-dev-session-secret-32chars
+      DIFFLAB_ENCRYPTION_KEY: difflab-self-hosted-dev-encryption-key-32bytes
       DIFFLAB_STORAGE_PROVIDER: s3
       DIFFLAB_STORAGE_BUCKET: difflab
       DIFFLAB_STORAGE_REGION: us-east-1
@@ -105,6 +106,30 @@ services:
       DIFFLAB_STORAGE_ACCESS_KEY_ID: difflab-dev-access
       DIFFLAB_STORAGE_SECRET_ACCESS_KEY: difflab-dev-secret-key
       DIFFLAB_STORAGE_FORCE_PATH_STYLE: 'true'
+
+  remote-runner:
+    image: difflab-remote-runner:local
+    build:
+      context: ../..
+      dockerfile: apps/difflab-web/Dockerfile
+      target: remote-runner
+    profiles: ['remote-runner']
+    network_mode: service:rustfs
+    depends_on:
+      web:
+        condition: service_started
+    environment:
+      DIFFLAB_WORKSTATION: '1'
+      DIFFLAB_API_URL: http://127.0.0.1:${DIFFLAB_WEB_PORT:-4878}
+      DIFFLAB_RUNNER_TOKEN: '${DIFFLAB_RUNNER_TOKEN:-}'
+      DIFFLAB_ORG: '${DIFFLAB_ORG:-}'
+      OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
+      GITHUB_TOKEN: '${GITHUB_TOKEN:-}'
+      GIT_CONFIG_COUNT: '${GIT_CONFIG_COUNT:-0}'
+      GIT_CONFIG_KEY_0: 'url.https://x-access-token:${GITHUB_TOKEN:-}@github.com/.insteadOf'
+      GIT_CONFIG_VALUE_0: 'https://github.com/'
+    command:
+      ['bun', 'apps/difflab-cli/src/index.ts', 'sandbox', 'up', '--env', 'remote', '--mux', 'tmux']
 
 volumes:
   rustfs-data:

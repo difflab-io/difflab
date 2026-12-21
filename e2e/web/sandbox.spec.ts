@@ -48,7 +48,7 @@ describe('When a user opens and edits sandbox settings', () => {
       browser = await chromium.launch()
       context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
       page = await context.newPage()
-      await page.goto(`${serverUrl}/sid/sandboxes`, { waitUntil: 'networkidle' })
+      await page.goto(`${serverUrl}/sid/sandboxes?tab=config`, { waitUntil: 'networkidle' })
       await page.screenshot({ path: join(ctx.rootDir, 'sandboxes-initial.png') })
     }, 30_000)
 
@@ -68,12 +68,13 @@ describe('When a user opens and edits sandbox settings', () => {
       expect(bodyText).not.toContain('OPENROUTER_API_KEY')
     })
 
-    it('places the Sandboxes link in the sidebar footer above the user profile', async () => {
+    it('places Webhooks above Sandboxes in the sidebar footer above the user profile', async () => {
       const footerLinks = await page
         .locator('[data-sidebar="footer"] a')
         .evaluateAll((els) => els.map((el) => el.getAttribute('href')))
-      expect(footerLinks[0]).toMatch(/\/sandboxes$/)
-      expect(footerLinks[1]).toBe('/user/profile')
+      expect(footerLinks[0]).toMatch(/\/webhooks$/)
+      expect(footerLinks[1]).toMatch(/\/sandboxes$/)
+      expect(footerLinks[2]).toBe('/user/profile')
     })
 
     it('blocks saving and shows an inline error for malformed tool syntax', async () => {

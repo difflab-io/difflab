@@ -13,9 +13,11 @@ import type { Context, ErrorHandler } from 'hono'
 import { annotateWideEvent } from 'utils/logx'
 import { ZodError } from 'zod'
 import { DifflabWebAuthError } from '../../../../errors.js'
-import { SandboxProviderUnavailableError } from '../../sandboxes/providers.js'
+import { SandboxProviderUnavailableError } from 'difflab-sandbox/provider'
+import { JobLeaseConflictError } from '../../sandboxes/runner-service.js'
 import { MetricsForbiddenError, MetricsNotFoundError } from '../services/metrics/index.js'
 import { SandboxForbiddenError } from '../../sandboxes/service.js'
+import { WebhookUnauthorizedError } from '../../webhooks/adapter.js'
 import type { ApiErrorCode, ApiErrorResponse } from '../dtos/error.js'
 import { SyncMissingObjectError, SyncNotImplementedError } from '../services/sync.js'
 import type { VersionService } from '../services/version.js'
@@ -59,7 +61,11 @@ function mapErrorToResponse(error: unknown): Response {
     annotateWideEvent({ error_code: 'not_implemented', status: 501 })
     return errorJson(501, 'not_implemented', error.message)
   }
-  if (error instanceof SyncMissingObjectError) {
+  if (error instanceof WebhookUnauthorizedError) {
+    annotateWideEvent({ error_code: 'unauthenticated', status: 401 })
+    return errorJson(401, 'unauthenticated', error.message)
+  }
+  if (error instanceof SyncMissingObjectError || error instanceof JobLeaseConflictError) {
     annotateWideEvent({ error_code: 'already_exists', status: 409 })
     return errorJson(409, 'already_exists', error.message)
   }

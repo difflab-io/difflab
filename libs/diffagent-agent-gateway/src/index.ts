@@ -1,3 +1,4 @@
+export * from './adapters/index.js'
 export {
   detectHarnessPresence,
   normalizeHarnessId,

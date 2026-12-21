@@ -46,7 +46,7 @@
     size="sm"
     onValueChange={(details) => {
       const next = details.value[0] as SliceDimension | undefined
-      if (next) onChange(next)
+      if (next && next !== value) onChange(next)
     }}
     class="w-auto min-w-0"
   >

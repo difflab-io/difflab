@@ -8,7 +8,7 @@
 
 ### Functional
 
-- Render organization- and workspace-scoped views for Plans, Reviews, Flows, Metrics, Sandboxes, Workspace Settings, and Profile across local and cloud modes.
+- Render organization- and workspace-scoped views for Plans, Reviews, Flows, Metrics, Webhooks, Sandboxes, Workspace Settings, and Profile across local and cloud modes.
 - Keep route pages thin by delegating data loading to domain server modules (`src/lib/server/`) and client state/transformations to colocated feature presenters and view-model modules (`src/lib/components/<feature>/`).
 - Expose a versioned OpenAPI-documented `/api/*` JSON surface shared with `apps/difflab-cli` via `libs/difflab-client-ts`.
 
@@ -55,6 +55,8 @@ flowchart LR
 | Reviews | `/[owner]/reviews`, `/[owner]/[workspace]/reviews`, `/[owner]/reviews/[slug]` | [features/reviews.md](./features/reviews.md) |
 | Flows | `/[owner]/flows`, `/[owner]/[workspace]/flows`, `/[owner]/flows/[slug]` | [features/flows.md](./features/flows.md) |
 | Metrics | `/[owner]/metrics/{analytics,data}`, `/[owner]/[workspace]/metrics/{analytics,data}` | [features/metrics.md](./features/metrics.md) |
+| Webhooks | `/[owner]/webhooks` | [features/webhooks.md](./features/webhooks.md) |
+| Sandboxes | `/[owner]/sandboxes` | [features/sandboxes.md](./features/sandboxes.md) |
 | Workspace Settings | Triggered from workspace views and `AppShell` | [features/workspace-settings.md](./features/workspace-settings.md) |
 | Landing | `/` | [features/landing.md](./features/landing.md) |
 

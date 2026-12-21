@@ -110,6 +110,11 @@ export function parseRepoRemote(
   }
 }
 
+/** Strip a leading `refs/heads/` prefix from a Git branch name if present. */
+export function stripHeadsPrefix(branchName: string): string {
+  return branchName.trim().replace(/^refs\/heads\//, '')
+}
+
 // Helpers ---------------------------------------------------------------------
 function unsupportedOrigin(value: string): TypeError {
   return new TypeError(`Git origin uses an unsupported URL form: ${value}`)

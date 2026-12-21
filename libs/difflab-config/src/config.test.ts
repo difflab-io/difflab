@@ -10,8 +10,10 @@ import {
   loadDifflabConfig,
   readRepoConfig,
   readStoredCredentials,
+  readUserConfig,
   writeRepoConfig,
   writeStoredCredentials,
+  writeUserConfig,
 } from './index.js'
 
 // Setup -----------------------------------------------------------------------
@@ -60,7 +62,7 @@ describe('given environment configuration', () => {
       }
 
       // Act
-      const config = loadDifflabConfig({ env })
+      const config = loadDifflabConfig({ env, root: join(temp, 'empty-state') })
 
       // Assert
       expect(config.storage).toEqual({
@@ -127,7 +129,7 @@ describe('given environment configuration', () => {
       }
 
       // Act
-      const config = loadDifflabConfig({ env })
+      const config = loadDifflabConfig({ env, root: join(temp, 'empty-state') })
 
       // Assert
       expect(config.authProvider).toBe('oidc')
@@ -143,7 +145,7 @@ describe('given environment configuration', () => {
   describe('when resolving remote API and organization scope', () => {
     it('then remote apiUrl defaults to DEFAULT_DIFFLAB_API_URL when DIFFLAB_MODE is unset', () => {
       // Arrange / Act
-      const config = loadDifflabConfig({ env: {} })
+      const config = loadDifflabConfig({ env: {}, root: join(temp, 'empty-state') })
 
       // Assert
       expect(config.remote).toEqual({
@@ -174,7 +176,7 @@ describe('given environment configuration', () => {
       }
 
       // Act
-      const config = loadDifflabConfig({ env })
+      const config = loadDifflabConfig({ env, root: join(temp, 'empty-state') })
 
       // Assert
       expect(config.remote).toEqual({
@@ -195,7 +197,7 @@ describe('given environment configuration', () => {
       }
 
       // Act
-      const config = loadDifflabConfig({ env })
+      const config = loadDifflabConfig({ env, root: join(temp, 'empty-state') })
 
       // Assert
       expect(config.remote).toEqual({
@@ -378,6 +380,136 @@ describe('given stored CLI credentials in credentials.json', () => {
     expect(readStoredCredentials(stateRoot)).toBeNull()
     expect(await deleteStoredCredentials(stateRoot)).toBe(true)
     expect(await deleteStoredCredentials(stateRoot)).toBe(false)
+  })
+})
+
+describe('given local user configuration in $DIFFLAB_HOME/config.yaml', () => {
+  describe('when config.yaml is absent', () => {
+    it('then defaults resolve to environment=auto, maxConcurrency=2, mux=herdr, session=difflab-flows, and projectsDir=~/.difflab/checkouts', async () => {
+      // Arrange
+      const stateRoot = join(temp, 'user-cfg-defaults')
+
+      // Act
+      const config = await readUserConfig(stateRoot, { env: {} })
+
+      // Assert
+      expect(config.schemaVersion).toBe(1)
+      expect(config.runner.environment).toBe('auto')
+      expect(config.runner.maxConcurrency).toBe(2)
+      expect(config.runner.mux).toBe('herdr')
+      expect(config.runner.session).toBe('difflab-flows')
+      expect(config.runner.projectsDir).toBe('~/.difflab/checkouts')
+      expect(config.harnesses.default).toBe('auto')
+    })
+
+    it('then cleanup defaults resolve to onSuccess=keep-recent, onFailure=keep, maxRetainedWindows=5, and jobLogRetentionDays=7', async () => {
+      // Arrange
+      const stateRoot = join(temp, 'user-cfg-cleanup-defaults')
+
+      // Act
+      const config = await readUserConfig(stateRoot, { env: {} })
+
+      // Assert
+      expect(config.runner.cleanup).toEqual({
+        onSuccess: 'keep-recent',
+        onFailure: 'keep',
+        maxRetainedWindows: 5,
+        jobLogRetentionDays: 7,
+      })
+    })
+  })
+
+  describe('when config.yaml defines runner and harnesses fields', () => {
+    it('then readUserConfig returns the validated runner and per-harness configuration fields', async () => {
+      // Arrange
+      const stateRoot = join(temp, 'user-cfg-written')
+      await writeUserConfig(stateRoot, {
+        runner: {
+          environment: 'local',
+          maxConcurrency: 4,
+          mux: 'tmux',
+          projectsDir: '/workspace/repos',
+          repos: { 'github.com--difflab-io--difflab': '/workspace/repos/difflab' },
+        },
+        harnesses: {
+          default: 'agy',
+          agy: {
+            binary: 'agy',
+            permissionMode: 'bypass',
+            outputFormat: 'stream-json',
+            postRun: 'resume-interactive',
+            extraArgs: ['--verbose'],
+          },
+        },
+      })
+
+      // Act
+      const config = await readUserConfig(stateRoot, { env: {} })
+
+      // Assert
+      expect(config.runner.environment).toBe('local')
+      expect(config.runner.maxConcurrency).toBe(4)
+      expect(config.runner.mux).toBe('tmux')
+      expect(config.runner.projectsDir).toBe('/workspace/repos')
+      expect(config.runner.repos['github.com--difflab-io--difflab']).toBe(
+        '/workspace/repos/difflab',
+      )
+      expect(config.harnesses.default).toBe('agy')
+      expect(config.harnesses.agy?.postRun).toBe('resume-interactive')
+    })
+
+    it('then DIFFLAB_RUNNER_* and DIFFLAB_HARNESS_* environment variables override file values', async () => {
+      // Arrange
+      const stateRoot = join(temp, 'user-cfg-env')
+      await writeUserConfig(stateRoot, {
+        runner: { maxConcurrency: 2, mux: 'herdr' },
+        harnesses: { default: 'claude' },
+      })
+
+      // Act
+      const config = await readUserConfig(stateRoot, {
+        env: {
+          DIFFLAB_RUNNER_ENVIRONMENT: 'remote',
+          DIFFLAB_RUNNER_MAX_CONCURRENCY: '6',
+          DIFFLAB_RUNNER_MUX: 'tmux',
+          DIFFLAB_HARNESS_DEFAULT: 'codex',
+          DIFFLAB_HARNESS_POST_RUN: 'exit',
+        },
+      })
+
+      // Assert
+      expect(config.runner.environment).toBe('remote')
+      expect(config.runner.maxConcurrency).toBe(6)
+      expect(config.runner.mux).toBe('tmux')
+      expect(config.harnesses.default).toBe('codex')
+      expect(config.harnesses.codex?.postRun).toBe('exit')
+    })
+  })
+
+  it('when maxConcurrency is less than 1, then load throws DifflabConfigError', async () => {
+    // Arrange
+    const stateRoot = join(temp, 'user-cfg-bad-max')
+    await mkdir(stateRoot, { recursive: true })
+    await writeFile(
+      join(stateRoot, 'config.yaml'),
+      'schemaVersion: 1\nrunner:\n  maxConcurrency: 0\n',
+    )
+
+    // Act / Assert
+    await expect(readUserConfig(stateRoot, { env: {} })).rejects.toThrow(DifflabConfigError)
+  })
+
+  it('when environment or mux is unknown, then load throws DifflabConfigError', async () => {
+    // Arrange
+    const stateRoot = join(temp, 'user-cfg-bad-enum')
+
+    // Act / Assert
+    await expect(
+      readUserConfig(stateRoot, { env: { DIFFLAB_RUNNER_MUX: 'screen' } }),
+    ).rejects.toThrow(DifflabConfigError)
+    await expect(
+      readUserConfig(stateRoot, { env: { DIFFLAB_RUNNER_ENVIRONMENT: 'hybrid' } }),
+    ).rejects.toThrow(DifflabConfigError)
   })
 })
 

@@ -16,14 +16,14 @@ import {
   createSandboxProviderFromEnv,
   SandboxProviderUnavailableError,
   type SandboxProvider,
-} from './providers.js'
+} from 'difflab-sandbox/provider'
 import { isValidEd25519PublicKey, signOpenSshUserCertificate } from 'utils/sshx'
 import {
   buildMuxAttachCommand,
   buildSandboxInstanceName,
   mergeWorkstationMiseToml,
   sanitizeMuxSessionName,
-} from './workstation.js'
+} from 'difflab-sandbox/workstation'
 
 // Types -----------------------------------------------------------------------
 /** Request payload for `POST /api/sandboxes/acquire`. */
@@ -201,10 +201,21 @@ export class SandboxService {
       needsBootstrap,
     })
 
+    const sshHost = acquired.sshHost ?? ''
+    const sshPort = acquired.sshPort ?? 22
+    const sshUser = acquired.sshUser ?? 'openbase'
+    const hostPublicKey = acquired.hostPublicKey ?? ''
+
+    if (!sshHost) {
+      throw new SandboxProviderUnavailableError(
+        'Interactive SSH acquire requires a provider that returns sshHost',
+      )
+    }
+
     const signedUserCert = await signOpenSshUserCertificate({
       caPrivateKeyPem: caKey,
       clientPublicKey: req.clientPublicKey,
-      principal: acquired.sshUser,
+      principal: sshUser,
       keyId: `${org.slug}/${session.userId}/${acquired.instanceName}`,
       ttlMinutes: this.certTtlMinutes,
     })
@@ -216,10 +227,10 @@ export class SandboxService {
       externalId: acquired.externalId,
       instanceName: acquired.instanceName,
       status: acquired.status,
-      sshHost: acquired.sshHost,
-      sshPort: acquired.sshPort,
-      sshUser: acquired.sshUser,
-      hostPublicKey: acquired.hostPublicKey,
+      sshHost,
+      sshPort,
+      sshUser,
+      hostPublicKey,
       miseConfigSha256: workstation?.sha256 ?? null,
     })
 
@@ -249,17 +260,17 @@ export class SandboxService {
       instanceName: sandbox.instanceName,
       transport: {
         kind: 'ssh',
-        host: acquired.sshHost,
-        port: acquired.sshPort,
-        user: acquired.sshUser,
-        hostPublicKey: acquired.hostPublicKey,
+        host: sshHost,
+        port: sshPort,
+        user: sshUser,
+        hostPublicKey,
         signedUserCert,
         proxyCommand: acquired.proxyCommand,
       },
       mux: {
         backend: muxBackend,
         session: muxSession,
-        attachCommand: buildMuxAttachCommand(muxBackend, muxSession),
+        attachCommand: acquired.attachCommand ?? buildMuxAttachCommand(muxBackend, muxSession),
       },
       status: acquired.status,
       needsBootstrap,

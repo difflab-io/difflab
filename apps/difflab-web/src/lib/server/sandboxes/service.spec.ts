@@ -7,10 +7,11 @@ import { generateEd25519Keypair } from 'utils/sshx'
 import type { AuthenticatedSession } from '../auth/index.js'
 import {
   SandboxProviderUnavailableError,
-  SshPoolSandboxProvider,
-  WebhookSandboxProvider,
+  sshPoolSandboxProvider,
+  webhookSandboxProvider,
   type SandboxProvider,
-} from './providers.js'
+} from 'difflab-sandbox/provider'
+import { SandboxRunnerService } from './runner-service.js'
 import { SandboxForbiddenError, SandboxService, type SandboxHandle } from './service.js'
 
 // Setup -----------------------------------------------------------------------
@@ -200,7 +201,7 @@ describe('Given an active user sandbox (converged state)', () => {
   let tmuxHandle: SandboxHandle
 
   beforeAll(async () => {
-    const provider = new SshPoolSandboxProvider({
+    const provider = sshPoolSandboxProvider({
       hosts: ['10.20.30.40'],
       user: 'openbase',
       hostPublicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPinnedHostKey',
@@ -226,7 +227,7 @@ describe('Given an active user sandbox (converged state)', () => {
   it('signs a short-lived OpenSSH Ed25519 certificate and pins the host key', () => {
     expect(herdrHandle.transport.signedUserCert).toMatch(/^ssh-ed25519-cert-v01@openssh\.com /)
     expect(herdrHandle.transport.hostPublicKey).toContain('AAAAC3NzaC1lZDI1NTE5AAAAIPinnedHostKey')
-    expect(herdrHandle.mux.attachCommand).toContain('herdr attach --session')
+    expect(herdrHandle.mux.attachCommand).toContain('herdr session attach')
   })
 
   it('reuses the same sandbox when re-acquired with another mux backend', () => {
@@ -273,7 +274,7 @@ describe('When delegating compute to a signed outbound sandbox webhook', () => {
     let receivedSignature = ''
     let receivedBody = ''
 
-    const provider = new WebhookSandboxProvider({
+    const provider = webhookSandboxProvider({
       baseUrl: 'https://runner.example.test',
       signingSecret: secret,
       fetchImpl: (async (_url: RequestInfo | URL, init?: RequestInit) => {
@@ -310,6 +311,339 @@ describe('When delegating compute to a signed outbound sandbox webhook', () => {
     expect(receivedSignature).toBe(expectedSig)
     expect(host.externalId).toBe('vm-001')
     expect(host.sshHost).toBe('35.192.0.10')
+  })
+})
+
+describe('When viewing and managing active runners and sandboxes in Sandboxes overview', () => {
+  it('omits stopped sandboxes, stale offline local runners, and offline orphan remote runners while keeping active machines', async () => {
+    // Arrange
+    const runnerService = new SandboxRunnerService({
+      db,
+      staleOfflineRunnerTtlMs: 15 * 60 * 1000,
+    })
+    const now = Date.now()
+    const staleIso = new Date(now - 60 * 60 * 1000).toISOString()
+    const recentIso = new Date(now - 2 * 60 * 1000).toISOString()
+    const liveIso = new Date(now).toISOString()
+
+    const onlineLocal = await db.sandboxRunners.registerRunner({
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      environment: 'local',
+      runnerKey: 'local-online-macbook',
+      displayName: 'Online MacBook',
+      muxBackend: 'herdr',
+      maxConcurrency: 2,
+      presenceLeaseMs: 60_000,
+      nowIso: liveIso,
+    })
+    const recentOfflineLocal = await db.sandboxRunners.registerRunner({
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      environment: 'local',
+      runnerKey: 'local-recent-offline',
+      displayName: 'Recently Offline Laptop',
+      muxBackend: 'herdr',
+      maxConcurrency: 2,
+      presenceLeaseMs: 60_000,
+      nowIso: recentIso,
+    })
+    await db.sandboxRunners.disconnectRunner(recentOfflineLocal.id, recentIso)
+
+    const staleOfflineLocal = await db.sandboxRunners.registerRunner({
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      environment: 'local',
+      runnerKey: 'local-stale-renamed-old',
+      displayName: 'Stale Renamed Laptop',
+      muxBackend: 'herdr',
+      maxConcurrency: 2,
+      presenceLeaseMs: 60_000,
+      nowIso: staleIso,
+    })
+    await db.sandboxRunners.disconnectRunner(staleOfflineLocal.id, staleIso)
+
+    const offlineOrphanRemote = await db.sandboxRunners.registerRunner({
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      sandboxId: 'deleted-remote-sandbox-1',
+      environment: 'remote',
+      runnerKey: 'remote-deleted-vm',
+      displayName: 'Deleted Remote VM',
+      muxBackend: 'tmux',
+      maxConcurrency: 2,
+      presenceLeaseMs: 60_000,
+      nowIso: recentIso,
+    })
+    await db.sandboxRunners.disconnectRunner(offlineOrphanRemote.id, recentIso)
+
+    const existingOrgSandbox = await db.sandboxes.findOrgSandbox(orgId)
+    const readySandbox = await db.sandboxes.upsertSandbox({
+      ...(existingOrgSandbox ? { id: existingOrgSandbox.id } : {}),
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      providerKind: 'gce',
+      externalId: 'gce:proj:zone:vm-ready-1',
+      instanceName: 'vm-ready-1',
+      status: 'ready',
+      sshHost: '10.0.0.10',
+      hostPublicKey: null,
+    })
+
+    // Act
+    const overview = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+
+    // Assert
+    const workstationIds = overview.connectedWorkstations.map((w) => w.id)
+    expect(workstationIds).toContain(onlineLocal.id)
+    expect(workstationIds).toContain(recentOfflineLocal.id)
+    expect(workstationIds).not.toContain(staleOfflineLocal.id)
+
+    const sandboxIds = overview.activeSandboxes.map((s) => s.id)
+    expect(sandboxIds).toContain(readySandbox.id)
+    expect(sandboxIds).not.toContain('deleted-remote-sandbox-1')
+
+    // Marking the sandbox stopped excludes it from activeSandboxes
+    await db.sandboxes.upsertSandbox({
+      id: readySandbox.id,
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      providerKind: 'gce',
+      externalId: 'gce:proj:zone:vm-ready-1',
+      instanceName: 'vm-ready-1',
+      status: 'stopped',
+      sshHost: null,
+      hostPublicKey: null,
+    })
+    const afterStop = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+    expect(afterStop.activeSandboxes.map((s) => s.id)).not.toContain(readySandbox.id)
+
+    // Dismissing the recently offline workstation removes it immediately
+    const dismissed = await runnerService.deleteRunner(ownerSession, recentOfflineLocal.id)
+    expect(dismissed).toEqual({ deleted: true, runnerId: recentOfflineLocal.id })
+    const afterDismiss = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+    expect(afterDismiss.connectedWorkstations.map((w) => w.id)).not.toContain(recentOfflineLocal.id)
+  })
+
+  it('rejects dismissing an online runner that has active flows running', async () => {
+    // Arrange
+    const runnerService = new SandboxRunnerService({ db })
+    const busyRunner = await db.sandboxRunners.registerRunner({
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      environment: 'local',
+      runnerKey: 'local-busy-runner',
+      displayName: 'Busy Laptop',
+      muxBackend: 'herdr',
+      maxConcurrency: 2,
+      presenceLeaseMs: 60_000,
+    })
+    await db.sandboxRunners.heartbeatRunner({
+      runnerId: busyRunner.id,
+      activeJobs: 1,
+      status: 'online',
+      presenceLeaseMs: 60_000,
+    })
+
+    // Act & Assert
+    await expect(runnerService.deleteRunner(ownerSession, busyRunner.id)).rejects.toThrow(
+      WorkspaceValidationError,
+    )
+  })
+})
+
+describe('given live provider reconciliation inside SandboxRunnerService.getOverview', () => {
+  it('when a bootstrapping sandbox has idle-stopped in the provider, then getOverview persists status=stopped and omits it from activeSandboxes', async () => {
+    // Arrange
+    const existingOrgSandbox = await db.sandboxes.findOrgSandbox(orgId)
+    const sandbox = await db.sandboxes.upsertSandbox({
+      ...(existingOrgSandbox ? { id: existingOrgSandbox.id } : {}),
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      providerKind: 'gce',
+      externalId: 'gce:proj:us-central1-a:difflab-sid-idle-stopped',
+      instanceName: 'difflab-sid-idle-stopped',
+      status: 'bootstrapping',
+      sshHost: null,
+      hostPublicKey: null,
+    })
+    const statusCalls: string[] = []
+    const provider: SandboxProvider = {
+      kind: 'webhook',
+      async acquire() {
+        throw new Error('acquire not expected')
+      },
+      async status(externalId: string) {
+        statusCalls.push(externalId)
+        return 'stopped'
+      },
+      async release() {},
+    }
+    const runnerService = new SandboxRunnerService({ db, provider })
+
+    // Act
+    const overview = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+
+    // Assert
+    expect(statusCalls).toEqual(['gce:proj:us-central1-a:difflab-sid-idle-stopped'])
+    expect(overview.activeSandboxes.map((s) => s.id)).not.toContain(sandbox.id)
+    const persisted = await db.sandboxes.findOrgSandbox(orgId)
+    expect(persisted?.id).toBe(sandbox.id)
+    expect(persisted?.status).toBe('stopped')
+  })
+
+  it('when a ready sandbox is missing from the provider, then getOverview persists status=terminated and omits it from activeSandboxes', async () => {
+    // Arrange
+    const existingOrgSandbox = await db.sandboxes.findOrgSandbox(orgId)
+    const sandbox = await db.sandboxes.upsertSandbox({
+      ...(existingOrgSandbox ? { id: existingOrgSandbox.id } : {}),
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      providerKind: 'gce',
+      externalId: 'gce:proj:us-central1-a:difflab-sid-deleted',
+      instanceName: 'difflab-sid-deleted',
+      status: 'ready',
+      sshHost: '10.0.0.22',
+      hostPublicKey: null,
+    })
+    const provider: SandboxProvider = {
+      kind: 'webhook',
+      async acquire() {
+        throw new Error('acquire not expected')
+      },
+      async status() {
+        return 'missing'
+      },
+      async release() {},
+    }
+    const runnerService = new SandboxRunnerService({ db, provider })
+
+    // Act
+    const overview = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+
+    // Assert
+    expect(overview.activeSandboxes.map((s) => s.id)).not.toContain(sandbox.id)
+    const persisted = await db.sandboxes.findOrgSandbox(orgId)
+    expect(persisted).toBeNull()
+  })
+
+  it('when provider status fails or times out, then getOverview succeeds without crashing and preserves cached status', async () => {
+    // Arrange
+    const existingOrgSandbox = await db.sandboxes.findOrgSandbox(orgId)
+    const sandbox = await db.sandboxes.upsertSandbox({
+      ...(existingOrgSandbox ? { id: existingOrgSandbox.id } : {}),
+      organizationId: orgId,
+      userId: ownerSession.userId,
+      providerKind: 'gce',
+      externalId: 'gce:proj:us-central1-a:difflab-sid-transient-err',
+      instanceName: 'difflab-sid-transient-err',
+      status: 'bootstrapping',
+      sshHost: null,
+      hostPublicKey: null,
+    })
+    const provider: SandboxProvider = {
+      kind: 'webhook',
+      async acquire() {
+        throw new Error('acquire not expected')
+      },
+      async status() {
+        throw new Error('GCE API 503 Service Unavailable')
+      },
+      async release() {},
+    }
+    const runnerService = new SandboxRunnerService({
+      db,
+      provider,
+      providerStatusTimeoutMs: 500,
+    })
+
+    // Act
+    const overview = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+
+    // Assert
+    const card = overview.activeSandboxes.find((s) => s.id === sandbox.id)
+    expect(card).toBeDefined()
+    expect(card?.status).toBe('bootstrapping')
+  })
+
+  it('when remote dispatch wakes a fresh sandbox, then JWT sandboxId matches persisted sandboxes.id, overview shows one ready card, and the remote runner claims the job', async () => {
+    // Arrange — terminate any prior org sandbox so prepareRemoteCompute allocates a fresh UUID
+    const prior = await db.sandboxes.findOrgSandbox(orgId)
+    if (prior) {
+      await db.sandboxes.updateSandboxStatus(prior.id, 'terminated')
+    }
+    let capturedToken = ''
+    const provider: SandboxProvider = {
+      kind: 'webhook',
+      async acquire(input) {
+        capturedToken = input.runnerToken ?? ''
+        return {
+          externalId: `gce:proj:us-central1-a:${input.instanceName}`,
+          instanceName: input.instanceName,
+          sshHost: null,
+          status: 'bootstrapping',
+        }
+      },
+      async status() {
+        return 'ready'
+      },
+      async release() {},
+    }
+    const jwtSecret = 'sandbox-runner-e2e-test-secret-32-bytes!'
+    const runnerService = new SandboxRunnerService({ db, provider, jwtSecret })
+
+    // Act 1 — dispatch a remote flow which wakes a fresh sandbox
+    const dispatched = await runnerService.dispatch(ownerSession, {
+      orgSlug: 'acme-sandboxes',
+      workspaceKey: 'DIFFLAB',
+      flowName: 'autospec',
+      executionTarget: 'remote',
+    })
+    const persistedSandbox = await db.sandboxes.findOrgSandbox(orgId)
+    expect(persistedSandbox).not.toBeNull()
+    expect(dispatched.job.targetSandboxId).toBeNull()
+    expect(capturedToken.length).toBeGreaterThan(20)
+
+    // Act 2 — remote runner registers using the minted JWT sandboxId and claims the queued job
+    const [, payloadB64] = capturedToken.split('.')
+    const claims = JSON.parse(Buffer.from(payloadB64!, 'base64url').toString('utf8')) as {
+      sandboxId: string
+    }
+    expect(claims.sandboxId).toBe(persistedSandbox!.id)
+
+    const remoteSession: AuthenticatedSession = {
+      userId: null,
+      organizationId: orgId,
+      via: 'bearer',
+      runnerScope: {
+        scope: 'sandbox_runner',
+        organizationId: orgId,
+        sandboxId: claims.sandboxId,
+        userId: null,
+      },
+    }
+    const registered = await runnerService.registerRunner(remoteSession, {
+      environment: 'remote',
+      runnerKey: `remote:${claims.sandboxId}:${persistedSandbox!.instanceName}`,
+      displayName: `${persistedSandbox!.instanceName} (remote)`,
+      sandboxId: claims.sandboxId,
+      muxBackend: 'tmux',
+      maxConcurrency: 4,
+    })
+    const claimed = await runnerService.claimNextJob(remoteSession, registered.runner.id)
+    const overview = await runnerService.getOverview(ownerSession, 'acme-sandboxes')
+
+    // Assert — single merged ready sandbox card and claimed job
+    expect(claimed?.job.id).toBe(dispatched.job.id)
+    const matchingCards = overview.activeSandboxes.filter((s) =>
+      s.displayName.startsWith(persistedSandbox!.instanceName),
+    )
+    expect(matchingCards).toHaveLength(1)
+    expect(matchingCards[0]?.status).toBe('ready')
+    expect(matchingCards[0]?.runnerId).toBe(registered.runner.id)
+
+    // Clean up remote runner so subsequent tests stay isolated
+    await runnerService.disconnectRunner(remoteSession, registered.runner.id)
   })
 })
 

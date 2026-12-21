@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import type { DifflabClient } from 'difflab-client-ts'
+import { DifflabApiError, type DifflabClient } from 'difflab-client-ts'
 import { resolveDifflabPaths } from 'difflab-config'
 import {
   backfillLocalFlowRuns,
@@ -140,14 +140,27 @@ export class ArtifactSyncService {
   /** Run a full or dry-run two-way sync across all matching workspace/repository targets. */
   async syncAll(input: SyncAllInput = {}): Promise<SyncAllResult> {
     const dryRun = Boolean(input.dryRun)
-    const [localMetaByKey, localTargets, remoteWorkspacesByKey] = await Promise.all([
+    const [localMetaByKey, localTargets] = await Promise.all([
       this.workspaces.readLocalMetadata(),
       this.workspaces.discoverLocalTargets(),
-      this.workspaces.listRemoteWorkspaces(),
     ])
+    const effectiveWorkspaceFilter =
+      input.workspaceFilter ?? (process.env.DIFFLAB_WORKSPACE_KEY?.trim() || null)
+    let scopedJobSync = false
+    let remoteWorkspacesByKey: Map<string, RemoteWorkspaceRecord>
+    try {
+      remoteWorkspacesByKey = await this.workspaces.listRemoteWorkspaces()
+    } catch (error) {
+      if (effectiveWorkspaceFilter && error instanceof DifflabApiError && error.status === 403) {
+        scopedJobSync = true
+        remoteWorkspacesByKey = new Map()
+      } else {
+        throw error
+      }
+    }
 
     const targets = this.workspaces.mergeSyncTargets(localTargets, remoteWorkspacesByKey, {
-      workspaceFilter: input.workspaceFilter,
+      workspaceFilter: scopedJobSync ? effectiveWorkspaceFilter : input.workspaceFilter,
       repoFilter: input.repoFilter,
     })
 
@@ -155,13 +168,14 @@ export class ArtifactSyncService {
       return { empty: true, dryRun }
     }
 
-    const { workspacesCreated, workspacesToCreate } =
-      await this.workspaces.ensureRemoteWorkspacesAndRepos(
-        targets,
-        remoteWorkspacesByKey,
-        localMetaByKey,
-        dryRun,
-      )
+    const { workspacesCreated, workspacesToCreate } = scopedJobSync
+      ? { workspacesCreated: [] as string[], workspacesToCreate: [] as string[] }
+      : await this.workspaces.ensureRemoteWorkspacesAndRepos(
+          targets,
+          remoteWorkspacesByKey,
+          localMetaByKey,
+          dryRun,
+        )
 
     if (dryRun) {
       return await this.planDryRun(targets, remoteWorkspacesByKey, workspacesToCreate, input.prefer)

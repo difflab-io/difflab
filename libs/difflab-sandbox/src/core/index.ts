@@ -1,0 +1,30 @@
+// API -------------------------------------------------------------------------
+export {
+  defaultMuxCommandRunner,
+  defineMuxAdapter,
+  normalizeMuxSession,
+  shellQuote,
+  type MuxAdapter,
+  type MuxAdapterDefinition,
+  type MuxAdapterFactory,
+  type MuxAdapterFactoryContext,
+  type MuxAdapterOptions,
+  type MuxCommandRunner,
+  type MuxLaunchWindowInput,
+  type MuxLaunchWindowResult,
+  type MuxWindowInfo,
+} from './mux.js'
+export {
+  defineSandboxProvider,
+  providerAcquireInputSchema,
+  providerAcquireResultSchema,
+  providerReleaseInputSchema,
+  SANDBOX_PROVIDER_SIGNATURE_HEADER,
+  signSandboxProviderPayload,
+  verifySandboxProviderSignature,
+  type ProviderAcquireInput,
+  type ProviderAcquireResult,
+  type SandboxProvider,
+  type SandboxProviderDefinition,
+  type SandboxProviderFactory,
+} from './provider.js'

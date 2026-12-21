@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadDifflabConfig } from 'difflab-config'
 import { DifflabDb } from 'difflab-db'
-import { findFreePort, waitForHttpOk } from 'utils/netx'
+import { assertPortAvailable, findFreePort, waitForHttpOk } from 'utils/netx'
 import { openUrlInBrowser, waitForChildProcess } from 'utils/processx'
 
 // Constants -------------------------------------------------------------------
@@ -62,6 +62,9 @@ export async function runDifflabServerUp(options: RunServerUpOptions): Promise<v
 
   const host = options.host?.trim() || env.HOST?.trim() || '127.0.0.1'
   const port = options.port && options.port > 0 ? options.port : await findFreePort(host)
+  if (options.port && options.port > 0) {
+    await assertPortAvailable(host, port)
+  }
   const url = `http://${host}:${port}`
   const entrypoint = env.DIFFLAB_WEB_ENTRYPOINT?.trim() || resolveEmbeddedWebEntrypoint()
 
@@ -167,6 +170,9 @@ export async function runDifflabServerDown(options: RunServerDownOptions): Promi
 function resolveEmbeddedWebEntrypoint(): string {
   const currentDir = dirname(fileURLToPath(import.meta.url))
   const candidates = [
+    join(currentDir, 'web', 'server.js'),
+    join(currentDir, '..', '..', 'dist', 'web', 'server.js'),
+    join(currentDir, '..', '..', '..', 'difflab-web', 'build', 'server.js'),
     join(currentDir, 'web', 'index.js'),
     join(currentDir, '..', '..', 'dist', 'web', 'index.js'),
     join(currentDir, '..', '..', '..', 'difflab-web', 'build', 'index.js'),

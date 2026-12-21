@@ -13,7 +13,7 @@ const CURRENT_DIR = dirname(fileURLToPath(import.meta.url))
 export const E2E_ROOT = resolve(CURRENT_DIR, '..')
 export const REPO_ROOT = resolve(E2E_ROOT, '..')
 export const OUTPUTS_ROOT = join(E2E_ROOT, 'outputs')
-export const WEB_ENTRYPOINT = join(REPO_ROOT, 'apps', 'difflab-web', 'build', 'index.js')
+export const WEB_ENTRYPOINT = join(REPO_ROOT, 'apps', 'difflab-web', 'build', 'server.js')
 export const DB_PACKAGE_DIR = join(REPO_ROOT, 'libs', 'difflab-db')
 export const CLI_ENTRYPOINT = join(REPO_ROOT, 'apps', 'difflab-cli', 'src', 'index.ts')
 export const CLI_DIST_ENTRYPOINT = join(REPO_ROOT, 'apps', 'difflab-cli', 'dist', 'index.js')
@@ -433,6 +433,8 @@ export function buildCleanEnv(overrides: Record<string, string | undefined>): No
   delete base.PORT
   delete base.ORIGIN
   base.GIT_CEILING_DIRECTORIES = OUTPUTS_ROOT
+  base.MISE_CEILING_PATHS = OUTPUTS_ROOT
+  base.MISE_TRUSTED_CONFIG_PATHS = REPO_ROOT
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined) {
       delete base[key]

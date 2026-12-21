@@ -1,31 +1,47 @@
-import { SandboxService } from '$lib/server/sandboxes/service.js'
+import { sandboxesOverviewDTO, type ApiSandboxesOverview } from '$lib/server/api/dtos/sandboxes.js'
+import { SandboxRunnerService } from '$lib/server/sandboxes/runner-service.js'
 import { resolveUiOwner } from '$lib/server/workspace/loader.js'
 import type { PageServerLoad } from './$types.js'
 
 // API -------------------------------------------------------------------------
-export const load: PageServerLoad = async ({ params, locals }) => {
+export const load: PageServerLoad = async ({ params, locals, url }) => {
   const resolved = await resolveUiOwner({ owner: params.owner, session: locals.session })
-  if (resolved.mode !== 'cloud' || !locals.session?.userId) {
+  const rawTab = url.searchParams.get('tab')
+  const tab: 'active' | 'config' = rawTab === 'config' ? 'config' : 'active'
+
+  const session =
+    locals.session ??
+    (resolved.mode === 'local'
+      ? {
+          userId: 'local',
+          organizationId: 'local',
+          via: 'loopback' as const,
+        }
+      : null)
+
+  if (!session) {
     return {
       ...resolved,
-      workstation: null,
-      sandbox: null,
+      tab,
+      overview: null as ApiSandboxesOverview | null,
     }
   }
 
   try {
-    const service = new SandboxService()
-    const summary = await service.getOrgSandboxSummary(locals.session, resolved.owner)
+    const runnerService = new SandboxRunnerService()
+    const rawOverview = await runnerService.getOverview(session, resolved.owner)
+    const overview = sandboxesOverviewDTO.toDTO(rawOverview)
+
     return {
       ...resolved,
-      workstation: summary.workstation,
-      sandbox: summary.sandbox,
+      tab,
+      overview,
     }
   } catch {
     return {
       ...resolved,
-      workstation: null,
-      sandbox: null,
+      tab,
+      overview: null as ApiSandboxesOverview | null,
     }
   }
 }
