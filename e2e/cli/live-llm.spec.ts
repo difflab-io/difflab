@@ -543,7 +543,6 @@ describeHostedLive(
             workspaceKey: HOSTED.workspace,
             flowName: 'autoreview',
             executionTarget: 'remote',
-            harnessKind: 'pi',
             prompt:
               'Do not run any tools, do not read or edit any files, and do not follow slash commands. Reply with exactly LIVE_LLM_HOSTED_REMOTE_OK and nothing else.',
           }),
