@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb } from 'difflab-db'
@@ -175,11 +176,13 @@ describe('given multiple local global workspaces outside any Git repository', ()
   let bobId: string
   let alphaRepo1: string
   let freshHome: string
+  let s3StoreDir: string
 
   beforeAll(async () => {
     ctx = await createE2EContext('cli', 'sync', 'global-store-auto-create-and-pull')
     const pgServer = await ctx.startPostgres()
     const s3 = await ctx.startS3Emulator()
+    s3StoreDir = s3.storeDir
     await ctx.runApiMigrate({ DATABASE_URL: pgServer.connectionString })
 
     const db = await DifflabDb.fromConfig({
@@ -477,37 +480,80 @@ describe('given multiple local global workspaces outside any Git repository', ()
     ].join('\n')
     const logContent = '[261221 12:00:00]: Batch created\n'
 
-    it('when syncing from laptop 1 and downloading onto laptop 2, then BATCH.md and logs.txt round-trip with identical contents', async () => {
+    it('when syncing from laptop 1 and downloading onto laptop 2, then BATCH.md and logs.txt appear in the remote bucket and round-trip with identical contents', async () => {
       // Arrange
       const batchDir1 = join(alphaRepo1, 'batches', '261221-batch-sync')
       await mkdir(batchDir1, { recursive: true })
       await writeFile(join(batchDir1, 'BATCH.md'), batchContent, 'utf8')
       await writeFile(join(batchDir1, 'logs.txt'), logContent, 'utf8')
 
+      const remoteUserPrefix = join(
+        s3StoreDir,
+        'orgs',
+        aliceEnv.DIFFLAB_ORG,
+        'workspaces',
+        'ALPHA',
+        'repos',
+        'github.com--difflab-io--one',
+        'users',
+        aliceEnv.DIFFLAB_USER_ID,
+      )
+      const laptop2RepoDir = join(freshHome, 'workspaces', 'ALPHA', 'github.com--difflab-io--one')
+
+      const remoteBefore = await renderStorageSubtree(
+        remoteUserPrefix,
+        's3://difflab-e2e/orgs/<org>/workspaces/ALPHA/repos/github.com--difflab-io--one/users/<alice>/',
+      )
+      const laptop2Before = await renderStorageSubtree(
+        laptop2RepoDir,
+        'laptop-2: .difflab/ (workspaces/ALPHA/github.com--difflab-io--one/)',
+      )
+
       // Act
       const uploadRes = await ctx.runCli(['sync', '--workspace', 'ALPHA', '--json'], {
         cwd: ctx.rootDir,
         env: aliceEnv,
       })
+      const remoteAfterUpload = await renderStorageSubtree(
+        remoteUserPrefix,
+        's3://difflab-e2e/orgs/<org>/workspaces/ALPHA/repos/github.com--difflab-io--one/users/<alice>/',
+      )
+
       const downloadRes = await ctx.runCli(['sync', '--workspace', 'ALPHA', '--json'], {
         cwd: ctx.rootDir,
         env: { ...aliceEnv, DIFFLAB_HOME: freshHome },
       })
+      const laptop2AfterDownload = await renderStorageSubtree(
+        laptop2RepoDir,
+        'laptop-2: .difflab/ (workspaces/ALPHA/github.com--difflab-io--one/)',
+      )
+
+      const bucketSnapshot = [
+        '=== BEFORE laptop-1 sync (remote S3 bucket) ===',
+        remoteBefore,
+        '',
+        '=== AFTER laptop-1 upload (remote S3 bucket) ===',
+        remoteAfterUpload,
+        '',
+        '=== BEFORE laptop-2 sync (fresh local store) ===',
+        laptop2Before,
+        '',
+        '=== AFTER laptop-2 download (fresh local store) ===',
+        laptop2AfterDownload,
+        '',
+      ].join('\n')
+      await writeFile(join(ctx.rootDir, 's3-bucket-before-after.txt'), bucketSnapshot, 'utf8')
 
       // Assert
+      expect(remoteBefore).not.toContain('batches/261221-batch-sync/BATCH.md')
       expect(uploadRes.exitCode).toBe(0)
       expect((JSON.parse(uploadRes.stdout) as { uploaded: number }).uploaded).toBe(2)
+      expect(remoteAfterUpload).toContain('BATCH.md')
+      expect(remoteAfterUpload).toContain('logs.txt')
       expect(downloadRes.exitCode).toBe(0)
       expect((JSON.parse(downloadRes.stdout) as { downloaded: number }).downloaded).toBe(2)
 
-      const freshBatchDir = join(
-        freshHome,
-        'workspaces',
-        'ALPHA',
-        'github.com--difflab-io--one',
-        'batches',
-        '261221-batch-sync',
-      )
+      const freshBatchDir = join(laptop2RepoDir, 'batches', '261221-batch-sync')
       expect(await readFile(join(freshBatchDir, 'BATCH.md'), 'utf8')).toBe(batchContent)
       expect(await readFile(join(freshBatchDir, 'logs.txt'), 'utf8')).toBe(logContent)
     })
@@ -517,3 +563,32 @@ describe('given multiple local global workspaces outside any Git repository', ()
     await ctx?.cleanup()
   })
 })
+
+// Helpers ---------------------------------------------------------------------
+async function renderStorageSubtree(rootDir: string, header: string): Promise<string> {
+  const lines: string[] = [header]
+  const walk = async (dir: string, prefix: string): Promise<void> => {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+    const visible = entries
+      .filter((entry) => !entry.name.startsWith('.'))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    for (let i = 0; i < visible.length; i += 1) {
+      const entry = visible[i]
+      if (!entry) continue
+      const isLast = i === visible.length - 1
+      const branch = isLast ? '└── ' : '├── '
+      const fullPath = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        lines.push(`${prefix}${branch}${entry.name}/`)
+        await walk(fullPath, `${prefix}${isLast ? '    ' : '│   '}`)
+      } else if (entry.isFile()) {
+        const bytes = await readFile(fullPath)
+        const digest = createHash('sha256').update(bytes).digest('hex').slice(0, 8)
+        lines.push(`${prefix}${branch}${entry.name} (${bytes.byteLength} B, sha256:${digest})`)
+      }
+    }
+  }
+  await walk(rootDir, '')
+  if (lines.length === 1) lines.push('(empty)')
+  return lines.join('\n')
+}
