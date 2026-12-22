@@ -15,12 +15,24 @@ import { TemplateService } from 'difflab-templates/service'
 import { lstatOrNull } from 'utils/fsx'
 import { probeCommandVersion } from 'utils/processx'
 import { HarnessHookService } from '../services/harness-hooks.js'
-import { renderRemoteDelegationHook, renderWorktreeHook } from './defaults.js'
+import {
+  renderBatchCreateHook,
+  renderBatchGoHook,
+  renderReleaseWorktreeHook,
+  renderRemoteDelegationHook,
+  renderWorktreeHook,
+} from './defaults.js'
 
 // Constants -------------------------------------------------------------------
 const MIN_BUN_VERSION = [1, 4, 2] as const
-const PREFERENCE_HOOKS = ['on-request-worktree', 'on-remote-delegation'] as const
-const OPTIONAL_HOOKS = ['on-merge'] as const
+const PREFERENCE_HOOKS = [
+  'on-request-worktree',
+  'on-release-worktree',
+  'on-remote-delegation',
+  'on-batch-create',
+  'on-batch-go',
+] as const
+const OPTIONAL_HOOKS = ['on-merge', 'on-batch-complete'] as const
 const SUPPORTED_MUX_BINARIES = ['herdr', 'tmux'] as const
 const SUPPORTED_AGENT_BINARIES = [
   ['agy', 'agy'],
@@ -308,27 +320,30 @@ export async function runSetupInstall(
     }
   }
 
-  // 4. Generate tailored HOOK.md files for the chosen mux and coding agent.
+  // 4. Generate tailored canonical HOOK.md files for the unified preference hooks.
   if (installHooks) {
+    const hookRenderOptions = {
+      mux,
+      agent,
+      session: nextConfig.runner.session,
+      projectsDir,
+      maxConcurrency,
+    }
     const hookFiles: Array<[string, string]> = [
       [
         join(root, 'hooks', 'on-request-worktree', 'HOOK.md'),
-        renderWorktreeHook({
-          mux,
-          agent,
-          session: nextConfig.runner.session,
-          projectsDir,
-        }),
+        renderWorktreeHook(hookRenderOptions),
+      ],
+      [
+        join(root, 'hooks', 'on-release-worktree', 'HOOK.md'),
+        renderReleaseWorktreeHook(hookRenderOptions),
       ],
       [
         join(root, 'hooks', 'on-remote-delegation', 'HOOK.md'),
-        renderRemoteDelegationHook({
-          mux,
-          agent,
-          session: nextConfig.runner.session,
-          projectsDir,
-        }),
+        renderRemoteDelegationHook(hookRenderOptions),
       ],
+      [join(root, 'hooks', 'on-batch-create', 'HOOK.md'), renderBatchCreateHook()],
+      [join(root, 'hooks', 'on-batch-go', 'HOOK.md'), renderBatchGoHook(hookRenderOptions)],
     ]
     for (const [target, content] of hookFiles) {
       const exists = Boolean(await lstatOrNull(target))

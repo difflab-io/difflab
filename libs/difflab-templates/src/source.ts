@@ -3,10 +3,12 @@
 // Bun bundles these text imports; TypeScript uses src/templates.d.ts text module declarations.
 import agents from '../templates/agents.md' with { type: 'text' }
 import architectureDecisionRecord from '../templates/architecture-decision-record.md' with { type: 'text' }
+import batchPlan from '../templates/batch-plan.md' with { type: 'text' }
 import blameReport from '../templates/blame-report.md' with { type: 'text' }
 import codeReviewRubric from '../templates/code-review-rubric.yaml' with { type: 'text' }
 import codeReview from '../templates/code-review.md' with { type: 'text' }
 import adrStorage from '../templates/examples/adr-storage.md' with { type: 'text' }
+import batchSpecDriven from '../templates/examples/batch-spec-driven.md' with { type: 'text' }
 import componentDialog from '../templates/examples/component-dialog.md' with { type: 'text' }
 import componentNavigation from '../templates/examples/component-navigation.md' with { type: 'text' }
 import designService from '../templates/examples/design-service.md' with { type: 'text' }
@@ -64,6 +66,7 @@ const contents: Record<string, string> = {
   'imported-flow.md': importedFlow,
   'imported-artifact.md': importedArtifact,
   'verification-report.md': verificationReport,
+  'batch-plan.md': batchPlan,
   'examples/plan-feature.md': planFeature,
   'examples/plan-migration.md': planMigration,
   'examples/design-service.md': designService,
@@ -78,6 +81,7 @@ const contents: Record<string, string> = {
   'examples/verification-migration.md': verificationMigration,
   'examples/verification-phase.md': verificationPhase,
   'examples/verification-regression.md': verificationRegression,
+  'examples/batch-spec-driven.md': batchSpecDriven,
 }
 
 // Types -----------------------------------------------------------------------
@@ -138,6 +142,10 @@ export const catalog: TemplateInfo[] = [
     name: 'verification-report',
     description:
       'Human-verifiable evidence report and verdict for change verification or baseline regression testing',
+  },
+  {
+    name: 'batch-plan',
+    description: 'Multi-PR batch plan with execution waves, dependency graph, and tracker linkage',
   },
 ]
 

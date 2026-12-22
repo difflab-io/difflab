@@ -8,6 +8,21 @@ export {
   type ParsedArtifactDocument,
 } from './artifact.js'
 export {
+  BatchArtifact,
+  batchFrontmatterSchema,
+  batchHandoffModeSchema,
+  batchItemStatusSchema,
+  batchModeSchema,
+  parseBatchArtifact,
+  type BatchArtifactInput,
+  type BatchFrontmatter,
+  type BatchHandoffMode,
+  type BatchItemStatus,
+  type BatchMode,
+  type ParsedBatchArtifact,
+  type ParsedBatchItem,
+} from './artifacts/batch-artifact.js'
+export {
   BlameArtifact,
   blameFrontmatterSchema,
   parseBlameArtifact,
@@ -25,6 +40,17 @@ export {
   type FlowFrontmatter,
   type ParsedFlowArtifact,
 } from './artifacts/flow-artifact.js'
+export {
+  HookArtifact,
+  hookCategorySchema,
+  hookFrontmatterSchema,
+  parseHookArtifact,
+  type HookArtifactInput,
+  type HookCategory,
+  type HookDocumentFormat,
+  type HookFrontmatter,
+  type ParsedHookArtifact,
+} from './artifacts/hook-artifact.js'
 export {
   ImportedArtifact,
   importedArtifactFrontmatterSchema,

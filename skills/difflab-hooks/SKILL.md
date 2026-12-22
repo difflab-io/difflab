@@ -8,11 +8,18 @@ compatibility: Requires Difflab MCP scaffold or CLI scaffolding for register.
 
 Interpret phrases such as "register a hook" and "run the merge hook", plus explicit `hooks register <name>` and `hooks invoke <name>` requests, as hook requests. This skill defines agent behavior, not a `difflab hooks` CLI command. Hook definitions live at `~/.difflab/hooks/<name>/HOOK.md`.
 
-Built-in hooks invoked declaratively by Difflab skills:
+Preference hooks define user-owned tool, workspace, tracker, and orchestration boundaries. When absent, prompt interactively to register `default` or a custom handler, and block immediately in non-interactive or `--bg` runs:
 
-- `on-merge`: invoked by [pr](../pr/SKILL.md) (`pr merge`) after merge and post-merge continuous integration complete.
-- `on-request-worktree`: invoked by [difflab-dispatch](../difflab-dispatch/SKILL.md) to provision an isolated worktree and inter-worktree channel.
-- `on-remote-delegation`: invoked by [difflab-dispatch](../difflab-dispatch/SKILL.md) (`--remote`) to delegate execution to a remote agent session.
+- `on-batch-create`: invoked by [difflab-batch](../difflab-batch/SKILL.md) (`batch new`, `batch update`) to choose strategic artifact locations and issue tracker mapping.
+- `on-batch-go`: invoked by [difflab-batch](../difflab-batch/SKILL.md) (`batch go`) to orchestrate subagents, isolated workspaces, and live inspection panes.
+- `on-request-worktree`: invoked by [difflab-batch](../difflab-batch/SKILL.md) (via `on-batch-go`), [difflab-dispatch](../difflab-dispatch/SKILL.md), and [difflab-flow](../difflab-flow/SKILL.md) to provision an isolated branch checkout and optional agent launch.
+- `on-release-worktree`: invoked by [difflab-batch](../difflab-batch/SKILL.md) and [difflab-dispatch](../difflab-dispatch/SKILL.md) to remove a finished isolated worktree and optionally delete its merged local branch.
+- `on-remote-delegation`: invoked by [difflab-batch](../difflab-batch/SKILL.md) and [difflab-dispatch](../difflab-dispatch/SKILL.md) (`--remote`) to delegate execution to a local runner daemon or remote sandbox.
+
+Event hooks are optional and act as no-ops when absent during skill execution:
+
+- `on-merge`: invoked by [pr](../pr/SKILL.md) (`pr merge`) after merge and post-merge continuous integration finish.
+- `on-batch-complete`: invoked by [difflab-batch](../difflab-batch/SKILL.md) (`batch go`) when all waves complete.
 
 ## Workflows
 

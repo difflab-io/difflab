@@ -1,3 +1,9 @@
+---
+name: '{{name}}'
+category: '{{preference | event}}'
+handler: '{{handler}}'
+---
+
 # {{name}}
 
 ## Trigger
@@ -9,6 +15,7 @@
 - Handler: `{{handler}}`
 - Requires: `{{requires}}`
 - Receives: `{{receives}}`
+- Returns: `{{returns}}`
 
 ## Instructions
 

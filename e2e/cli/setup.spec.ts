@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'bun:test'
+import { HookArtifact } from 'difflab-templates'
 import { lstatOrNull } from 'utils/fsx'
 
 // Setup -----------------------------------------------------------------------
@@ -51,8 +52,12 @@ describe('given an unconfigured HOME and a restricted PATH missing gh, glab, and
       expect(result.stdout).toContain('[missing] autoblame')
       expect(result.stdout).toContain('[missing] autofix')
       expect(result.stdout).toContain('[missing] on-request-worktree')
+      expect(result.stdout).toContain('[missing] on-release-worktree')
       expect(result.stdout).toContain('[missing] on-remote-delegation')
+      expect(result.stdout).toContain('[missing] on-batch-create')
+      expect(result.stdout).toContain('[missing] on-batch-go')
       expect(result.stdout).toContain('[optional] on-merge')
+      expect(result.stdout).toContain('[optional] on-batch-complete')
       expect(result.stdout).toContain(
         'Agent note: ask the user whether you must install or configure missing items for them before running changes.',
       )
@@ -121,13 +126,31 @@ describe('given an isolated HOME with all prerequisites available', () => {
       expect(configYaml).toContain('maxConcurrency: 3')
       expect(configYaml).toContain('projectsDir: ~/Code')
 
+      const expectedPreferenceHooks = [
+        'on-request-worktree',
+        'on-release-worktree',
+        'on-remote-delegation',
+        'on-batch-create',
+        'on-batch-go',
+      ] as const
+      for (const hookName of expectedPreferenceHooks) {
+        const hookContent = await readFile(join(storeRoot, 'hooks', hookName, 'HOOK.md'), 'utf8')
+        const parsedHook = HookArtifact.parse({ slug: hookName, hookMd: hookContent })
+        expect(parsedHook.isCanonical()).toBe(true)
+        expect(parsedHook.isPreference()).toBe(true)
+        expect(parsedHook.data.name).toBe(hookName)
+      }
+
       const worktreeHook = await readFile(
         join(storeRoot, 'hooks', 'on-request-worktree', 'HOOK.md'),
         'utf8',
       )
-      expect(worktreeHook).toContain('`tmux`')
-      expect(worktreeHook).toContain('`codex`')
+      expect(worktreeHook).toContain('`tmux+codex`')
       expect(worktreeHook).toContain('tmux new-session -A -s difflab-flows')
+
+      const batchGoHook = await readFile(join(storeRoot, 'hooks', 'on-batch-go', 'HOOK.md'), 'utf8')
+      expect(batchGoHook).toContain('default `3`')
+      expect(batchGoHook).toContain('hooks invoke on-request-worktree')
 
       const autospec = await readFile(join(storeRoot, 'flows', 'autospec.md'), 'utf8')
       expect(autospec).toContain('# autospec')
@@ -206,8 +229,7 @@ describe('given an isolated HOME with all prerequisites available', () => {
 
       expect(forced.exitCode).toBe(0)
       expect(flowAfterForce).toContain('# autoreview')
-      expect(hookAfterForce).toContain('`tmux`')
-      expect(hookAfterForce).toContain('`claude`')
+      expect(hookAfterForce).toContain('`tmux+claude`')
     })
   })
 })

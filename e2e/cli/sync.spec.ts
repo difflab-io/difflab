@@ -455,6 +455,64 @@ describe('given multiple local global workspaces outside any Git repository', ()
     })
   })
 
+  describe('given a local batch artifact under .difflab/batches/ in ALPHA', () => {
+    const batchContent = [
+      '---',
+      'title: Synced Batch Demo',
+      'mode: spec-driven-dev',
+      'status: in progress',
+      'base_branch: main',
+      '---',
+      '',
+      '# Synced Batch Demo',
+      '',
+      '## Waves',
+      '',
+      '### Wave 1: Shell',
+      '',
+      '- [ ] `tui-shell` — Unified TUI shell',
+      '  - Status: `pending`',
+      '  - Depends on: `none`',
+      '',
+    ].join('\n')
+    const logContent = '[261221 12:00:00]: Batch created\n'
+
+    it('when syncing from laptop 1 and downloading onto laptop 2, then BATCH.md and logs.txt round-trip with identical contents', async () => {
+      // Arrange
+      const batchDir1 = join(alphaRepo1, 'batches', '261221-batch-sync')
+      await mkdir(batchDir1, { recursive: true })
+      await writeFile(join(batchDir1, 'BATCH.md'), batchContent, 'utf8')
+      await writeFile(join(batchDir1, 'logs.txt'), logContent, 'utf8')
+
+      // Act
+      const uploadRes = await ctx.runCli(['sync', '--workspace', 'ALPHA', '--json'], {
+        cwd: ctx.rootDir,
+        env: aliceEnv,
+      })
+      const downloadRes = await ctx.runCli(['sync', '--workspace', 'ALPHA', '--json'], {
+        cwd: ctx.rootDir,
+        env: { ...aliceEnv, DIFFLAB_HOME: freshHome },
+      })
+
+      // Assert
+      expect(uploadRes.exitCode).toBe(0)
+      expect((JSON.parse(uploadRes.stdout) as { uploaded: number }).uploaded).toBe(2)
+      expect(downloadRes.exitCode).toBe(0)
+      expect((JSON.parse(downloadRes.stdout) as { downloaded: number }).downloaded).toBe(2)
+
+      const freshBatchDir = join(
+        freshHome,
+        'workspaces',
+        'ALPHA',
+        'github.com--difflab-io--one',
+        'batches',
+        '261221-batch-sync',
+      )
+      expect(await readFile(join(freshBatchDir, 'BATCH.md'), 'utf8')).toBe(batchContent)
+      expect(await readFile(join(freshBatchDir, 'logs.txt'), 'utf8')).toBe(logContent)
+    })
+  })
+
   afterAll(async () => {
     await ctx?.cleanup()
   })

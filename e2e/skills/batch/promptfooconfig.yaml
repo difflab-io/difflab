@@ -1,0 +1,95 @@
+description: 'difflab-batch skill E2E evaluation (deterministic replay mode)'
+
+prompts:
+  - '{{prompt}}'
+
+providers:
+  - id: 'exec: bun provider.ts'
+    label: 'difflab-batch'
+
+tests:
+  - description: 'creates 3-wave tui-arcade batch plan, local MD strategic docs, and JSON tracker issues via on-batch-create'
+    vars:
+      caseId: batch-tui-games-new
+      fixture: tui-arcade
+      seedState: fresh
+      prompt: '/difflab-batch new spec-driven-dev tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across stacked PR waves using on-batch-create'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const wave1 = (r.parsedBatch?.items ?? []).filter((i) => i.wave === 1);
+          const wave2 = (r.parsedBatch?.items ?? []).filter((i) => i.wave === 2);
+          const wave3 = (r.parsedBatch?.items ?? []).filter((i) => i.wave === 3);
+          const issues = r.trackerIssuesJson?.issues ?? [];
+          return (
+            r.parsedBatch?.mode === 'spec-driven-dev' &&
+            r.parsedBatch?.hasCycle === false &&
+            wave1.length >= 1 &&
+            wave2.length === 3 &&
+            wave3.length >= 1 &&
+            r.parsedBatch?.readyItemIds?.length === wave1.length &&
+            Object.keys(r.strategicDocs ?? {}).length >= 1 &&
+            issues.length >= 5
+          );
+
+  - description: 'fans out 3 stacked Wave 2 game branches and local PR records via on-batch-go while holding Wave 3 barrier'
+    vars:
+      caseId: batch-tui-games-go-stacked
+      fixture: tui-arcade
+      seedState: wave1-done
+      prompt: '/difflab-batch go 261222-tui-arcade --parallel 3'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const prs = Array.isArray(r.stackedPrsJson) ? r.stackedPrsJson : [];
+          const stackedOnShell = prs.filter((p) => p.base === 'feature/arc-1-tui-shell');
+          const wave3Item = (r.parsedBatch?.items ?? []).find((i) => i.id === 'arcade-integration');
+          return (
+            r.parsedBatch?.hasCycle === false &&
+            stackedOnShell.length === 3 &&
+            (r.stackedBranches ?? []).filter((b) => b.baseBranch === 'feature/arc-1-tui-shell').length === 3 &&
+            wave3Item?.status === 'pending' &&
+            /Wave 2 item/.test(r.logsTxt ?? '')
+          );
+
+  - description: 'blocks fail-fast in BATCH.md and logs.txt when batch go --bg runs without on-batch-go hook'
+    vars:
+      caseId: batch-tui-games-go-bg-blocked
+      fixture: tui-arcade
+      seedState: wave1-done-no-go-hook
+      prompt: '/difflab-batch go 261222-tui-arcade --bg'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return (
+            r.parsedBatch?.rawStatus === 'blocked' &&
+            /on-batch-go/i.test(r.batchMarkdown ?? '') &&
+            /blocked/i.test(r.logsTxt ?? '') &&
+            (r.stackedBranches ?? []).filter((b) => b.baseBranch === 'feature/arc-1-tui-shell').length === 0
+          );
+
+  - description: 'plans multi-PR refactor waves over the 3 implemented game modules keeping main green'
+    vars:
+      caseId: batch-tui-games-review-refactor
+      fixture: tui-arcade
+      seedState: games-implemented
+      prompt: '/difflab-batch new refactor tui-arcade-input: unify input handling across Snake, 2048, and Pong in green-main waves'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const waves = new Set((r.parsedBatch?.items ?? []).map((i) => i.wave));
+          return (
+            r.parsedBatch?.mode === 'refactor' &&
+            r.parsedBatch?.hasCycle === false &&
+            waves.size >= 3 &&
+            r.parsedBatch?.itemsTotal >= 5 &&
+            (r.parsedBatch?.items ?? []).every((i) => i.handoff === 'merged')
+          );

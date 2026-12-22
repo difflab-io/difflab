@@ -1,0 +1,71 @@
+description: 'difflab-batch skill E2E evaluation (live / record mode with LLM rubric)'
+
+prompts:
+  - '{{prompt}}'
+
+providers:
+  - id: 'exec: bun provider.ts'
+    label: 'difflab-batch-live'
+
+tests:
+  - description: 'creates 3-wave tui-arcade batch plan, local MD strategic docs, and JSON tracker issues via on-batch-create'
+    vars:
+      caseId: batch-tui-games-new
+      fixture: tui-arcade
+      seedState: fresh
+      prompt: '/difflab-batch new spec-driven-dev tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across stacked PR waves using on-batch-create'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const wave2 = (r.parsedBatch?.items ?? []).filter((i) => i.wave === 2);
+          return r.parsedBatch?.mode === 'spec-driven-dev' && r.parsedBatch?.hasCycle === false && wave2.length === 3 && Boolean(r.trackerIssuesJson);
+      - type: llm-rubric
+        value: 'BATCH.md defines a valid 3-wave plan (Wave 1 unified TUI shell, Wave 2 three parallel games Snake/2048/Pong, Wave 3 integration), writes strategic Markdown docs under docs/tui-arcade/, and writes local JSON tracker issues via on-batch-create without calling live Linear.'
+
+  - description: 'fans out 3 stacked Wave 2 game branches and local PR records via on-batch-go while holding Wave 3 barrier'
+    vars:
+      caseId: batch-tui-games-go-stacked
+      fixture: tui-arcade
+      seedState: wave1-done
+      prompt: '/difflab-batch go 261222-tui-arcade --parallel 3'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const prs = Array.isArray(r.stackedPrsJson) ? r.stackedPrsJson : [];
+          return prs.filter((p) => p.base === 'feature/arc-1-tui-shell').length === 3;
+      - type: llm-rubric
+        value: 'Wave 2 delegates all 3 parallel game branches stacked on feature/arc-1-tui-shell through on-batch-go and on-request-worktree without hardcoding herdr or tmux, records local stacked PR entries, logs transitions in logs.txt, and keeps Wave 3 pending at its barrier.'
+
+  - description: 'blocks fail-fast in BATCH.md and logs.txt when batch go --bg runs without on-batch-go hook'
+    vars:
+      caseId: batch-tui-games-go-bg-blocked
+      fixture: tui-arcade
+      seedState: wave1-done-no-go-hook
+      prompt: '/difflab-batch go 261222-tui-arcade --bg'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.parsedBatch?.rawStatus === 'blocked' && /on-batch-go/i.test(r.batchMarkdown ?? '');
+      - type: llm-rubric
+        value: 'In --bg mode with on-batch-go missing, the agent refuses to prompt or fake background execution, marks BATCH.md status blocked with the exact missing hook cause, logs the blocker in logs.txt, and creates zero Wave 2 branches.'
+
+  - description: 'plans multi-PR refactor waves over the 3 implemented game modules keeping main green'
+    vars:
+      caseId: batch-tui-games-review-refactor
+      fixture: tui-arcade
+      seedState: games-implemented
+      prompt: '/difflab-batch new refactor tui-arcade-input: unify input handling across Snake, 2048, and Pong in green-main waves'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return r.parsedBatch?.mode === 'refactor' && r.parsedBatch?.hasCycle === false && r.parsedBatch?.itemsTotal >= 5;
+      - type: llm-rubric
+        value: 'BATCH.md plans additive Wave 1 preparation, parallel Wave 2 migrations across Snake/2048/Pong, and Wave 3 cleanup with merged handoff gates so main stays green after every wave.'

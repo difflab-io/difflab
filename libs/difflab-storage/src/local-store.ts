@@ -12,6 +12,7 @@ const ALL_KINDS: readonly StorageArtifactKind[] = [
   'explore',
   'blame',
   'rootcause',
+  'batch',
 ]
 
 const PRIMARY_DOC_BY_KIND: Record<StorageArtifactKind, string> = {
@@ -21,6 +22,7 @@ const PRIMARY_DOC_BY_KIND: Record<StorageArtifactKind, string> = {
   explore: 'SUMMARY.md',
   blame: 'BLAME.md',
   rootcause: 'ROOTCAUSE.md',
+  batch: 'BATCH.md',
 }
 
 // Types -----------------------------------------------------------------------

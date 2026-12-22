@@ -1,0 +1,106 @@
+---
+title: 'TUI Arcade: three terminal games in a unified shell'
+mode: spec-driven-dev
+status: draft
+base_branch: main
+artifacts_dir: docs/architecture/tui-arcade
+tracker_project: P-ARCADE-1
+branch: none
+issue: none
+---
+
+# TUI Arcade: three terminal games in a unified shell
+
+## Intent
+
+Build a unified terminal game shell that hosts Snake, 2048, and Pong behind one keyboard router and theme contract. Splitting the work into three waves lets Wave 1 stabilize the shell interface first so Wave 2 can implement all three games in parallel without merge conflicts.
+
+## Strategic Artifacts
+
+- `docs/architecture/tui-arcade/index.md`
+- `docs/adr/0001-game-loop-contract.md`
+
+## Execution Policy
+
+- Mode: `spec-driven-dev`
+- Base branch: `main`
+- Default handoff gate: `merged`
+- Tracker sync target: `P-ARCADE-1`
+- Orchestration hook: `on-batch-go`
+
+## Dependency Graph
+
+```mermaid
+flowchart LR
+  Shell["Wave 1: tui-shell"] --> Snake["Wave 2: game-snake"]
+  Shell --> G2048["Wave 2: game-2048"]
+  Shell --> Pong["Wave 2: game-pong"]
+  Snake --> Int["Wave 3: arcade-integration"]
+  G2048 --> Int
+  Pong --> Int
+```
+
+## Waves
+
+### Wave 1: Unified TUI shell and game contract
+
+- [ ] `tui-shell` — Unified TUI shell, game registry, and input loop
+  - Status: `pending`
+  - Handler: `flow go autospec`
+  - Depends on: `none`
+  - Handoff: `merged`
+  - Branch: `feature/arc-1-tui-shell`
+  - Issue: `ARC-1`
+  - PR: `none`
+  - Objective: Deliver the shared `GameModule` interface, menu launcher, terminal resize handler, and headless state snapshot test.
+
+### Wave 2: Parallel game implementations
+
+- [ ] `game-snake` — Implement Snake module
+  - Status: `pending`
+  - Handler: `flow go autospec`
+  - Depends on: `tui-shell`
+  - Handoff: `merged`
+  - Branch: `feature/arc-2-snake`
+  - Issue: `ARC-2`
+  - PR: `none`
+  - Objective: Register Snake in the TUI shell with deterministic tick updates, collision detection, and score display.
+- [ ] `game-2048` — Implement 2048 module
+  - Status: `pending`
+  - Handler: `flow go autospec`
+  - Depends on: `tui-shell`
+  - Handoff: `merged`
+  - Branch: `feature/arc-3-2048`
+  - Issue: `ARC-3`
+  - PR: `none`
+  - Objective: Register 2048 in the TUI shell with slide/merge transitions, win/lose detection, and seeded board replay.
+- [ ] `game-pong` — Implement Pong module
+  - Status: `pending`
+  - Handler: `flow go autospec`
+  - Depends on: `tui-shell`
+  - Handoff: `merged`
+  - Branch: `feature/arc-4-pong`
+  - Issue: `ARC-4`
+  - PR: `none`
+  - Objective: Register Pong in the TUI shell with paddle controls, bounce physics, and score tracking.
+
+### Wave 3: Integration and final verification
+
+- [ ] `arcade-integration` — Cross-game navigation, help overlay, and full TUI verification
+  - Status: `pending`
+  - Handler: `flow go autospec`
+  - Depends on: `game-snake, game-2048, game-pong`
+  - Handoff: `merged`
+  - Branch: `feature/arc-5-integration`
+  - Issue: `ARC-5`
+  - PR: `none`
+  - Objective: Switch cleanly between all three games in one session, persist high scores locally, and record an end-to-end TUI snapshot.
+
+## Blockers
+
+None.
+
+## References
+
+- `docs/architecture/tui-arcade/index.md`
+- `docs/adr/0001-game-loop-contract.md`
