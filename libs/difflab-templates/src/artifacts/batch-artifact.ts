@@ -18,7 +18,7 @@ import {
 import { parseProgressLog } from './progress-log.js'
 
 // Constants -------------------------------------------------------------------
-const BATCH_MODES = ['plan', 'review', 'refactor'] as const
+const BATCH_MODES = ['plan', 'review', 'refactor', 'merge'] as const
 const BATCH_ITEM_STATUSES = [
   'pending',
   'in_progress',

@@ -435,7 +435,7 @@ describe('scaffold -> parse round-trip parity', () => {
         (await readFile(batchFile, 'utf8'))
           .replaceAll("'{{title}}'", "'TUI Arcade Batch'")
           .replaceAll('{{title}}', 'TUI Arcade Batch')
-          .replaceAll("'{{plan | review | refactor}}'", 'plan')
+          .replaceAll("'{{plan | review | refactor | merge}}'", 'plan')
           .replaceAll("'{{base-branch}}'", 'main')
           .replaceAll("'{{artifacts-dir}}'", 'docs/architecture/tui-arcade')
           .replaceAll("'{{tracker-project-or-none}}'", 'P-DIFF-93')

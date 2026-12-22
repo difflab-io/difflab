@@ -7,6 +7,7 @@ Examples:
 - "Batch new plan tui-arcade" -> invoke `on-batch-create`, optionally draft ADRs or architecture docs, scaffold `.difflab/batches/YYMMDD-tui-arcade/BATCH.md`, and sync approved items to the configured tracker.
 - "Batch new review pr-stack" -> build a multi-PR review audit wave plus triage rollup and optional fix wave.
 - "Batch new refactor storage-api" -> plan additive prep, parallel consumer migration, and cleanup waves that keep `main` green.
+- "Batch new merge pr-stack" -> build a bottom-up merge queue in `BATCH.md` (`mode: merge`) ordered by PR dependencies before running `batch go`.
 - "Batch update tui-arcade" -> snapshot `revisions/<N>.md` and revise `BATCH.md` while keeping completed items intact.
 - "Batch go tui-arcade --parallel 3" -> invoke `on-batch-go` to execute eligible Wave items up to concurrency 3 while enforcing wave barriers.
 - "Batch go tui-arcade --bg" -> verify preference hooks up front, pass `background: true` to `on-batch-go`, authorize scoped commits/pushes/draft PRs/inline review comments (never implicit merge), and return control immediately.

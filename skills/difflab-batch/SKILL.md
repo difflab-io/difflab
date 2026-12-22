@@ -1,6 +1,6 @@
 ---
 name: difflab-batch
-description: Plan, update, inspect, execute, and merge multi-PR and project-level work in ordered waves across spec-driven development, review, and refactoring. Triggers on batch new, batch update, batch go, batch merge, batch status, batch help, and multi-PR or project-level planning requests.
+description: Plan, update, inspect, execute, and merge multi-PR and project-level work in ordered waves across plan, review, refactor, and merge modes. Triggers on batch new, batch update, batch go, batch merge, batch status, batch help, and multi-PR or project-level planning requests.
 compatibility: Requires an initialized Difflab repository (.difflab), Difflab MCP or CLI scaffolding, and difflab-hooks for customization boundaries.
 ---
 
@@ -15,13 +15,14 @@ Supported initial modes:
 - `plan`: multi-PR feature or whole-project spec-driven delivery with optional ADRs, architecture designs, or PRDs and ordered implementation waves.
 - `review`: multi-PR, multi-package, or subsystem code review with shared rubric focus and optional follow-up fix waves.
 - `refactor`: multi-PR cross-cutting refactoring where every wave leaves the base branch green.
+- `merge`: bottom-up sequential PR stack landing with child-PR retargeting, rebasing, tracker `done` sync, and optional `--autofix` remediation or follow-up PRs.
 
 ## Workflows
 
-- `new [plan|review|refactor] [slug]`: follow [new](references/workflows/new.md).
+- `new [plan|review|refactor|merge] [slug]`: follow [new](references/workflows/new.md).
 - `update [slug]`: follow [update](references/workflows/update.md).
-- `go [slug] [--bg] [--wave <n>] [--item <id>] [--parallel <n>] [--remote] [--commit] [--merge]`: follow [go](references/workflows/go.md).
-- `merge [slug] [--autofix] [--bg] [--dry-run]`: follow [merge](references/workflows/merge.md).
+- `go [slug] [--bg] [--wave <n>] [--item <id>] [--parallel <n>] [--remote] [--commit] [--merge] [--autofix]`: follow [go](references/workflows/go.md).
+- `merge [slug] [--autofix] [--bg] [--dry-run]`: shorthand to land an existing batch's ready PR stack (or create and run a `merge` batch) following [mode: merge](references/modes/merge.md) and [go](references/workflows/go.md).
 - `status [slug]`: follow [status](references/workflows/status.md).
 - Help, dry run, or unclear request: follow [help](references/workflows/help.md).
 

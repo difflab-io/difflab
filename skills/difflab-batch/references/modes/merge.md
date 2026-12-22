@@ -1,6 +1,6 @@
-# `batch merge`
+# Mode: `merge`
 
-`batch merge` lands a ready PR stack from `BATCH.md` into `base_branch` one pull request at a time in dependency order, rebasing downstream branches along the way.
+Use this mode to land a ready PR stack into `base_branch` one pull request at a time in dependency order, rebasing downstream branches along the way. Invoke it either by authoring a merge queue with `batch new merge <slug>` followed by `batch go <slug> [--autofix] [--bg]`, or directly via the `batch merge [slug] [--autofix] [--bg] [--dry-run]` shorthand on an existing batch's open PR stack.
 
 ## Preflight and authorization
 
