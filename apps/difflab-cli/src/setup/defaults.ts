@@ -96,21 +96,21 @@ export function renderRemoteDelegationHook(options: SetupHookRenderOptions): str
   })
 }
 
-/** Render canonical `on-batch-create/HOOK.md` with safe local-only defaults. */
+/** Render canonical `on-batch-create/HOOK.md` with sensible Linear defaults and local fallback. */
 export function renderBatchCreateHook(): string {
   return renderCanonicalHook({
     name: 'on-batch-create',
     category: 'preference',
-    handler: 'default',
+    handler: 'linear',
     trigger:
       'Invoked during `difflab-batch new` and `difflab-batch update` to place strategic docs and map issue tracker sync.',
-    requires: 'local',
+    requires: 'linear-mcp (optional; falls back to local-only)',
     receives: 'workspace_key, repo_slug, repo_root, batch_slug, mode, base_branch, doc_types',
     returns: 'artifacts_dir, tracker_project, issue_mapping',
     instructions: [
-      '1. Store strategic batch documents (optional ADRs, architecture designs, or PRDs) under `.difflab/batches/<batch_slug>/docs/` unless the user specifies tracked repository folders such as `docs/architecture/` or `docs/adr/`.',
-      '2. Skip remote issue tracker writes by default (`tracker_project: none`). Edit this hook to bind a Linear project, GitHub milestone, or other tracker and specify which entity types to create after user approval.',
-      '3. Return the resolved `artifacts_dir`, `tracker_project`, and any synced ticket keys and branch names to write into `BATCH.md`.',
+      '1. Store strategic batch documents (optional ADRs, architecture designs, or PRDs) under `docs/architecture/<batch_slug>/` when tracked in-repo, or `.difflab/batches/<batch_slug>/docs/` when the user requests minimal local planning.',
+      '2. Default tracker sync to Linear via Linear MCP: resolve the active repository project (or create a new project when requested) and create one typed issue per wave item with `isBlockedBy` dependency relations after explicit user approval. Fall back cleanly to `tracker_project: none` when Linear MCP is unavailable or the user declines remote sync.',
+      '3. Return the resolved `artifacts_dir`, `tracker_project`, and synced ticket keys and branch names to write into `BATCH.md`.',
     ],
   })
 }

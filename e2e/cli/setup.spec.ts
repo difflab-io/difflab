@@ -148,6 +148,13 @@ describe('given an isolated HOME with all prerequisites available', () => {
       expect(worktreeHook).toContain('`tmux+codex`')
       expect(worktreeHook).toContain('tmux new-session -A -s difflab-flows')
 
+      const batchCreateHook = await readFile(
+        join(storeRoot, 'hooks', 'on-batch-create', 'HOOK.md'),
+        'utf8',
+      )
+      expect(batchCreateHook).toContain("handler: 'linear'")
+      expect(batchCreateHook).toContain('Linear MCP')
+
       const batchGoHook = await readFile(join(storeRoot, 'hooks', 'on-batch-go', 'HOOK.md'), 'utf8')
       expect(batchGoHook).toContain('default `3`')
       expect(batchGoHook).toContain('hooks invoke on-request-worktree')
