@@ -629,11 +629,10 @@ function formatJsonLogRecord(record: Record<string, unknown>): string {
 function levelBadge(level: string): string {
   switch (level) {
     case 'TRACE':
-      return '⚪'
     case 'DEBUG':
-      return '🔵'
+      return '⚪'
     case 'INFO':
-      return '🟢'
+      return '🔵'
     case 'WARN':
     case 'WARNING':
       return '🟡'

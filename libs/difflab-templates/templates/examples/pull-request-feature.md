@@ -49,6 +49,17 @@ Let project owners invite teammates to an organization workspace without sharing
 - **Observed:** Workspace home, member settings, and primary navigation tabs all load with HTTP `200` and zero console errors.
 - Full verification and regression reports published to the PR Artifacts tab (`review-evidence.md`, `regression-testing.md`).
 
+<details>
+<summary>Baseline member listing API check</summary>
+
+```text
+$ curl -sS http://127.0.0.1:4878/api/workspaces/atlas/members
+🟢 exit_code: 0
+HTTP 200 { "members": [{ "id": "mem_01", "role": "member" }], "consoleErrors": 0 }
+```
+
+</details>
+
 ## Further Work
 
 Add invitation resend and owner revocation in a separate change.

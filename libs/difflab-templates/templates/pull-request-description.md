@@ -20,7 +20,7 @@
 
 #### {{Core capability or baseline flow verified}}
 
-{{Live baseline regression evidence guided by AGENTS.md, the repository's full E2E suite, or inferred core capabilities (for example read-only UI snapshots across primary tabs or a live end-to-end smoke flow), plus links to published verification/regression reports. Disclose anything not verified live.}}
+{{Live baseline regression evidence guided by AGENTS.md, the repository's full E2E suite, or inferred core capabilities (for example read-only UI snapshots across primary tabs or a live end-to-end smoke flow), with inline screenshots or collapsible <details> command/log snippets plus links to published verification/regression reports. Disclose anything not verified live.}}
 
 ## Further Work
 

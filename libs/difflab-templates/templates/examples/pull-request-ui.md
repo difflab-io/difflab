@@ -28,6 +28,8 @@ Show invited teammates the target project name and inviter email before they acc
 - **Observed:** Home, Plans, Reviews, Flows, and Metrics tabs all render cleanly with HTTP `200` and zero console errors.
 - Full verification and regression reports published to the PR Artifacts tab (`review-evidence.md`, `regression-testing.md`).
 
+![Primary workspace Home tab rendering cleanly against isolated local store](./artifacts/review/regression-home.png)
+
 ## Further Work
 
 None.
