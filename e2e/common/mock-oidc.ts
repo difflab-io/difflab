@@ -53,6 +53,31 @@ export async function startMockOidcServer(audience = 'difflab-web'): Promise<Moc
       if (url.pathname === '/jwks') {
         return Response.json({ keys: [jwk] })
       }
+      if (url.pathname === '/authorize' && req.method === 'GET') {
+        const redirectUri = url.searchParams.get('redirect_uri') ?? ''
+        const state = url.searchParams.get('state') ?? ''
+        const nonce = url.searchParams.get('nonce') ?? ''
+        const codeChallenge = url.searchParams.get('code_challenge') ?? ''
+        return new Response(renderAuthorizeHtml({ redirectUri, state, nonce, codeChallenge }), {
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        })
+      }
+      if (url.pathname === '/authorize' && req.method === 'POST') {
+        const form = new URLSearchParams(await req.text())
+        const redirectUri = form.get('redirect_uri') ?? ''
+        const state = form.get('state') ?? ''
+        const nonce = form.get('nonce') ?? ''
+        const codeChallenge = form.get('code_challenge') ?? ''
+        const email = form.get('email')?.trim() || 'tester@example.com'
+        const name = form.get('name')?.trim() || email.split('@')[0] || 'Tester'
+        const sub = form.get('sub')?.trim() || `sub-${email}`
+        const code = `code-${crypto.randomUUID()}`
+        issuedCodes.set(code, { nonce, codeChallenge, email, name, sub })
+        const callback = new URL(redirectUri)
+        callback.searchParams.set('code', code)
+        if (state) callback.searchParams.set('state', state)
+        return Response.redirect(callback.toString(), 302)
+      }
       if (url.pathname === '/token' && req.method === 'POST') {
         const body = new URLSearchParams(await req.text())
         const code = body.get('code') ?? ''
@@ -139,4 +164,32 @@ export async function signInWithMockOidc(
     throw new Error(`OIDC callback failed (${cbRes.status}): ${await cbRes.text()}`)
   }
   return cbRes.headers.getSetCookie().map(extractCookiePair).join('; ')
+}
+
+// Helpers ---------------------------------------------------------------------
+function renderAuthorizeHtml(params: {
+  readonly redirectUri: string
+  readonly state: string
+  readonly nonce: string
+  readonly codeChallenge: string
+}): string {
+  const esc = (v: string) =>
+    v.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
+  return `<!doctype html>
+<html lang="en">
+  <body>
+    <h1>Mock OIDC Sign In</h1>
+    <form method="POST" action="/authorize">
+      <input type="hidden" name="redirect_uri" value="${esc(params.redirectUri)}" />
+      <input type="hidden" name="state" value="${esc(params.state)}" />
+      <input type="hidden" name="nonce" value="${esc(params.nonce)}" />
+      <input type="hidden" name="code_challenge" value="${esc(params.codeChallenge)}" />
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" required />
+      <label for="name">Name</label>
+      <input id="name" name="name" type="text" />
+      <button type="submit">Sign in</button>
+    </form>
+  </body>
+</html>`
 }
