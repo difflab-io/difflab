@@ -126,6 +126,7 @@ describe('scaffold -> parse round-trip parity', () => {
         'examples/review-change.md',
         'examples/adr-storage.md',
         'examples/prd-onboarding.md',
+        'examples/verification-migration.md',
         'examples/verification-phase.md',
       ] as const
 

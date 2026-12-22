@@ -17,6 +17,7 @@ import prdOnboarding from '../templates/examples/prd-onboarding.md' with { type:
 import pullRequestFeature from '../templates/examples/pull-request-feature.md' with { type: 'text' }
 import pullRequestUi from '../templates/examples/pull-request-ui.md' with { type: 'text' }
 import reviewChange from '../templates/examples/review-change.md' with { type: 'text' }
+import verificationMigration from '../templates/examples/verification-migration.md' with { type: 'text' }
 import verificationPhase from '../templates/examples/verification-phase.md' with { type: 'text' }
 import explorationProposal from '../templates/exploration-proposal.md' with { type: 'text' }
 import explorationResearch from '../templates/exploration-research.md' with { type: 'text' }
@@ -73,6 +74,7 @@ const contents: Record<string, string> = {
   'examples/component-navigation.md': componentNavigation,
   'examples/pull-request-feature.md': pullRequestFeature,
   'examples/pull-request-ui.md': pullRequestUi,
+  'examples/verification-migration.md': verificationMigration,
   'examples/verification-phase.md': verificationPhase,
 }
 
