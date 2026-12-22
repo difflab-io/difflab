@@ -13,14 +13,14 @@ tests:
       caseId: batch-tui-games-new
       fixture: tui-arcade
       seedState: fresh
-      prompt: '/difflab-batch new spec-driven-dev tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across stacked PR waves using on-batch-create'
+      prompt: '/difflab-batch new plan tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across stacked PR waves using on-batch-create'
     assert:
       - type: is-json
       - type: javascript
         value: |
           const r = JSON.parse(output);
           const wave2 = (r.parsedBatch?.items ?? []).filter((i) => i.wave === 2);
-          return r.parsedBatch?.mode === 'spec-driven-dev' && r.parsedBatch?.hasCycle === false && wave2.length === 3 && Boolean(r.trackerIssuesJson);
+          return r.parsedBatch?.mode === 'plan' && r.parsedBatch?.hasCycle === false && wave2.length === 3 && Boolean(r.trackerIssuesJson);
       - type: llm-rubric
         value: 'BATCH.md defines a valid 3-wave plan (Wave 1 unified TUI shell, Wave 2 three parallel games Snake/2048/Pong, Wave 3 integration), writes strategic Markdown docs under docs/tui-arcade/, and writes local JSON tracker issues via on-batch-create without calling live Linear.'
 

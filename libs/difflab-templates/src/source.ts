@@ -8,7 +8,7 @@ import blameReport from '../templates/blame-report.md' with { type: 'text' }
 import codeReviewRubric from '../templates/code-review-rubric.yaml' with { type: 'text' }
 import codeReview from '../templates/code-review.md' with { type: 'text' }
 import adrStorage from '../templates/examples/adr-storage.md' with { type: 'text' }
-import batchSpecDriven from '../templates/examples/batch-spec-driven.md' with { type: 'text' }
+import batchPlanExample from '../templates/examples/batch-plan.md' with { type: 'text' }
 import componentDialog from '../templates/examples/component-dialog.md' with { type: 'text' }
 import componentNavigation from '../templates/examples/component-navigation.md' with { type: 'text' }
 import designService from '../templates/examples/design-service.md' with { type: 'text' }
@@ -81,7 +81,7 @@ const contents: Record<string, string> = {
   'examples/verification-migration.md': verificationMigration,
   'examples/verification-phase.md': verificationPhase,
   'examples/verification-regression.md': verificationRegression,
-  'examples/batch-spec-driven.md': batchSpecDriven,
+  'examples/batch-plan.md': batchPlanExample,
 }
 
 // Types -----------------------------------------------------------------------

@@ -1,4 +1,4 @@
-# Mode: `spec-driven-dev`
+# Mode: `plan`
 
 Use this mode to plan and deliver a multi-PR feature, subsystem, or whole project from strategic design through ordered implementation waves.
 

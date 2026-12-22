@@ -435,7 +435,7 @@ describe('scaffold -> parse round-trip parity', () => {
         (await readFile(batchFile, 'utf8'))
           .replaceAll("'{{title}}'", "'TUI Arcade Batch'")
           .replaceAll('{{title}}', 'TUI Arcade Batch')
-          .replaceAll("'{{spec-driven-dev | review | refactor}}'", 'spec-driven-dev')
+          .replaceAll("'{{plan | review | refactor}}'", 'plan')
           .replaceAll("'{{base-branch}}'", 'main')
           .replaceAll("'{{artifacts-dir}}'", 'docs/architecture/tui-arcade')
           .replaceAll("'{{tracker-project-or-none}}'", 'P-DIFF-93')
@@ -495,7 +495,7 @@ describe('scaffold -> parse round-trip parity', () => {
       })
 
       // Assert
-      expect(batchDoc.data.mode).toBe('spec-driven-dev')
+      expect(batchDoc.data.mode).toBe('plan')
       expect(batchDoc.data.trackerProject).toBe('P-DIFF-93')
       expect(batchDoc.data.itemsTotal).toBe(2)
       expect(batchDoc.data.readyItemIds).toEqual(['tui-shell'])

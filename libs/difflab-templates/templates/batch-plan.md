@@ -1,6 +1,6 @@
 ---
 title: '{{title}}'
-mode: '{{spec-driven-dev | review | refactor}}'
+mode: '{{plan | review | refactor}}'
 status: draft
 base_branch: '{{base-branch}}'
 artifacts_dir: '{{artifacts-dir}}'
@@ -21,7 +21,7 @@ issue: '{{issue-or-none}}'
 
 ## Execution Policy
 
-- Mode: `{{spec-driven-dev | review | refactor}}`
+- Mode: `{{plan | review | refactor}}`
 - Base branch: `{{base-branch}}`
 - Default handoff gate: `merged` (override per item with `pr-open` or `local-done` when stacking or reviewing)
 - Tracker sync target: `{{tracker-project-or-none}}`

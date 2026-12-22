@@ -1,6 +1,6 @@
 ---
 title: 'TUI Arcade: three terminal games in a unified shell'
-mode: spec-driven-dev
+mode: plan
 status: draft
 base_branch: main
 artifacts_dir: docs/architecture/tui-arcade
@@ -22,7 +22,7 @@ Build a unified terminal game shell that hosts Snake, 2048, and Pong behind one 
 
 ## Execution Policy
 
-- Mode: `spec-driven-dev`
+- Mode: `plan`
 - Base branch: `main`
 - Default handoff gate: `merged`
 - Tracker sync target: `P-ARCADE-1`

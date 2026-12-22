@@ -1,6 +1,6 @@
 ---
 title: 'TUI Arcade: three games in a unified shell'
-mode: spec-driven-dev
+mode: plan
 status: in progress
 base_branch: main
 artifacts_dir: docs/tui-arcade
@@ -21,7 +21,7 @@ Deliver Snake, 2048, and Pong inside one unified TUI shell across stacked pull r
 
 ## Execution Policy
 
-- Mode: `spec-driven-dev`
+- Mode: `plan`
 - Base branch: `main`
 - Default handoff gate: `pr-open`
 - Tracker sync target: `ARC`

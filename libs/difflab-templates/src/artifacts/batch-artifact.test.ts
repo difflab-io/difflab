@@ -8,7 +8,7 @@ describe('given a multi-wave BATCH.md with satisfied, completed, and blocked dep
     const batchMd = [
       '---',
       'title: TUI Arcade',
-      'mode: spec-driven-dev',
+      'mode: plan',
       'status: in progress',
       'base_branch: main',
       '---',
@@ -83,7 +83,7 @@ describe('given a multi-wave BATCH.md with satisfied, completed, and blocked dep
     const batchMd = [
       '---',
       'title: Stacked Batch',
-      'mode: spec-driven-dev',
+      'mode: plan',
       'status: in progress',
       '---',
       '',

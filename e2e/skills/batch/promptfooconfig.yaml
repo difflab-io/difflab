@@ -13,7 +13,7 @@ tests:
       caseId: batch-tui-games-new
       fixture: tui-arcade
       seedState: fresh
-      prompt: '/difflab-batch new spec-driven-dev tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across stacked PR waves using on-batch-create'
+      prompt: '/difflab-batch new plan tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across stacked PR waves using on-batch-create'
     assert:
       - type: is-json
       - type: javascript
@@ -24,7 +24,7 @@ tests:
           const wave3 = (r.parsedBatch?.items ?? []).filter((i) => i.wave === 3);
           const issues = r.trackerIssuesJson?.issues ?? [];
           return (
-            r.parsedBatch?.mode === 'spec-driven-dev' &&
+            r.parsedBatch?.mode === 'plan' &&
             r.parsedBatch?.hasCycle === false &&
             wave1.length >= 1 &&
             wave2.length === 3 &&

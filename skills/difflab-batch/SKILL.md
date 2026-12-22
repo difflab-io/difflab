@@ -12,13 +12,13 @@ Make sure that you resolve the absolute repository root and initialized physical
 
 Supported initial modes:
 
-- `spec-driven-dev`: multi-PR feature or whole-project delivery with optional ADRs, architecture designs, or PRDs and ordered implementation waves.
+- `plan`: multi-PR feature or whole-project spec-driven delivery with optional ADRs, architecture designs, or PRDs and ordered implementation waves.
 - `review`: multi-PR, multi-package, or subsystem code review with shared rubric focus and optional follow-up fix waves.
 - `refactor`: multi-PR cross-cutting refactoring where every wave leaves the base branch green.
 
 ## Workflows
 
-- `new [spec-driven-dev|review|refactor] [slug]`: follow [new](references/workflows/new.md).
+- `new [plan|review|refactor] [slug]`: follow [new](references/workflows/new.md).
 - `update [slug]`: follow [update](references/workflows/update.md).
 - `go [slug] [--bg] [--wave <n>] [--item <id>] [--parallel <n>] [--remote] [--commit] [--merge]`: follow [go](references/workflows/go.md).
 - `merge [slug] [--autofix] [--bg] [--dry-run]`: follow [merge](references/workflows/merge.md).

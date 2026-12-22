@@ -462,7 +462,7 @@ describe('given multiple local global workspaces outside any Git repository', ()
     const batchContent = [
       '---',
       'title: Synced Batch Demo',
-      'mode: spec-driven-dev',
+      'mode: plan',
       'status: in progress',
       'base_branch: main',
       '---',
