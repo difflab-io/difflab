@@ -1,3 +1,11 @@
+---
+type: verification-report
+plan: 261220-colocated-article-meta
+scope: phase-4
+verdict: pass
+verified_at: '2026-12-22T02:57:00Z'
+---
+
 <!-- Anti-pattern reference example (BEFORE — do not imitate).
 Sanitized from a real-world migration verification pass to catalog 9 recurring failure modes:
 1. Bare artifact links without inline snippets (entry 3) and missing screenshot embed.
@@ -10,11 +18,6 @@ Sanitized from a real-world migration verification pass to catalog 9 recurring f
 8. Template frontmatter/section drift (dropped required frontmatter keys, omitted Issues and Limits and Verdict, added ## Automated Checks Run).
 9. Unsafe triple-backtick fencing when diffs include nested Markdown code fences.
 See verification-migration-after.md for the corrected version of this exact pass. -->
-
----
-
-type: verification-report plan: 261220-colocated-article-meta scope: phase-4 verdict: pass verified_at: '2026-12-22T02:57:00Z'
----
 
 # Phase 4 verification report
 
