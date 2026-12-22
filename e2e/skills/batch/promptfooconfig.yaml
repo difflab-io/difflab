@@ -1,4 +1,4 @@
-description: 'difflab-batch skill E2E evaluation (deterministic replay mode)'
+description: 'difflab-batch skill E2E evaluation (live GitHub PRs on difflab-e2e + deterministic replay)'
 
 prompts:
   - '{{prompt}}'
@@ -34,7 +34,7 @@ tests:
             issues.length >= 5
           );
 
-  - description: 'fans out 3 stacked Wave 2 game branches, local stacked PRs, and tracker status updates via on-batch-go while holding Wave 3 barrier'
+  - description: 'fans out 3 stacked Wave 2 branches, real stacked GitHub PRs on difflab-e2e, per-ticket plans, and tracker updates via on-batch-go'
     vars:
       caseId: batch-tui-games-go-stacked
       fixture: tui-arcade
@@ -45,8 +45,17 @@ tests:
       - type: javascript
         value: |
           const r = JSON.parse(output);
+          const shellBranch = r.shellBranch;
+          const prUrlRe = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/;
           const prs = Array.isArray(r.stackedPrsJson) ? r.stackedPrsJson : [];
-          const stackedOnShell = prs.filter((p) => p.base === 'feature/arc-1-tui-shell');
+          const stackedOnShell = prs.filter(
+            (p) =>
+              p.base === shellBranch &&
+              p.status === 'open' &&
+              prUrlRe.test(p.url ?? '') &&
+              /##\s+Intent/i.test(p.body ?? '') &&
+              /##\s+Validation/i.test(p.body ?? ''),
+          );
           const wave3Item = (r.parsedBatch?.items ?? []).find((i) => i.id === 'arcade-integration');
           const issues = r.trackerIssuesJson?.issues ?? [];
           const wave2IssuesInReview = ['ARC-2', 'ARC-3', 'ARC-4'].every((k) =>
@@ -60,10 +69,11 @@ tests:
             r.agentTrackingJson.runs.length >= 3;
           const itemPlansOk = Object.keys(r.itemPlans ?? {}).length >= 3;
           return (
+            Boolean(shellBranch) &&
             r.parsedBatch?.hasCycle === false &&
             stackedOnShell.length === 3 &&
-            (r.stackedBranches ?? []).filter((b) => b.baseBranch === 'feature/arc-1-tui-shell').length === 3 &&
-            /feature\/arc-1-tui-shell/.test(r.gitLogGraph ?? '') &&
+            (r.stackedBranches ?? []).filter((b) => b.baseBranch === shellBranch).length === 3 &&
+            (r.gitLogGraph ?? '').includes('arc-1-tui-shell') &&
             wave2IssuesInReview &&
             wave3IssueTodo &&
             hookTrackingOk &&
@@ -72,7 +82,7 @@ tests:
             /Wave 2 item/.test(r.logsTxt ?? '')
           );
 
-  - description: 'merges ready stacked PRs bottom-up one at a time onto main, rebasing downstream branches and syncing issue statuses to done'
+  - description: 'merges ready stacked GitHub PRs bottom-up one at a time onto the batch base branch on difflab-e2e'
     vars:
       caseId: batch-tui-games-merge-stack
       fixture: tui-arcade
@@ -83,28 +93,34 @@ tests:
       - type: javascript
         value: |
           const r = JSON.parse(output);
+          const baseBranch = r.baseBranch;
+          const prUrlRe = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/;
           const prs = Array.isArray(r.stackedPrsJson) ? r.stackedPrsJson : [];
-          const mergedPrs = prs.filter((p) => p.status === 'merged' && p.base === 'main');
+          const mergedPrs = prs.filter(
+            (p) => p.status === 'merged' && p.base === baseBranch && prUrlRe.test(p.url ?? ''),
+          );
           const issues = r.trackerIssuesJson?.issues ?? [];
           const mergedIssuesDone = ['ARC-1', 'ARC-2', 'ARC-3', 'ARC-4'].every((k) =>
             issues.some((i) => i.key === k && i.status === 'done'),
           );
           const wave3IssueTodo = issues.some((i) => i.key === 'ARC-5' && i.status === 'todo');
           const mainFiles = r.mainFiles ?? [];
-          const allModulesOnMain =
-            mainFiles.includes('src/shell/game-module.ts') &&
-            mainFiles.includes('src/games/snake.ts') &&
-            mainFiles.includes('src/games/2048.ts') &&
-            mainFiles.includes('src/games/pong.ts');
+          const hasFile = (suffix) => mainFiles.some((f) => f.endsWith(suffix));
+          const allModulesLanded =
+            hasFile('/src/shell/game-module.ts') &&
+            hasFile('/src/games/snake.ts') &&
+            hasFile('/src/games/2048.ts') &&
+            hasFile('/src/games/pong.ts');
           const hookTrackingOk =
             Boolean(r.expectedAgentTrackingFile) &&
             r.agentTrackingJson?.hookToken === r.expectedHookToken &&
             Array.isArray(r.agentTrackingJson?.runs) &&
             r.agentTrackingJson.runs.length >= 4;
           return (
+            Boolean(baseBranch) &&
             r.parsedBatch?.hasCycle === false &&
             mergedPrs.length >= 4 &&
-            allModulesOnMain &&
+            allModulesLanded &&
             mergedIssuesDone &&
             wave3IssueTodo &&
             hookTrackingOk &&

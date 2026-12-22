@@ -16,7 +16,7 @@
 
 5. Invoke `on-batch-go` via [difflab-hooks](../../../difflab-hooks/SKILL.md) (when registered) to resolve any repository-specific merge, worktree, or agent-tracking instructions before mutating branches, then process one ready PR at a time in bottom-up topological order:
    - Verify the PR's base matches `base_branch` (or was just retargeted to `base_branch` after its parent merged), CI checks are green, required approvals pass, and no blocking review threads remain.
-   - Merge the PR into `base_branch`, refresh `base_branch`, and record the merge:
+   - Merge the PR into `base_branch` using the `pr` skill (`pr merge`), refresh `base_branch`, and record the merge:
      - Update the item in `BATCH.md` (`- [x]`, `Status: completed`, verified `PR`).
      - Update the linked tracker issue status to `done` (via the configured tracker hook or MCP tool).
      - Append `Wave <N> item merged: <id> (<pr>)` via `log_append`.
