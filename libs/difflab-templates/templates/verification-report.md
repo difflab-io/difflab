@@ -28,7 +28,8 @@ scope_source: '{{acceptance-criteria | e2e-suite | capability-inference | mixed}
 - Embed screenshots and images inline with ![caption](relative-path); for videos > 10 MiB stored outside the synced store, embed a key-frame screenshot or annotated caption alongside the path and SHA-256.
 - For file or migration changes, show focused indented trees, unified -/+ diffs, and concise Markdown reconciliation tables instead of monolithic raw JSON blobs or flat path dumps.
 - Use tilde fences (~~~diff ... ~~~) whenever an inline snippet itself contains triple-backtick fences.
-- Omit debug logs when outside-in evidence already proves the behavior; when included, require real chronological timestamps, ⚪ DEBUG / 🔵 INFO badges, and concise key=value invariants (no synthetic identical timestamps, double-prefixed levels, inline JSON blobs, or empty milestone-only lines). -->
+- Omit debug logs when outside-in evidence already proves the behavior; when included, require real chronological timestamps, ⚪ DEBUG / 🔵 INFO badges, and concise key=value invariants (no synthetic identical timestamps, double-prefixed levels, inline JSON blobs, or empty milestone-only lines).
+- Mandatory reviewer-readability pass before finalizing: re-read the completed evidence document as a reviewer with little knowledge of the implementation and verify they can rapidly understand what is tested and confirm correctness from this report alone; revise any unclear entry before assigning pass. -->
 
 ## Issues and Limits
 
@@ -36,4 +37,4 @@ scope_source: '{{acceptance-criteria | e2e-suite | capability-inference | mixed}
 
 ## Verdict
 
-{{One to two plain sentences justifying pass, fail, or blocked.}}
+{{One to two plain sentences justifying pass, fail, or blocked, confirming the report passed the reviewer-readability check (understandable and verifiable at a glance without reading implementation code).}}

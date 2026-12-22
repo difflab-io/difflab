@@ -37,7 +37,8 @@ Never overwrite an existing report file.
    If MCP `scaffold` lacks `verification-report`, run `difflab templates scaffold verification-report <relative-evidence-dir> <filename> --cwd <absolute repository root>`.
 
 2. Strictly preserve the scaffolded template's required YAML frontmatter keys and four canonical sections (`## Scope`, `## Evidence`, `## Issues and Limits`, `## Verdict`) without appending `## Automated Checks Run` test-count dumps. Follow [verifiability standards](../standards.md), recording how the baseline scope was chosen (`AGENTS.md` overrides, E2E checks, and inferred core capabilities), keeping `Observed:` to one plain-English sentence without code jargon, and placing a 1-line bold provenance label above every embedded screenshot (`![caption](relative-path)`), table, and fenced command/log snippet—never bare artifact links or raw dumps.
-3. Assign the verdict:
-   - `pass`: every scoped baseline check ran live against the current revision, its artifacts were directly opened and inspected, and zero regressions remain.
-   - `fail`: any regression defect, missing baseline coverage, or verification cheat was found.
+3. Run a mandatory reviewer-readability pass before finalizing: re-read the report and confirm a reviewer with little knowledge of the implementation can rapidly understand what baseline flows were tested and verify correctness from the regression report alone; revise any unclear entry first.
+4. Assign the verdict:
+   - `pass`: every scoped baseline check ran live against the current revision, its artifacts were directly opened and inspected, the report passes the reviewer-readability check on its own, and zero regressions remain.
+   - `fail`: any regression defect, missing baseline coverage, failed reviewer-readability check, or verification cheat was found.
    - `blocked`: required live checks or artifacts could not be run or opened in the current environment.
