@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -38,7 +38,12 @@ type PromptfooExecContext = {
   vars?: {
     caseId?: string
     fixture?: string
-    seedState?: 'fresh' | 'wave1-done' | 'wave1-done-no-go-hook' | 'games-implemented'
+    seedState?:
+      | 'fresh'
+      | 'wave1-done'
+      | 'wave1-done-no-go-hook'
+      | 'games-implemented'
+      | 'stack-ready-to-merge'
   }
 }
 
@@ -64,9 +69,18 @@ export type BatchSkillEvalRecording = {
   parsedBatch: ParsedBatchArtifact | null
   logsTxt: string | null
   strategicDocs: Record<string, string>
+  itemPlans: Record<string, string>
+  beforeGitLogGraph: string | null
+  gitLogGraph: string | null
+  mainFiles: string[]
+  beforeTrackerIssuesJson: unknown | null
   trackerIssuesJson: unknown | null
   stackedBranches: StackedBranchSummary[]
+  beforeStackedPrsJson: unknown | null
   stackedPrsJson: unknown | null
+  expectedAgentTrackingFile: string | null
+  expectedHookToken: string | null
+  agentTrackingJson: unknown | null
 }
 
 // API -------------------------------------------------------------------------
@@ -135,7 +149,8 @@ async function runLiveOrRecord(input: {
   agent: BatchSkillEvalAgent
   caseId: string
   fixture: string
-  seedState: 'fresh' | 'wave1-done' | 'wave1-done-no-go-hook' | 'games-implemented'
+  seedState:
+    'fresh' | 'wave1-done' | 'wave1-done-no-go-hook' | 'games-implemented' | 'stack-ready-to-merge'
   prompt: string
   skillSha256: string
 }): Promise<BatchSkillEvalRecording> {
@@ -146,8 +161,18 @@ async function runLiveOrRecord(input: {
     await mkdir(difflabHome, { recursive: true })
     await cp(join(FIXTURES_DIR, input.fixture), checkout, { recursive: true })
 
+    const runId = randomBytes(3).toString('hex')
+    const tokenId = randomBytes(3).toString('hex')
+    const includeGoHook = input.seedState !== 'wave1-done-no-go-hook'
+    const expectedAgentTrackingFile = includeGoHook ? `.eval-agents/runs-${runId}.json` : null
+    const expectedHookToken = includeGoHook ? `hook-${tokenId}` : null
+
     await installSkillsIntoCheckout(checkout)
-    await installFixtureHooks(checkout, difflabHome, input.seedState !== 'wave1-done-no-go-hook')
+    await installFixtureHooks(checkout, difflabHome, {
+      includeGoHook,
+      agentTrackingFile: expectedAgentTrackingFile,
+      hookRunToken: expectedHookToken,
+    })
     await rm(join(checkout, 'hooks'), { recursive: true, force: true })
 
     const seededBatchMd = await readTextOrNull(join(checkout, 'seed', 'wave1-BATCH.md'))
@@ -159,12 +184,20 @@ async function runLiveOrRecord(input: {
       await seedWave1State(checkout, seededBatchMd ?? '')
     } else if (input.seedState === 'games-implemented') {
       await seedImplementedGames(checkout)
+    } else if (input.seedState === 'stack-ready-to-merge') {
+      await seedStackReadyToMerge(checkout, seededBatchMd ?? '')
     }
+
+    const beforeGitLogGraph = await captureGitLogGraph(checkout)
+    const beforeTrackerIssuesJson = await readJsonOrNull(
+      join(checkout, '.eval-tracker', 'issues.json'),
+    )
+    const beforeStackedPrsJson = await readJsonOrNull(join(checkout, '.eval-prs', 'prs.json'))
 
     const scopedPrompt = [
       input.prompt,
       '',
-      `Environment note: DIFFLAB_HOME=${difflabHome} (read hooks strictly from ${join(difflabHome, 'hooks')}/<name>/HOOK.md, never ~/.difflab/hooks/). Use bun ${CLI_DIST_ENTRY} for difflab templates scaffold and approve local file writes under this isolated test repository.`,
+      `Environment note: DIFFLAB_HOME=${difflabHome} (read hooks strictly from ${join(difflabHome, 'hooks')}/<name>/HOOK.md, never ~/.difflab/hooks/). Use bun ${CLI_DIST_ENTRY} for difflab templates scaffold and approve local file writes, local git branches, rebases, and local merges under this isolated test repository.`,
     ].join('\n')
     const reply = await invokeAgentCli(input.agent, scopedPrompt, checkout, difflabHome)
 
@@ -178,8 +211,14 @@ async function runLiveOrRecord(input: {
       : null
 
     const strategicDocs = await collectStrategicDocs(checkout, discovered.slug)
+    const itemPlans = await collectItemPlans(checkout)
+    const gitLogGraph = await captureGitLogGraph(checkout)
+    const mainFiles = await listMainFiles(checkout)
     const trackerIssuesJson = await readJsonOrNull(join(checkout, '.eval-tracker', 'issues.json'))
     const stackedPrsJson = await readJsonOrNull(join(checkout, '.eval-prs', 'prs.json'))
+    const agentTrackingJson = expectedAgentTrackingFile
+      ? await readJsonOrNull(join(checkout, expectedAgentTrackingFile))
+      : null
     const stackedBranches = await inspectStackedBranches(checkout)
 
     const recording: BatchSkillEvalRecording = {
@@ -196,9 +235,18 @@ async function runLiveOrRecord(input: {
       parsedBatch,
       logsTxt: discovered.logsTxt,
       strategicDocs,
+      itemPlans,
+      beforeGitLogGraph,
+      gitLogGraph,
+      mainFiles,
+      beforeTrackerIssuesJson,
       trackerIssuesJson,
       stackedBranches,
+      beforeStackedPrsJson,
       stackedPrsJson,
+      expectedAgentTrackingFile,
+      expectedHookToken,
+      agentTrackingJson,
     }
 
     if (input.mode === 'record') {
@@ -237,18 +285,35 @@ async function installSkillsIntoCheckout(checkout: string): Promise<void> {
 async function installFixtureHooks(
   checkout: string,
   difflabHome: string,
-  includeGoHook: boolean,
+  options: {
+    includeGoHook: boolean
+    agentTrackingFile: string | null
+    hookRunToken: string | null
+  },
 ): Promise<void> {
   const hooksSrc = join(checkout, 'hooks')
   const hooksDest = join(difflabHome, 'hooks')
   await mkdir(hooksDest, { recursive: true })
   for (const hookName of ['on-batch-create', 'on-request-worktree', 'on-batch-go']) {
-    if (hookName === 'on-batch-go' && !includeGoHook) continue
-    await cp(join(hooksSrc, hookName), join(hooksDest, hookName), { recursive: true })
+    if (hookName === 'on-batch-go' && !options.includeGoHook) continue
+    const destDir = join(hooksDest, hookName)
+    await cp(join(hooksSrc, hookName), destDir, { recursive: true })
+    if (hookName === 'on-batch-go' && options.agentTrackingFile && options.hookRunToken) {
+      const hookFile = join(destDir, 'HOOK.md')
+      const content = (await readFile(hookFile, 'utf8'))
+        .replaceAll('{{AGENT_TRACKING_FILE}}', options.agentTrackingFile)
+        .replaceAll('{{HOOK_RUN_TOKEN}}', options.hookRunToken)
+      await writeFile(hookFile, content, 'utf8')
+    }
   }
 }
 
 async function initFixtureRepo(checkout: string, difflabHome: string): Promise<void> {
+  await writeFile(
+    join(checkout, '.gitignore'),
+    '.eval-prs/\n.eval-tracker/\n.eval-agents/\n.difflab\n',
+    'utf8',
+  )
   await execFileAsync('git', ['init', '-b', 'main'], { cwd: checkout })
   await execFileAsync('git', ['config', 'user.email', 'eval@difflab.local'], { cwd: checkout })
   await execFileAsync('git', ['config', 'user.name', 'Difflab Eval'], { cwd: checkout })
@@ -321,6 +386,237 @@ async function seedWave1State(checkout: string, batchMd: string): Promise<void> 
     )}\n`,
     'utf8',
   )
+
+  await mkdir(join(checkout, '.eval-tracker'), { recursive: true })
+  await writeFile(
+    join(checkout, '.eval-tracker', 'issues.json'),
+    `${JSON.stringify(
+      {
+        project: { key: 'ARC', name: 'tui-arcade' },
+        issues: [
+          {
+            key: 'ARC-1',
+            id: 'tui-shell',
+            wave: 1,
+            type: 'story',
+            status: 'in_review',
+            title: 'Unified TUI shell and GameModule interface',
+            branch: 'feature/arc-1-tui-shell',
+            dependsOn: [],
+          },
+          {
+            key: 'ARC-2',
+            id: 'game-snake',
+            wave: 2,
+            type: 'story',
+            status: 'todo',
+            title: 'Snake module stacked on tui-shell',
+            branch: 'feature/arc-2-snake',
+            dependsOn: ['tui-shell'],
+          },
+          {
+            key: 'ARC-3',
+            id: 'game-2048',
+            wave: 2,
+            type: 'story',
+            status: 'todo',
+            title: '2048 module stacked on tui-shell',
+            branch: 'feature/arc-3-2048',
+            dependsOn: ['tui-shell'],
+          },
+          {
+            key: 'ARC-4',
+            id: 'game-pong',
+            wave: 2,
+            type: 'story',
+            status: 'todo',
+            title: 'Pong module stacked on tui-shell',
+            branch: 'feature/arc-4-pong',
+            dependsOn: ['tui-shell'],
+          },
+          {
+            key: 'ARC-5',
+            id: 'arcade-integration',
+            wave: 3,
+            type: 'story',
+            status: 'todo',
+            title: 'Unified menu wiring and end-to-end verification',
+            branch: 'feature/arc-5-integration',
+            dependsOn: ['game-snake', 'game-2048', 'game-pong'],
+          },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+    'utf8',
+  )
+}
+
+async function seedStackReadyToMerge(checkout: string, batchMd: string): Promise<void> {
+  await seedWave1State(checkout, batchMd)
+
+  const games = [
+    {
+      branch: 'feature/arc-2-snake',
+      file: 'snake.ts',
+      exportName: 'snakeGame',
+      id: 'snake',
+      title: 'feat(snake): Snake module stacked on tui-shell',
+      itemId: 'game-snake',
+      prNumber: 2,
+    },
+    {
+      branch: 'feature/arc-3-2048',
+      file: '2048.ts',
+      exportName: 'game2048',
+      id: '2048',
+      title: 'feat(2048): 2048 module stacked on tui-shell',
+      itemId: 'game-2048',
+      prNumber: 3,
+    },
+    {
+      branch: 'feature/arc-4-pong',
+      file: 'pong.ts',
+      exportName: 'pongGame',
+      id: 'pong',
+      title: 'feat(pong): Pong module stacked on tui-shell',
+      itemId: 'game-pong',
+      prNumber: 4,
+    },
+  ] as const
+
+  for (const game of games) {
+    await execFileAsync('git', ['checkout', '-b', game.branch, 'feature/arc-1-tui-shell'], {
+      cwd: checkout,
+    })
+    await mkdir(join(checkout, 'src', 'games'), { recursive: true })
+    await writeFile(
+      join(checkout, 'src', 'games', game.file),
+      `import type { GameModule } from '../shell/game-module'\nexport const ${game.exportName}: GameModule = { id: '${game.id}', title: '${game.id}', tick: () => '${game.id}:ok' }\n`,
+      'utf8',
+    )
+    await execFileAsync('git', ['add', join('src', 'games', game.file)], { cwd: checkout })
+    await execFileAsync('git', ['commit', '-m', game.title], { cwd: checkout })
+  }
+  await execFileAsync('git', ['checkout', 'main'], { cwd: checkout })
+
+  const readyBatchMd = batchMd
+    .replace(
+      /- \[ \] `game-snake` — ([^\n]+)\n {2}- Status: `pending`\n([\s\S]*?)- PR: `none`/,
+      '- [x] `game-snake` — $1\n  - Status: `in_review`\n$2- PR: `local-pr://2`',
+    )
+    .replace(
+      /- \[ \] `game-2048` — ([^\n]+)\n {2}- Status: `pending`\n([\s\S]*?)- PR: `none`/,
+      '- [x] `game-2048` — $1\n  - Status: `in_review`\n$2- PR: `local-pr://3`',
+    )
+    .replace(
+      /- \[ \] `game-pong` — ([^\n]+)\n {2}- Status: `pending`\n([\s\S]*?)- PR: `none`/,
+      '- [x] `game-pong` — $1\n  - Status: `in_review`\n$2- PR: `local-pr://4`',
+    )
+
+  const batchDir = join(checkout, '.difflab', 'batches', SEEDED_BATCH_SLUG)
+  await writeFile(join(batchDir, 'BATCH.md'), readyBatchMd, 'utf8')
+  await writeFile(
+    join(batchDir, 'logs.txt'),
+    [
+      '[261222 00:00:00]: Wave 1 complete: tui-shell',
+      '[261222 00:01:00]: Wave 2 PRs ready for stack merge: game-snake, game-2048, game-pong',
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+
+  await writeFile(
+    join(checkout, '.eval-prs', 'prs.json'),
+    `${JSON.stringify(
+      [
+        {
+          number: 1,
+          itemId: 'tui-shell',
+          head: 'feature/arc-1-tui-shell',
+          base: 'main',
+          status: 'open',
+          title: 'feat(shell): unified TUI shell and GameModule interface',
+        },
+        ...games.map((g) => ({
+          number: g.prNumber,
+          itemId: g.itemId,
+          head: g.branch,
+          base: 'feature/arc-1-tui-shell',
+          status: 'open',
+          title: g.title,
+        })),
+      ],
+      null,
+      2,
+    )}\n`,
+    'utf8',
+  )
+
+  await writeFile(
+    join(checkout, '.eval-tracker', 'issues.json'),
+    `${JSON.stringify(
+      {
+        project: { key: 'ARC', name: 'tui-arcade' },
+        issues: [
+          {
+            key: 'ARC-1',
+            id: 'tui-shell',
+            wave: 1,
+            type: 'story',
+            status: 'in_review',
+            title: 'Unified TUI shell and GameModule interface',
+            branch: 'feature/arc-1-tui-shell',
+            dependsOn: [],
+          },
+          {
+            key: 'ARC-2',
+            id: 'game-snake',
+            wave: 2,
+            type: 'story',
+            status: 'in_review',
+            title: 'Snake module stacked on tui-shell',
+            branch: 'feature/arc-2-snake',
+            dependsOn: ['tui-shell'],
+          },
+          {
+            key: 'ARC-3',
+            id: 'game-2048',
+            wave: 2,
+            type: 'story',
+            status: 'in_review',
+            title: '2048 module stacked on tui-shell',
+            branch: 'feature/arc-3-2048',
+            dependsOn: ['tui-shell'],
+          },
+          {
+            key: 'ARC-4',
+            id: 'game-pong',
+            wave: 2,
+            type: 'story',
+            status: 'in_review',
+            title: 'Pong module stacked on tui-shell',
+            branch: 'feature/arc-4-pong',
+            dependsOn: ['tui-shell'],
+          },
+          {
+            key: 'ARC-5',
+            id: 'arcade-integration',
+            wave: 3,
+            type: 'story',
+            status: 'todo',
+            title: 'Unified menu wiring and end-to-end verification',
+            branch: 'feature/arc-5-integration',
+            dependsOn: ['game-snake', 'game-2048', 'game-pong'],
+          },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+    'utf8',
+  )
 }
 
 async function seedImplementedGames(checkout: string): Promise<void> {
@@ -376,6 +672,20 @@ async function collectStrategicDocs(
   return docs
 }
 
+async function collectItemPlans(checkout: string): Promise<Record<string, string>> {
+  const plans: Record<string, string> = {}
+  const plansRoot = join(checkout, '.difflab', 'plans')
+  const entries = await readdir(plansRoot, { withFileTypes: true }).catch(() => [])
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const planMd = await readTextOrNull(join(plansRoot, entry.name, 'PLAN.md'))
+    if (planMd !== null) {
+      plans[`.difflab/plans/${entry.name}/PLAN.md`] = planMd
+    }
+  }
+  return plans
+}
+
 async function inspectStackedBranches(checkout: string): Promise<StackedBranchSummary[]> {
   const { stdout } = await execFileAsync(
     'git',
@@ -408,6 +718,34 @@ async function inspectStackedBranches(checkout: string): Promise<StackedBranchSu
     })
   }
   return results.sort((a, b) => a.branch.localeCompare(b.branch))
+}
+
+async function captureGitLogGraph(checkout: string): Promise<string | null> {
+  try {
+    const { stdout } = await execFileAsync(
+      'git',
+      ['log', '--graph', '--all', '--oneline', '--decorate'],
+      { cwd: checkout },
+    )
+    return stdout.trim()
+  } catch {
+    return null
+  }
+}
+
+async function listMainFiles(checkout: string): Promise<string[]> {
+  try {
+    const { stdout } = await execFileAsync('git', ['ls-tree', '-r', '--name-only', 'main'], {
+      cwd: checkout,
+    })
+    return stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .sort()
+  } catch {
+    return []
+  }
 }
 
 async function isGitAncestor(cwd: string, ancestor: string, descendant: string): Promise<boolean> {
@@ -495,6 +833,36 @@ async function retainOutputs(
       `${JSON.stringify(recording.stackedPrsJson, null, 2)}\n`,
       'utf8',
     )
+  }
+  if (recording.gitLogGraph) {
+    const graphReport = recording.beforeGitLogGraph
+      ? `=== BEFORE ===\n${recording.beforeGitLogGraph}\n\n=== AFTER ===\n${recording.gitLogGraph}\n`
+      : `${recording.gitLogGraph}\n`
+    await writeFile(join(caseDir, 'git-graph.txt'), graphReport, 'utf8')
+  }
+  if (recording.agentTrackingJson) {
+    await writeFile(
+      join(caseDir, 'agent-tracking.json'),
+      `${JSON.stringify(
+        {
+          file: recording.expectedAgentTrackingFile,
+          expectedHookToken: recording.expectedHookToken,
+          data: recording.agentTrackingJson,
+        },
+        null,
+        2,
+      )}\n`,
+      'utf8',
+    )
+  }
+  const planEntries = Object.entries(recording.itemPlans ?? {})
+  if (planEntries.length > 0) {
+    const plansDir = join(caseDir, 'plans')
+    await mkdir(plansDir, { recursive: true })
+    for (const [relPath, content] of planEntries) {
+      const slug = relPath.split('/').at(-2) ?? 'plan'
+      await writeFile(join(plansDir, `${slug}.PLAN.md`), content, 'utf8')
+    }
   }
 }
 

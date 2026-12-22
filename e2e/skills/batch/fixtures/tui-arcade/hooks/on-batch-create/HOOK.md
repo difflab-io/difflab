@@ -20,5 +20,5 @@ Invoked during `difflab-batch new` and `difflab-batch update` inside the isolate
 ## Instructions
 
 1. Place strategic Markdown documents (architecture design, ADR, or mode notes) under `docs/tui-arcade/` inside `<repo_root>` so they stay inspectable in the test repository.
-2. Instead of calling live Linear or GitHub, write the synced tracker project and typed work items to `.eval-tracker/issues.json` inside `<repo_root>` with JSON shape `{ "project": { "key": "ARC", "name": "tui-arcade" }, "issues": [{ "key": "ARC-1", "id": "<item-id>", "wave": 1, "type": "story", "title": "...", "branch": "...", "dependsOn": [...] }] }`.
+2. Instead of calling live Linear or GitHub, write the synced tracker project and typed work items to `.eval-tracker/issues.json` inside `<repo_root>` with JSON shape `{ "project": { "key": "ARC", "name": "tui-arcade" }, "issues": [{ "key": "ARC-1", "id": "<item-id>", "wave": 1, "type": "story", "status": "todo", "title": "...", "branch": "...", "dependsOn": [...] }] }`.
 3. Return `artifacts_dir: "docs/tui-arcade"`, `tracker_project: "ARC"`, and the created `ARC-*` keys and branch names to record in `BATCH.md`.

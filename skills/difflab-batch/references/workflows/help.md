@@ -10,6 +10,7 @@ Examples:
 - "Batch update tui-arcade" -> snapshot `revisions/<N>.md` and revise `BATCH.md` while keeping completed items intact.
 - "Batch go tui-arcade --parallel 3" -> invoke `on-batch-go` to execute eligible Wave items up to concurrency 3 while enforcing wave barriers.
 - "Batch go tui-arcade --bg" -> verify preference hooks up front, pass `background: true` to `on-batch-go`, authorize scoped commits/pushes/draft PRs/inline review comments (never implicit merge), and return control immediately.
+- "Batch merge tui-arcade --autofix" -> merge a ready PR stack bottom-up one PR at a time, retargeting and rebasing downstream PRs along the way, syncing tracker statuses to `done`, and launching follow-up fixes or PRs when `--autofix` encounters conflicts or regressions.
 - "Batch status tui-arcade" -> report read-only wave progress, ready items, blockers, and linked PRs.
 
 Safety rules: never overwrite `BATCH.md`, never create remote tickets without approval, never hardcode multiplexer commands inside batch workflows, never infer merge permission without `--merge`, and never fake `--bg` execution when no async channel exists.

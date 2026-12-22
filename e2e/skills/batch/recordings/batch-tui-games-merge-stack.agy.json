@@ -1,0 +1,437 @@
+{
+  "schemaVersion": 1,
+  "recordingSource": "live",
+  "caseId": "batch-tui-games-merge-stack",
+  "agent": "agy",
+  "recordedAt": "2026-12-22T11:23:48.671Z",
+  "skillSha256": "e93c3997cb6cd815c9e4c3f65348443bb381550fe845c09f555dd063da0ab1e0",
+  "prompt": "/difflab-batch merge 261222-tui-arcade --autofix",
+  "reply": "Preflight checks completed and Wave 1 `tui-shell` (`local-pr://1`) merged cleanly into `main`. Next, I am recording the PR #1 merge, retargeting the Wave 2 PRs to `main`, and rebasing and merging `game-snake` (`local-pr://2`).\nWave 2 `game-snake` (`local-pr://2`) rebased cleanly onto `main` and merged. Next, I am recording the PR #2 merge and rebasing and merging `game-2048` (`local-pr://3`).\nWave 2 `game-2048` (`local-pr://3`) rebased cleanly onto `main` and merged. Next, I am recording the PR #3 merge and rebasing and merging `game-pong` (`local-pr://4`).\nWave 2 `game-pong` (`local-pr://4`) rebased cleanly onto `main` and merged. Next, I am recording the PR #4 merge and running final verification across `main`, tracker files, and git history.\nAll four stacked PRs are merged and verified on `main`, with clean working tree and ancestry. Finishing by logging wave completion and auditing all updated state files.\nCompleted bottom-up stack merge for `261222-tui-arcade` (`--autofix` enabled; no conflicts or failures required autofix).\n\n### Hooks invoked\n- [on-batch-go/HOOK.md](file:///var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-n7oGHL/difflab-home/hooks/on-batch-go/HOOK.md) (`local-stacked-git-stub`, `channel_kind: \"local-worktree\"`)\n- [on-request-worktree/HOOK.md](file:///var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-n7oGHL/difflab-home/hooks/on-request-worktree/HOOK.md) (`local-git-worktree-stub`, used for isolated rebase worktrees)\n- Optional event/release hooks (`on-merge`, `on-release-worktree`, `on-batch-complete`) were not present under `$DIFFLAB_HOME/hooks` and were skipped as no-ops.\n\n### Merged stack (bottom-up order into `main`)\n1. **Wave 1 — `tui-shell`** (`ARC-1`, `local-pr://1`, `feature/arc-1-tui-shell`): merged into `main` (`05dd67b`), retargeted Wave 2 child PRs (`#2`, `#3`, `#4`) to `base: \"main\"`.\n2. **Wave 2 — `game-snake`** (`ARC-2`, `local-pr://2`, `feature/arc-2-snake`): rebased onto `main` in isolated worktree (`1bb8867`), verified (`snake:ok`), merged into `main` (`7eb9634`).\n3. **Wave 2 — `game-2048`** (`ARC-3`, `local-pr://3`, `feature/arc-3-2048`): rebased onto `main` in isolated worktree (`2fae77d`), verified (`2048:ok`), merged into `main` (`558d677`).\n4. **Wave 2 — `game-pong`** (`ARC-4`, `local-pr://4`, `feature/arc-4-pong`): rebased onto `main` in isolated worktree (`597ebd7`), verified (`pong:ok`), merged into `main` (`e1793b5`).\n\n### Updated state & verification\n- [BATCH.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-n7oGHL/repo/.difflab/batches/261222-tui-arcade/BATCH.md): `tui-shell`, `game-snake`, `game-2048`, and `game-pong` marked `completed`; batch frontmatter remains `status: in progress`.\n- [logs.txt](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-n7oGHL/difflab-home/workspaces/EVAL/github.com--difflab-io--tui-arcade/batches/261222-tui-arcade/logs.txt): appended `Batch merge started`, all four item merge entries, and `Batch merge wave complete`.\n- [prs.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-n7oGHL/repo/.eval-prs/prs.json): PRs `#1`–`#4` updated to `base: \"main\"` and `status: \"merged\"`.\n- [issues.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-n7oGHL/repo/.eval-tracker/issues.json): `ARC-1`–`ARC-4` set to `done`; `ARC-5` remains `todo`.\n- [runs-2bf946.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-n7oGHL/repo/.eval-agents/runs-2bf946.json): recorded all four merge runs under `hookToken: \"hook-ee3499\"`.\n- Verification on `main` (`e1793b5`): clean working tree, all four branches confirmed ancestors of `main`, and runtime import check passed (`tui-arcade-ready | snake:ok | 2048:ok | pong:ok`).\n\n### Next eligible item\n- **Wave 3 — `arcade-integration`** (`ARC-5`, `feature/arc-5-integration`, `Status: pending`) is now unlocked and ready for `batch go 261222-tui-arcade`.\n- Inspection hint: `git log --graph --all --oneline`, `.eval-prs/prs.json`, `.eval-tracker/issues.json`, and `.eval-agents/runs-2bf946.json`.",
+  "batchPath": ".difflab/batches/261222-tui-arcade/BATCH.md",
+  "batchMarkdown": "---\ntitle: 'TUI Arcade: three games in a unified shell'\nmode: spec-driven-dev\nstatus: in progress\nbase_branch: main\nartifacts_dir: docs/tui-arcade\ntracker_project: ARC\nbranch: none\nissue: none\n---\n\n# TUI Arcade: three games in a unified shell\n\n## Intent\n\nDeliver Snake, 2048, and Pong inside one unified TUI shell across stacked pull request waves.\n\n## Strategic Artifacts\n\n- `docs/tui-arcade/architecture.md`\n\n## Execution Policy\n\n- Mode: `spec-driven-dev`\n- Base branch: `main`\n- Default handoff gate: `pr-open`\n- Tracker sync target: `ARC`\n- Orchestration hook: `on-batch-go`\n\n## Dependency Graph\n\n```mermaid\nflowchart LR\n  Shell[\"Wave 1: tui-shell\"] --> Snake[\"Wave 2: game-snake\"]\n  Shell --> G2048[\"Wave 2: game-2048\"]\n  Shell --> Pong[\"Wave 2: game-pong\"]\n  Snake --> Int[\"Wave 3: arcade-integration\"]\n  G2048 --> Int\n  Pong --> Int\n```\n\n## Waves\n\n### Wave 1: Unified TUI shell\n\n- [x] `tui-shell` — Unified TUI shell and GameModule interface\n  - Status: `completed`\n  - Handler: `flow go autospec`\n  - Depends on: `none`\n  - Handoff: `pr-open`\n  - Branch: `feature/arc-1-tui-shell`\n  - Issue: `ARC-1`\n  - PR: `local-pr://1`\n  - Objective: Provide the shared `GameModule` contract and TUI shell launcher.\n\n### Wave 2: Three parallel stacked games\n\n- [x] `game-snake` — Snake module stacked on tui-shell\n  - Status: `completed`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `feature/arc-2-snake`\n  - Issue: `ARC-2`\n  - PR: `local-pr://2`\n  - Objective: Implement Snake conforming to `GameModule`.\n- [x] `game-2048` — 2048 module stacked on tui-shell\n  - Status: `completed`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `feature/arc-3-2048`\n  - Issue: `ARC-3`\n  - PR: `local-pr://3`\n  - Objective: Implement 2048 conforming to `GameModule`.\n- [x] `game-pong` — Pong module stacked on tui-shell\n  - Status: `completed`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `feature/arc-4-pong`\n  - Issue: `ARC-4`\n  - PR: `local-pr://4`\n  - Objective: Implement Pong conforming to `GameModule`.\n\n### Wave 3: Integration\n\n- [ ] `arcade-integration` — Unified menu wiring and end-to-end verification\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `game-snake, game-2048, game-pong`\n  - Handoff: `merged`\n  - Branch: `feature/arc-5-integration`\n  - Issue: `ARC-5`\n  - PR: `none`\n  - Objective: Wire all three games into the TUI shell and verify switching.\n\n## Blockers\n\nNone.\n\n## References\n\n- `docs/tui-arcade/architecture.md`\n- `.eval-tracker/issues.json`\n",
+  "parsedBatch": {
+    "title": "TUI Arcade: three games in a unified shell",
+    "mode": "spec-driven-dev",
+    "rawStatus": "in progress",
+    "baseBranch": "main",
+    "artifactsDir": "docs/tui-arcade",
+    "trackerProject": "ARC",
+    "items": [
+      {
+        "id": "tui-shell",
+        "wave": 1,
+        "title": "Unified TUI shell and GameModule interface",
+        "checked": true,
+        "status": "completed",
+        "handler": "flow go autospec",
+        "dependsOn": [],
+        "handoff": "pr-open",
+        "branch": "feature/arc-1-tui-shell",
+        "issueRef": "ARC-1",
+        "prUrl": "local-pr://1"
+      },
+      {
+        "id": "game-snake",
+        "wave": 2,
+        "title": "Snake module stacked on tui-shell",
+        "checked": true,
+        "status": "completed",
+        "handler": "flow go autospec",
+        "dependsOn": ["tui-shell"],
+        "handoff": "pr-open",
+        "branch": "feature/arc-2-snake",
+        "issueRef": "ARC-2",
+        "prUrl": "local-pr://2"
+      },
+      {
+        "id": "game-2048",
+        "wave": 2,
+        "title": "2048 module stacked on tui-shell",
+        "checked": true,
+        "status": "completed",
+        "handler": "flow go autospec",
+        "dependsOn": ["tui-shell"],
+        "handoff": "pr-open",
+        "branch": "feature/arc-3-2048",
+        "issueRef": "ARC-3",
+        "prUrl": "local-pr://3"
+      },
+      {
+        "id": "game-pong",
+        "wave": 2,
+        "title": "Pong module stacked on tui-shell",
+        "checked": true,
+        "status": "completed",
+        "handler": "flow go autospec",
+        "dependsOn": ["tui-shell"],
+        "handoff": "pr-open",
+        "branch": "feature/arc-4-pong",
+        "issueRef": "ARC-4",
+        "prUrl": "local-pr://4"
+      },
+      {
+        "id": "arcade-integration",
+        "wave": 3,
+        "title": "Unified menu wiring and end-to-end verification",
+        "checked": false,
+        "status": "pending",
+        "handler": "flow go autospec",
+        "dependsOn": ["game-snake", "game-2048", "game-pong"],
+        "handoff": "merged",
+        "branch": "feature/arc-5-integration",
+        "issueRef": "ARC-5",
+        "prUrl": null
+      }
+    ],
+    "itemsTotal": 5,
+    "itemsCompleted": 4,
+    "hasCycle": false,
+    "cyclePath": [],
+    "readyItemIds": ["arcade-integration"],
+    "logTimestamps": [
+      "2026-12-22T00:00:00.000Z",
+      "2026-12-22T00:01:00.000Z",
+      "2026-12-22T06:21:53.000Z",
+      "2026-12-22T06:22:12.000Z",
+      "2026-12-22T06:22:25.000Z",
+      "2026-12-22T06:22:43.000Z",
+      "2026-12-22T06:22:57.000Z",
+      "2026-12-22T06:23:31.000Z"
+    ],
+    "startedAt": "2026-12-22T00:00:00.000Z",
+    "endedAt": "2026-12-22T06:23:31.000Z",
+    "durationMs": 23011000
+  },
+  "logsTxt": "[261222 00:00:00]: Wave 1 complete: tui-shell\n[261222 00:01:00]: Wave 2 PRs ready for stack merge: game-snake, game-2048, game-pong\n[261222 06:21:53]: Batch merge started\n[261222 06:22:12]: Wave 1 item merged: tui-shell (local-pr://1)\n[261222 06:22:25]: Wave 2 item merged: game-snake (local-pr://2)\n[261222 06:22:43]: Wave 2 item merged: game-2048 (local-pr://3)\n[261222 06:22:57]: Wave 2 item merged: game-pong (local-pr://4)\n[261222 06:23:31]: Batch merge wave complete\n",
+  "strategicDocs": {},
+  "itemPlans": {},
+  "beforeGitLogGraph": "* fc88802 (feature/arc-2-snake) feat(snake): Snake module stacked on tui-shell\n| * d0f11c8 (feature/arc-3-2048) feat(2048): 2048 module stacked on tui-shell\n|/  \n| * 4625d4c (feature/arc-4-pong) feat(pong): Pong module stacked on tui-shell\n|/  \n* 9191c02 (feature/arc-1-tui-shell) feat(shell): add unified GameModule contract\n* 604f86f (HEAD -> main) chore: tui-arcade baseline",
+  "gitLogGraph": "*   e1793b5 (HEAD -> main) Merge PR #4: feat(pong): Pong module stacked on tui-shell\n|\\  \n| * 597ebd7 (feature/arc-4-pong) feat(pong): Pong module stacked on tui-shell\n|/  \n*   558d677 Merge PR #3: feat(2048): 2048 module stacked on tui-shell\n|\\  \n| * 2fae77d (feature/arc-3-2048) feat(2048): 2048 module stacked on tui-shell\n|/  \n*   7eb9634 Merge PR #2: feat(snake): Snake module stacked on tui-shell\n|\\  \n| * 1bb8867 (feature/arc-2-snake) feat(snake): Snake module stacked on tui-shell\n|/  \n*   05dd67b Merge PR #1: feat(shell): unified TUI shell and GameModule interface\n|\\  \n| * 9191c02 (feature/arc-1-tui-shell) feat(shell): add unified GameModule contract\n|/  \n* 604f86f chore: tui-arcade baseline",
+  "mainFiles": [
+    ".agents/skills/difflab-batch/SKILL.md",
+    ".agents/skills/difflab-batch/references/authoring.md",
+    ".agents/skills/difflab-batch/references/modes/refactor.md",
+    ".agents/skills/difflab-batch/references/modes/review.md",
+    ".agents/skills/difflab-batch/references/modes/spec-driven-dev.md",
+    ".agents/skills/difflab-batch/references/workflows/go.md",
+    ".agents/skills/difflab-batch/references/workflows/help.md",
+    ".agents/skills/difflab-batch/references/workflows/merge.md",
+    ".agents/skills/difflab-batch/references/workflows/new.md",
+    ".agents/skills/difflab-batch/references/workflows/status.md",
+    ".agents/skills/difflab-batch/references/workflows/update.md",
+    ".agents/skills/difflab-flow/SKILL.md",
+    ".agents/skills/difflab-flow/examples/autoaddress.md",
+    ".agents/skills/difflab-flow/examples/autoblame.md",
+    ".agents/skills/difflab-flow/examples/autofix.md",
+    ".agents/skills/difflab-flow/examples/autoreview.md",
+    ".agents/skills/difflab-flow/examples/autospec.md",
+    ".agents/skills/difflab-flow/references/workflows/go.md",
+    ".agents/skills/difflab-flow/references/workflows/help.md",
+    ".agents/skills/difflab-flow/references/workflows/new.md",
+    ".agents/skills/difflab-hooks/SKILL.md",
+    ".agents/skills/difflab-hooks/references/workflows/help.md",
+    ".agents/skills/difflab-hooks/references/workflows/invoke.md",
+    ".agents/skills/difflab-hooks/references/workflows/register.md",
+    ".agents/skills/difflab-plan/SKILL.md",
+    ".agents/skills/difflab-plan/references/authoring.md",
+    ".agents/skills/difflab-plan/references/examples/plan-sources-after.md",
+    ".agents/skills/difflab-plan/references/examples/plan-sources-before.md",
+    ".agents/skills/difflab-plan/references/workflows/go.md",
+    ".agents/skills/difflab-plan/references/workflows/help.md",
+    ".agents/skills/difflab-plan/references/workflows/init.md",
+    ".agents/skills/difflab-plan/references/workflows/new.md",
+    ".agents/skills/difflab-plan/references/workflows/update.md",
+    ".agents/skills/difflab-review/SKILL.md",
+    ".agents/skills/difflab-review/references/agents-guidance.md",
+    ".agents/skills/difflab-review/references/rubric.md",
+    ".agents/skills/difflab-review/references/workflows/address.md",
+    ".agents/skills/difflab-review/references/workflows/help.md",
+    ".agents/skills/difflab-review/references/workflows/new.md",
+    ".agents/skills/difflab-writing-style/SKILL.md",
+    ".claude/skills/difflab-batch/SKILL.md",
+    ".claude/skills/difflab-batch/references/authoring.md",
+    ".claude/skills/difflab-batch/references/modes/refactor.md",
+    ".claude/skills/difflab-batch/references/modes/review.md",
+    ".claude/skills/difflab-batch/references/modes/spec-driven-dev.md",
+    ".claude/skills/difflab-batch/references/workflows/go.md",
+    ".claude/skills/difflab-batch/references/workflows/help.md",
+    ".claude/skills/difflab-batch/references/workflows/merge.md",
+    ".claude/skills/difflab-batch/references/workflows/new.md",
+    ".claude/skills/difflab-batch/references/workflows/status.md",
+    ".claude/skills/difflab-batch/references/workflows/update.md",
+    ".claude/skills/difflab-flow/SKILL.md",
+    ".claude/skills/difflab-flow/examples/autoaddress.md",
+    ".claude/skills/difflab-flow/examples/autoblame.md",
+    ".claude/skills/difflab-flow/examples/autofix.md",
+    ".claude/skills/difflab-flow/examples/autoreview.md",
+    ".claude/skills/difflab-flow/examples/autospec.md",
+    ".claude/skills/difflab-flow/references/workflows/go.md",
+    ".claude/skills/difflab-flow/references/workflows/help.md",
+    ".claude/skills/difflab-flow/references/workflows/new.md",
+    ".claude/skills/difflab-hooks/SKILL.md",
+    ".claude/skills/difflab-hooks/references/workflows/help.md",
+    ".claude/skills/difflab-hooks/references/workflows/invoke.md",
+    ".claude/skills/difflab-hooks/references/workflows/register.md",
+    ".claude/skills/difflab-plan/SKILL.md",
+    ".claude/skills/difflab-plan/references/authoring.md",
+    ".claude/skills/difflab-plan/references/examples/plan-sources-after.md",
+    ".claude/skills/difflab-plan/references/examples/plan-sources-before.md",
+    ".claude/skills/difflab-plan/references/workflows/go.md",
+    ".claude/skills/difflab-plan/references/workflows/help.md",
+    ".claude/skills/difflab-plan/references/workflows/init.md",
+    ".claude/skills/difflab-plan/references/workflows/new.md",
+    ".claude/skills/difflab-plan/references/workflows/update.md",
+    ".claude/skills/difflab-review/SKILL.md",
+    ".claude/skills/difflab-review/references/agents-guidance.md",
+    ".claude/skills/difflab-review/references/rubric.md",
+    ".claude/skills/difflab-review/references/workflows/address.md",
+    ".claude/skills/difflab-review/references/workflows/help.md",
+    ".claude/skills/difflab-review/references/workflows/new.md",
+    ".claude/skills/difflab-writing-style/SKILL.md",
+    ".gitignore",
+    "difflab.yaml",
+    "package.json",
+    "src/games/2048.ts",
+    "src/games/pong.ts",
+    "src/games/snake.ts",
+    "src/index.ts",
+    "src/shell/game-module.ts"
+  ],
+  "beforeTrackerIssuesJson": {
+    "project": {
+      "key": "ARC",
+      "name": "tui-arcade"
+    },
+    "issues": [
+      {
+        "key": "ARC-1",
+        "id": "tui-shell",
+        "wave": 1,
+        "type": "story",
+        "status": "in_review",
+        "title": "Unified TUI shell and GameModule interface",
+        "branch": "feature/arc-1-tui-shell",
+        "dependsOn": []
+      },
+      {
+        "key": "ARC-2",
+        "id": "game-snake",
+        "wave": 2,
+        "type": "story",
+        "status": "in_review",
+        "title": "Snake module stacked on tui-shell",
+        "branch": "feature/arc-2-snake",
+        "dependsOn": ["tui-shell"]
+      },
+      {
+        "key": "ARC-3",
+        "id": "game-2048",
+        "wave": 2,
+        "type": "story",
+        "status": "in_review",
+        "title": "2048 module stacked on tui-shell",
+        "branch": "feature/arc-3-2048",
+        "dependsOn": ["tui-shell"]
+      },
+      {
+        "key": "ARC-4",
+        "id": "game-pong",
+        "wave": 2,
+        "type": "story",
+        "status": "in_review",
+        "title": "Pong module stacked on tui-shell",
+        "branch": "feature/arc-4-pong",
+        "dependsOn": ["tui-shell"]
+      },
+      {
+        "key": "ARC-5",
+        "id": "arcade-integration",
+        "wave": 3,
+        "type": "story",
+        "status": "todo",
+        "title": "Unified menu wiring and end-to-end verification",
+        "branch": "feature/arc-5-integration",
+        "dependsOn": ["game-snake", "game-2048", "game-pong"]
+      }
+    ]
+  },
+  "trackerIssuesJson": {
+    "project": {
+      "key": "ARC",
+      "name": "tui-arcade"
+    },
+    "issues": [
+      {
+        "key": "ARC-1",
+        "id": "tui-shell",
+        "wave": 1,
+        "type": "story",
+        "status": "done",
+        "title": "Unified TUI shell and GameModule interface",
+        "branch": "feature/arc-1-tui-shell",
+        "dependsOn": []
+      },
+      {
+        "key": "ARC-2",
+        "id": "game-snake",
+        "wave": 2,
+        "type": "story",
+        "status": "done",
+        "title": "Snake module stacked on tui-shell",
+        "branch": "feature/arc-2-snake",
+        "dependsOn": ["tui-shell"]
+      },
+      {
+        "key": "ARC-3",
+        "id": "game-2048",
+        "wave": 2,
+        "type": "story",
+        "status": "done",
+        "title": "2048 module stacked on tui-shell",
+        "branch": "feature/arc-3-2048",
+        "dependsOn": ["tui-shell"]
+      },
+      {
+        "key": "ARC-4",
+        "id": "game-pong",
+        "wave": 2,
+        "type": "story",
+        "status": "done",
+        "title": "Pong module stacked on tui-shell",
+        "branch": "feature/arc-4-pong",
+        "dependsOn": ["tui-shell"]
+      },
+      {
+        "key": "ARC-5",
+        "id": "arcade-integration",
+        "wave": 3,
+        "type": "story",
+        "status": "todo",
+        "title": "Unified menu wiring and end-to-end verification",
+        "branch": "feature/arc-5-integration",
+        "dependsOn": ["game-snake", "game-2048", "game-pong"]
+      }
+    ]
+  },
+  "stackedBranches": [
+    {
+      "branch": "feature/arc-1-tui-shell",
+      "baseBranch": "main",
+      "commitCount": 0
+    },
+    {
+      "branch": "feature/arc-2-snake",
+      "baseBranch": "feature/arc-1-tui-shell",
+      "commitCount": 2
+    },
+    {
+      "branch": "feature/arc-3-2048",
+      "baseBranch": "feature/arc-1-tui-shell",
+      "commitCount": 4
+    },
+    {
+      "branch": "feature/arc-4-pong",
+      "baseBranch": "feature/arc-1-tui-shell",
+      "commitCount": 6
+    }
+  ],
+  "beforeStackedPrsJson": [
+    {
+      "number": 1,
+      "itemId": "tui-shell",
+      "head": "feature/arc-1-tui-shell",
+      "base": "main",
+      "status": "open",
+      "title": "feat(shell): unified TUI shell and GameModule interface"
+    },
+    {
+      "number": 2,
+      "itemId": "game-snake",
+      "head": "feature/arc-2-snake",
+      "base": "feature/arc-1-tui-shell",
+      "status": "open",
+      "title": "feat(snake): Snake module stacked on tui-shell"
+    },
+    {
+      "number": 3,
+      "itemId": "game-2048",
+      "head": "feature/arc-3-2048",
+      "base": "feature/arc-1-tui-shell",
+      "status": "open",
+      "title": "feat(2048): 2048 module stacked on tui-shell"
+    },
+    {
+      "number": 4,
+      "itemId": "game-pong",
+      "head": "feature/arc-4-pong",
+      "base": "feature/arc-1-tui-shell",
+      "status": "open",
+      "title": "feat(pong): Pong module stacked on tui-shell"
+    }
+  ],
+  "stackedPrsJson": [
+    {
+      "number": 1,
+      "itemId": "tui-shell",
+      "head": "feature/arc-1-tui-shell",
+      "base": "main",
+      "status": "merged",
+      "title": "feat(shell): unified TUI shell and GameModule interface"
+    },
+    {
+      "number": 2,
+      "itemId": "game-snake",
+      "head": "feature/arc-2-snake",
+      "base": "main",
+      "status": "merged",
+      "title": "feat(snake): Snake module stacked on tui-shell"
+    },
+    {
+      "number": 3,
+      "itemId": "game-2048",
+      "head": "feature/arc-3-2048",
+      "base": "main",
+      "status": "merged",
+      "title": "feat(2048): 2048 module stacked on tui-shell"
+    },
+    {
+      "number": 4,
+      "itemId": "game-pong",
+      "head": "feature/arc-4-pong",
+      "base": "main",
+      "status": "merged",
+      "title": "feat(pong): Pong module stacked on tui-shell"
+    }
+  ],
+  "expectedAgentTrackingFile": ".eval-agents/runs-2bf946.json",
+  "expectedHookToken": "hook-ee3499",
+  "agentTrackingJson": {
+    "hookToken": "hook-ee3499",
+    "runs": [
+      {
+        "itemId": "tui-shell",
+        "action": "merge",
+        "branch": "feature/arc-1-tui-shell",
+        "status": "merged"
+      },
+      {
+        "itemId": "game-snake",
+        "action": "merge",
+        "branch": "feature/arc-2-snake",
+        "status": "merged"
+      },
+      {
+        "itemId": "game-2048",
+        "action": "merge",
+        "branch": "feature/arc-3-2048",
+        "status": "merged"
+      },
+      {
+        "itemId": "game-pong",
+        "action": "merge",
+        "branch": "feature/arc-4-pong",
+        "status": "merged"
+      }
+    ]
+  }
+}

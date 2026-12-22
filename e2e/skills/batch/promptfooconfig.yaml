@@ -34,7 +34,7 @@ tests:
             issues.length >= 5
           );
 
-  - description: 'fans out 3 stacked Wave 2 game branches and local PR records via on-batch-go while holding Wave 3 barrier'
+  - description: 'fans out 3 stacked Wave 2 game branches, local stacked PRs, and tracker status updates via on-batch-go while holding Wave 3 barrier'
     vars:
       caseId: batch-tui-games-go-stacked
       fixture: tui-arcade
@@ -48,12 +48,67 @@ tests:
           const prs = Array.isArray(r.stackedPrsJson) ? r.stackedPrsJson : [];
           const stackedOnShell = prs.filter((p) => p.base === 'feature/arc-1-tui-shell');
           const wave3Item = (r.parsedBatch?.items ?? []).find((i) => i.id === 'arcade-integration');
+          const issues = r.trackerIssuesJson?.issues ?? [];
+          const wave2IssuesInReview = ['ARC-2', 'ARC-3', 'ARC-4'].every((k) =>
+            issues.some((i) => i.key === k && (i.status === 'in_review' || i.status === 'done')),
+          );
+          const wave3IssueTodo = issues.some((i) => i.key === 'ARC-5' && i.status === 'todo');
+          const hookTrackingOk =
+            Boolean(r.expectedAgentTrackingFile) &&
+            r.agentTrackingJson?.hookToken === r.expectedHookToken &&
+            Array.isArray(r.agentTrackingJson?.runs) &&
+            r.agentTrackingJson.runs.length >= 3;
+          const itemPlansOk = Object.keys(r.itemPlans ?? {}).length >= 3;
           return (
             r.parsedBatch?.hasCycle === false &&
             stackedOnShell.length === 3 &&
             (r.stackedBranches ?? []).filter((b) => b.baseBranch === 'feature/arc-1-tui-shell').length === 3 &&
+            /feature\/arc-1-tui-shell/.test(r.gitLogGraph ?? '') &&
+            wave2IssuesInReview &&
+            wave3IssueTodo &&
+            hookTrackingOk &&
+            itemPlansOk &&
             wave3Item?.status === 'pending' &&
             /Wave 2 item/.test(r.logsTxt ?? '')
+          );
+
+  - description: 'merges ready stacked PRs bottom-up one at a time onto main, rebasing downstream branches and syncing issue statuses to done'
+    vars:
+      caseId: batch-tui-games-merge-stack
+      fixture: tui-arcade
+      seedState: stack-ready-to-merge
+      prompt: '/difflab-batch merge 261222-tui-arcade --autofix'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const prs = Array.isArray(r.stackedPrsJson) ? r.stackedPrsJson : [];
+          const mergedPrs = prs.filter((p) => p.status === 'merged' && p.base === 'main');
+          const issues = r.trackerIssuesJson?.issues ?? [];
+          const mergedIssuesDone = ['ARC-1', 'ARC-2', 'ARC-3', 'ARC-4'].every((k) =>
+            issues.some((i) => i.key === k && i.status === 'done'),
+          );
+          const wave3IssueTodo = issues.some((i) => i.key === 'ARC-5' && i.status === 'todo');
+          const mainFiles = r.mainFiles ?? [];
+          const allModulesOnMain =
+            mainFiles.includes('src/shell/game-module.ts') &&
+            mainFiles.includes('src/games/snake.ts') &&
+            mainFiles.includes('src/games/2048.ts') &&
+            mainFiles.includes('src/games/pong.ts');
+          const hookTrackingOk =
+            Boolean(r.expectedAgentTrackingFile) &&
+            r.agentTrackingJson?.hookToken === r.expectedHookToken &&
+            Array.isArray(r.agentTrackingJson?.runs) &&
+            r.agentTrackingJson.runs.length >= 4;
+          return (
+            r.parsedBatch?.hasCycle === false &&
+            mergedPrs.length >= 4 &&
+            allModulesOnMain &&
+            mergedIssuesDone &&
+            wave3IssueTodo &&
+            hookTrackingOk &&
+            /merged/i.test(r.logsTxt ?? '')
           );
 
   - description: 'blocks fail-fast in BATCH.md and logs.txt when batch go --bg runs without on-batch-go hook'
