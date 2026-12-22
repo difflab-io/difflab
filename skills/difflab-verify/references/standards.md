@@ -67,7 +67,10 @@ Flag any of the following as a verification failure (and a `blocking` finding un
 
 ## Reference examples
 
-Consult this sanitized real-world before/after pair on demand when auditing verification report quality:
+Consult these sanitized real-world before/after pairs from `diffwiki` and `difflab` on demand when auditing verification report quality:
 
-- [Before (anti-pattern showcase)](examples/verification-migration-before.md): real migration verification report exhibiting all nine failure modes (bare links, raw JSON and flat path dumps, synthetic/double-prefixed debug logs, `🔵 DEBUG`, code-jargon `Observed:`, unlabeled blocks, `skills:validate` pass banner, template drift, and appended `## Automated Checks Run`).
-- [After (approved target shape)](examples/verification-migration-after.md): corrected report for the same migration using strict frontmatter and sections, single-sentence plain-English `Observed:`, `Before -> Action -> After -> Audit` provenance labels, focused trees and unified diffs (including `~~~diff` tilde fencing), real chronological `⚪ DEBUG` `key=value` invariants, an independent disk-scan audit table, an embedded screenshot, and real CLI output.
+| Repo & surface | Before (anti-patterns) | After (approved shape) | Key failure modes fixed |
+| --- | --- | --- | --- |
+| `diffwiki` — file & metadata migration (`DIFF-349`) | [verification-migration-before.md](examples/verification-migration-before.md) | [verification-migration-after.md](examples/verification-migration-after.md) | Monolithic JSON & flat path dumps, synthetic/double-prefixed `🔵 DEBUG` logs, `skills:validate` pass banner, template drift, `## Automated Checks Run`, unsafe nested fences (`~~~diff`), independent disk audit |
+| `difflab` — live agent skill & stacked PRs (`DIFF-432`) | [verification-batch-before.md](examples/verification-batch-before.md) | [verification-batch-after.md](examples/verification-batch-after.md) | Static grep/file-listing & CI-only replay disguised as live verification, synthetic mock PR JSON, escaping 8-level relative path, unlabeled code blocks -> real stacked GitHub PRs, before/after Git graphs, tracker diffs, independent `gh pr list` multi-run audit |
+| `difflab` — Web UI & CLI smoke regression (`DIFF-428` -> `DIFF-433`) | [verification-ui-regression-before.md](examples/verification-ui-regression-before.md) | [verification-ui-regression-after.md](examples/verification-ui-regression-after.md) | Four of six tab screenshots buried as bare links inside `Observed:`, unlabeled screenshots, bare CLI smoke link -> all six tab screenshots embedded with 1-line provenance labels, inline CLI commands, independent Playwright audit table |
