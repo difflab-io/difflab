@@ -8,7 +8,7 @@
 
 ### Functional
 
-- Callers in local mode use `localStore.open(workspacesRoot)` to list and read plans, flows, reviews, explores, blames, and rootcauses from `$DIFFLAB_HOME/workspaces/` without touching cloud storage concepts or SDKs.
+- Callers in local mode use `localStore.open(workspacesRoot)` to list and read plans, flows, batches, reviews, explores, blames, and rootcauses from `$DIFFLAB_HOME/workspaces/` without touching cloud storage concepts or SDKs.
 - Callers in cloud/hosted mode use `remoteStore.open(config.storage)` (`s3`, `gcs`, or `null` for `none`) and `remoteStore.buildKey(...)` to presign, head, read, copy, and delete remote objects under validated `users/<userUuid>/...` or `orgs/<orgUuid>/.../users/<userUuid>/...` prefixes.
 
 ### Non-Functional

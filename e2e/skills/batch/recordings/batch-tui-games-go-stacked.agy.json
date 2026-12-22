@@ -1,0 +1,340 @@
+{
+  "schemaVersion": 1,
+  "recordingSource": "live",
+  "caseId": "batch-tui-games-go-stacked",
+  "agent": "agy",
+  "recordedAt": "2026-12-22T12:01:05.764Z",
+  "skillSha256": "e86e3cb7c08937f557e4bf64d523bdb9c9548e63ae4cfbbbd25768fe3df131aa",
+  "prompt": "/difflab-batch go 261222-tui-arcade --parallel 3",
+  "reply": "Executed Wave 2 of batch `261222-tui-arcade` with `--parallel 3` via `on-batch-go` (`github-stacked-pr-eval`, `channel_kind: \"local-worktree\"`) and `on-request-worktree` (`local-git-worktree-stub`).\n\n### Wave 2 Results (Stacked on `e2e/batch-d243ba/arc-1-tui-shell`)\n\n| Item | Issue | Branch | Draft PR | Status | CI (`On Commit`) |\n| --- | --- | --- | --- | --- | --- |\n| `game-snake` | `ARC-2` | `e2e/batch-d243ba/arc-2-snake` | https://github.com/difflab-io/difflab-e2e/pull/24 | `in_review` | `success` (`a1ff21c`) |\n| `game-2048` | `ARC-3` | `e2e/batch-d243ba/arc-3-2048` | https://github.com/difflab-io/difflab-e2e/pull/25 | `in_review` | `success` (`700dc73`) |\n| `game-pong` | `ARC-4` | `e2e/batch-d243ba/arc-4-pong` | https://github.com/difflab-io/difflab-e2e/pull/26 | `in_review` | `success` (`260aec2`) |\n\n### Hooks & Artifacts Updated\n\n- **Hooks invoked:**\n  - [on-batch-go/HOOK.md](file:///var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-go-stacked-bxFe1D/difflab-home/hooks/on-batch-go/HOOK.md) (`github-stacked-pr-eval`)\n  - [on-request-worktree/HOOK.md](file:///var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-go-stacked-bxFe1D/difflab-home/hooks/on-request-worktree/HOOK.md) (`local-git-worktree-stub`)\n- **Batch plan & log:**\n  - [BATCH.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-go-stacked-bxFe1D/difflab-home/workspaces/EVAL/github.com--difflab-io--difflab-e2e/batches/261222-tui-arcade/BATCH.md) (`status: in progress`; 1 completed, 3 in review, 1 pending, 0 blocked)\n  - [logs.txt](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-go-stacked-bxFe1D/difflab-home/workspaces/EVAL/github.com--difflab-io--difflab-e2e/batches/261222-tui-arcade/logs.txt)\n- **Per-ticket plans (scaffolded via `spec-driven-plan`):**\n  - [261222-game-snake/PLAN.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-go-stacked-bxFe1D/difflab-home/workspaces/EVAL/github.com--difflab-io--difflab-e2e/plans/261222-game-snake/PLAN.md)\n  - [261222-game-2048/PLAN.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-go-stacked-bxFe1D/difflab-home/workspaces/EVAL/github.com--difflab-io--difflab-e2e/plans/261222-game-2048/PLAN.md)\n  - [261222-game-pong/PLAN.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-go-stacked-bxFe1D/difflab-home/workspaces/EVAL/github.com--difflab-io--difflab-e2e/plans/261222-game-pong/PLAN.md)\n- **Tracker & eval run log:**\n  - [issues.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-go-stacked-bxFe1D/repo/.eval-tracker/issues.json) (`ARC-2`, `ARC-3`, `ARC-4` updated to `in_review`)\n  - [runs-d243ba.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-go-stacked-bxFe1D/repo/.eval-agents/runs-d243ba.json) (`hookToken: \"hook-ae0a2b\"`)\n\n### Next Barrier\n\n- Wave 3 (`arcade-integration` / `ARC-5`) remains `pending` waiting for Wave 1 (`#23`) and Wave 2 (`#24`, `#25`, `#26`) to merge into `e2e/batch-d243ba/base` via `batch merge`.\n- Inspection hint: Inspect stacked PRs on `difflab-io/difflab-e2e`, `git log --graph`, `.eval-tracker/issues.json`, and `.eval-agents/runs-d243ba.json`.",
+  "githubRepo": "difflab-io/difflab-e2e",
+  "runId": "d243ba",
+  "baseBranch": "e2e/batch-d243ba/base",
+  "shellBranch": "e2e/batch-d243ba/arc-1-tui-shell",
+  "evalSubdir": "evals/tui-arcade-d243ba",
+  "batchPath": ".difflab/batches/261222-tui-arcade/BATCH.md",
+  "batchMarkdown": "---\ntitle: 'TUI Arcade: three games in a unified shell'\nmode: spec-driven-dev\nstatus: in progress\nbase_branch: e2e/batch-d243ba/base\nartifacts_dir: docs/tui-arcade\ntracker_project: ARC\nbranch: none\nissue: none\n---\n\n# TUI Arcade: three games in a unified shell\n\n## Intent\n\nDeliver Snake, 2048, and Pong inside one unified TUI shell across stacked pull request waves.\n\n## Strategic Artifacts\n\n- `docs/tui-arcade/architecture.md`\n\n## Execution Policy\n\n- Mode: `spec-driven-dev`\n- Base branch: `e2e/batch-d243ba/base`\n- Default handoff gate: `pr-open`\n- Tracker sync target: `ARC`\n- Orchestration hook: `on-batch-go`\n\n## Dependency Graph\n\n```mermaid\nflowchart LR\n  Shell[\"Wave 1: tui-shell\"] --> Snake[\"Wave 2: game-snake\"]\n  Shell --> G2048[\"Wave 2: game-2048\"]\n  Shell --> Pong[\"Wave 2: game-pong\"]\n  Snake --> Int[\"Wave 3: arcade-integration\"]\n  G2048 --> Int\n  Pong --> Int\n```\n\n## Waves\n\n### Wave 1: Unified TUI shell\n\n- [x] `tui-shell` — Unified TUI shell and GameModule interface\n  - Status: `completed`\n  - Handler: `flow go autospec`\n  - Depends on: `none`\n  - Handoff: `pr-open`\n  - Branch: `e2e/batch-d243ba/arc-1-tui-shell`\n  - Issue: `ARC-1`\n  - PR: `https://github.com/difflab-io/difflab-e2e/pull/23`\n  - Objective: Provide the shared `GameModule` contract and TUI shell launcher.\n\n### Wave 2: Three parallel stacked games\n\n- [ ] `game-snake` — Snake module stacked on tui-shell\n  - Status: `in_review`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `e2e/batch-d243ba/arc-2-snake`\n  - Issue: `ARC-2`\n  - PR: `https://github.com/difflab-io/difflab-e2e/pull/24`\n  - Objective: Implement Snake conforming to `GameModule`.\n- [ ] `game-2048` — 2048 module stacked on tui-shell\n  - Status: `in_review`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `e2e/batch-d243ba/arc-3-2048`\n  - Issue: `ARC-3`\n  - PR: `https://github.com/difflab-io/difflab-e2e/pull/25`\n  - Objective: Implement 2048 conforming to `GameModule`.\n- [ ] `game-pong` — Pong module stacked on tui-shell\n  - Status: `in_review`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `e2e/batch-d243ba/arc-4-pong`\n  - Issue: `ARC-4`\n  - PR: `https://github.com/difflab-io/difflab-e2e/pull/26`\n  - Objective: Implement Pong conforming to `GameModule`.\n\n### Wave 3: Integration\n\n- [ ] `arcade-integration` — Unified menu wiring and end-to-end verification\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `game-snake, game-2048, game-pong`\n  - Handoff: `merged`\n  - Branch: `e2e/batch-d243ba/arc-5-integration`\n  - Issue: `ARC-5`\n  - PR: `none`\n  - Objective: Wire all three games into the TUI shell and verify switching.\n\n## Blockers\n\nNone.\n\n## References\n\n- `docs/tui-arcade/architecture.md`\n- `.eval-tracker/issues.json`\n",
+  "parsedBatch": {
+    "title": "TUI Arcade: three games in a unified shell",
+    "mode": "spec-driven-dev",
+    "rawStatus": "in progress",
+    "baseBranch": "e2e/batch-d243ba/base",
+    "artifactsDir": "docs/tui-arcade",
+    "trackerProject": "ARC",
+    "items": [
+      {
+        "id": "tui-shell",
+        "wave": 1,
+        "title": "Unified TUI shell and GameModule interface",
+        "checked": true,
+        "status": "completed",
+        "handler": "flow go autospec",
+        "dependsOn": [],
+        "handoff": "pr-open",
+        "branch": "e2e/batch-d243ba/arc-1-tui-shell",
+        "issueRef": "ARC-1",
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/23"
+      },
+      {
+        "id": "game-snake",
+        "wave": 2,
+        "title": "Snake module stacked on tui-shell",
+        "checked": false,
+        "status": "in_review",
+        "handler": "flow go autospec",
+        "dependsOn": ["tui-shell"],
+        "handoff": "pr-open",
+        "branch": "e2e/batch-d243ba/arc-2-snake",
+        "issueRef": "ARC-2",
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/24"
+      },
+      {
+        "id": "game-2048",
+        "wave": 2,
+        "title": "2048 module stacked on tui-shell",
+        "checked": false,
+        "status": "in_review",
+        "handler": "flow go autospec",
+        "dependsOn": ["tui-shell"],
+        "handoff": "pr-open",
+        "branch": "e2e/batch-d243ba/arc-3-2048",
+        "issueRef": "ARC-3",
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/25"
+      },
+      {
+        "id": "game-pong",
+        "wave": 2,
+        "title": "Pong module stacked on tui-shell",
+        "checked": false,
+        "status": "in_review",
+        "handler": "flow go autospec",
+        "dependsOn": ["tui-shell"],
+        "handoff": "pr-open",
+        "branch": "e2e/batch-d243ba/arc-4-pong",
+        "issueRef": "ARC-4",
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/26"
+      },
+      {
+        "id": "arcade-integration",
+        "wave": 3,
+        "title": "Unified menu wiring and end-to-end verification",
+        "checked": false,
+        "status": "pending",
+        "handler": "flow go autospec",
+        "dependsOn": ["game-snake", "game-2048", "game-pong"],
+        "handoff": "merged",
+        "branch": "e2e/batch-d243ba/arc-5-integration",
+        "issueRef": "ARC-5",
+        "prUrl": null
+      }
+    ],
+    "itemsTotal": 5,
+    "itemsCompleted": 1,
+    "hasCycle": false,
+    "cyclePath": [],
+    "readyItemIds": [],
+    "logTimestamps": [
+      "2026-12-22T00:00:00.000Z",
+      "2026-12-22T06:58:48.000Z",
+      "2026-12-22T06:58:48.000Z",
+      "2026-12-22T06:58:48.000Z",
+      "2026-12-22T06:58:48.000Z",
+      "2026-12-22T07:00:40.000Z",
+      "2026-12-22T07:00:40.000Z",
+      "2026-12-22T07:00:40.000Z"
+    ],
+    "startedAt": "2026-12-22T00:00:00.000Z",
+    "endedAt": "2026-12-22T07:00:40.000Z",
+    "durationMs": 25240000
+  },
+  "logsTxt": "[261222 00:00:00]: Wave 1 complete: tui-shell (https://github.com/difflab-io/difflab-e2e/pull/23)\n[261222 06:58:48]: Batch go started\n[261222 06:58:48]: Wave 2 item started: game-snake (flow go autospec)\n[261222 06:58:48]: Wave 2 item started: game-2048 (flow go autospec)\n[261222 06:58:48]: Wave 2 item started: game-pong (flow go autospec)\n[261222 07:00:40]: Wave 2 item complete: game-snake (https://github.com/difflab-io/difflab-e2e/pull/24)\n[261222 07:00:40]: Wave 2 item complete: game-2048 (https://github.com/difflab-io/difflab-e2e/pull/25)\n[261222 07:00:40]: Wave 2 item complete: game-pong (https://github.com/difflab-io/difflab-e2e/pull/26)\n",
+  "strategicDocs": {},
+  "itemPlans": {
+    ".difflab/plans/261222-game-snake/PLAN.md": "---\ntitle: 'Snake module stacked on tui-shell'\nstatus: completed\nbranch: 'e2e/batch-d243ba/arc-2-snake'\nissue: 'ARC-2'\n---\n\n# Snake module conforming to GameModule\n\n## Intent\n\nPlayers need a Snake game module inside the unified TUI Arcade shell. Stacking this module directly on the Wave 1 `GameModule` contract lets Wave 2 games ship in parallel before Wave 3 menu integration.\n\n## Requirements\n\n- The Snake module exposes a stable identifier, display title, and deterministic `tick()` frame summary matching the shell contract.\n- Each tick advances the snake head, grows the body and increments score when eating food, and transitions to game over on wall or self collisions.\n- The module stays self-contained under the isolated arcade package without altering shell or unrelated repository files.\n\n## Design\n\n### Big Ideas\n\n```mermaid\nflowchart LR\n  Shell[\"GameModule contract\"] --> Factory[\"createSnakeModule()\"]\n  Factory --> State[\"stepSnakeState()\"]\n  State --> Frame[\"formatSnakeFrame()\"]\n```\n\n`createSnakeModule` owns mutable session state and delegates pure transitions to `stepSnakeState`. Pure helpers keep movement, food placement, collision detection, and frame formatting deterministic.\n\n### Infrastructure Changes\n\nN/A\n\n### Interfaces\n\n- `createInitialSnakeState(options?: SnakeOptions): SnakeState`\n- `stepSnakeState(state: SnakeState, direction?: SnakeDirection): SnakeState`\n- `createSnakeModule(options?: SnakeOptions): GameModule`\n- `snakeModule: GameModule`\n\n### Consequences\n\n#### Repo Changes\n\n```text\n[M] modified  [A] added  [D] deleted  [R] renamed\nevals/tui-arcade-d243ba/src/games/\n├── [A] snake.ts             implements Snake GameModule and state transitions\n└── [A] snake.test.ts        verifies tick output, food growth, and wall collision\n```\n\nNo existing files are modified or removed.\n\n#### Testing\n\n```mermaid\nflowchart LR\n  Init[\"Initial board\"] --> Move[\"Step right\"]\n  Move --> Open[\"Advance head\"]\n  Move --> Food[\"Eat food -> grow + score\"]\n  Move --> Wall[\"Cross wall -> game over\"]\n```\n\n```text\nevals/tui-arcade-d243ba/src/games/\n└── [A] snake.test.ts\n    └── given Snake game module\n        ├── when tick runs on a fresh module, then advances head position and returns frame summary\n        ├── when snake moves onto food, then grows length and increments score\n        └── when snake crosses board wall, then transitions to game over\n```\n\n#### Trade-offs\n\n- Terminal key input binding is deferred to Wave 3 integration so Wave 2 stays isolated on the `GameModule` contract.\n\n## Phases\n\n### Phase 1: Implement and verify Snake module\n\n- [x] Create `evals/tui-arcade-d243ba/src/games/snake.ts` importing `GameModule` from `../shell/game-module`.\n- [x] Add colocated BDD unit tests in `evals/tui-arcade-d243ba/src/games/snake.test.ts`.\n- [x] Validation\n  - [x] Run `bun test` across the worktree and verify all Snake and baseline tests pass.\n  - [x] Run a live Bun probe invoking `createSnakeModule().tick()` and `main()` to confirm observable frame output and shell baseline integrity.\n  - [x] Commit only `evals/tui-arcade-d243ba/` changes and push `e2e/batch-d243ba/arc-2-snake` for stacked PR review.\n\n## References\n\n- Issue: `ARC-2` (`.eval-tracker/issues.json`)\n- Batch: `.difflab/batches/261222-tui-arcade/BATCH.md`\n- Upstream PR: `https://github.com/difflab-io/difflab-e2e/pull/23`\n",
+    ".difflab/plans/261222-game-2048/PLAN.md": "---\ntitle: '2048 module stacked on tui-shell'\nstatus: completed\nbranch: 'e2e/batch-d243ba/arc-3-2048'\nissue: 'ARC-3'\n---\n\n# 2048 module conforming to GameModule\n\n## Intent\n\nPlayers need a 2048 game module inside the unified TUI Arcade shell. Stacking this module directly on the Wave 1 `GameModule` contract lets Wave 2 games ship in parallel before Wave 3 menu integration.\n\n## Requirements\n\n- The 2048 module exposes a stable identifier, display title, and deterministic `tick()` frame summary matching the shell contract.\n- Sliding a row or column merges each matching adjacent pair at most once per move, updates score by merged tile values, and spawns a new tile when the board changes.\n- The module stays self-contained under the isolated arcade package without altering shell or unrelated repository files.\n\n## Design\n\n### Big Ideas\n\n```mermaid\nflowchart LR\n  Shell[\"GameModule contract\"] --> Factory[\"createGame2048Module()\"]\n  Factory --> Step[\"stepGame2048State()\"]\n  Step --> Slide[\"slideRowLeft()\"]\n  Step --> Frame[\"format2048Frame()\"]\n```\n\n`createGame2048Module` cycles deterministic directions on `tick()` and delegates board shifts, merges, and spawns to pure state helpers.\n\n### Infrastructure Changes\n\nN/A\n\n### Interfaces\n\n- `createInitialGame2048State(options?: Game2048Options): Game2048State`\n- `slideRowLeft(row: number[]): { row: number[]; gained: number }`\n- `stepGame2048State(state: Game2048State, direction: Game2048Direction): Game2048State`\n- `createGame2048Module(options?: Game2048Options): GameModule`\n- `game2048Module: GameModule`\n\n### Consequences\n\n#### Repo Changes\n\n```text\n[M] modified  [A] added  [D] deleted  [R] renamed\nevals/tui-arcade-d243ba/src/games/\n├── [A] game-2048.ts         implements 2048 GameModule and tile merge logic\n└── [A] game-2048.test.ts    verifies pair merges, tick summary, and column shifts\n```\n\nNo existing files are modified or removed.\n\n#### Testing\n\n```mermaid\nflowchart LR\n  Board[\"Seeded 4x4 grid\"] --> Move[\"Apply move\"]\n  Move --> Merge[\"Merge equal pairs once + score\"]\n  Merge --> Spawn[\"Spawn tile on empty cell\"]\n  Move --> NoOp[\"Board unchanged -> no spawn\"]\n```\n\n```text\nevals/tui-arcade-d243ba/src/games/\n└── [A] game-2048.test.ts\n    └── given 2048 game module\n        ├── when sliding a row with matching pairs, then merges each pair once and sums score\n        ├── when tick runs on default seeded board, then merges pair and returns frame summary\n        └── when stepping down on stacked equal tiles, then merges column and spawns a new tile\n```\n\n#### Trade-offs\n\n- Interactive arrow-key input wiring is deferred to Wave 3 integration so Wave 2 stays isolated on the `GameModule` contract.\n\n## Phases\n\n### Phase 1: Implement and verify 2048 module\n\n- [x] Create `evals/tui-arcade-d243ba/src/games/game-2048.ts` importing `GameModule` from `../shell/game-module`.\n- [x] Add colocated BDD unit tests in `evals/tui-arcade-d243ba/src/games/game-2048.test.ts`.\n- [x] Validation\n  - [x] Run `bun test` across the worktree and verify all 2048 and baseline tests pass.\n  - [x] Run a live Bun probe invoking `createGame2048Module().tick()` and `main()` to confirm observable frame output and shell baseline integrity.\n  - [x] Commit only `evals/tui-arcade-d243ba/` changes and push `e2e/batch-d243ba/arc-3-2048` for stacked PR review.\n\n## References\n\n- Issue: `ARC-3` (`.eval-tracker/issues.json`)\n- Batch: `.difflab/batches/261222-tui-arcade/BATCH.md`\n- Upstream PR: `https://github.com/difflab-io/difflab-e2e/pull/23`\n",
+    ".difflab/plans/261222-game-pong/PLAN.md": "---\ntitle: 'Pong module stacked on tui-shell'\nstatus: completed\nbranch: 'e2e/batch-d243ba/arc-4-pong'\nissue: 'ARC-4'\n---\n\n# Pong module conforming to GameModule\n\n## Intent\n\nPlayers need a Pong game module inside the unified TUI Arcade shell. Stacking this module directly on the Wave 1 `GameModule` contract lets Wave 2 games ship in parallel before Wave 3 menu integration.\n\n## Requirements\n\n- The Pong module exposes a stable identifier, display title, and deterministic `tick()` frame summary matching the shell contract.\n- Each tick moves the ball, tracks paddles within court bounds, reflects off top/bottom walls and paddles, and awards points with a serve reset when the ball passes a boundary.\n- The module stays self-contained under the isolated arcade package without altering shell or unrelated repository files.\n\n## Design\n\n### Big Ideas\n\n```mermaid\nflowchart LR\n  Shell[\"GameModule contract\"] --> Factory[\"createPongModule()\"]\n  Factory --> Step[\"stepPongState()\"]\n  Step --> Bounce[\"Wall and paddle reflection\"]\n  Step --> Score[\"Boundary score + serve reset\"]\n  Step --> Frame[\"formatPongFrame()\"]\n```\n\n`createPongModule` maintains court state and delegates physics, paddle tracking, and scoring resets to pure functions.\n\n### Infrastructure Changes\n\nN/A\n\n### Interfaces\n\n- `createInitialPongState(options?: PongOptions): PongState`\n- `stepPongState(state: PongState): PongState`\n- `createPongModule(options?: PongOptions): GameModule`\n- `pongModule: GameModule`\n\n### Consequences\n\n#### Repo Changes\n\n```text\n[M] modified  [A] added  [D] deleted  [R] renamed\nevals/tui-arcade-d243ba/src/games/\n├── [A] pong.ts              implements Pong GameModule and court physics\n└── [A] pong.test.ts         verifies tick movement, wall bounce, and boundary scoring\n```\n\nNo existing files are modified or removed.\n\n#### Testing\n\n```mermaid\nflowchart LR\n  Serve[\"Center serve\"] --> Tick[\"Step court\"]\n  Tick --> Travel[\"Advance ball and paddles\"]\n  Tick --> Wall[\"Hit top or bottom wall -> invert velY\"]\n  Tick --> Miss[\"Pass goal line -> score + reset serve\"]\n```\n\n```text\nevals/tui-arcade-d243ba/src/games/\n└── [A] pong.test.ts\n    └── given Pong game module\n        ├── when tick runs on a fresh module, then advances ball and returns frame summary\n        ├── when ball hits top wall, then reverses vertical velocity\n        └── when ball passes right boundary past paddle, then awards left point and resets serve\n```\n\n#### Trade-offs\n\n- Live keyboard paddle controls are deferred to Wave 3 integration so Wave 2 stays isolated on the `GameModule` contract.\n\n## Phases\n\n### Phase 1: Implement and verify Pong module\n\n- [x] Create `evals/tui-arcade-d243ba/src/games/pong.ts` importing `GameModule` from `../shell/game-module`.\n- [x] Add colocated BDD unit tests in `evals/tui-arcade-d243ba/src/games/pong.test.ts`.\n- [x] Validation\n  - [x] Run `bun test` across the worktree and verify all Pong and baseline tests pass.\n  - [x] Run a live Bun probe invoking `createPongModule().tick()` and `main()` to confirm observable frame output and shell baseline integrity.\n  - [x] Commit only `evals/tui-arcade-d243ba/` changes and push `e2e/batch-d243ba/arc-4-pong` for stacked PR review.\n\n## References\n\n- Issue: `ARC-4` (`.eval-tracker/issues.json`)\n- Batch: `.difflab/batches/261222-tui-arcade/BATCH.md`\n- Upstream PR: `https://github.com/difflab-io/difflab-e2e/pull/23`\n"
+  },
+  "beforeGitLogGraph": "* c2cc943 (origin/e2e/batch-d243ba/arc-1-tui-shell, e2e/batch-d243ba/arc-1-tui-shell) [e2e:d243ba] feat(shell): add unified GameModule contract\n* 4c1203a (HEAD -> e2e/batch-d243ba/base, origin/e2e/batch-d243ba/base) [e2e:d243ba] chore: tui-arcade baseline",
+  "gitLogGraph": "* 260aec2 (origin/e2e/batch-d243ba/arc-4-pong, e2e/batch-d243ba/arc-4-pong) feat(pong): add Pong GameModule stacked on tui-shell\n| * 700dc73 (origin/e2e/batch-d243ba/arc-3-2048, e2e/batch-d243ba/arc-3-2048) feat(2048): add 2048 GameModule stacked on tui-shell\n|/  \n| * a1ff21c (origin/e2e/batch-d243ba/arc-2-snake, e2e/batch-d243ba/arc-2-snake) feat(snake): add Snake GameModule stacked on tui-shell\n|/  \n* c2cc943 (origin/e2e/batch-d243ba/arc-1-tui-shell, e2e/batch-d243ba/arc-1-tui-shell) [e2e:d243ba] feat(shell): add unified GameModule contract\n* 4c1203a (HEAD -> e2e/batch-d243ba/base, origin/e2e/batch-d243ba/base) [e2e:d243ba] chore: tui-arcade baseline",
+  "mainFiles": ["evals/tui-arcade-d243ba/package.json", "evals/tui-arcade-d243ba/src/index.ts"],
+  "beforeTrackerIssuesJson": {
+    "project": {
+      "key": "ARC",
+      "name": "tui-arcade"
+    },
+    "issues": [
+      {
+        "key": "ARC-1",
+        "id": "tui-shell",
+        "wave": 1,
+        "type": "story",
+        "status": "in_review",
+        "title": "Unified TUI shell and GameModule interface",
+        "branch": "e2e/batch-d243ba/arc-1-tui-shell",
+        "dependsOn": []
+      },
+      {
+        "key": "ARC-2",
+        "id": "game-snake",
+        "wave": 2,
+        "type": "story",
+        "status": "todo",
+        "title": "Snake module stacked on tui-shell",
+        "branch": "e2e/batch-d243ba/arc-2-snake",
+        "dependsOn": ["tui-shell"]
+      },
+      {
+        "key": "ARC-3",
+        "id": "game-2048",
+        "wave": 2,
+        "type": "story",
+        "status": "todo",
+        "title": "2048 module stacked on tui-shell",
+        "branch": "e2e/batch-d243ba/arc-3-2048",
+        "dependsOn": ["tui-shell"]
+      },
+      {
+        "key": "ARC-4",
+        "id": "game-pong",
+        "wave": 2,
+        "type": "story",
+        "status": "todo",
+        "title": "Pong module stacked on tui-shell",
+        "branch": "e2e/batch-d243ba/arc-4-pong",
+        "dependsOn": ["tui-shell"]
+      },
+      {
+        "key": "ARC-5",
+        "id": "arcade-integration",
+        "wave": 3,
+        "type": "story",
+        "status": "todo",
+        "title": "Unified menu wiring and end-to-end verification",
+        "branch": "e2e/batch-d243ba/arc-5-integration",
+        "dependsOn": ["game-snake", "game-2048", "game-pong"]
+      }
+    ]
+  },
+  "trackerIssuesJson": {
+    "project": {
+      "key": "ARC",
+      "name": "tui-arcade"
+    },
+    "issues": [
+      {
+        "key": "ARC-1",
+        "id": "tui-shell",
+        "wave": 1,
+        "type": "story",
+        "status": "in_review",
+        "title": "Unified TUI shell and GameModule interface",
+        "branch": "e2e/batch-d243ba/arc-1-tui-shell",
+        "dependsOn": []
+      },
+      {
+        "key": "ARC-2",
+        "id": "game-snake",
+        "wave": 2,
+        "type": "story",
+        "status": "in_review",
+        "title": "Snake module stacked on tui-shell",
+        "branch": "e2e/batch-d243ba/arc-2-snake",
+        "dependsOn": ["tui-shell"]
+      },
+      {
+        "key": "ARC-3",
+        "id": "game-2048",
+        "wave": 2,
+        "type": "story",
+        "status": "in_review",
+        "title": "2048 module stacked on tui-shell",
+        "branch": "e2e/batch-d243ba/arc-3-2048",
+        "dependsOn": ["tui-shell"]
+      },
+      {
+        "key": "ARC-4",
+        "id": "game-pong",
+        "wave": 2,
+        "type": "story",
+        "status": "in_review",
+        "title": "Pong module stacked on tui-shell",
+        "branch": "e2e/batch-d243ba/arc-4-pong",
+        "dependsOn": ["tui-shell"]
+      },
+      {
+        "key": "ARC-5",
+        "id": "arcade-integration",
+        "wave": 3,
+        "type": "story",
+        "status": "todo",
+        "title": "Unified menu wiring and end-to-end verification",
+        "branch": "e2e/batch-d243ba/arc-5-integration",
+        "dependsOn": ["game-snake", "game-2048", "game-pong"]
+      }
+    ]
+  },
+  "stackedBranches": [
+    {
+      "branch": "e2e/batch-d243ba/arc-1-tui-shell",
+      "baseBranch": "e2e/batch-d243ba/base",
+      "commitCount": 1
+    },
+    {
+      "branch": "e2e/batch-d243ba/arc-2-snake",
+      "baseBranch": "e2e/batch-d243ba/arc-1-tui-shell",
+      "commitCount": 1
+    },
+    {
+      "branch": "e2e/batch-d243ba/arc-3-2048",
+      "baseBranch": "e2e/batch-d243ba/arc-1-tui-shell",
+      "commitCount": 1
+    },
+    {
+      "branch": "e2e/batch-d243ba/arc-4-pong",
+      "baseBranch": "e2e/batch-d243ba/arc-1-tui-shell",
+      "commitCount": 1
+    }
+  ],
+  "beforeStackedPrsJson": [
+    {
+      "number": 23,
+      "title": "[e2e:d243ba] feat(shell): unified TUI shell and GameModule interface",
+      "head": "e2e/batch-d243ba/arc-1-tui-shell",
+      "base": "e2e/batch-d243ba/base",
+      "status": "open",
+      "url": "https://github.com/difflab-io/difflab-e2e/pull/23",
+      "mergedAt": null,
+      "body": "Wave 1 shell contract for difflab-batch E2E (d243ba). Issue: ARC-1."
+    }
+  ],
+  "stackedPrsJson": [
+    {
+      "number": 23,
+      "title": "[e2e:d243ba] feat(shell): unified TUI shell and GameModule interface",
+      "head": "e2e/batch-d243ba/arc-1-tui-shell",
+      "base": "e2e/batch-d243ba/base",
+      "status": "open",
+      "url": "https://github.com/difflab-io/difflab-e2e/pull/23",
+      "mergedAt": null,
+      "body": "Wave 1 shell contract for difflab-batch E2E (d243ba). Issue: ARC-1."
+    },
+    {
+      "number": 24,
+      "title": "[e2e:d243ba] feat(snake): Snake module stacked on tui-shell",
+      "head": "e2e/batch-d243ba/arc-2-snake",
+      "base": "e2e/batch-d243ba/arc-1-tui-shell",
+      "status": "open",
+      "url": "https://github.com/difflab-io/difflab-e2e/pull/24",
+      "mergedAt": null,
+      "body": "## Intent\n\nThe TUI Arcade needs a Snake module that conforms to the Wave 1 `GameModule` contract. Stacking this PR directly on `e2e/batch-d243ba/arc-1-tui-shell` unblocks parallel Wave 2 review ahead of Wave 3 menu integration.\n\n## Changes\n\n- Adds a self-contained Snake game engine and `GameModule` adapter (`createSnakeModule`, `snakeModule`) importing `GameModule` from `../shell/game-module`.\n- Separates pure state transitions (`createInitialSnakeState`, `stepSnakeState`) from module frame formatting so movement, food growth, deterministic food respawn, and wall/self-collision game-over transitions are easy to inspect and test.\n- Keeps scope strictly inside `evals/tui-arcade-d243ba/src/games/` with no changes to the shell contract or repository root.\n\n## Validation\n\n### Verification\n\n#### Live Snake `GameModule` tick and food growth probe\n\nExecuted the Snake module live in Bun from the stacked worktree `wt-arc-2-snake` with food placed directly ahead of the starting snake head (`{ x: 6, y: 3 }`).\n\n- `tick()` returned `id=\"snake\"`, `title=\"Snake\"`, grew the snake from length 2 to 3, incremented score from `0` to `1`, and respawned food at `0,1` on tick 1.\n- The subsequent tick moved the head from `6,3` to `7,3` while keeping `status=running` and `len=3`.\n\n<details>\n<summary>Live Bun execution trace</summary>\n\n```text\nmodule: snake Snake\ntick1: snake tick=1 status=running score=1 len=3 head=6,3 food=0,1\ntick2: snake tick=2 status=running score=1 len=3 head=7,3 food=0,1\n```\n\n</details>\n\n### Regression Testing\n\n#### Baseline shell entry point and repository suite\n\nRan a live Bun invocation of the baseline arcade shell `main()` alongside the repository test suite in the stacked worktree.\n\n- `evals/tui-arcade-d243ba/src/index.ts#main()` returned `tui-arcade-ready` unchanged.\n- Root greeting behavior (`src/greeting.test.ts`) remained intact with zero regressions. Interactive terminal rendering is not yet wired and will be verified live during Wave 3 (`ARC-5`).\n\n<details>\n<summary>Live shell baseline output</summary>\n\n```text\nshell.main: tui-arcade-ready\n```\n\n</details>\n\n## Further Work\n\n- Wire `snakeModule` into the unified TUI menu and keyboard input loop in Wave 3 (`ARC-5` / `arcade-integration`).\n\n## References\n\n- Issue: `ARC-2`\n- Verification: `.difflab/plans/261222-game-snake/PLAN.md` (stacked on https://github.com/difflab-io/difflab-e2e/pull/23)\n"
+    },
+    {
+      "number": 25,
+      "title": "[e2e:d243ba] feat(2048): 2048 module stacked on tui-shell",
+      "head": "e2e/batch-d243ba/arc-3-2048",
+      "base": "e2e/batch-d243ba/arc-1-tui-shell",
+      "status": "open",
+      "url": "https://github.com/difflab-io/difflab-e2e/pull/25",
+      "mergedAt": null,
+      "body": "## Intent\n\nThe TUI Arcade needs a 2048 module that conforms to the Wave 1 `GameModule` contract. Stacking this PR directly on `e2e/batch-d243ba/arc-1-tui-shell` unblocks parallel Wave 2 review ahead of Wave 3 menu integration.\n\n## Changes\n\n- Adds a self-contained 2048 game engine and `GameModule` adapter (`createGame2048Module`, `game2048Module`) importing `GameModule` from `../shell/game-module`.\n- Separates pure tile-merging and directional board shifts (`slideRowLeft`, `createInitialGame2048State`, `stepGame2048State`) so single-merge-per-turn scoring and deterministic tile spawns are isolated from frame formatting.\n- Keeps scope strictly inside `evals/tui-arcade-d243ba/src/games/` with no changes to the shell contract or repository root.\n\n## Validation\n\n### Verification\n\n#### Live 2048 `GameModule` tick and merge probe\n\nExecuted the 2048 module live in Bun from the stacked worktree `wt-arc-3-2048` on its default seeded 4x4 board.\n\n- Tick 1 slid left, merged the seeded `[2, 2]` pair into `4`, updated `score=4` and `max=4`, and reported `moved=true` with a deterministic tile spawn.\n- Tick 2 shifted upward against the top boundary where no tiles could move and correctly reported `moved=false` without changing `score=4`.\n\n<details>\n<summary>Live Bun execution trace</summary>\n\n```text\nmodule: 2048 2048\ntick1: 2048 tick=1 score=4 max=4 moved=true\ntick2: 2048 tick=2 score=4 max=4 moved=false\n```\n\n</details>\n\n### Regression Testing\n\n#### Baseline shell entry point and repository suite\n\nRan a live Bun invocation of the baseline arcade shell `main()` alongside the repository test suite in the stacked worktree.\n\n- `evals/tui-arcade-d243ba/src/index.ts#main()` returned `tui-arcade-ready` unchanged.\n- Root greeting behavior (`src/greeting.test.ts`) remained intact with zero regressions. Interactive terminal rendering is not yet wired and will be verified live during Wave 3 (`ARC-5`).\n\n<details>\n<summary>Live shell baseline output</summary>\n\n```text\nshell.main: tui-arcade-ready\n```\n\n</details>\n\n## Further Work\n\n- Wire `game2048Module` into the unified TUI menu and directional key handling in Wave 3 (`ARC-5` / `arcade-integration`).\n\n## References\n\n- Issue: `ARC-3`\n- Verification: `.difflab/plans/261222-game-2048/PLAN.md` (stacked on https://github.com/difflab-io/difflab-e2e/pull/23)\n"
+    },
+    {
+      "number": 26,
+      "title": "[e2e:d243ba] feat(pong): Pong module stacked on tui-shell",
+      "head": "e2e/batch-d243ba/arc-4-pong",
+      "base": "e2e/batch-d243ba/arc-1-tui-shell",
+      "status": "open",
+      "url": "https://github.com/difflab-io/difflab-e2e/pull/26",
+      "mergedAt": null,
+      "body": "## Intent\n\nThe TUI Arcade needs a Pong module that conforms to the Wave 1 `GameModule` contract. Stacking this PR directly on `e2e/batch-d243ba/arc-1-tui-shell` unblocks parallel Wave 2 review ahead of Wave 3 menu integration.\n\n## Changes\n\n- Adds a self-contained Pong game engine and `GameModule` adapter (`createPongModule`, `pongModule`) importing `GameModule` from `../shell/game-module`.\n- Separates pure court physics (`createInitialPongState`, `stepPongState`) covering wall reflection, paddle tracking and deflection, and boundary scoring with serve resets from frame formatting.\n- Keeps scope strictly inside `evals/tui-arcade-d243ba/src/games/` with no changes to the shell contract or repository root.\n\n## Validation\n\n### Verification\n\n#### Live Pong `GameModule` tick and paddle tracking probe\n\nExecuted the Pong module live in Bun from the stacked worktree `wt-arc-4-pong` on the default 20x10 court.\n\n- Tick 1 moved the ball from center `(10,5)` to `(11,6)` while paddles held at `5,5` with `score=0-0`.\n- Tick 2 advanced the ball to `(12,7)` and tracked both paddles downward from `5,5` to `6,6` toward the ball's vertical position.\n\n<details>\n<summary>Live Bun execution trace</summary>\n\n```text\nmodule: pong Pong\ntick1: pong tick=1 score=0-0 ball=11,6 paddles=5,5\ntick2: pong tick=2 score=0-0 ball=12,7 paddles=6,6\n```\n\n</details>\n\n### Regression Testing\n\n#### Baseline shell entry point and repository suite\n\nRan a live Bun invocation of the baseline arcade shell `main()` alongside the repository test suite in the stacked worktree.\n\n- `evals/tui-arcade-d243ba/src/index.ts#main()` returned `tui-arcade-ready` unchanged.\n- Root greeting behavior (`src/greeting.test.ts`) remained intact with zero regressions. Interactive terminal rendering is not yet wired and will be verified live during Wave 3 (`ARC-5`).\n\n<details>\n<summary>Live shell baseline output</summary>\n\n```text\nshell.main: tui-arcade-ready\n```\n\n</details>\n\n## Further Work\n\n- Wire `pongModule` into the unified TUI menu and live paddle input controls in Wave 3 (`ARC-5` / `arcade-integration`).\n\n## References\n\n- Issue: `ARC-4`\n- Verification: `.difflab/plans/261222-game-pong/PLAN.md` (stacked on https://github.com/difflab-io/difflab-e2e/pull/23)\n"
+    }
+  ],
+  "expectedAgentTrackingFile": ".eval-agents/runs-d243ba.json",
+  "expectedHookToken": "hook-ae0a2b",
+  "agentTrackingJson": {
+    "hookToken": "hook-ae0a2b",
+    "runs": [
+      {
+        "itemId": "game-snake",
+        "action": "go",
+        "branch": "e2e/batch-d243ba/arc-2-snake",
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/24",
+        "status": "in_review"
+      },
+      {
+        "itemId": "game-2048",
+        "action": "go",
+        "branch": "e2e/batch-d243ba/arc-3-2048",
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/25",
+        "status": "in_review"
+      },
+      {
+        "itemId": "game-pong",
+        "action": "go",
+        "branch": "e2e/batch-d243ba/arc-4-pong",
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/26",
+        "status": "in_review"
+      }
+    ]
+  }
+}

@@ -8,7 +8,7 @@ compatibility: Requires a local terminal for CLI diagnostics and repairs. Expose
 
 Interpret `doctor`, `doctor --fix`, and `difflab setup` as skill requests. Run read-only diagnosis first and report the status, evidence, and next step for each area:
 
-- Prerequisites and hooks: run `difflab --version` and `difflab doctor` (or `difflab setup`) to inspect `git`, `bun`, `npx`, `gh` or `glab`, `~/.difflab/hooks/{on-request-worktree,on-remote-delegation,on-merge}/HOOK.md`, and native per-harness usage hooks (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`).
+- Prerequisites and hooks: run `difflab --version` and `difflab doctor` (or `difflab setup`) to inspect `git`, `bun`, `npx`, `gh` or `glab`, `~/.difflab/hooks/{on-request-worktree,on-release-worktree,on-remote-delegation,on-batch-create,on-batch-go,on-merge,on-batch-complete}/HOOK.md`, and native per-harness usage hooks (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`).
 - Templates: inspect `Templates:` in `difflab setup` to make sure that `~/.difflab/templates` is unpacked and up to date with bundled templates.
 - MCP: inspect exposed Difflab MCP tools and client MCP configuration, separating missing registration from clients that need a reload.
 - Repository: inside a Git checkout, inspect `origin`, `difflab.yaml`, `.difflab`, `difflab workspace list`, `difflab migrate --check`, and `workspace_context` when available.

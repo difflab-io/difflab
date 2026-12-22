@@ -6,7 +6,8 @@ const SAFE_SEGMENT_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
 // Types -----------------------------------------------------------------------
 /** Supported Difflab artifact kinds stored under local workspaces and remote object keys. */
-export type StorageArtifactKind = 'plan' | 'flow' | 'review' | 'explore' | 'blame' | 'rootcause'
+export type StorageArtifactKind =
+  'plan' | 'flow' | 'review' | 'explore' | 'blame' | 'rootcause' | 'batch'
 
 /** Immutable UUID owner scope determining whether objects live under `users/` or `orgs/`. */
 export type StorageOwnerScope =
@@ -30,6 +31,7 @@ const KIND_DIR_MAP: Record<StorageArtifactKind, string> = {
   explore: 'explore',
   blame: 'blames',
   rootcause: 'rootcauses',
+  batch: 'batches',
 }
 
 // API -------------------------------------------------------------------------

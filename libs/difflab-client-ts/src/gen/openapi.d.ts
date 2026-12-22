@@ -2625,7 +2625,7 @@ export interface operations {
                             workspaceKey: string;
                             repoSlug: string;
                             /** @enum {string} */
-                            kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause";
+                            kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause" | "batch";
                             slug: string;
                             title: string;
                             status: string | null;
@@ -2721,7 +2721,7 @@ export interface operations {
                             workspaceKey: string;
                             repoSlug: string;
                             /** @enum {string} */
-                            kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause";
+                            kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause" | "batch";
                             slug: string;
                             title: string;
                             status: string | null;
@@ -2832,7 +2832,7 @@ export interface operations {
                     prefer?: "local" | "remote";
                     files: {
                         /** @enum {string} */
-                        kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause";
+                        kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause" | "batch";
                         slug: string;
                         relativePath: string;
                         sha256: string;
@@ -2852,7 +2852,7 @@ export interface operations {
                     "application/json": {
                         uploads: {
                             /** @enum {string} */
-                            kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause";
+                            kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause" | "batch";
                             slug: string;
                             relativePath: string;
                             key: string;
@@ -2864,7 +2864,7 @@ export interface operations {
                         }[];
                         downloads: {
                             /** @enum {string} */
-                            kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause";
+                            kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause" | "batch";
                             slug: string;
                             relativePath: string;
                             sha256: string;
@@ -2878,7 +2878,7 @@ export interface operations {
                         }[];
                         conflicts: {
                             /** @enum {string} */
-                            kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause";
+                            kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause" | "batch";
                             slug: string;
                             relativePath: string;
                             localSha256: string;
@@ -3000,7 +3000,7 @@ export interface operations {
                     repoSlug: string;
                     artifacts: {
                         /** @enum {string} */
-                        kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause";
+                        kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause" | "batch";
                         slug: string;
                         title: string;
                         status: string | null;
@@ -3074,7 +3074,7 @@ export interface operations {
                             workspaceKey: string;
                             repoSlug: string;
                             /** @enum {string} */
-                            kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause";
+                            kind: "plan" | "flow" | "review" | "explore" | "blame" | "rootcause" | "batch";
                             slug: string;
                             title: string;
                             status: string | null;

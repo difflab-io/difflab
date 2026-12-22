@@ -3,8 +3,10 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createTempDirectory } from 'utils/testx'
 import {
+  BatchArtifact,
   BlameArtifact,
   FlowArtifact,
+  HookArtifact,
   ImportedArtifact,
   PlanArtifact,
   ReviewArtifact,
@@ -87,6 +89,18 @@ describe('scaffold -> parse round-trip parity', () => {
           file: 'phase-1-evidence.md',
           parse: (raw: string) =>
             VerificationArtifact.parse({ slug: 'phase-1-evidence', reportMd: raw }),
+        },
+        {
+          template: 'batch-plan',
+          dir: 'batches/261221-b1',
+          file: 'BATCH.md',
+          parse: (raw: string) => BatchArtifact.parse({ slug: '261221-b1', batchMd: raw }),
+        },
+        {
+          template: 'hook-definition',
+          dir: 'hooks/on-batch-create',
+          file: 'HOOK.md',
+          parse: (raw: string) => HookArtifact.parse({ slug: 'on-batch-create', hookMd: raw }),
         },
       ] as const
 
@@ -404,6 +418,98 @@ describe('scaffold -> parse round-trip parity', () => {
       expect(regressionDoc.isPassed()).toBe(true)
       expect(regressionDoc.isRegression()).toBe(true)
       expect(regressionDoc.data.scopeSource).toBe('mixed')
+    })
+  })
+
+  describe('given populated batch-plan and canonical or legacy HOOK.md documents', () => {
+    it('when scaffolded and filled, then BatchArtifact and HookArtifact round-trip cleanly and legacy setup hooks stay readable', async () => {
+      // Arrange
+      const batchFile = await service.scaffoldFromTemplate(
+        'batch-plan',
+        cwd,
+        'batches/261221-tui-arcade',
+        'BATCH.md',
+      )
+      await writeFile(
+        batchFile,
+        (await readFile(batchFile, 'utf8'))
+          .replaceAll("'{{title}}'", "'TUI Arcade Batch'")
+          .replaceAll('{{title}}', 'TUI Arcade Batch')
+          .replaceAll("'{{plan | review | refactor | merge}}'", 'plan')
+          .replaceAll("'{{base-branch}}'", 'main')
+          .replaceAll("'{{artifacts-dir}}'", 'docs/architecture/tui-arcade')
+          .replaceAll("'{{tracker-project-or-none}}'", 'P-DIFF-93')
+          .replaceAll('`{{item-id}}`', '`tui-shell`')
+          .replaceAll('`{{next-item-id}}`', '`game-snake`')
+          .replace('[Item title]', 'Build unified TUI shell')
+          .replace('[Item title]', 'Implement Snake game'),
+        'utf8',
+      )
+
+      const hookFile = await service.scaffoldFromTemplate(
+        'hook-definition',
+        cwd,
+        'hooks/on-batch-create',
+        'HOOK.md',
+      )
+      await writeFile(
+        hookFile,
+        (await readFile(hookFile, 'utf8'))
+          .replaceAll("'{{name}}'", 'on-batch-create')
+          .replaceAll('{{name}}', 'on-batch-create')
+          .replaceAll("'{{preference | event}}'", 'preference')
+          .replaceAll("'{{handler}}'", 'default')
+          .replaceAll('`{{handler}}`', '`default`')
+          .replaceAll('`{{requires}}`', '`local`')
+          .replaceAll('`{{receives}}`', '`workspace_key, batch_slug`')
+          .replaceAll('`{{returns}}`', '`artifacts_dir, tracker_project`')
+          .replace('{{trigger}}', 'Invoked during batch new.')
+          .replace('{{instructions}}', 'Store docs under .difflab/batches/ and skip tracker sync.'),
+        'utf8',
+      )
+
+      const legacyHookMd = [
+        '# Hook: on-request-worktree',
+        '',
+        '- **Mux:** `herdr`',
+        '- **Agent:** `agy`',
+        '- **Session:** `difflab-flows`',
+        '',
+        '## Instructions',
+        '',
+        '- Create the worktree in Herdr.',
+      ].join('\n')
+
+      // Act
+      const batchDoc = BatchArtifact.parse({
+        slug: '261221-tui-arcade',
+        batchMd: await readFile(batchFile, 'utf8'),
+      })
+      const canonicalHook = HookArtifact.parse({
+        slug: 'on-batch-create',
+        hookMd: await readFile(hookFile, 'utf8'),
+      })
+      const legacyHook = HookArtifact.parse({
+        slug: 'on-request-worktree',
+        hookMd: legacyHookMd,
+      })
+
+      // Assert
+      expect(batchDoc.data.mode).toBe('plan')
+      expect(batchDoc.data.trackerProject).toBe('P-DIFF-93')
+      expect(batchDoc.data.itemsTotal).toBe(2)
+      expect(batchDoc.data.readyItemIds).toEqual(['tui-shell'])
+      expect(batchDoc.hasCycle()).toBe(false)
+
+      expect(canonicalHook.isCanonical()).toBe(true)
+      expect(canonicalHook.isPreference()).toBe(true)
+      expect(canonicalHook.data.receives).toEqual(['workspace_key', 'batch_slug'])
+      expect(canonicalHook.data.returns).toEqual(['artifacts_dir', 'tracker_project'])
+
+      expect(legacyHook.isCanonical()).toBe(false)
+      expect(legacyHook.data.name).toBe('on-request-worktree')
+      expect(legacyHook.data.category).toBe('preference')
+      expect(legacyHook.data.handler).toBe('herdr+agy')
     })
   })
 })

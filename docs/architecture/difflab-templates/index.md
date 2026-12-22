@@ -2,14 +2,14 @@
 
 ## Overview
 
-`libs/difflab-templates` is the single workspace source of truth for Difflab's bundled Markdown/YAML document templates, template unpacking and scaffolding (`TemplateService`), and pure structured artifact parsers (`FLOW.md`, `PLAN.md`, `REVIEW.md`, `BLAME.md`, `ROOTCAUSE.md`, `imported-artifact.md`, `verification-report.md`, and `logs.txt`). Every artifact contract is declared through `defineArtifact`, pairing a pure `parse` function, a Zod `frontmatterSchema` for leading YAML frontmatter, and bound query methods so callers parse once and query typed artifact state without duplicating regex parsers across packages.
+`libs/difflab-templates` is the single workspace source of truth for Difflab's bundled Markdown/YAML document templates, template unpacking and scaffolding (`TemplateService`), and pure structured artifact parsers (`FLOW.md`, `PLAN.md`, `BATCH.md`, `HOOK.md`, `REVIEW.md`, `BLAME.md`, `ROOTCAUSE.md`, `imported-artifact.md`, `verification-report.md`, and `logs.txt`). Every artifact contract is declared through `defineArtifact`, pairing a pure `parse` function, a Zod `frontmatterSchema` for leading YAML frontmatter, and bound query methods so callers parse once and query typed artifact state without duplicating regex parsers across packages.
 
 ## Requirement
 
 ### Functional
 
 - Callers define new template artifacts declaratively through `defineArtifact({ name, frontmatterSchema?, getMarkdown?, parse, methods? })`.
-- Callers parse `FLOW.md`, `PLAN.md`, `REVIEW.md`, `BLAME.md`, `ROOTCAUSE.md`, `imported-artifact.md`, `verification-report.md`, and `logs.txt` through dedicated typed contracts (`FlowArtifact`, `PlanArtifact`, `ReviewArtifact`, `BlameArtifact`, `RootCauseArtifact`, `ImportedArtifact`, `VerificationArtifact`, `ProgressLogArtifact`) plus `parseFrontmatter`, `parseArtifactMarkdownMeta`, and shared extraction helpers.
+- Callers parse `FLOW.md`, `PLAN.md`, `BATCH.md`, `HOOK.md`, `REVIEW.md`, `BLAME.md`, `ROOTCAUSE.md`, `imported-artifact.md`, `verification-report.md`, and `logs.txt` through dedicated typed contracts (`FlowArtifact`, `PlanArtifact`, `BatchArtifact`, `HookArtifact`, `ReviewArtifact`, `BlameArtifact`, `RootCauseArtifact`, `ImportedArtifact`, `VerificationArtifact`, `ProgressLogArtifact`) plus `parseFrontmatter`, `parseArtifactMarkdownMeta`, and shared extraction helpers.
 - Structured artifact parsers read Zod-validated YAML frontmatter (including explicit `title` and `flow` fields) first and fall back to legacy Markdown-body bullets (`- **Key:** Value` and `## Compatibility notes`) and heading prefixes for historical artifacts.
 - Auditable version-to-version upgrade guides live under `skills/difflab-migrate/references/migrations/` so existing local stores can be upgraded safely without opaque CLI bulk file rewrites.
 - CLI and tooling callers list, inspect, unpack, and scaffold all bundled templates and reference examples through `TemplateService` (`difflab-templates/service`) and `embeddedSource` (`difflab-templates/source`) without overwriting user customizations or following unsafe symlinks.
@@ -28,10 +28,10 @@
 ```mermaid
 flowchart LR
   subgraph Tpl["libs/difflab-templates"]
-    Pure["Root (.) — src/index.ts<br/>defineArtifact + pure parsers<br/>(Flow, Plan, Review, Blame, RootCause, Imported, Verification, ProgressLog, MarkdownMeta)"]
+    Pure["Root (.) — src/index.ts<br/>defineArtifact + pure parsers<br/>(Flow, Plan, Batch, Hook, Review, Blame, RootCause, Imported, Verification, ProgressLog, MarkdownMeta)"]
     Source["Subpath (./source) — src/source.ts<br/>catalog + embeddedSource"]
     Service["Subpath (./service) — src/service.ts<br/>TemplateService + repo-store check"]
-    Assets["templates/ (23 templates + 12 examples)"]
+    Assets["templates/ (24 templates + 13 examples)"]
     Source --> Assets
     Service --> Source
   end
@@ -48,7 +48,7 @@ flowchart LR
 - `src/errors.ts` defines the `DifflabTemplateError` base class and `TemplateError`, `UnknownTemplateError`, `TemplateSourceError`, and `TemplateDestinationExistsError`.
 - `src/common.ts` centralizes shared base Zod frontmatter schemas (`baseArtifactFrontmatterSchema`, `importProvenanceFrontmatterSchema`) and shared artifact header parsing (`parseCommonArtifactHeader`, `extractEnumField`, `extractUrlOrValueField`, `extractIssueRef`, `parseSlugDateIso`) for fields common across templates (`title`, `status`, `date`, `branchName`, `issueRef`, `pr`).
 - `src/markdown.ts` centralizes shared pure YAML/Markdown helpers (`splitLeadingFrontmatter` backed by `yaml`, `parseFrontmatter`, `serializeYamlFrontmatter`, `parseArtifactMarkdownMeta`, `extractMetadataField`, `extractMarkdownSection`, `extractBulletItems`, `isTemplatePlaceholder`, `cleanTemplateText`, `cleanOptionalValue`, `extractFirstUrl`, and reusable Zod frontmatter field schemas).
-- `src/artifacts/` isolates one `defineArtifact` contract per artifact kind (`progress-log.ts`, `flow-artifact.ts`, `plan-artifact.ts`, `review-artifact.ts`, `blame-artifact.ts`, `root-cause-artifact.ts`, `imported-artifact.ts`, and `verification-artifact.ts`) away from core library plumbing (`artifact.ts`, `common.ts`, `markdown.ts`, `errors.ts`, `service.ts`, `source.ts`).
+- `src/artifacts/` isolates one `defineArtifact` contract per artifact kind (`progress-log.ts`, `flow-artifact.ts`, `plan-artifact.ts`, `batch-artifact.ts`, `hook-artifact.ts`, `review-artifact.ts`, `blame-artifact.ts`, `root-cause-artifact.ts`, `imported-artifact.ts`, and `verification-artifact.ts`) away from core library plumbing (`artifact.ts`, `common.ts`, `markdown.ts`, `errors.ts`, `service.ts`, `source.ts`).
 - `src/source.ts` (`difflab-templates/source`) declares the template `catalog` and `embeddedSource` via Bun `with { type: 'text' }` imports (plus `src/templates.d.ts` ambient module declarations).
 - `src/service.ts` (`difflab-templates/service`) implements `TemplateService` (`listTemplates`, `inspectTemplates`, `scaffoldFromTemplate`), including self-contained `.difflab` symlink validation and legacy `projects/ -> workspaces/` migration via `difflab-config` and `utils/fsx`.
 - `src/index.ts` re-exports only pure contracts, helpers, and error types with zero implementation code.
@@ -72,6 +72,8 @@ export function defineArtifact<
 
 export const FlowArtifact: ArtifactDefinition<FlowArtifactInput, ParsedFlowArtifact, typeof flowFrontmatterSchema, ...>
 export const PlanArtifact: ArtifactDefinition<PlanArtifactInput, ParsedPlanArtifact, typeof planFrontmatterSchema, ...>
+export const BatchArtifact: ArtifactDefinition<BatchArtifactInput, ParsedBatchArtifact, typeof batchFrontmatterSchema, ...>
+export const HookArtifact: ArtifactDefinition<HookArtifactInput, ParsedHookArtifact, typeof hookFrontmatterSchema, ...>
 export const ReviewArtifact: ArtifactDefinition<ReviewArtifactInput, ParsedReviewArtifact, typeof reviewFrontmatterSchema, ...>
 export const BlameArtifact: ArtifactDefinition<BlameArtifactInput, ParsedBlameArtifact, typeof blameFrontmatterSchema, ...>
 export const RootCauseArtifact: ArtifactDefinition<RootCauseArtifactInput, ParsedRootCauseArtifact, typeof rootCauseFrontmatterSchema, ...>

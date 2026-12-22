@@ -11,6 +11,7 @@ export const artifactKindSchema = z.enum([
   'explore',
   'blame',
   'rootcause',
+  'batch',
 ])
 
 /** Zod schema for a single file entry inside an artifact's synced manifest. */

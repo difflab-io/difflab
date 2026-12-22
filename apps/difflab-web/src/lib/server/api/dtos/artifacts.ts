@@ -9,6 +9,7 @@ export const artifactKindSchema = z.enum([
   'explore',
   'blame',
   'rootcause',
+  'batch',
 ])
 
 /** Summary DTO for one artifact returned by `GET /api/workspaces/:key/artifacts`. */

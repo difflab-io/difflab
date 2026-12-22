@@ -11,7 +11,7 @@ Configure a developer workstation for local and remote Difflab flows. Inspect fi
 
 - Bare invocation or `setup`: run full guided workstation setup. Follow `references/workflows/setup.md`.
 - `flows`: install or update default `autoreview` and `autoaddress` flows. Follow `references/workflows/flows.md`.
-- `hooks`: configure `on-request-worktree` and `on-remote-delegation` hooks for the user's mux and agent. Follow `references/workflows/hooks.md`.
+- `hooks`: configure the five preference hooks (`on-request-worktree`, `on-release-worktree`, `on-remote-delegation`, `on-batch-create`, `on-batch-go`) for the user's mux and agent. Follow `references/workflows/hooks.md`.
 - `--force`: pass `--force` to `difflab setup --install` only after the user explicitly approves overwriting existing customized flows or hooks.
 
 ## Safety Boundaries

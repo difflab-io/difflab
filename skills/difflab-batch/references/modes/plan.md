@@ -1,0 +1,23 @@
+# Mode: `plan`
+
+Use this mode to plan and deliver a multi-PR feature, subsystem, or whole project from strategic design through ordered implementation waves.
+
+## Intake and strategic artifacts
+
+1. Clarify the end-to-end outcome, target `base_branch`, and desired strategic document depth with the user:
+   - Minimal: strategic summary and interface boundaries recorded inline in `BATCH.md`.
+   - Standard: architecture design doc (`software-architecture-design` or `ui-component-architecture`) placed in the directory returned by `on-batch-create`.
+   - Full project: optional ADR via [difflab-adr](../../../difflab-adr/SKILL.md), architecture design doc, and PRD (`product-requirements-document`) placed in the directory returned by `on-batch-create`.
+2. Draft the selected strategic documents before decomposing waves so shared interfaces, schemas, and package boundaries stay consistent across PRs.
+
+## Wave decomposition
+
+1. Put foundational contracts, schemas, shared libraries, or core interfaces in Wave 1 so downstream PRs share stable boundaries without merge conflicts.
+2. Put independent vertical slices, adapters, or feature modules that depend only on Wave 1 into Wave 2 so `batch go` can execute them in parallel.
+3. Put cross-slice integration, end-to-end verification, and documentation polish into the final wave depending on all preceding slices.
+4. Set `Handler` to `flow go autospec` for autonomous end-to-end PR items, or `plan new` followed by `plan go` when the user wants manual plan review before implementation.
+5. Default `Handoff` to `merged` so each wave branches cleanly from green `base_branch`. Use `handoff: pr-open` only when the user explicitly wants stacked PRs built directly on top of open upstream branches.
+
+## Tracker synchronization
+
+When `on-batch-create` configures an issue tracker (or local JSON/Markdown tracker target) and the user approves sync, create or link the parent project/initiative/milestone and one typed issue per wave item, preserving dependency links and writing back exact ticket keys and branch names into `BATCH.md`.

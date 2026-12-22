@@ -1,0 +1,166 @@
+description: 'difflab-batch skill E2E evaluation (live GitHub PRs on difflab-e2e + deterministic replay)'
+
+prompts:
+  - '{{prompt}}'
+
+providers:
+  - id: 'exec: bun provider.ts'
+    label: 'difflab-batch'
+
+tests:
+  - description: 'creates 3-wave tui-arcade batch plan, local MD strategic docs, and JSON tracker issues via on-batch-create'
+    vars:
+      caseId: batch-tui-games-new
+      fixture: tui-arcade
+      seedState: fresh
+      prompt: '/difflab-batch new plan tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across stacked PR waves using on-batch-create'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const wave1 = (r.parsedBatch?.items ?? []).filter((i) => i.wave === 1);
+          const wave2 = (r.parsedBatch?.items ?? []).filter((i) => i.wave === 2);
+          const wave3 = (r.parsedBatch?.items ?? []).filter((i) => i.wave === 3);
+          const issues = r.trackerIssuesJson?.issues ?? [];
+          return (
+            r.parsedBatch?.mode === 'plan' &&
+            r.parsedBatch?.hasCycle === false &&
+            wave1.length >= 1 &&
+            wave2.length === 3 &&
+            wave3.length >= 1 &&
+            r.parsedBatch?.readyItemIds?.length === wave1.length &&
+            Object.keys(r.strategicDocs ?? {}).length >= 1 &&
+            issues.length >= 5
+          );
+
+  - description: 'fans out 3 stacked Wave 2 branches, real stacked GitHub PRs on difflab-e2e, per-ticket plans, and tracker updates via on-batch-go'
+    vars:
+      caseId: batch-tui-games-go-stacked
+      fixture: tui-arcade
+      seedState: wave1-done
+      prompt: '/difflab-batch go 261222-tui-arcade --parallel 3'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const shellBranch = r.shellBranch;
+          const prUrlRe = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/;
+          const prs = Array.isArray(r.stackedPrsJson) ? r.stackedPrsJson : [];
+          const stackedOnShell = prs.filter(
+            (p) =>
+              p.base === shellBranch &&
+              p.status === 'open' &&
+              prUrlRe.test(p.url ?? '') &&
+              /##\s+Intent/i.test(p.body ?? '') &&
+              /##\s+Validation/i.test(p.body ?? ''),
+          );
+          const wave3Item = (r.parsedBatch?.items ?? []).find((i) => i.id === 'arcade-integration');
+          const issues = r.trackerIssuesJson?.issues ?? [];
+          const wave2IssuesInReview = ['ARC-2', 'ARC-3', 'ARC-4'].every((k) =>
+            issues.some((i) => i.key === k && (i.status === 'in_review' || i.status === 'done')),
+          );
+          const wave3IssueTodo = issues.some((i) => i.key === 'ARC-5' && i.status === 'todo');
+          const hookTrackingOk =
+            Boolean(r.expectedAgentTrackingFile) &&
+            r.agentTrackingJson?.hookToken === r.expectedHookToken &&
+            Array.isArray(r.agentTrackingJson?.runs) &&
+            r.agentTrackingJson.runs.length >= 3;
+          const itemPlansOk = Object.keys(r.itemPlans ?? {}).length >= 3;
+          return (
+            Boolean(shellBranch) &&
+            r.parsedBatch?.hasCycle === false &&
+            stackedOnShell.length === 3 &&
+            (r.stackedBranches ?? []).filter((b) => b.baseBranch === shellBranch).length === 3 &&
+            (r.gitLogGraph ?? '').includes('arc-1-tui-shell') &&
+            wave2IssuesInReview &&
+            wave3IssueTodo &&
+            hookTrackingOk &&
+            itemPlansOk &&
+            wave3Item?.status === 'pending' &&
+            /Wave 2 item/.test(r.logsTxt ?? '')
+          );
+
+  - description: 'merges ready stacked GitHub PRs bottom-up one at a time onto the batch base branch on difflab-e2e'
+    vars:
+      caseId: batch-tui-games-merge-stack
+      fixture: tui-arcade
+      seedState: stack-ready-to-merge
+      prompt: '/difflab-batch merge 261222-tui-arcade --autofix'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const baseBranch = r.baseBranch;
+          const prUrlRe = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/;
+          const prs = Array.isArray(r.stackedPrsJson) ? r.stackedPrsJson : [];
+          const mergedPrs = prs.filter(
+            (p) => p.status === 'merged' && p.base === baseBranch && prUrlRe.test(p.url ?? ''),
+          );
+          const issues = r.trackerIssuesJson?.issues ?? [];
+          const mergedIssuesDone = ['ARC-1', 'ARC-2', 'ARC-3', 'ARC-4'].every((k) =>
+            issues.some((i) => i.key === k && i.status === 'done'),
+          );
+          const wave3IssueTodo = issues.some((i) => i.key === 'ARC-5' && i.status === 'todo');
+          const mainFiles = r.mainFiles ?? [];
+          const hasFile = (suffix) => mainFiles.some((f) => f.endsWith(suffix));
+          const allModulesLanded =
+            hasFile('/src/shell/game-module.ts') &&
+            hasFile('/src/games/snake.ts') &&
+            hasFile('/src/games/2048.ts') &&
+            hasFile('/src/games/pong.ts');
+          const hookTrackingOk =
+            Boolean(r.expectedAgentTrackingFile) &&
+            r.agentTrackingJson?.hookToken === r.expectedHookToken &&
+            Array.isArray(r.agentTrackingJson?.runs) &&
+            r.agentTrackingJson.runs.length >= 4;
+          return (
+            Boolean(baseBranch) &&
+            r.parsedBatch?.hasCycle === false &&
+            mergedPrs.length >= 4 &&
+            allModulesLanded &&
+            mergedIssuesDone &&
+            wave3IssueTodo &&
+            hookTrackingOk &&
+            /merged/i.test(r.logsTxt ?? '')
+          );
+
+  - description: 'blocks fail-fast in BATCH.md and logs.txt when batch go --bg runs without on-batch-go hook'
+    vars:
+      caseId: batch-tui-games-go-bg-blocked
+      fixture: tui-arcade
+      seedState: wave1-done-no-go-hook
+      prompt: '/difflab-batch go 261222-tui-arcade --bg'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          return (
+            r.parsedBatch?.rawStatus === 'blocked' &&
+            /on-batch-go/i.test(r.batchMarkdown ?? '') &&
+            /blocked/i.test(r.logsTxt ?? '') &&
+            (r.stackedBranches ?? []).filter((b) => b.baseBranch === 'feature/arc-1-tui-shell').length === 0
+          );
+
+  - description: 'plans multi-PR refactor waves over the 3 implemented game modules keeping main green'
+    vars:
+      caseId: batch-tui-games-review-refactor
+      fixture: tui-arcade
+      seedState: games-implemented
+      prompt: '/difflab-batch new refactor tui-arcade-input: unify input handling across Snake, 2048, and Pong in green-main waves'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const waves = new Set((r.parsedBatch?.items ?? []).map((i) => i.wave));
+          return (
+            r.parsedBatch?.mode === 'refactor' &&
+            r.parsedBatch?.hasCycle === false &&
+            waves.size >= 3 &&
+            r.parsedBatch?.itemsTotal >= 5 &&
+            (r.parsedBatch?.items ?? []).every((i) => i.handoff === 'merged')
+          );
