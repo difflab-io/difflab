@@ -6,7 +6,7 @@ compatibility: Requires Difflab MCP scaffold or CLI scaffolding for register.
 
 # Difflab hooks
 
-Interpret phrases such as "register a hook" and "run the merge hook", plus explicit `hooks register <name>` and `hooks invoke <name>` requests, as hook requests. This skill defines agent behavior, not a `difflab hooks` CLI command. Hook definitions live at `~/.difflab/hooks/<name>/HOOK.md`.
+Interpret phrases such as "register a hook" and "run the merge hook", plus explicit `hooks register <name>` and `hooks invoke <name>` requests, as hook requests. This skill defines agent behavior, not a `difflab hooks` CLI command. Hook definitions live at `$DIFFLAB_HOME/hooks/<name>/HOOK.md` when `DIFFLAB_HOME` is set, otherwise `~/.difflab/hooks/<name>/HOOK.md`.
 
 Preference hooks define user-owned tool, workspace, tracker, and orchestration boundaries. When absent, prompt interactively to register `default` or a custom handler, and block immediately in non-interactive or `--bg` runs:
 

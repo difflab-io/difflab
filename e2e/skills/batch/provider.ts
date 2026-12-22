@@ -161,7 +161,12 @@ async function runLiveOrRecord(input: {
       await seedImplementedGames(checkout)
     }
 
-    const reply = await invokeAgentCli(input.agent, input.prompt, checkout, difflabHome)
+    const scopedPrompt = [
+      input.prompt,
+      '',
+      `Environment note: DIFFLAB_HOME=${difflabHome} (read hooks strictly from ${join(difflabHome, 'hooks')}/<name>/HOOK.md, never ~/.difflab/hooks/). Use bun ${CLI_DIST_ENTRY} for difflab templates scaffold and approve local file writes under this isolated test repository.`,
+    ].join('\n')
+    const reply = await invokeAgentCli(input.agent, scopedPrompt, checkout, difflabHome)
 
     const discovered = await discoverBatchArtifact(checkout)
     const parsedBatch = discovered.batchMarkdown
@@ -256,6 +261,7 @@ async function initFixtureRepo(checkout: string, difflabHome: string): Promise<v
   await execFileAsync('git', ['commit', '-m', 'chore: tui-arcade baseline'], { cwd: checkout })
 
   const env = { ...process.env, DIFFLAB_HOME: difflabHome, DIFFLAB_MODE: 'local' }
+  await execFileAsync('bun', [CLI_DIST_ENTRY, 'templates', 'list'], { cwd: checkout, env })
   await execFileAsync(
     'bun',
     [
@@ -430,7 +436,7 @@ async function invokeAgentCli(
     opencode: ['opencode', ['run', prompt]],
   }
   const [bin, args] = commandMap[agent]
-  const { stdout } = await execFileAsync(bin, args, { cwd, env, timeout: 180_000 })
+  const { stdout } = await execFileAsync(bin, args, { cwd, env, timeout: 300_000 })
   return stdout.trim()
 }
 
