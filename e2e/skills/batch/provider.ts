@@ -385,10 +385,11 @@ async function inspectStackedBranches(checkout: string): Promise<StackedBranchSu
 
   const results: StackedBranchSummary[] = []
   for (const branch of branches) {
-    const baseBranch =
-      branch !== 'feature/arc-1-tui-shell' && branches.includes('feature/arc-1-tui-shell')
-        ? 'feature/arc-1-tui-shell'
-        : 'main'
+    const isStackedOnShell =
+      branch !== 'feature/arc-1-tui-shell' &&
+      branches.includes('feature/arc-1-tui-shell') &&
+      (await isGitAncestor(checkout, 'feature/arc-1-tui-shell', branch))
+    const baseBranch = isStackedOnShell ? 'feature/arc-1-tui-shell' : 'main'
     const { stdout: countRaw } = await execFileAsync(
       'git',
       ['rev-list', '--count', `${baseBranch}..${branch}`],
@@ -401,6 +402,15 @@ async function inspectStackedBranches(checkout: string): Promise<StackedBranchSu
     })
   }
   return results.sort((a, b) => a.branch.localeCompare(b.branch))
+}
+
+async function isGitAncestor(cwd: string, ancestor: string, descendant: string): Promise<boolean> {
+  try {
+    await execFileAsync('git', ['merge-base', '--is-ancestor', ancestor, descendant], { cwd })
+    return true
+  } catch {
+    return false
+  }
 }
 
 async function invokeAgentCli(
