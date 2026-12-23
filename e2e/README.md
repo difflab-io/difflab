@@ -71,12 +71,12 @@ When `DIFFLAB_E2E_BASE_URL` is set, the same spec also verifies the deployed `/`
 
 Self-hosted deployments and CI harnesses using any OIDC provider (Dex, Keycloak, Okta, Auth0, Authentik, or custom identity providers) can import `e2e/common/oidc-e2e-auth.ts` to acquire both a CLI Bearer JWT (`credentials.json`, `0600`) and Better Auth browser session cookies (`storageState.json`, `0600`) in one headless Playwright run:
 
-- `authenticateViaCliLoopback(options)` — validates `credentials.json` reuse against `/api/auth/cli/status`, starts a localhost loopback callback server, opens `/cli/login?callback=...&state=...`, invokes your provider-specific `completeIdpLogin(page)` callback, claims a personal workspace handle on first login when `onboarding-claim-handle` appears, and persists both credential files in an isolated `DIFFLAB_HOME`.
+- `authenticateViaCliLoopback(options)` — validates `credentials.json` reuse against `/api/health` via `difflab-client-ts`, starts a localhost loopback callback server, opens `/cli/login?callback=...&state=...`, invokes your provider-specific `completeIdpLogin(page)` callback, claims a personal workspace handle on first login when `onboarding-claim-handle` appears, and persists both credential files in an isolated `DIFFLAB_HOME`.
 - `buildCookieHeaderFromStorageState(storageState, targetUrl)` — serializes matching browser session cookies into a `Cookie` header for `DIFFLAB_E2E_COOKIE`.
-- `ensureRemoteWorkspace(options)` — verifies or creates the target workspace slug via `/api/users/me/personal-account`.
-- `cleanupRemoteRunners(options)` — revokes test runner sessions via `/api/workspaces/:workspace/runners` with a required explicit handle allowlist guard.
+- `ensureRemoteWorkspace(options)` — verifies or creates the target workspace and links its Git repository via `difflab-client-ts` (`/api/workspaces`).
+- `cleanupRemoteRunners(options)` — removes temporary runners (and optional webhook trigger rules) via `difflab-client-ts` (`/api/sandboxes/overview`, `/api/sandboxes/runners/{runnerId}`) with an optional explicit handle allowlist guard.
 
-`e2e/web/oidc-e2e-auth.spec.ts` exercises this full browser loopback, onboarding claim, session reuse, workspace ensure, and runner cleanup flow against a local `difflab-web` cloud server and `startMockOidcServer`.
+`e2e/web/oidc-e2e-auth.spec.ts` exercises this full browser loopback, onboarding claim, session reuse, workspace setup, and runner cleanup flow against a local `difflab-web` cloud server and `oauth2-mock-server` (`startMockOidcServer`).
 
 ## Inspecting Retained Test Directories
 

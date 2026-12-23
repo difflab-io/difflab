@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
+import { createDifflabClient, type DifflabClient } from 'difflab-client-ts'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
 
 // Constants -------------------------------------------------------------------
@@ -271,85 +272,77 @@ export async function buildCookieHeaderFromStorageState(
 /** Ensure an E2E workspace exists and is linked to the configured repository on a remote server. */
 export async function ensureRemoteWorkspace(options: EnsureRemoteWorkspaceOptions): Promise<void> {
   assertAllowedHandle(options.handle, options.allowedHandles)
-  const fetchImpl = options.fetchImpl ?? fetch
-  const apiUrl = options.apiUrl.replace(/\/+$/, '')
   const workspaceKey = (options.workspaceKey ?? DEFAULT_WORKSPACE_KEY).trim().toUpperCase()
   const workspaceName = options.workspaceName?.trim() || DEFAULT_WORKSPACE_NAME
   const repoUrl = options.repoUrl?.trim() || DEFAULT_REPO_URL
-  const headers = buildRemoteHeaders(options.token, options.handle, options.requestHeaders)
-
-  const getRes = await fetchImpl(`${apiUrl}/api/workspaces/${encodeURIComponent(workspaceKey)}`, {
-    headers,
+  const client = createRemoteApiClient({
+    apiUrl: options.apiUrl,
+    token: options.token,
+    organizationId: options.handle,
+    requestHeaders: options.requestHeaders,
+    fetchImpl: options.fetchImpl,
   })
-  if (getRes.ok) {
-    const existing = (await getRes.json()) as {
-      workspace?: { gitRemotes?: Array<{ remoteUrl: string }> }
-    }
+
+  const existing = await client.raw.GET('/api/workspaces/{key}', {
+    params: { path: { key: workspaceKey } },
+  })
+  if (existing.response.ok && existing.data) {
     const normalizedRepo = normalizeRepoUrl(repoUrl)
-    const alreadyLinked = existing.workspace?.gitRemotes?.some(
+    const alreadyLinked = existing.data.workspace.gitRemotes.some(
       (remote) => normalizeRepoUrl(remote.remoteUrl) === normalizedRepo,
     )
     if (!alreadyLinked) {
-      const linkRes = await fetchImpl(
-        `${apiUrl}/api/workspaces/${encodeURIComponent(workspaceKey)}/repositories`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', ...headers },
-          body: JSON.stringify({ remoteUrl: repoUrl }),
-        },
-      )
-      if (!linkRes.ok && linkRes.status !== 409) {
+      const linked = await client.raw.POST('/api/workspaces/{key}/repositories', {
+        params: { path: { key: workspaceKey } },
+        body: { remoteUrl: repoUrl },
+      })
+      if (!linked.response.ok && linked.response.status !== 409) {
         throw new Error(
-          `Failed to link ${repoUrl} to workspace ${workspaceKey} (HTTP ${linkRes.status}).`,
+          `Failed to link ${repoUrl} to workspace ${workspaceKey} (HTTP ${linked.response.status}).`,
         )
       }
     }
     return
   }
 
-  const createRes = await fetchImpl(`${apiUrl}/api/workspaces`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
-    body: JSON.stringify({
+  const created = await client.raw.POST('/api/workspaces', {
+    body: {
       key: workspaceKey,
       name: workspaceName,
       visibility: 'private',
       repositoryUrls: [repoUrl],
-    }),
+    },
   })
-  if (!createRes.ok && createRes.status !== 409) {
+  if (!created.response.ok && created.response.status !== 409) {
     throw new Error(
-      `Failed to create workspace ${workspaceKey} for ${options.handle} (HTTP ${createRes.status}).`,
+      `Failed to create workspace ${workspaceKey} for ${options.handle} (HTTP ${created.response.status}).`,
     )
   }
 }
 
-/** Delete temporary E2E runners (and optional webhooks) owned by `handle` on a remote server. */
+/** Delete temporary E2E runners (and optional webhook trigger rules) owned by `handle` on a remote server. */
 export async function cleanupRemoteRunners(
   options: CleanupRemoteRunnersOptions,
 ): Promise<RemoteCleanupSummary> {
   assertAllowedHandle(options.handle, options.allowedHandles)
-  const fetchImpl = options.fetchImpl ?? fetch
-  const apiUrl = options.apiUrl.replace(/\/+$/, '')
-  const headers = buildRemoteHeaders(options.token, options.handle, options.requestHeaders)
+  const client = createRemoteApiClient({
+    apiUrl: options.apiUrl,
+    token: options.token,
+    organizationId: options.handle,
+    requestHeaders: options.requestHeaders,
+    fetchImpl: options.fetchImpl,
+  })
 
   const deletedRunnerIds: string[] = []
-  const overviewRes = await fetchImpl(
-    `${apiUrl}/api/sandboxes/overview?orgSlug=${encodeURIComponent(options.handle)}`,
-    { headers },
-  )
-  if (overviewRes.ok) {
-    const overview = (await overviewRes.json()) as {
-      connectedWorkstations?: Array<{ id?: string; runnerId?: string | null }>
-    }
-    for (const machine of overview.connectedWorkstations ?? []) {
+  const overviewRes = await client.raw.GET('/api/sandboxes/overview')
+  if (overviewRes.response.ok && overviewRes.data) {
+    for (const machine of overviewRes.data.connectedWorkstations) {
       const runnerId = machine.runnerId || machine.id
       if (!runnerId) continue
-      const delRes = await fetchImpl(
-        `${apiUrl}/api/sandboxes/runners/${encodeURIComponent(runnerId)}`,
-        { method: 'DELETE', headers },
-      )
-      if (delRes.ok || delRes.status === 404) {
+      const delRes = await client.raw.DELETE('/api/sandboxes/runners/{runnerId}', {
+        params: { path: { runnerId } },
+      })
+      if (delRes.response.ok || delRes.response.status === 404) {
         deletedRunnerIds.push(runnerId)
       }
     }
@@ -357,20 +350,17 @@ export async function cleanupRemoteRunners(
 
   const deletedWebhookIds: string[] = []
   if (options.removeWebhooks) {
-    const listRes = await fetchImpl(`${apiUrl}/api/webhooks/integrations`, { headers })
-    if (listRes.ok) {
-      const listed = (await listRes.json()) as {
-        integrations?: Array<{ integration: { id: string } }>
-      }
-      for (const entry of listed.integrations ?? []) {
-        const integrationId = entry.integration.id
-        if (!integrationId) continue
-        const delRes = await fetchImpl(
-          `${apiUrl}/api/webhooks/integrations/${encodeURIComponent(integrationId)}`,
-          { method: 'DELETE', headers },
-        )
-        if (delRes.ok || delRes.status === 404) {
-          deletedWebhookIds.push(integrationId)
+    const listedRes = await client.raw.GET('/api/webhooks/integrations')
+    if (listedRes.response.ok && listedRes.data) {
+      for (const entry of listedRes.data.integrations) {
+        for (const rule of entry.rules) {
+          const delRuleRes = await client.raw.DELETE(
+            '/api/webhooks/integrations/{id}/rules/{ruleId}',
+            { params: { path: { id: entry.integration.id, ruleId: rule.id } } },
+          )
+          if (delRuleRes.response.ok || delRuleRes.response.status === 404) {
+            deletedWebhookIds.push(rule.id)
+          }
         }
       }
     }
@@ -384,6 +374,37 @@ export async function cleanupRemoteRunners(
 }
 
 // Helpers ---------------------------------------------------------------------
+function createRemoteApiClient(options: {
+  readonly apiUrl: string
+  readonly token: string
+  readonly organizationId?: string
+  readonly requestHeaders?: Readonly<Record<string, string>>
+  readonly fetchImpl?: FetchLike
+}): DifflabClient {
+  const baseFetch = options.fetchImpl ?? fetch
+  const extraHeaders = options.requestHeaders
+  return createDifflabClient(
+    {
+      mode: 'remote',
+      apiUrl: options.apiUrl.replace(/\/+$/, ''),
+      token: options.token,
+      ...(options.organizationId ? { organizationId: options.organizationId } : {}),
+    },
+    {
+      fetch: (request: Request) => {
+        if (!extraHeaders || Object.keys(extraHeaders).length === 0) {
+          return baseFetch(request)
+        }
+        const headers = new Headers(request.headers)
+        for (const [key, value] of Object.entries(extraHeaders)) {
+          if (!headers.has(key)) headers.set(key, value)
+        }
+        return baseFetch(new Request(request, { headers }))
+      },
+    },
+  )
+}
+
 function assertAllowedHandle(handle: string, allowedHandles?: ReadonlySet<string>): void {
   if (!allowedHandles) return
   const normalized = handle.trim().toLowerCase()
@@ -391,18 +412,6 @@ function assertAllowedHandle(handle: string, allowedHandles?: ReadonlySet<string
     throw new Error(
       `Refusing to mutate non-allowlisted handle "${handle}". Allowed handles: ${[...allowedHandles].join(', ')}.`,
     )
-  }
-}
-
-function buildRemoteHeaders(
-  token: string,
-  handle: string,
-  extra?: Readonly<Record<string, string>>,
-): Record<string, string> {
-  return {
-    ...extra,
-    authorization: `Bearer ${token}`,
-    'x-difflab-org': handle,
   }
 }
 
@@ -571,26 +580,23 @@ async function verifyAuthenticatedHealth(options: {
   readonly token: string
   readonly requestHeaders?: Readonly<Record<string, string>>
 }): Promise<{ readonly userId?: string; readonly email?: string }> {
-  const headers: Record<string, string> = {
-    ...options.requestHeaders,
-    authorization: `Bearer ${options.token}`,
-  }
-  const res = await fetch(`${options.apiUrl}/api/health`, { headers })
-  if (!res.ok) {
+  const client = createRemoteApiClient({
+    apiUrl: options.apiUrl,
+    token: options.token,
+    requestHeaders: options.requestHeaders,
+  })
+  const { data, response } = await client.raw.GET('/api/health')
+  if (!response.ok) {
     throw new Error(
-      `Authenticated health check failed against ${options.apiUrl}/api/health (HTTP ${res.status}).`,
+      `Authenticated health check failed against ${options.apiUrl}/api/health (HTTP ${response.status}).`,
     )
   }
-  const body = (await res.json()) as {
-    ok?: boolean
-    auth?: { authenticated?: boolean; user?: { id?: string; email?: string | null } | null }
-  }
-  if (!body.ok || !body.auth?.authenticated) {
+  if (!data?.ok || !data.auth?.authenticated) {
     throw new Error(`CLI session token did not authenticate against ${options.apiUrl}/api/health.`)
   }
   return {
-    userId: body.auth.user?.id ?? undefined,
-    email: body.auth.user?.email ?? undefined,
+    userId: data.auth.user?.id ?? undefined,
+    email: data.auth.user?.email ?? undefined,
   }
 }
 
