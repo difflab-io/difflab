@@ -1,5 +1,6 @@
+import { realpathSync } from 'node:fs'
 import { lstat, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { hasErrorCode } from './osx.js'
 
 // API -------------------------------------------------------------------------
@@ -30,4 +31,28 @@ export async function resolvePath(cwd: string, path: string): Promise<string> {
     }
   }
   return file
+}
+
+/**
+ * Resolve symlinks on `targetPath` synchronously, falling back to resolving the deepest
+ * existing ancestor when trailing path segments do not exist yet.
+ */
+export function resolveRealpathSync(targetPath: string): string {
+  const abs = resolve(targetPath)
+  let current = abs
+  const tail: string[] = []
+  while (true) {
+    try {
+      const resolved = realpathSync(current)
+      return tail.length > 0 ? join(resolved, ...tail.reverse()) : resolved
+    } catch (error) {
+      if (!hasErrorCode(error, 'ENOENT') && !hasErrorCode(error, 'ENOTDIR')) {
+        throw error
+      }
+      const parent = resolve(current, '..')
+      if (parent === current) return abs
+      tail.push(basename(current))
+      current = parent
+    }
+  }
 }

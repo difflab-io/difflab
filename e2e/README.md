@@ -8,6 +8,8 @@ Outside-in end-to-end (E2E) tests exercise `difflab-web` `/api/*`, `difflab-cli`
 e2e/
 ├── common/
 │   ├── test-harness.ts          per-test directory setup, subprocess runners, and PGlite socket helper
+│   ├── mock-oidc.ts             in-process mock OIDC/OAuth provider for local cloud-mode auth tests
+│   ├── oidc-e2e-auth.ts         provider-agnostic /cli/login loopback auth and lifecycle helpers
 │   └── fixtures.ts              legacy v0.13.0 SQLite seeder and Git repository/worktree builders
 ├── api/
 │   ├── migrations.spec.ts       local SQLite auto-migration, one-shot legacy seed, and PostgreSQL migrate
@@ -64,6 +66,17 @@ When `DIFFLAB_E2E_BASE_URL` is set, the same spec also verifies the deployed `/`
 - `DIFFLAB_E2E_COOKIE` (or `DIFFLAB_E2E_USER1_COOKIE`) — pre-authenticated `Cookie` header (for Kinde + AgentMail or any external OIDC login wrapper).
 - `DIFFLAB_E2E_OIDC_EMAIL` + `DIFFLAB_E2E_OIDC_PASSWORD` — standard username/password OIDC credentials (used with Dex in Docker Compose when no cookie is provided).
 - `DIFFLAB_E2E_BYPASS_HEADER` + `DIFFLAB_E2E_BYPASS_VALUE` — optional preview protection bypass header.
+
+### Provider-Agnostic OIDC Loopback Auth Helper
+
+Self-hosted deployments and CI harnesses using any OIDC provider (Dex, Keycloak, Okta, Auth0, Authentik, or custom identity providers) can import `e2e/common/oidc-e2e-auth.ts` to acquire both a CLI Bearer JWT (`credentials.json`, `0600`) and Better Auth browser session cookies (`storageState.json`, `0600`) in one headless Playwright run:
+
+- `authenticateViaCliLoopback(options)` — validates `credentials.json` reuse against `/api/health` via `difflab-client-ts`, starts a localhost loopback callback server, opens `/cli/login?callback=...&state=...`, invokes your provider-specific `completeIdpLogin(page)` callback, claims a personal workspace handle on first login when `onboarding-claim-handle` appears, and persists both credential files in an isolated `DIFFLAB_HOME`.
+- `buildCookieHeaderFromStorageState(storageState, targetUrl)` — serializes matching browser session cookies into a `Cookie` header for `DIFFLAB_E2E_COOKIE`.
+- `ensureRemoteWorkspace(options)` — verifies or creates the target workspace and links its Git repository via `difflab-client-ts` (`/api/workspaces`).
+- `cleanupRemoteRunners(options)` — removes temporary runners (and optional webhook trigger rules) via `difflab-client-ts` (`/api/sandboxes/overview`, `/api/sandboxes/runners/{runnerId}`) with an optional explicit handle allowlist guard.
+
+`e2e/web/oidc-e2e-auth.spec.ts` exercises this full browser loopback, onboarding claim, session reuse, workspace setup, and runner cleanup flow against a local `difflab-web` cloud server and `oauth2-mock-server` (`startMockOidcServer`).
 
 ## Inspecting Retained Test Directories
 
