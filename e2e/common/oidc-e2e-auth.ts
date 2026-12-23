@@ -1,12 +1,13 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { createDifflabClient, type DifflabClient } from 'difflab-client-ts'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
+import { resolveRealpathSync } from 'utils/pathx'
 
 // Constants -------------------------------------------------------------------
 const DEFAULT_AUTH_TIMEOUT_MS = 120_000
@@ -114,9 +115,9 @@ export function assertIsolatedStorePath(candidate: string, homeDir: string = hom
   if (!trimmed) {
     throw new Error('Isolated E2E store path must not be empty.')
   }
-  const realHome = safeRealpath(homeDir)
-  const realGlobal = safeRealpath(join(realHome, '.difflab'))
-  const realCandidate = safeRealpath(trimmed)
+  const realHome = resolveRealpathSync(homeDir)
+  const realGlobal = resolveRealpathSync(join(realHome, '.difflab'))
+  const realCandidate = resolveRealpathSync(trimmed)
   if (
     realCandidate === '/' ||
     realCandidate === realHome ||
@@ -703,22 +704,5 @@ async function launchHeadlessChromium(): Promise<Browser> {
     return await chromium.launch({ headless: true })
   } catch {
     return await chromium.launch({ headless: true, channel: 'chrome' })
-  }
-}
-
-function safeRealpath(pathStr: string): string {
-  const abs = resolve(pathStr)
-  let current = abs
-  const tail: string[] = []
-  while (true) {
-    try {
-      const resolved = realpathSync(current)
-      return tail.length > 0 ? join(resolved, ...tail.reverse()) : resolved
-    } catch {
-      const parent = resolve(current, '..')
-      if (parent === current) return abs
-      tail.push(basename(current))
-      current = parent
-    }
   }
 }

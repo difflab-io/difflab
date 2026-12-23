@@ -93,8 +93,7 @@
 - Put tests that depend on external services in an `e2e` directory outside application and library source trees.
 - Organize `e2e/` directories by app or library (`e2e/cli/`, `e2e/web/`, `e2e/migrations/`) and place shared helpers in `e2e/common/`.
 - Never import application source internals in `e2e/` tests; exercise only public client boundaries (CLI subprocess, HTTP API, or browser UI) and retain inspectable logs under `e2e/outputs/`.
-- [Proposed] Use `difflab-client-ts` for typed Difflab API calls in E2E tests and shared E2E helpers instead of duplicating raw `fetch` wrappers.
-- [Proposed] Prefer ready-made, actively maintained test-double libraries (such as `oauth2-mock-server`) over hand-rolled protocol servers in E2E helpers.
+- Prefer ready-made, actively maintained test-double libraries (such as `oauth2-mock-server`) over hand-rolled protocol servers in E2E helpers.
 - Keep each test readable with separate Arrange, Act, and Assert steps.
 - Put generic shared test utilities in `src/extensions`.
 - Do not test the structure of static assets or templates, the test apparatus itself, or write regression tests for changes introduced within the same changeset or for alpha projects without users.

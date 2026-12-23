@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resolvePath } from './pathx.js'
+import { resolvePath, resolveRealpathSync } from './pathx.js'
 
 // Setup -----------------------------------------------------------------------
 const directories: string[] = []
@@ -49,6 +49,22 @@ describe('path resolution', () => {
     // Act and Assert
     await expectFailure(resolvePath(cwd, 'link/data.json'), 'Symlink paths are not allowed')
     await expectFailure(resolvePath(cwd, 'data.json'), 'Symlink paths are not allowed')
+  })
+
+  test('resolves symlinked ancestors for both existing and non-existent target paths', async () => {
+    // Arrange
+    const { cwd, outside } = await fixture()
+    const realOutside = await realpath(outside)
+    const linkDir = join(cwd, 'link')
+    await symlink(outside, linkDir)
+
+    // Act
+    const resolvedExisting = resolveRealpathSync(linkDir)
+    const resolvedMissing = resolveRealpathSync(join(linkDir, 'nested', 'credentials.json'))
+
+    // Assert
+    expect(resolvedExisting).toBe(realOutside)
+    expect(resolvedMissing).toBe(join(realOutside, 'nested', 'credentials.json'))
   })
 })
 
