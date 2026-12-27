@@ -232,7 +232,7 @@ function parseWaveItems(wavesSection: string): ParsedBatchItem[] {
         explicitStatus: null,
         handler: 'flow go autospec',
         dependsOn: [],
-        handoff: 'merged',
+        handoff: 'pr-open',
         branch: null,
         issueRef: null,
         prUrl: null,

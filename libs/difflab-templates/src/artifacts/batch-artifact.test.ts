@@ -110,6 +110,72 @@ describe('given a multi-wave BATCH.md with satisfied, completed, and blocked dep
     // Assert
     expect(parsed.data.readyItemIds).toEqual(['game-pong'])
   })
+
+  it('when a downstream item omits handoff and its dependency is in_review with a PR, then it defaults to pr-open and becomes ready', () => {
+    // Arrange
+    const batchMd = [
+      '---',
+      'title: Default Stacked Batch',
+      'mode: plan',
+      'status: in progress',
+      '---',
+      '',
+      '## Waves',
+      '',
+      '### Wave 1: Base',
+      '',
+      '- [ ] `tui-shell` — Unified TUI shell',
+      '  - Status: `in_review`',
+      '  - PR: `https://github.com/difflab-io/tui-arcade/pull/1`',
+      '  - Depends on: `none`',
+      '',
+      '### Wave 2: Default Stacked Game',
+      '',
+      '- [ ] `game-pong` — Pong',
+      '  - Status: `pending`',
+      '  - Depends on: `tui-shell`',
+    ].join('\n')
+
+    // Act
+    const parsed = BatchArtifact.parse({ slug: '261221-default-stacked', batchMd })
+
+    // Assert
+    expect(parsed.data.items[1]?.handoff).toBe('pr-open')
+    expect(parsed.data.readyItemIds).toEqual(['game-pong'])
+  })
+
+  it('when a downstream item explicitly declares handoff merged and its dependency is only in_review, then it stays held until merged', () => {
+    // Arrange
+    const batchMd = [
+      '---',
+      'title: Merge Gated Batch',
+      'mode: plan',
+      'status: in progress',
+      '---',
+      '',
+      '## Waves',
+      '',
+      '### Wave 1: Base',
+      '',
+      '- [ ] `tui-shell` — Unified TUI shell',
+      '  - Status: `in_review`',
+      '  - PR: `https://github.com/difflab-io/tui-arcade/pull/1`',
+      '  - Depends on: `none`',
+      '',
+      '### Wave 2: Merge Gated Release',
+      '',
+      '- [ ] `platform-cutover` — Cutover',
+      '  - Status: `pending`',
+      '  - Handoff: `merged`',
+      '  - Depends on: `tui-shell`',
+    ].join('\n')
+
+    // Act
+    const parsed = BatchArtifact.parse({ slug: '261221-merge-gated', batchMd })
+
+    // Assert
+    expect(parsed.data.readyItemIds).toEqual([])
+  })
 })
 
 describe('given a BATCH.md with cyclic item dependencies', () => {

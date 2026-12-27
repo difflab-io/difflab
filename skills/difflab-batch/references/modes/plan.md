@@ -16,7 +16,7 @@ Use this mode to plan and deliver a multi-PR feature, subsystem, or whole projec
 2. Put independent vertical slices, adapters, or feature modules that depend only on Wave 1 into Wave 2 so `batch go` can execute them in parallel.
 3. Put cross-slice integration, end-to-end verification, and documentation polish into the final wave depending on all preceding slices.
 4. Set `Handler` to `flow go autospec` for autonomous end-to-end PR items, or `plan new` followed by `plan go` when the user wants manual plan review before implementation.
-5. Default `Handoff` to `merged` so each wave branches cleanly from green `base_branch`. Use `handoff: pr-open` only when the user explicitly wants stacked PRs built directly on top of open upstream branches.
+5. Default intra-repo `Handoff` to `pr-open` so `batch go` produces a full stack of PRs across waves (each downstream wave branching from and targeting its upstream PR branch, ready to land bottom-up via `batch merge`). Use `Handoff: merged` for cross-repo or external release gates, or when the user explicitly requests merge-gated sequential waves.
 
 ## Tracker synchronization
 

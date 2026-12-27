@@ -13,7 +13,7 @@ Every wave uses a level-3 heading `### Wave <N>: <outcome>`. Each work item insi
   - Status: `pending`
   - Handler: `flow go autospec`
   - Depends on: `none`
-  - Handoff: `merged`
+  - Handoff: `pr-open`
   - Branch: `<branch-or-none>`
   - Issue: `<issue-or-none>`
   - PR: `<pr-url-or-none>`
@@ -32,8 +32,8 @@ Every wave uses a level-3 heading `### Wave <N>: <outcome>`. Each work item insi
 - `Status`: `pending`, `in_progress`, `in_review`, `completed`, `blocked`, or `skipped`.
 - `Handler`: an existing Difflab skill verb such as `flow go autospec`, `flow go autoreview`, `plan new`, `plan go`, `review new`, or `review address`.
 - `Handoff`:
-  - `merged` (default): downstream items wait until upstream dependencies merge into `base_branch` with green continuous integration.
-  - `pr-open`: downstream items can start once upstream dependencies reach `in_review` with an open PR or stacked branch ref.
+  - `pr-open` (default for intra-repo `plan` and `refactor` waves): downstream items start as soon as upstream dependencies reach `in_review` with an open PR, branching from and targeting the upstream PR branch as stacked PRs (landed bottom-up via `batch merge`).
+  - `merged` (default for cross-repo/external gates or when explicitly requested): downstream items wait until upstream dependencies merge into `base_branch` with green continuous integration.
   - `local-done`: downstream items can start once upstream local verification finishes without a remote PR.
 
 ## Strategic artifacts and tracker sync

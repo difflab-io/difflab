@@ -24,7 +24,7 @@ Build a unified terminal game shell that hosts Snake, 2048, and Pong behind one 
 
 - Mode: `plan`
 - Base branch: `main`
-- Default handoff gate: `merged`
+- Default handoff gate: `pr-open` (stacked PRs landed bottom-up via `batch merge`)
 - Tracker sync target: `P-ARCADE-1`
 - Orchestration hook: `on-batch-go`
 
@@ -48,7 +48,7 @@ flowchart LR
   - Status: `pending`
   - Handler: `flow go autospec`
   - Depends on: `none`
-  - Handoff: `merged`
+  - Handoff: `pr-open`
   - Branch: `feature/arc-1-tui-shell`
   - Issue: `ARC-1`
   - PR: `none`
@@ -60,7 +60,7 @@ flowchart LR
   - Status: `pending`
   - Handler: `flow go autospec`
   - Depends on: `tui-shell`
-  - Handoff: `merged`
+  - Handoff: `pr-open`
   - Branch: `feature/arc-2-snake`
   - Issue: `ARC-2`
   - PR: `none`
@@ -69,7 +69,7 @@ flowchart LR
   - Status: `pending`
   - Handler: `flow go autospec`
   - Depends on: `tui-shell`
-  - Handoff: `merged`
+  - Handoff: `pr-open`
   - Branch: `feature/arc-3-2048`
   - Issue: `ARC-3`
   - PR: `none`
@@ -78,7 +78,7 @@ flowchart LR
   - Status: `pending`
   - Handler: `flow go autospec`
   - Depends on: `tui-shell`
-  - Handoff: `merged`
+  - Handoff: `pr-open`
   - Branch: `feature/arc-4-pong`
   - Issue: `ARC-4`
   - PR: `none`
@@ -90,7 +90,7 @@ flowchart LR
   - Status: `pending`
   - Handler: `flow go autospec`
   - Depends on: `game-snake, game-2048, game-pong`
-  - Handoff: `merged`
+  - Handoff: `pr-open`
   - Branch: `feature/arc-5-integration`
   - Issue: `ARC-5`
   - PR: `none`

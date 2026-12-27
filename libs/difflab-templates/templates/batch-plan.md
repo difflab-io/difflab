@@ -23,7 +23,7 @@ issue: '{{issue-or-none}}'
 
 - Mode: `{{plan | review | refactor | merge}}`
 - Base branch: `{{base-branch}}`
-- Default handoff gate: `merged` (override per item with `pr-open` or `local-done` when stacking or reviewing)
+- Default handoff gate: `pr-open` (stacked PRs targeting upstream PR branch, landed via `batch merge`; override per item with `merged` for cross-repo/release gates or `local-done` when reviewing)
 - Tracker sync target: `{{tracker-project-or-none}}`
 - Orchestration hook: `on-batch-go`
 
@@ -42,7 +42,7 @@ flowchart LR
   - Status: `pending`
   - Handler: `flow go autospec`
   - Depends on: `none`
-  - Handoff: `merged`
+  - Handoff: `pr-open`
   - Branch: `{{branch-or-none}}`
   - Issue: `{{issue-or-none}}`
   - PR: `{{pr-url-or-none}}`
@@ -54,7 +54,7 @@ flowchart LR
   - Status: `pending`
   - Handler: `flow go autospec`
   - Depends on: `{{item-id}}`
-  - Handoff: `merged`
+  - Handoff: `pr-open`
   - Branch: `{{branch-or-none}}`
   - Issue: `{{issue-or-none}}`
   - PR: `{{pr-url-or-none}}`
