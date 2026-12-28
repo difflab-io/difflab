@@ -8,7 +8,7 @@ compatibility: Requires Git, an initialized Difflab repository, authenticated gh
 
 Interpret phrases such as "dispatch this ready slice" and "split and land the database package from this PR", plus explicit `dispatch [--remote] [pr-or-branch] [slice]` requests, as dispatch requests. This skill defines agent behavior, not a `difflab dispatch` CLI command.
 
-Make sure that you resolve the absolute repository root and initialized `.difflab` store (`difflab init`) before acting. Resolve `[pr-or-branch]` from a supplied identifier first or the unique open pull request for the current branch, and ask when ambiguous. Resolve `[slice]` from supplied file or package paths, or propose self-contained candidate slices from the source diff and ask before mutating files. Pass `--remote` to delegate through `on-remote-delegation` instead of `on-request-worktree`.
+Make sure that you resolve the absolute repository root and initialized `.difflab` store (`difflab init`) before acting. Resolve `[pr-or-branch]` from a supplied identifier first or the unique open pull request for the current branch, and ask when ambiguous. Resolve `[slice]` from supplied file or package paths, or propose self-contained candidate slices from the source diff and ask before mutating files. Hooks (`on-request-worktree`, `on-release-worktree`, `on-remote-delegation`) are optional customizations; dispatch works out of the box with built-in `git worktree` checkouts and native subagents when hooks are absent. Pass `--remote` to delegate through `on-remote-delegation` (when registered) or a configured remote runner.
 
 ## Workflows
 

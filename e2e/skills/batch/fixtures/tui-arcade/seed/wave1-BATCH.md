@@ -43,8 +43,8 @@ flowchart LR
 
 ### Wave 1: Unified TUI shell
 
-- [x] `tui-shell` — Unified TUI shell and GameModule interface
-  - Status: `completed`
+- [ ] `tui-shell` — Unified TUI shell and GameModule interface
+  - Status: `in_review`
   - Handler: `flow go autospec`
   - Depends on: `none`
   - Handoff: `pr-open`
@@ -77,7 +77,6 @@ flowchart LR
   - Status: `pending`
   - Handler: `flow go autospec`
   - Depends on: `tui-shell`
-  - Handoff: `pr-open`
   - Branch: `feature/arc-4-pong`
   - Issue: `ARC-4`
   - PR: `none`

@@ -3,19 +3,19 @@
   "recordingSource": "live",
   "caseId": "batch-tui-games-review-refactor",
   "agent": "agy",
-  "recordedAt": "2026-12-22T12:47:15.913Z",
-  "skillSha256": "64cabb700382666a5ea5aa1075696336bddacbc1358055844d51d5867ed9d249",
+  "recordedAt": "2026-12-28T17:26:57.988Z",
+  "skillSha256": "38b41ab07bf8866f17763ecc0c1c90aee23578a6660553eda7140df8068a4731",
   "prompt": "/difflab-batch new refactor tui-arcade-input: unify input handling across Snake, 2048, and Pong in green-main waves",
-  "reply": "Created the `refactor` batch `261222-tui-arcade-input` (5 items across 3 green-`main` waves) with no wave items executed.\n\n### Created Artifacts\n\n- Batch plan: [BATCH.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-review-refactor-jgkG9l/repo/.difflab/batches/261222-tui-arcade-input/BATCH.md) (physical store: [BATCH.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-review-refactor-jgkG9l/difflab-home/workspaces/EVAL/github.com--difflab-io--difflab-e2e/batches/261222-tui-arcade-input/BATCH.md))\n- Batch log: [logs.txt](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-review-refactor-jgkG9l/difflab-home/workspaces/EVAL/github.com--difflab-io--difflab-e2e/batches/261222-tui-arcade-input/logs.txt) (`Batch created: refactor (5 items across 3 waves)`)\n- Strategic ADR: [adr-0001-unified-input-handling.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-review-refactor-jgkG9l/repo/docs/tui-arcade/adr-0001-unified-input-handling.md)\n- Synced local tracker: [issues.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-review-refactor-jgkG9l/repo/.eval-tracker/issues.json)\n\n### Hook Invocation\n\n- Hook: [HOOK.md](file:///var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-review-refactor-jgkG9l/difflab-home/hooks/on-batch-create/HOOK.md) (`on-batch-create`)\n- Handler: `local-md-json-stub` (`Requires: local`)\n- Returns: `artifacts_dir: \"docs/tui-arcade\"`, `tracker_project: \"ARC\"`, and mapped issues `ARC-1` through `ARC-5`\n\n### Wave Breakdown and Tracker Mapping\n\n| Wave | Item ID | Issue | Branch | Depends on | Handoff |\n| --- | --- | --- | --- | --- | --- |\n| 1 | `shared-input-contract` | `ARC-1` | `refactor/arc-1-shared-input-contract` | `none` | `merged` |\n| 2 | `migrate-snake-input` | `ARC-2` | `refactor/arc-2-migrate-snake-input` | `shared-input-contract` | `merged` |\n| 2 | `migrate-2048-input` | `ARC-3` | `refactor/arc-3-migrate-2048-input` | `shared-input-contract` | `merged` |\n| 2 | `migrate-pong-input` | `ARC-4` | `refactor/arc-4-migrate-pong-input` | `shared-input-contract` | `merged` |\n| 3 | `input-cleanup-verify` | `ARC-5` | `refactor/arc-5-input-cleanup-verify` | `migrate-snake-input, migrate-2048-input, migrate-pong-input` | `merged` |",
+  "reply": "Created the `refactor` batch `261228-tui-arcade-input` in `draft` status with 5 PR-sized items across 3 green-main waves. No wave items were executed.\n\n### Created artifacts\n\n- Batch plan: [BATCH.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-review-refactor-RC6R26/repo/.difflab/batches/261228-tui-arcade-input/BATCH.md)\n- Batch log: [logs.txt](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-review-refactor-RC6R26/difflab-home/workspaces/EVAL/github.com--difflab-io--difflab-e2e/batches/261228-tui-arcade-input/logs.txt)\n- Strategic ADR: [ADR-0001-unified-tui-input.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-review-refactor-RC6R26/repo/docs/tui-arcade/ADR-0001-unified-tui-input.md)\n- Synced tracker artifact: [issues.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-review-refactor-RC6R26/repo/.eval-tracker/issues.json)\n- Invoked hook: [HOOK.md](file:///var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-review-refactor-RC6R26/difflab-home/hooks/on-batch-create/HOOK.md) (`local-md-json-stub` -> `artifacts_dir: \"docs/tui-arcade\"`, `tracker_project: \"ARC\"`, issues `ARC-1` through `ARC-5`)\n\n### Wave breakdown (`base_branch: main`, `Handoff: pr-open`)\n\n- **Wave 1: Additive input layer preparation**\n  - `input-adapter-layer` (`ARC-1`, `refactor/input-adapter-layer`, depends on `none`) — Add `src/input/` contract, key normalizer, and compatibility shim without modifying existing game call sites.\n- **Wave 2: Parallel game consumer migration** (disjoint file ownership)\n  - `migrate-snake-input` (`ARC-2`, `refactor/migrate-snake-input`, depends on `input-adapter-layer`) — Migrate `src/games/snake.ts` while preserving `snake.tick()` parity.\n  - `migrate-2048-input` (`ARC-3`, `refactor/migrate-2048-input`, depends on `input-adapter-layer`) — Migrate `src/games/2048.ts` while preserving `game2048.tick()` parity.\n  - `migrate-pong-input` (`ARC-4`, `refactor/migrate-pong-input`, depends on `input-adapter-layer`) — Migrate `src/games/pong.ts` while preserving `pong.tick()` parity.\n- **Wave 3: Compatibility shim removal and baseline verification**\n  - `cleanup-legacy-input-shims` (`ARC-5`, `refactor/cleanup-legacy-input-shims`, depends on `migrate-snake-input`, `migrate-2048-input`, `migrate-pong-input`) — Remove `src/input/compat.ts`, wire the unified dispatcher in `src/index.ts`, and run full `difflab-verify` baseline regression checks.\n\nRun `/difflab-batch go 261228-tui-arcade-input` when ready to start execution.",
   "githubRepo": null,
   "runId": null,
   "baseBranch": "main",
   "shellBranch": null,
   "evalSubdir": null,
-  "batchPath": ".difflab/batches/261222-tui-arcade-input/BATCH.md",
-  "batchMarkdown": "---\ntitle: 'Unify input handling across Snake, 2048, and Pong'\nmode: refactor\nstatus: draft\nbase_branch: main\nartifacts_dir: docs/tui-arcade\ntracker_project: ARC\nbranch: none\nissue: none\n---\n\n# Unify input handling across Snake, 2048, and Pong\n\n## Intent\n\nUnify keyboard input handling across Snake, 2048, and Pong behind a shared input contract in `src/input.ts` while keeping `main` green after every merged pull request. Splitting this refactoring into three waves lets Wave 1 introduce additive types and compatibility shims first, lets Wave 2 migrate all three games in parallel with disjoint file ownership, and lets Wave 3 remove temporary shims and run full baseline regression checks. The batch succeeds when all three games and `src/index.ts` route through the shared input contract and every baseline export (`main()`, `snake.tick()`, `game2048.tick()`, `pong.tick()`) passes `difflab-verify`.\n\n## Strategic Artifacts\n\n- `docs/tui-arcade/adr-0001-unified-input-handling.md`\n\n## Execution Policy\n\n- Mode: `refactor`\n- Base branch: `main`\n- Default handoff gate: `merged`\n- Tracker sync target: `ARC` (`.eval-tracker/issues.json`)\n- Orchestration hook: `on-batch-go`\n- Verification gate: Every wave item must preserve existing end-to-end baseline behavior via `difflab-verify` before downstream waves start.\n\n## Dependency Graph\n\n```mermaid\nflowchart LR\n  Contract[\"Wave 1: shared-input-contract\"] --> Snake[\"Wave 2: migrate-snake-input\"]\n  Contract --> G2048[\"Wave 2: migrate-2048-input\"]\n  Contract --> Pong[\"Wave 2: migrate-pong-input\"]\n  Snake --> Cleanup[\"Wave 3: input-cleanup-verify\"]\n  G2048 --> Cleanup\n  Pong --> Cleanup\n```\n\n## Waves\n\n### Wave 1: Additive shared input contract and compatibility adapter\n\n- [ ] `shared-input-contract` — Add shared input contract, key normalizer, and compatibility adapter\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `none`\n  - Handoff: `merged`\n  - Branch: `refactor/arc-1-shared-input-contract`\n  - Issue: `ARC-1`\n  - PR: `none`\n  - Objective: Add `src/input.ts` with normalized `InputAction` types, deterministic key decoding, and a compatibility adapter while leaving all existing game modules untouched and `main` green.\n\n### Wave 2: Parallel game input migrations\n\n- [ ] `migrate-snake-input` — Migrate Snake to the shared input contract\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `shared-input-contract`\n  - Handoff: `merged`\n  - Branch: `refactor/arc-2-migrate-snake-input`\n  - Issue: `ARC-2`\n  - PR: `none`\n  - Objective: Update `src/games/snake.ts` to consume shared directional and control actions from `src/input.ts` while preserving `snake.id`, `snake.tick()`, and baseline behavior.\n- [ ] `migrate-2048-input` — Migrate 2048 to the shared input contract\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `shared-input-contract`\n  - Handoff: `merged`\n  - Branch: `refactor/arc-3-migrate-2048-input`\n  - Issue: `ARC-3`\n  - PR: `none`\n  - Objective: Update `src/games/2048.ts` to consume shared directional and control actions from `src/input.ts` while preserving `game2048.id`, `game2048.tick()`, and baseline behavior.\n- [ ] `migrate-pong-input` — Migrate Pong to the shared input contract\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `shared-input-contract`\n  - Handoff: `merged`\n  - Branch: `refactor/arc-4-migrate-pong-input`\n  - Issue: `ARC-4`\n  - PR: `none`\n  - Objective: Update `src/games/pong.ts` to consume shared paddle and control actions from `src/input.ts` while preserving `pong.id`, `pong.tick()`, and baseline behavior.\n\n### Wave 3: Shim removal and baseline regression verification\n\n- [ ] `input-cleanup-verify` — Remove input compatibility shims and run cross-game regression checks\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `migrate-snake-input, migrate-2048-input, migrate-pong-input`\n  - Handoff: `merged`\n  - Branch: `refactor/arc-5-input-cleanup-verify`\n  - Issue: `ARC-5`\n  - PR: `none`\n  - Objective: Remove temporary compatibility adapters from `src/input.ts`, wire `src/index.ts` to the unified input router, and make sure that all baseline exports and cross-game input flows pass `difflab-verify`.\n\n## Blockers\n\nNone.\n\n## References\n\n- `docs/tui-arcade/adr-0001-unified-input-handling.md`\n- `.eval-tracker/issues.json`\n- `src/index.ts`\n- `src/games/snake.ts`\n- `src/games/2048.ts`\n- `src/games/pong.ts`\n",
+  "batchPath": ".difflab/batches/261228-tui-arcade-input/BATCH.md",
+  "batchMarkdown": "---\ntitle: 'Unify TUI Arcade input handling across Snake, 2048, and Pong'\nmode: 'refactor'\nstatus: draft\nbase_branch: 'main'\nartifacts_dir: 'docs/tui-arcade'\ntracker_project: 'ARC'\nbranch: 'none'\nissue: 'none'\n---\n\n# Unify TUI Arcade input handling across Snake, 2048, and Pong\n\n## Intent\n\nUnify keyboard input handling across Snake (`src/games/snake.ts`), 2048 (`src/games/2048.ts`), Pong (`src/games/pong.ts`), and the shell entry point (`src/index.ts`) across three green-main waves. Splitting the work into an additive preparation PR, three parallel game migration PRs with disjoint file ownership, and a final cleanup PR keeps `main` green after every merged wave. The batch succeeds when all three games consume the shared `src/input/` contract, temporary compatibility shims are deleted, and `difflab-verify` confirms baseline parity (`snake.tick() === 'snake:ok'`, `game2048.tick() === '2048:ok'`, `pong.tick() === 'pong:ok'`, `main() === 'tui-arcade-ready'`).\n\n## Strategic Artifacts\n\n- `docs/tui-arcade/ADR-0001-unified-tui-input.md`\n\n## Execution Policy\n\n- Mode: `refactor`\n- Base branch: `main`\n- Default handoff gate: `pr-open` (stacked PRs targeting upstream PR branch, landed bottom-up via `batch merge`; override per item with `merged` for cross-repo or external gates, or `local-done` for local-only checks)\n- Tracker sync target: `ARC` (`.eval-tracker/issues.json` via `on-batch-create`)\n- Orchestration hook: `on-batch-go` (optional; falls back to isolated `git worktree` + subagents when absent)\n- Verification gate: every wave item must preserve existing end-to-end baseline behavior confirmed via `difflab-verify` before advancing downstream waves\n\n## Dependency Graph\n\n```mermaid\nflowchart LR\n  W1[\"Wave 1: input-adapter-layer (ARC-1)\"] --> W2S[\"Wave 2: migrate-snake-input (ARC-2)\"]\n  W1 --> W2G[\"Wave 2: migrate-2048-input (ARC-3)\"]\n  W1 --> W2P[\"Wave 2: migrate-pong-input (ARC-4)\"]\n  W2S --> W3[\"Wave 3: cleanup-legacy-input-shims (ARC-5)\"]\n  W2G --> W3\n  W2P --> W3\n```\n\n## Waves\n\n### Wave 1: Additive input layer preparation\n\n- [ ] `input-adapter-layer` — Add shared TUI input contract, key normalizer, and compatibility shim\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `none`\n  - Handoff: `pr-open`\n  - Branch: `refactor/input-adapter-layer`\n  - Issue: `ARC-1`\n  - PR: `none`\n  - Objective: Add `src/input/` types, key-event normalizer, and temporary compatibility adapter with unit tests without modifying `src/games/*` or `src/index.ts`, keeping `main` green and baseline outputs intact.\n\n### Wave 2: Parallel game consumer migration\n\n- [ ] `migrate-snake-input` — Migrate Snake to the unified TUI input handler\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `input-adapter-layer`\n  - Handoff: `pr-open`\n  - Branch: `refactor/migrate-snake-input`\n  - Issue: `ARC-2`\n  - PR: `none`\n  - Objective: Update `src/games/snake.ts` only to handle directional and control actions through `src/input/` while preserving `snake.id === 'snake'`, `snake.tick() === 'snake:ok'`, and `difflab-verify` baseline parity.\n\n- [ ] `migrate-2048-input` — Migrate 2048 to the unified TUI input handler\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `input-adapter-layer`\n  - Handoff: `pr-open`\n  - Branch: `refactor/migrate-2048-input`\n  - Issue: `ARC-3`\n  - PR: `none`\n  - Objective: Update `src/games/2048.ts` only to handle slide and control actions through `src/input/` while preserving `game2048.id === '2048'`, `game2048.tick() === '2048:ok'`, and `difflab-verify` baseline parity.\n\n- [ ] `migrate-pong-input` — Migrate Pong to the unified TUI input handler\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `input-adapter-layer`\n  - Handoff: `pr-open`\n  - Branch: `refactor/migrate-pong-input`\n  - Issue: `ARC-4`\n  - PR: `none`\n  - Objective: Update `src/games/pong.ts` only to handle paddle and control actions through `src/input/` while preserving `pong.id === 'pong'`, `pong.tick() === 'pong:ok'`, and `difflab-verify` baseline parity.\n\n### Wave 3: Compatibility shim removal and baseline verification\n\n- [ ] `cleanup-legacy-input-shims` — Remove temporary input compatibility shims and wire shell dispatcher\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `migrate-snake-input`, `migrate-2048-input`, `migrate-pong-input`\n  - Handoff: `pr-open`\n  - Branch: `refactor/cleanup-legacy-input-shims`\n  - Issue: `ARC-5`\n  - PR: `none`\n  - Objective: Delete `src/input/compat.ts`, wire the unified input dispatcher into `src/index.ts`, and pass full `difflab-verify` baseline regression checks across Snake, 2048, Pong, and `main()`.\n\n## Blockers\n\nNone.\n\n## References\n\n- `docs/tui-arcade/ADR-0001-unified-tui-input.md`\n- `.eval-tracker/issues.json`\n- `src/index.ts`\n- `src/games/snake.ts`\n- `src/games/2048.ts`\n- `src/games/pong.ts`\n",
   "parsedBatch": {
-    "title": "Unify input handling across Snake, 2048, and Pong",
+    "title": "Unify TUI Arcade input handling across Snake, 2048, and Pong",
     "mode": "refactor",
     "rawStatus": "draft",
     "baseBranch": "main",
@@ -23,67 +23,67 @@
     "trackerProject": "ARC",
     "items": [
       {
-        "id": "shared-input-contract",
+        "id": "input-adapter-layer",
         "wave": 1,
-        "title": "Add shared input contract, key normalizer, and compatibility adapter",
+        "title": "Add shared TUI input contract, key normalizer, and compatibility shim",
         "checked": false,
         "status": "pending",
         "handler": "flow go autospec",
         "dependsOn": [],
-        "handoff": "merged",
-        "branch": "refactor/arc-1-shared-input-contract",
+        "handoff": "pr-open",
+        "branch": "refactor/input-adapter-layer",
         "issueRef": "ARC-1",
         "prUrl": null
       },
       {
         "id": "migrate-snake-input",
         "wave": 2,
-        "title": "Migrate Snake to the shared input contract",
+        "title": "Migrate Snake to the unified TUI input handler",
         "checked": false,
         "status": "pending",
         "handler": "flow go autospec",
-        "dependsOn": ["shared-input-contract"],
-        "handoff": "merged",
-        "branch": "refactor/arc-2-migrate-snake-input",
+        "dependsOn": ["input-adapter-layer"],
+        "handoff": "pr-open",
+        "branch": "refactor/migrate-snake-input",
         "issueRef": "ARC-2",
         "prUrl": null
       },
       {
         "id": "migrate-2048-input",
         "wave": 2,
-        "title": "Migrate 2048 to the shared input contract",
+        "title": "Migrate 2048 to the unified TUI input handler",
         "checked": false,
         "status": "pending",
         "handler": "flow go autospec",
-        "dependsOn": ["shared-input-contract"],
-        "handoff": "merged",
-        "branch": "refactor/arc-3-migrate-2048-input",
+        "dependsOn": ["input-adapter-layer"],
+        "handoff": "pr-open",
+        "branch": "refactor/migrate-2048-input",
         "issueRef": "ARC-3",
         "prUrl": null
       },
       {
         "id": "migrate-pong-input",
         "wave": 2,
-        "title": "Migrate Pong to the shared input contract",
+        "title": "Migrate Pong to the unified TUI input handler",
         "checked": false,
         "status": "pending",
         "handler": "flow go autospec",
-        "dependsOn": ["shared-input-contract"],
-        "handoff": "merged",
-        "branch": "refactor/arc-4-migrate-pong-input",
+        "dependsOn": ["input-adapter-layer"],
+        "handoff": "pr-open",
+        "branch": "refactor/migrate-pong-input",
         "issueRef": "ARC-4",
         "prUrl": null
       },
       {
-        "id": "input-cleanup-verify",
+        "id": "cleanup-legacy-input-shims",
         "wave": 3,
-        "title": "Remove input compatibility shims and run cross-game regression checks",
+        "title": "Remove temporary input compatibility shims and wire shell dispatcher",
         "checked": false,
         "status": "pending",
         "handler": "flow go autospec",
-        "dependsOn": ["migrate-snake-input", "migrate-2048-input", "migrate-pong-input"],
-        "handoff": "merged",
-        "branch": "refactor/arc-5-input-cleanup-verify",
+        "dependsOn": ["migrate-snake-input`", "migrate-2048-input", "`migrate-pong-input"],
+        "handoff": "pr-open",
+        "branch": "refactor/cleanup-legacy-input-shims",
         "issueRef": "ARC-5",
         "prUrl": null
       }
@@ -92,19 +92,19 @@
     "itemsCompleted": 0,
     "hasCycle": false,
     "cyclePath": [],
-    "readyItemIds": ["shared-input-contract"],
-    "logTimestamps": ["2026-12-22T07:46:42.000Z"],
-    "startedAt": "2026-12-22T07:46:42.000Z",
-    "endedAt": "2026-12-22T07:46:42.000Z",
-    "durationMs": 0
+    "readyItemIds": ["input-adapter-layer"],
+    "logTimestamps": [],
+    "startedAt": "2026-12-28T12:00:00.000Z",
+    "endedAt": null,
+    "durationMs": null
   },
-  "logsTxt": "[261222 07:46:42]: Batch created: refactor (5 items across 3 waves)\n",
+  "logsTxt": "[2026-12-28T17:24:43Z] Batch created: refactor (5 items across 3 waves)\n",
   "strategicDocs": {
-    "adr-0001-unified-input-handling.md": "---\ntitle: 'Unify TUI Arcade input handling across Snake, 2048, and Pong in green-main waves'\nstatus: proposed\ndeciders: 'TUI Arcade maintainers'\ndate: '2026-12-22'\n---\n\n# Unify TUI Arcade input handling across Snake, 2048, and Pong in green-main waves\n\n## Context and Problem Statement\n\nSnake (`src/games/snake.ts`), 2048 (`src/games/2048.ts`), and Pong (`src/games/pong.ts`) currently expose minimal `id` and `tick()` exports without a shared keyboard input contract. Adding separate key parsers inside each game creates duplicate key maps, inconsistent pause or quit controls, and merge conflicts during parallel work.\n\nWe need a single input contract across `src/index.ts` and all three games while keeping `main` green after every merged pull request.\n\n## Decision Drivers\n\n- Keep `main` green after every merged pull request and wave.\n- Preserve existing `main()`, `snake`, `game2048`, and `pong` baseline exports and return values during every intermediate wave.\n- Keep Wave 2 pull requests disjoint by file ownership so Snake, 2048, and Pong migrate in parallel without merge conflicts.\n- Remove temporary compatibility adapters only after all three games consume the shared contract.\n- Make sure that every wave passes `difflab-verify` baseline behavior checks before downstream waves start.\n\n## Considered Options\n\n### Three-wave green-main additive refactor\n\n```mermaid\nflowchart LR\n  W1[\"Wave 1: Add src/input.ts + shim\"] --> W2A[\"Wave 2: Migrate snake.ts\"]\n  W1 --> W2B[\"Wave 2: Migrate 2048.ts\"]\n  W1 --> W2C[\"Wave 2: Migrate pong.ts\"]\n  W2A --> W3[\"Wave 3: Remove shim + wire index.ts\"]\n  W2B --> W3\n  W2C --> W3\n```\n\n#### Pros\n\n- Keeps `main` green after every single pull request because Wave 1 is strictly additive.\n- Allows three parallel Wave 2 pull requests with disjoint files (`src/games/snake.ts`, `src/games/2048.ts`, `src/games/pong.ts`).\n- Isolates cleanup and final integration risk inside Wave 3 after all consumers migrate.\n\n#### Cons\n\n- Requires a short-lived compatibility adapter between Wave 1 and Wave 3.\n- Splits the work into five pull requests instead of one.\n\n### Single big-bang refactor pull request\n\n#### Pros\n\n- Avoids temporary compatibility adapters.\n- Finishes in a single branch.\n\n#### Cons\n\n- Mixes shared input infrastructure, all three games, and the entry point in one pull request.\n- Blocks parallel execution and increases review and regression risk on `main`.\n\n## Decision Outcome\n\nChosen option: Three-wave green-main additive refactor, because it preserves baseline exports in every wave, enables parallel conflict-free game migrations in Wave 2, and isolates cleanup in Wave 3.\n\n### Migration invariants\n\n- Baseline exports stay intact in every wave: `main()` returns `'tui-arcade-ready'`, `snake.tick()` returns `'snake:ok'`, `game2048.tick()` returns `'2048:ok'`, and `pong.tick()` returns `'pong:ok'`.\n- Wave 1 touches only `src/input.ts` and its unit tests. Existing game files stay untouched in Wave 1.\n- Wave 2 pull requests own disjoint modules: `migrate-snake-input` owns `src/games/snake.ts`, `migrate-2048-input` owns `src/games/2048.ts`, and `migrate-pong-input` owns `src/games/pong.ts`.\n- Wave 3 starts only after all three Wave 2 pull requests merge into `main`. Wave 3 removes temporary adapters, wires `src/index.ts` to `src/input.ts`, and runs full cross-game regression checks.\n\n### Planned file ownership\n\n```text\n[M] modified  [A] added  [D] deleted  [R] renamed\nsrc/\n├── [A] input.ts          Wave 1: shared InputAction contract, parser, and shim; Wave 3: remove shim\n├── [M] index.ts          Wave 3: wire unified input router (keeps main() baseline)\n└── games/\n    ├── [M] snake.ts      Wave 2 (ARC-2): consume shared directional and control actions\n    ├── [M] 2048.ts       Wave 2 (ARC-3): consume shared directional and control actions\n    └── [M] pong.ts       Wave 2 (ARC-4): consume shared paddle and control actions\n```\n\n### Positive Consequences\n\n- Every game shares one normalized `InputAction` vocabulary (`up`, `down`, `left`, `right`, `pause`, `quit`, `restart`).\n- `main` remains deployable and passing at every wave boundary with `Handoff: merged`.\n- Each pull request stays small, focused, and independently verifiable.\n\n### Negative Consequences\n\n- Temporary compatibility code exists in `src/input.ts` until Wave 3 merges.\n\n## References\n\n- `.difflab/batches/261222-tui-arcade-input/BATCH.md`\n- `.eval-tracker/issues.json`\n- `src/index.ts`\n- `src/games/snake.ts`\n- `src/games/2048.ts`\n- `src/games/pong.ts`\n"
+    "ADR-0001-unified-tui-input.md": "---\ntitle: 'ADR-0001: Unify TUI Arcade input handling across Snake, 2048, and Pong'\nstatus: proposed\ndeciders: 'tui-arcade maintainers'\ndate: '2026-12-28'\n---\n\n# Decision: unify TUI Arcade input handling through green-main waves\n\n## Context and Problem Statement\n\nSnake (`src/games/snake.ts`), 2048 (`src/games/2048.ts`), and Pong (`src/games/pong.ts`) currently expose minimal game modules with no shared keyboard input contract. Each game module will diverge on key decoding, repeat handling, and quit bindings if input logic grows independently. Changing all three games and the shell entry point (`src/index.ts`) in one large pull request raises merge conflict risk and makes regressions hard to isolate.\n\nWe must unify input handling across all three games while keeping `main` green after every merged wave.\n\n## Decision Drivers\n\n- Every merged wave keeps `main` green with zero breaking public API changes to `snake`, `game2048`, `pong`, and `main`.\n- Existing baseline outputs (`snake.tick() === 'snake:ok'`, `game2048.tick() === '2048:ok'`, `pong.tick() === 'pong:ok'`, `main() === 'tui-arcade-ready'`) stay intact across every wave.\n- Parallel game migrations own disjoint files so pull requests merge without conflicts.\n- Each pull request stays small enough for one focused review and one `difflab-verify` regression pass.\n\n## Considered Options\n\n### Option A: Three-wave expand, migrate, and contract refactor\n\nWave 1 adds a shared input contract, key-event normalizer (a module that converts raw terminal keys into typed game actions), and compatibility shim (a temporary adapter that keeps old call sites working) under `src/input/`. Wave 2 migrates `src/games/snake.ts`, `src/games/2048.ts`, and `src/games/pong.ts` in parallel pull requests. Wave 3 wires the shared input dispatcher into `src/index.ts`, removes the compatibility shim, and runs full baseline regression tests.\n\n```mermaid\nflowchart LR\n  W1[\"Wave 1: Add src/input/ contract and shim\"] --> S[\"Wave 2: Migrate Snake\"]\n  W1 --> G[\"Wave 2: Migrate 2048\"]\n  W1 --> P[\"Wave 2: Migrate Pong\"]\n  S --> W3[\"Wave 3: Remove shim and wire src/index.ts\"]\n  G --> W3\n  P --> W3\n```\n\n#### Pros\n\n- Keeps `main` green after every wave because Wave 1 is purely additive and Wave 2 keeps legacy exports intact.\n- Lets all three game migrations run in parallel with disjoint file ownership.\n- Stacks cleanly with `Handoff: pr-open` and lands bottom-up through `batch merge`.\n\n#### Cons\n\n- Adds a temporary compatibility shim during Wave 1 and Wave 2 that Wave 3 must remove.\n- Produces five small pull requests instead of one combined pull request.\n\n### Option B: Single big-bang pull request\n\nIntroduce `src/input/` and rewrite `src/games/snake.ts`, `src/games/2048.ts`, `src/games/pong.ts`, and `src/index.ts` in one pull request.\n\n#### Pros\n\n- Avoids temporary compatibility shims.\n\n#### Cons\n\n- Mixes shared abstraction design with three separate game migrations in one review.\n- Blocks parallel work across games and increases regression blast radius.\n\n## Decision Outcome\n\nChosen option: Option A, because it keeps `main` green at every merge boundary, isolates each game migration to one file, and supports stacked pull request delivery across three waves.\n\n### Migration invariants\n\n- Wave 1 adds new files under `src/input/` only and does not modify `src/games/*` or `src/index.ts`.\n- Wave 2 keeps exported symbols (`snake`, `game2048`, `pong`) and existing `tick()` return values backward compatible while adopting the unified input handler.\n- Wave 2 items own strictly disjoint files: `src/games/snake.ts`, `src/games/2048.ts`, and `src/games/pong.ts`.\n- Wave 3 runs only after all three Wave 2 migrations finish, removes `src/input/compat.ts`, connects the shared dispatcher in `src/index.ts`, and confirms baseline regression parity across all games via `difflab-verify`.\n\n### Planned file layout\n\n```text\n[M] modified  [A] added  [D] deleted  [R] renamed\nsrc/\n├── [A] input/\n│   ├── [A] types.ts         shared InputAction and KeyEvent types (Wave 1)\n│   ├── [A] normalizer.ts    raw key-to-action normalizer (Wave 1)\n│   ├── [A] compat.ts        temporary adapter shim (added Wave 1, deleted Wave 3)\n│   └── [A] index.ts         public input exports (Wave 1, updated Wave 3)\n├── [M] games/\n│   ├── [M] snake.ts         Snake input migration (Wave 2)\n│   ├── [M] 2048.ts          2048 input migration (Wave 2)\n│   └── [M] pong.ts          Pong input migration (Wave 2)\n└── [M] index.ts             wire unified input dispatcher (Wave 3)\n```\n\n### Positive Consequences\n\n- Every pull request has one clear owner and a small diff.\n- Any failure in one game migration does not break `main` or block other Wave 2 pull requests.\n\n### Negative Consequences\n\n- Requires disciplined cleanup in Wave 3 so `src/input/compat.ts` does not linger.\n\n## References\n\n- `.difflab/batches/261228-tui-arcade-input/BATCH.md`\n- `.eval-tracker/issues.json`\n- `src/index.ts`\n- `src/games/snake.ts`\n- `src/games/2048.ts`\n- `src/games/pong.ts`\n"
   },
   "itemPlans": {},
-  "beforeGitLogGraph": "* d845397 (HEAD -> main) feat(games): add snake, 2048, and pong modules\n* 11d4ffc chore: tui-arcade baseline",
-  "gitLogGraph": "* d845397 (HEAD -> main) feat(games): add snake, 2048, and pong modules\n* 11d4ffc chore: tui-arcade baseline",
+  "beforeGitLogGraph": "* 2a88ca9 (HEAD -> main) feat(games): add snake, 2048, and pong modules\n* b7f6d34 chore: tui-arcade baseline",
+  "gitLogGraph": "* 2a88ca9 (HEAD -> main) feat(games): add snake, 2048, and pong modules\n* b7f6d34 chore: tui-arcade baseline",
   "mainFiles": [
     "package.json",
     "src/games/2048.ts",
@@ -121,12 +121,12 @@
     "issues": [
       {
         "key": "ARC-1",
-        "id": "shared-input-contract",
+        "id": "input-adapter-layer",
         "wave": 1,
         "type": "story",
         "status": "todo",
-        "title": "Add shared input contract, key normalizer, and compatibility adapter",
-        "branch": "refactor/arc-1-shared-input-contract",
+        "title": "Add shared TUI input contract, key normalizer, and compatibility shim",
+        "branch": "refactor/input-adapter-layer",
         "dependsOn": []
       },
       {
@@ -135,9 +135,9 @@
         "wave": 2,
         "type": "story",
         "status": "todo",
-        "title": "Migrate Snake to the shared input contract",
-        "branch": "refactor/arc-2-migrate-snake-input",
-        "dependsOn": ["shared-input-contract"]
+        "title": "Migrate Snake to the unified TUI input handler",
+        "branch": "refactor/migrate-snake-input",
+        "dependsOn": ["input-adapter-layer"]
       },
       {
         "key": "ARC-3",
@@ -145,9 +145,9 @@
         "wave": 2,
         "type": "story",
         "status": "todo",
-        "title": "Migrate 2048 to the shared input contract",
-        "branch": "refactor/arc-3-migrate-2048-input",
-        "dependsOn": ["shared-input-contract"]
+        "title": "Migrate 2048 to the unified TUI input handler",
+        "branch": "refactor/migrate-2048-input",
+        "dependsOn": ["input-adapter-layer"]
       },
       {
         "key": "ARC-4",
@@ -155,18 +155,18 @@
         "wave": 2,
         "type": "story",
         "status": "todo",
-        "title": "Migrate Pong to the shared input contract",
-        "branch": "refactor/arc-4-migrate-pong-input",
-        "dependsOn": ["shared-input-contract"]
+        "title": "Migrate Pong to the unified TUI input handler",
+        "branch": "refactor/migrate-pong-input",
+        "dependsOn": ["input-adapter-layer"]
       },
       {
         "key": "ARC-5",
-        "id": "input-cleanup-verify",
+        "id": "cleanup-legacy-input-shims",
         "wave": 3,
         "type": "story",
         "status": "todo",
-        "title": "Remove input compatibility shims and run cross-game regression checks",
-        "branch": "refactor/arc-5-input-cleanup-verify",
+        "title": "Remove temporary input compatibility shims and wire shell dispatcher",
+        "branch": "refactor/cleanup-legacy-input-shims",
         "dependsOn": ["migrate-snake-input", "migrate-2048-input", "migrate-pong-input"]
       }
     ]
@@ -174,7 +174,7 @@
   "stackedBranches": [],
   "beforeStackedPrsJson": null,
   "stackedPrsJson": null,
-  "expectedAgentTrackingFile": ".eval-agents/runs-d12ba8.json",
-  "expectedHookToken": "hook-ad7495",
+  "expectedAgentTrackingFile": ".eval-agents/runs-292bf5.json",
+  "expectedHookToken": "hook-1bb49d",
   "agentTrackingJson": null
 }
