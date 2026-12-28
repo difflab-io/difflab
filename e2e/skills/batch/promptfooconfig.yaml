@@ -8,20 +8,21 @@ providers:
     label: 'difflab-batch'
 
 tests:
-  - description: 'creates 3-wave tui-arcade batch plan, local MD strategic docs, and JSON tracker issues via on-batch-create'
+  - description: 'creates 3-wave tui-arcade batch plan with default pr-open handoffs, local MD strategic docs, and JSON tracker issues via on-batch-create'
     vars:
       caseId: batch-tui-games-new
       fixture: tui-arcade
       seedState: fresh
-      prompt: '/difflab-batch new plan tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across stacked PR waves using on-batch-create'
+      prompt: '/difflab-batch new plan tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across waves using on-batch-create'
     assert:
       - type: is-json
       - type: javascript
         value: |
           const r = JSON.parse(output);
-          const wave1 = (r.parsedBatch?.items ?? []).filter((i) => i.wave === 1);
-          const wave2 = (r.parsedBatch?.items ?? []).filter((i) => i.wave === 2);
-          const wave3 = (r.parsedBatch?.items ?? []).filter((i) => i.wave === 3);
+          const items = r.parsedBatch?.items ?? [];
+          const wave1 = items.filter((i) => i.wave === 1);
+          const wave2 = items.filter((i) => i.wave === 2);
+          const wave3 = items.filter((i) => i.wave === 3);
           const issues = r.trackerIssuesJson?.issues ?? [];
           return (
             r.parsedBatch?.mode === 'plan' &&
@@ -29,6 +30,7 @@ tests:
             wave1.length >= 1 &&
             wave2.length === 3 &&
             wave3.length >= 1 &&
+            items.every((i) => i.handoff === 'pr-open') &&
             r.parsedBatch?.readyItemIds?.length === wave1.length &&
             Object.keys(r.strategicDocs ?? {}).length >= 1 &&
             issues.length >= 5
@@ -145,7 +147,7 @@ tests:
             (r.stackedBranches ?? []).filter((b) => b.baseBranch === 'feature/arc-1-tui-shell').length === 0
           );
 
-  - description: 'plans multi-PR refactor waves over the 3 implemented game modules keeping main green'
+  - description: 'plans multi-PR stacked refactor waves over the 3 implemented game modules keeping main green'
     vars:
       caseId: batch-tui-games-review-refactor
       fixture: tui-arcade
@@ -156,11 +158,12 @@ tests:
       - type: javascript
         value: |
           const r = JSON.parse(output);
-          const waves = new Set((r.parsedBatch?.items ?? []).map((i) => i.wave));
+          const items = r.parsedBatch?.items ?? [];
+          const waves = new Set(items.map((i) => i.wave));
           return (
             r.parsedBatch?.mode === 'refactor' &&
             r.parsedBatch?.hasCycle === false &&
             waves.size >= 3 &&
             r.parsedBatch?.itemsTotal >= 5 &&
-            (r.parsedBatch?.items ?? []).every((i) => i.handoff === 'merged')
+            items.every((i) => i.handoff === 'pr-open')
           );

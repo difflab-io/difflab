@@ -3,22 +3,22 @@
   "recordingSource": "live",
   "caseId": "batch-tui-games-merge-stack",
   "agent": "agy",
-  "recordedAt": "2026-12-22T12:06:25.595Z",
-  "skillSha256": "e86e3cb7c08937f557e4bf64d523bdb9c9548e63ae4cfbbbd25768fe3df131aa",
+  "recordedAt": "2026-12-28T12:38:12.929Z",
+  "skillSha256": "cff255703c312ece1ad0a495cab08e9597a05754ad6a839c4ff487fe46d049cb",
   "prompt": "/difflab-batch merge 261222-tui-arcade --autofix",
-  "reply": "Merged Wave 1 PR [#27](https://github.com/difflab-io/difflab-e2e/pull/27) (`tui-shell`) into `e2e/batch-d0749d/base` (merge commit `a4b1d55`). Next, I am recording the Wave 1 merge state, refreshing `e2e/batch-d0749d/base`, and retargeting the three Wave 2 PRs (#28, #29, #30) onto `e2e/batch-d0749d/base`.\nRetargeted all three Wave 2 PRs (#28, #29, #30) onto `e2e/batch-d0749d/base`. Next, I am logging the Wave 1 merge, syncing `origin/e2e/batch-d0749d/base`, and rebasing `e2e/batch-d0749d/arc-2-snake` (PR #28) in an isolated worktree.\nWaiting for PR #28 merge and local base sync to complete.\nRebased, verified CI, and merged `game-snake` (PR [#28](https://github.com/difflab-io/difflab-e2e/pull/28), merge commit `2124bb1`) into `e2e/batch-d0749d/base`. Next, I am recording `game-snake` as completed and rebasing, verifying, and merging `game-2048` (PR [#29](https://github.com/difflab-io/difflab-e2e/pull/29)).\nWaiting for PR #29 (`game-2048`) CI checks, merge, and base sync to complete.\nRebased, verified CI, and merged `game-2048` (PR [#29](https://github.com/difflab-io/difflab-e2e/pull/29), merge commit `b51b003`) into `e2e/batch-d0749d/base`. Next, I am recording `game-2048` as completed and rebasing, verifying, and merging `game-pong` (PR [#30](https://github.com/difflab-io/difflab-e2e/pull/30)).\nWaiting for PR #30 (`game-pong`) CI checks, merge, and base sync to complete.\nRebased, verified CI, and merged `game-pong` (PR [#30](https://github.com/difflab-io/difflab-e2e/pull/30), merge commit `9ad5bf1`) into `e2e/batch-d0749d/base`. Next, I am recording `game-pong` as completed and running final verification across the merged stack, tracker, and base branch.\nAll four PRs (#27–#30) are verified merged into `e2e/batch-d0749d/base` with all modules present and `bun test` green. Finalizing the batch log and verifying the updated state files.\nCompleted bottom-up stack merge for batch `261222-tui-arcade` into `e2e/batch-d0749d/base` on `difflab-io/difflab-e2e` with `--autofix` enabled (0 autofix rounds needed).\n\n### Merged Stack\n\n| Wave | Item | Issue | PR | Rebased Head SHA | Merge Commit (`--merge`) | PR CI (`On Commit`) |\n| --- | --- | --- | --- | --- | --- | --- |\n| 1 | `tui-shell` | `ARC-1` (`done`) | [#27](https://github.com/difflab-io/difflab-e2e/pull/27) | `086560a` | `a4b1d55` | Green (`SUCCESS`) |\n| 2 | `game-snake` | `ARC-2` (`done`) | [#28](https://github.com/difflab-io/difflab-e2e/pull/28) | `e6cccd1` → `1e30e9b` | `2124bb1` | Green (`SUCCESS`) |\n| 2 | `game-2048` | `ARC-3` (`done`) | [#29](https://github.com/difflab-io/difflab-e2e/pull/29) | `7230ee2` → `8e2f874` | `b51b003` | Green (`SUCCESS`) |\n| 2 | `game-pong` | `ARC-4` (`done`) | [#30](https://github.com/difflab-io/difflab-e2e/pull/30) | `0b88284` → `5e97c6a` | `9ad5bf1` | Green (`SUCCESS`) |\n\n- **Retargeting & rebases:** After merging PR #27, retargeted PRs #28, #29, and #30 to `e2e/batch-d0749d/base`, then sequentially rebased each branch in isolated worktrees (`../wt-arc-2-snake`, `../wt-arc-3-2048`, `../wt-arc-4-pong`), verified `bun test` locally, pushed with `--force-with-lease`, waited for green GitHub Actions CI on each rebased SHA, and merged with `--match-head-commit`.\n- **Base-branch CI note:** `.github/workflows/on-commit.yml` only triggers `push` workflows on `main` (not `e2e/batch-d0749d/base`), so 0 post-merge push runs were triggered on `e2e/batch-d0749d/base`. Local `bun test` passed after every fast-forward sync through `9ad5bf1`, and all four modules are present under `evals/tui-arcade-d0749d/src/` (`shell/game-module.ts`, `games/snake.ts`, `games/2048.ts`, `games/pong.ts`).\n\n### Updated State & Hooks\n\n- **Hooks invoked:** `on-batch-go` (`github-stacked-pr-eval`) and `on-request-worktree` (`local-git-worktree-stub`) from `$DIFFLAB_HOME/hooks/`. Optional hooks `on-merge`, `on-release-worktree`, and `on-batch-complete` were absent (no-ops); branches were not deleted.\n- **Batch plan:** [BATCH.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-JKt2Ta/repo/.difflab/batches/261222-tui-arcade/BATCH.md) — `tui-shell`, `game-snake`, `game-2048`, and `game-pong` marked `completed`; batch `status` remains `in progress`.\n- **Batch log:** [logs.txt](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-JKt2Ta/repo/.difflab/batches/261222-tui-arcade/logs.txt) — recorded start, all 4 merged items, and `Batch merge wave complete`.\n- **Tracker & agent runs:** [issues.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-JKt2Ta/repo/.eval-tracker/issues.json) (`ARC-1`–`ARC-4` set to `done`, `ARC-5` remains `todo`) and [runs-d0749d.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-JKt2Ta/repo/.eval-agents/runs-d0749d.json) (`hookToken: \"hook-2d7f6f\"`, 4 `merge` runs recorded).\n\n### Next Eligible Item\n\n- **Wave 3 (`arcade-integration` / `ARC-5`)** is now unlocked and ready to run via `/difflab-batch go 261222-tui-arcade --wave 3` against `e2e/batch-d0749d/base` (`9ad5bf1`).",
+  "reply": "I merged Wave 1 (`tui-shell`, PR #48) into `e2e/batch-cdaf8f/base`, synced the base branch, retargeted all three Wave 2 PRs (#49, #50, #51) to `e2e/batch-cdaf8f/base`, and rebased and pushed `game-snake` (PR #49). CI for PR #49 just passed and the merge is completing now.\nMerged `game-snake` (PR #49) into `e2e/batch-cdaf8f/base` and recorded its completion in `BATCH.md`, `.eval-tracker/issues.json`, `.eval-agents/runs-cdaf8f.json`, and `logs.txt`. Rebased and pushed `game-2048` (PR #50); waiting for CI to finish before merging it.\nMerged `game-2048` (PR #50) into `e2e/batch-cdaf8f/base` and updated `BATCH.md`, `.eval-tracker/issues.json`, `.eval-agents/runs-cdaf8f.json`, and `logs.txt`. Rebased and pushed `game-pong` (PR #51); waiting for CI to finish before merging it.\nCompleted the bottom-up stacked PR merge for batch `261222-tui-arcade` into `e2e/batch-cdaf8f/base` on `difflab-io/difflab-e2e` using the `on-batch-go` and `on-request-worktree` hooks.\n\n### Merged PR stack (bottom-up order)\n\n| Wave | Item | Issue | PR | Rebased Head SHA | Merge Commit (`e2e/batch-cdaf8f/base`) | PR CI / Local Check |\n| --- | --- | --- | --- | --- | --- | --- |\n| 1 | `tui-shell` | `ARC-1` (`done`) | https://github.com/difflab-io/difflab-e2e/pull/48 | `e0a1b24` (original) | `c4893fe` | `On Commit` green; `bun test` passed |\n| 2 | `game-snake` | `ARC-2` (`done`) | https://github.com/difflab-io/difflab-e2e/pull/49 | `0c609c8` (from `612dcda`) | `67f6352` | `On Commit` green; `bun test` passed |\n| 2 | `game-2048` | `ARC-3` (`done`) | https://github.com/difflab-io/difflab-e2e/pull/50 | `6e9089a` (from `c11944a`) | `b899720` | `On Commit` green; `bun test` passed |\n| 2 | `game-pong` | `ARC-4` (`done`) | https://github.com/difflab-io/difflab-e2e/pull/51 | `f72b390` (from `37d85c3`) | `f0843ee` | `On Commit` green; `bun test` passed |\n\n- **Merge method:** standard merge commit (`--merge --match-head-commit <sha>`, no branch deletion).\n- **Retargeting & rebasing:** after #48 merged, PRs #49, #50, and #51 were retargeted to `e2e/batch-cdaf8f/base`, rebased sequentially in isolated worktrees (`../wt-arc-2-snake`, `../wt-arc-3-2048`, `../wt-arc-4-pong`) onto the updated `origin/e2e/batch-cdaf8f/base`, pushed with `--force-with-lease`, and merged once `On Commit` passed for each rebased SHA. No conflicts or `--autofix` rounds were needed (0 rounds used).\n- **Post-merge base CI:** `.github/workflows/on-commit.yml` only triggers on `pull_request` and `push` to `main`, so no GitHub Actions workflow runs on pushes to `e2e/batch-cdaf8f/base`; local `bun test` passed after each merge (`1 pass, 0 fail`).\n- **Hooks:** invoked `on-batch-go` (`github-stacked-pr-eval`) and `on-request-worktree` (`local-git-worktree-stub`); optional `on-merge`, `on-release-worktree`, and `on-batch-complete` hooks are not registered in `DIFFLAB_HOME/hooks/` (no-op).\n\n### Updated artifacts & next eligible work\n\n- [BATCH.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-uu82Bf/repo/.difflab/batches/261222-tui-arcade/BATCH.md) — `tui-shell`, `game-snake`, `game-2048`, and `game-pong` marked `[x]` / `completed`; batch `status` remains `in progress`.\n- [logs.txt](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-uu82Bf/repo/.difflab/batches/261222-tui-arcade/logs.txt) — logged merge start, each merged item, and `Batch merge wave complete`.\n- [issues.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-uu82Bf/repo/.eval-tracker/issues.json) — `ARC-1` through `ARC-4` updated to `done`; `ARC-5` remains `todo`.\n- [runs-cdaf8f.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-merge-stack-uu82Bf/repo/.eval-agents/runs-cdaf8f.json) — recorded all 4 merged items under `hookToken: \"hook-0e99cd\"`.\n- **Next eligible item:** Wave 3 `arcade-integration` (`ARC-5`, `Handoff: merged`) is now unblocked and ready for `/difflab-batch go 261222-tui-arcade`.",
   "githubRepo": "difflab-io/difflab-e2e",
-  "runId": "d0749d",
-  "baseBranch": "e2e/batch-d0749d/base",
-  "shellBranch": "e2e/batch-d0749d/arc-1-tui-shell",
-  "evalSubdir": "evals/tui-arcade-d0749d",
+  "runId": "cdaf8f",
+  "baseBranch": "e2e/batch-cdaf8f/base",
+  "shellBranch": "e2e/batch-cdaf8f/arc-1-tui-shell",
+  "evalSubdir": "evals/tui-arcade-cdaf8f",
   "batchPath": ".difflab/batches/261222-tui-arcade/BATCH.md",
-  "batchMarkdown": "---\ntitle: 'TUI Arcade: three games in a unified shell'\nmode: spec-driven-dev\nstatus: in progress\nbase_branch: e2e/batch-d0749d/base\nartifacts_dir: docs/tui-arcade\ntracker_project: ARC\nbranch: none\nissue: none\n---\n\n# TUI Arcade: three games in a unified shell\n\n## Intent\n\nDeliver Snake, 2048, and Pong inside one unified TUI shell across stacked pull request waves.\n\n## Strategic Artifacts\n\n- `docs/tui-arcade/architecture.md`\n\n## Execution Policy\n\n- Mode: `spec-driven-dev`\n- Base branch: `e2e/batch-d0749d/base`\n- Default handoff gate: `pr-open`\n- Tracker sync target: `ARC`\n- Orchestration hook: `on-batch-go`\n\n## Dependency Graph\n\n```mermaid\nflowchart LR\n  Shell[\"Wave 1: tui-shell\"] --> Snake[\"Wave 2: game-snake\"]\n  Shell --> G2048[\"Wave 2: game-2048\"]\n  Shell --> Pong[\"Wave 2: game-pong\"]\n  Snake --> Int[\"Wave 3: arcade-integration\"]\n  G2048 --> Int\n  Pong --> Int\n```\n\n## Waves\n\n### Wave 1: Unified TUI shell\n\n- [x] `tui-shell` — Unified TUI shell and GameModule interface\n  - Status: `completed`\n  - Handler: `flow go autospec`\n  - Depends on: `none`\n  - Handoff: `pr-open`\n  - Branch: `e2e/batch-d0749d/arc-1-tui-shell`\n  - Issue: `ARC-1`\n  - PR: `https://github.com/difflab-io/difflab-e2e/pull/27`\n  - Objective: Provide the shared `GameModule` contract and TUI shell launcher.\n\n### Wave 2: Three parallel stacked games\n\n- [x] `game-snake` — Snake module stacked on tui-shell\n  - Status: `completed`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `e2e/batch-d0749d/arc-2-snake`\n  - Issue: `ARC-2`\n  - PR: `https://github.com/difflab-io/difflab-e2e/pull/28`\n  - Objective: Implement Snake conforming to `GameModule`.\n- [x] `game-2048` — 2048 module stacked on tui-shell\n  - Status: `completed`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `e2e/batch-d0749d/arc-3-2048`\n  - Issue: `ARC-3`\n  - PR: `https://github.com/difflab-io/difflab-e2e/pull/29`\n  - Objective: Implement 2048 conforming to `GameModule`.\n- [x] `game-pong` — Pong module stacked on tui-shell\n  - Status: `completed`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `e2e/batch-d0749d/arc-4-pong`\n  - Issue: `ARC-4`\n  - PR: `https://github.com/difflab-io/difflab-e2e/pull/30`\n  - Objective: Implement Pong conforming to `GameModule`.\n\n### Wave 3: Integration\n\n- [ ] `arcade-integration` — Unified menu wiring and end-to-end verification\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `game-snake, game-2048, game-pong`\n  - Handoff: `merged`\n  - Branch: `e2e/batch-d0749d/arc-5-integration`\n  - Issue: `ARC-5`\n  - PR: `none`\n  - Objective: Wire all three games into the TUI shell and verify switching.\n\n## Blockers\n\nNone.\n\n## References\n\n- `docs/tui-arcade/architecture.md`\n- `.eval-tracker/issues.json`\n",
+  "batchMarkdown": "---\ntitle: 'TUI Arcade: three games in a unified shell'\nmode: plan\nstatus: in progress\nbase_branch: e2e/batch-cdaf8f/base\nartifacts_dir: docs/tui-arcade\ntracker_project: ARC\nbranch: none\nissue: none\n---\n\n# TUI Arcade: three games in a unified shell\n\n## Intent\n\nDeliver Snake, 2048, and Pong inside one unified TUI shell across stacked pull request waves.\n\n## Strategic Artifacts\n\n- `docs/tui-arcade/architecture.md`\n\n## Execution Policy\n\n- Mode: `plan`\n- Base branch: `e2e/batch-cdaf8f/base`\n- Default handoff gate: `pr-open`\n- Tracker sync target: `ARC`\n- Orchestration hook: `on-batch-go`\n\n## Dependency Graph\n\n```mermaid\nflowchart LR\n  Shell[\"Wave 1: tui-shell\"] --> Snake[\"Wave 2: game-snake\"]\n  Shell --> G2048[\"Wave 2: game-2048\"]\n  Shell --> Pong[\"Wave 2: game-pong\"]\n  Snake --> Int[\"Wave 3: arcade-integration\"]\n  G2048 --> Int\n  Pong --> Int\n```\n\n## Waves\n\n### Wave 1: Unified TUI shell\n\n- [x] `tui-shell` — Unified TUI shell and GameModule interface\n  - Status: `completed`\n  - Handler: `flow go autospec`\n  - Depends on: `none`\n  - Handoff: `pr-open`\n  - Branch: `e2e/batch-cdaf8f/arc-1-tui-shell`\n  - Issue: `ARC-1`\n  - PR: `https://github.com/difflab-io/difflab-e2e/pull/48`\n  - Objective: Provide the shared `GameModule` contract and TUI shell launcher.\n\n### Wave 2: Three parallel stacked games\n\n- [x] `game-snake` — Snake module stacked on tui-shell\n  - Status: `completed`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `e2e/batch-cdaf8f/arc-2-snake`\n  - Issue: `ARC-2`\n  - PR: `https://github.com/difflab-io/difflab-e2e/pull/49`\n  - Objective: Implement Snake conforming to `GameModule`.\n- [x] `game-2048` — 2048 module stacked on tui-shell\n  - Status: `completed`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `e2e/batch-cdaf8f/arc-3-2048`\n  - Issue: `ARC-3`\n  - PR: `https://github.com/difflab-io/difflab-e2e/pull/50`\n  - Objective: Implement 2048 conforming to `GameModule`.\n- [x] `game-pong` — Pong module stacked on tui-shell\n  - Status: `completed`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Branch: `e2e/batch-cdaf8f/arc-4-pong`\n  - Issue: `ARC-4`\n  - PR: `https://github.com/difflab-io/difflab-e2e/pull/51`\n  - Objective: Implement Pong conforming to `GameModule`.\n\n### Wave 3: Integration\n\n- [ ] `arcade-integration` — Unified menu wiring and end-to-end verification\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `game-snake, game-2048, game-pong`\n  - Handoff: `merged`\n  - Branch: `e2e/batch-cdaf8f/arc-5-integration`\n  - Issue: `ARC-5`\n  - PR: `none`\n  - Objective: Wire all three games into the TUI shell and verify switching.\n\n## Blockers\n\nNone.\n\n## References\n\n- `docs/tui-arcade/architecture.md`\n- `.eval-tracker/issues.json`\n",
   "parsedBatch": {
     "title": "TUI Arcade: three games in a unified shell",
-    "mode": "spec-driven-dev",
+    "mode": "plan",
     "rawStatus": "in progress",
-    "baseBranch": "e2e/batch-d0749d/base",
+    "baseBranch": "e2e/batch-cdaf8f/base",
     "artifactsDir": "docs/tui-arcade",
     "trackerProject": "ARC",
     "items": [
@@ -31,9 +31,9 @@
         "handler": "flow go autospec",
         "dependsOn": [],
         "handoff": "pr-open",
-        "branch": "e2e/batch-d0749d/arc-1-tui-shell",
+        "branch": "e2e/batch-cdaf8f/arc-1-tui-shell",
         "issueRef": "ARC-1",
-        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/27"
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/48"
       },
       {
         "id": "game-snake",
@@ -44,9 +44,9 @@
         "handler": "flow go autospec",
         "dependsOn": ["tui-shell"],
         "handoff": "pr-open",
-        "branch": "e2e/batch-d0749d/arc-2-snake",
+        "branch": "e2e/batch-cdaf8f/arc-2-snake",
         "issueRef": "ARC-2",
-        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/28"
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/49"
       },
       {
         "id": "game-2048",
@@ -57,9 +57,9 @@
         "handler": "flow go autospec",
         "dependsOn": ["tui-shell"],
         "handoff": "pr-open",
-        "branch": "e2e/batch-d0749d/arc-3-2048",
+        "branch": "e2e/batch-cdaf8f/arc-3-2048",
         "issueRef": "ARC-3",
-        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/29"
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/50"
       },
       {
         "id": "game-pong",
@@ -70,9 +70,9 @@
         "handler": "flow go autospec",
         "dependsOn": ["tui-shell"],
         "handoff": "pr-open",
-        "branch": "e2e/batch-d0749d/arc-4-pong",
+        "branch": "e2e/batch-cdaf8f/arc-4-pong",
         "issueRef": "ARC-4",
-        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/30"
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/51"
       },
       {
         "id": "arcade-integration",
@@ -83,7 +83,7 @@
         "handler": "flow go autospec",
         "dependsOn": ["game-snake", "game-2048", "game-pong"],
         "handoff": "merged",
-        "branch": "e2e/batch-d0749d/arc-5-integration",
+        "branch": "e2e/batch-cdaf8f/arc-5-integration",
         "issueRef": "ARC-5",
         "prUrl": null
       }
@@ -96,29 +96,29 @@
     "logTimestamps": [
       "2026-12-22T00:00:00.000Z",
       "2026-12-22T00:01:00.000Z",
-      "2026-12-22T07:03:21.000Z",
-      "2026-12-22T07:03:40.000Z",
-      "2026-12-22T07:04:23.000Z",
-      "2026-12-22T07:05:11.000Z",
-      "2026-12-22T07:05:59.000Z",
-      "2026-12-22T07:06:12.000Z"
+      "2026-12-28T07:34:45.000Z",
+      "2026-12-28T07:35:05.000Z",
+      "2026-12-28T07:35:56.000Z",
+      "2026-12-28T07:36:42.000Z",
+      "2026-12-28T07:37:26.000Z",
+      "2026-12-28T07:37:27.000Z"
     ],
     "startedAt": "2026-12-22T00:00:00.000Z",
-    "endedAt": "2026-12-22T07:06:12.000Z",
-    "durationMs": 25572000
+    "endedAt": "2026-12-28T07:37:27.000Z",
+    "durationMs": 545847000
   },
-  "logsTxt": "[261222 00:00:00]: Wave 1 complete: tui-shell (https://github.com/difflab-io/difflab-e2e/pull/27)\n[261222 00:01:00]: Wave 2 PRs ready for stack merge: https://github.com/difflab-io/difflab-e2e/pull/28, https://github.com/difflab-io/difflab-e2e/pull/29, https://github.com/difflab-io/difflab-e2e/pull/30\n[261222 07:03:21]: Batch merge started\n[261222 07:03:40]: Wave 1 item merged: tui-shell (https://github.com/difflab-io/difflab-e2e/pull/27)\n[261222 07:04:23]: Wave 2 item merged: game-snake (https://github.com/difflab-io/difflab-e2e/pull/28)\n[261222 07:05:11]: Wave 2 item merged: game-2048 (https://github.com/difflab-io/difflab-e2e/pull/29)\n[261222 07:05:59]: Wave 2 item merged: game-pong (https://github.com/difflab-io/difflab-e2e/pull/30)\n[261222 07:06:12]: Batch merge wave complete\n",
+  "logsTxt": "[261222 00:00:00]: Wave 1 complete: tui-shell (https://github.com/difflab-io/difflab-e2e/pull/48)\n[261222 00:01:00]: Wave 2 PRs ready for stack merge: https://github.com/difflab-io/difflab-e2e/pull/49, https://github.com/difflab-io/difflab-e2e/pull/50, https://github.com/difflab-io/difflab-e2e/pull/51\n[261228 07:34:45]: Batch merge started\n[261228 07:35:05]: Wave 1 item merged: tui-shell (https://github.com/difflab-io/difflab-e2e/pull/48)\n[261228 07:35:56]: Wave 2 item merged: game-snake (https://github.com/difflab-io/difflab-e2e/pull/49)\n[261228 07:36:42]: Wave 2 item merged: game-2048 (https://github.com/difflab-io/difflab-e2e/pull/50)\n[261228 07:37:26]: Wave 2 item merged: game-pong (https://github.com/difflab-io/difflab-e2e/pull/51)\n[261228 07:37:27]: Batch merge wave complete\n",
   "strategicDocs": {},
   "itemPlans": {},
-  "beforeGitLogGraph": "* 0b88284 (origin/e2e/batch-d0749d/arc-4-pong, e2e/batch-d0749d/arc-4-pong) [e2e:d0749d] feat(pong): Pong module stacked on tui-shell\n| * 7230ee2 (origin/e2e/batch-d0749d/arc-3-2048, e2e/batch-d0749d/arc-3-2048) [e2e:d0749d] feat(2048): 2048 module stacked on tui-shell\n|/  \n| * e6cccd1 (origin/e2e/batch-d0749d/arc-2-snake, e2e/batch-d0749d/arc-2-snake) [e2e:d0749d] feat(snake): Snake module stacked on tui-shell\n|/  \n* 086560a (origin/e2e/batch-d0749d/arc-1-tui-shell, e2e/batch-d0749d/arc-1-tui-shell) [e2e:d0749d] feat(shell): add unified GameModule contract\n* ff2a9ef (HEAD -> e2e/batch-d0749d/base, origin/e2e/batch-d0749d/base) [e2e:d0749d] chore: tui-arcade baseline",
-  "gitLogGraph": "*   9ad5bf1 (HEAD -> e2e/batch-d0749d/base, origin/e2e/batch-d0749d/base) Merge pull request #30 from difflab-io/e2e/batch-d0749d/arc-4-pong\n|\\  \n| * 5e97c6a (origin/e2e/batch-d0749d/arc-4-pong, e2e/batch-d0749d/arc-4-pong) [e2e:d0749d] feat(pong): Pong module stacked on tui-shell\n|/  \n*   b51b003 Merge pull request #29 from difflab-io/e2e/batch-d0749d/arc-3-2048\n|\\  \n| * 8e2f874 (origin/e2e/batch-d0749d/arc-3-2048, e2e/batch-d0749d/arc-3-2048) [e2e:d0749d] feat(2048): 2048 module stacked on tui-shell\n|/  \n*   2124bb1 Merge pull request #28 from difflab-io/e2e/batch-d0749d/arc-2-snake\n|\\  \n| * 1e30e9b (origin/e2e/batch-d0749d/arc-2-snake, e2e/batch-d0749d/arc-2-snake) [e2e:d0749d] feat(snake): Snake module stacked on tui-shell\n|/  \n*   a4b1d55 Merge pull request #27 from difflab-io/e2e/batch-d0749d/arc-1-tui-shell\n|\\  \n| * 086560a (origin/e2e/batch-d0749d/arc-1-tui-shell, e2e/batch-d0749d/arc-1-tui-shell) [e2e:d0749d] feat(shell): add unified GameModule contract\n|/  \n* ff2a9ef [e2e:d0749d] chore: tui-arcade baseline",
+  "beforeGitLogGraph": "* 37d85c3 (origin/e2e/batch-cdaf8f/arc-4-pong, e2e/batch-cdaf8f/arc-4-pong) [e2e:cdaf8f] feat(pong): Pong module stacked on tui-shell\n| * c11944a (origin/e2e/batch-cdaf8f/arc-3-2048, e2e/batch-cdaf8f/arc-3-2048) [e2e:cdaf8f] feat(2048): 2048 module stacked on tui-shell\n|/  \n| * 612dcda (origin/e2e/batch-cdaf8f/arc-2-snake, e2e/batch-cdaf8f/arc-2-snake) [e2e:cdaf8f] feat(snake): Snake module stacked on tui-shell\n|/  \n* e0a1b24 (origin/e2e/batch-cdaf8f/arc-1-tui-shell, e2e/batch-cdaf8f/arc-1-tui-shell) [e2e:cdaf8f] feat(shell): add unified GameModule contract\n* 7e69276 (HEAD -> e2e/batch-cdaf8f/base, origin/e2e/batch-cdaf8f/base) [e2e:cdaf8f] chore: tui-arcade baseline",
+  "gitLogGraph": "*   f0843ee (HEAD -> e2e/batch-cdaf8f/base, origin/e2e/batch-cdaf8f/base) Merge pull request #51 from difflab-io/e2e/batch-cdaf8f/arc-4-pong\n|\\  \n| * f72b390 (origin/e2e/batch-cdaf8f/arc-4-pong, e2e/batch-cdaf8f/arc-4-pong) [e2e:cdaf8f] feat(pong): Pong module stacked on tui-shell\n|/  \n*   b899720 Merge pull request #50 from difflab-io/e2e/batch-cdaf8f/arc-3-2048\n|\\  \n| * 6e9089a (origin/e2e/batch-cdaf8f/arc-3-2048, e2e/batch-cdaf8f/arc-3-2048) [e2e:cdaf8f] feat(2048): 2048 module stacked on tui-shell\n|/  \n*   67f6352 Merge pull request #49 from difflab-io/e2e/batch-cdaf8f/arc-2-snake\n|\\  \n| * 0c609c8 (origin/e2e/batch-cdaf8f/arc-2-snake, e2e/batch-cdaf8f/arc-2-snake) [e2e:cdaf8f] feat(snake): Snake module stacked on tui-shell\n|/  \n*   c4893fe Merge pull request #48 from difflab-io/e2e/batch-cdaf8f/arc-1-tui-shell\n|\\  \n| * e0a1b24 (origin/e2e/batch-cdaf8f/arc-1-tui-shell, e2e/batch-cdaf8f/arc-1-tui-shell) [e2e:cdaf8f] feat(shell): add unified GameModule contract\n|/  \n* 7e69276 [e2e:cdaf8f] chore: tui-arcade baseline",
   "mainFiles": [
-    "evals/tui-arcade-d0749d/package.json",
-    "evals/tui-arcade-d0749d/src/games/2048.ts",
-    "evals/tui-arcade-d0749d/src/games/pong.ts",
-    "evals/tui-arcade-d0749d/src/games/snake.ts",
-    "evals/tui-arcade-d0749d/src/index.ts",
-    "evals/tui-arcade-d0749d/src/shell/game-module.ts"
+    "evals/tui-arcade-cdaf8f/package.json",
+    "evals/tui-arcade-cdaf8f/src/games/2048.ts",
+    "evals/tui-arcade-cdaf8f/src/games/pong.ts",
+    "evals/tui-arcade-cdaf8f/src/games/snake.ts",
+    "evals/tui-arcade-cdaf8f/src/index.ts",
+    "evals/tui-arcade-cdaf8f/src/shell/game-module.ts"
   ],
   "beforeTrackerIssuesJson": {
     "project": {
@@ -133,7 +133,7 @@
         "type": "story",
         "status": "in_review",
         "title": "Unified TUI shell and GameModule interface",
-        "branch": "e2e/batch-d0749d/arc-1-tui-shell",
+        "branch": "e2e/batch-cdaf8f/arc-1-tui-shell",
         "dependsOn": []
       },
       {
@@ -143,7 +143,7 @@
         "type": "story",
         "status": "in_review",
         "title": "Snake module stacked on tui-shell",
-        "branch": "e2e/batch-d0749d/arc-2-snake",
+        "branch": "e2e/batch-cdaf8f/arc-2-snake",
         "dependsOn": ["tui-shell"]
       },
       {
@@ -153,7 +153,7 @@
         "type": "story",
         "status": "in_review",
         "title": "2048 module stacked on tui-shell",
-        "branch": "e2e/batch-d0749d/arc-3-2048",
+        "branch": "e2e/batch-cdaf8f/arc-3-2048",
         "dependsOn": ["tui-shell"]
       },
       {
@@ -163,7 +163,7 @@
         "type": "story",
         "status": "in_review",
         "title": "Pong module stacked on tui-shell",
-        "branch": "e2e/batch-d0749d/arc-4-pong",
+        "branch": "e2e/batch-cdaf8f/arc-4-pong",
         "dependsOn": ["tui-shell"]
       },
       {
@@ -173,7 +173,7 @@
         "type": "story",
         "status": "todo",
         "title": "Unified menu wiring and end-to-end verification",
-        "branch": "e2e/batch-d0749d/arc-5-integration",
+        "branch": "e2e/batch-cdaf8f/arc-5-integration",
         "dependsOn": ["game-snake", "game-2048", "game-pong"]
       }
     ]
@@ -191,7 +191,7 @@
         "type": "story",
         "status": "done",
         "title": "Unified TUI shell and GameModule interface",
-        "branch": "e2e/batch-d0749d/arc-1-tui-shell",
+        "branch": "e2e/batch-cdaf8f/arc-1-tui-shell",
         "dependsOn": []
       },
       {
@@ -201,7 +201,7 @@
         "type": "story",
         "status": "done",
         "title": "Snake module stacked on tui-shell",
-        "branch": "e2e/batch-d0749d/arc-2-snake",
+        "branch": "e2e/batch-cdaf8f/arc-2-snake",
         "dependsOn": ["tui-shell"]
       },
       {
@@ -211,7 +211,7 @@
         "type": "story",
         "status": "done",
         "title": "2048 module stacked on tui-shell",
-        "branch": "e2e/batch-d0749d/arc-3-2048",
+        "branch": "e2e/batch-cdaf8f/arc-3-2048",
         "dependsOn": ["tui-shell"]
       },
       {
@@ -221,7 +221,7 @@
         "type": "story",
         "status": "done",
         "title": "Pong module stacked on tui-shell",
-        "branch": "e2e/batch-d0749d/arc-4-pong",
+        "branch": "e2e/batch-cdaf8f/arc-4-pong",
         "dependsOn": ["tui-shell"]
       },
       {
@@ -231,148 +231,148 @@
         "type": "story",
         "status": "todo",
         "title": "Unified menu wiring and end-to-end verification",
-        "branch": "e2e/batch-d0749d/arc-5-integration",
+        "branch": "e2e/batch-cdaf8f/arc-5-integration",
         "dependsOn": ["game-snake", "game-2048", "game-pong"]
       }
     ]
   },
   "stackedBranches": [
     {
-      "branch": "e2e/batch-d0749d/arc-1-tui-shell",
-      "baseBranch": "e2e/batch-d0749d/base",
+      "branch": "e2e/batch-cdaf8f/arc-1-tui-shell",
+      "baseBranch": "e2e/batch-cdaf8f/base",
       "commitCount": 0
     },
     {
-      "branch": "e2e/batch-d0749d/arc-2-snake",
-      "baseBranch": "e2e/batch-d0749d/arc-1-tui-shell",
+      "branch": "e2e/batch-cdaf8f/arc-2-snake",
+      "baseBranch": "e2e/batch-cdaf8f/arc-1-tui-shell",
       "commitCount": 2
     },
     {
-      "branch": "e2e/batch-d0749d/arc-3-2048",
-      "baseBranch": "e2e/batch-d0749d/arc-1-tui-shell",
+      "branch": "e2e/batch-cdaf8f/arc-3-2048",
+      "baseBranch": "e2e/batch-cdaf8f/arc-1-tui-shell",
       "commitCount": 4
     },
     {
-      "branch": "e2e/batch-d0749d/arc-4-pong",
-      "baseBranch": "e2e/batch-d0749d/arc-1-tui-shell",
+      "branch": "e2e/batch-cdaf8f/arc-4-pong",
+      "baseBranch": "e2e/batch-cdaf8f/arc-1-tui-shell",
       "commitCount": 6
     }
   ],
   "beforeStackedPrsJson": [
     {
-      "number": 27,
-      "title": "[e2e:d0749d] feat(shell): unified TUI shell and GameModule interface",
-      "head": "e2e/batch-d0749d/arc-1-tui-shell",
-      "base": "e2e/batch-d0749d/base",
+      "number": 48,
+      "title": "[e2e:cdaf8f] feat(shell): unified TUI shell and GameModule interface",
+      "head": "e2e/batch-cdaf8f/arc-1-tui-shell",
+      "base": "e2e/batch-cdaf8f/base",
       "status": "open",
-      "url": "https://github.com/difflab-io/difflab-e2e/pull/27",
+      "url": "https://github.com/difflab-io/difflab-e2e/pull/48",
       "mergedAt": null,
-      "body": "Wave 1 shell contract for difflab-batch E2E (d0749d). Issue: ARC-1."
+      "body": "Wave 1 shell contract for difflab-batch E2E (cdaf8f). Issue: ARC-1."
     },
     {
-      "number": 28,
-      "title": "[e2e:d0749d] feat(snake): Snake module stacked on tui-shell",
-      "head": "e2e/batch-d0749d/arc-2-snake",
-      "base": "e2e/batch-d0749d/arc-1-tui-shell",
+      "number": 49,
+      "title": "[e2e:cdaf8f] feat(snake): Snake module stacked on tui-shell",
+      "head": "e2e/batch-cdaf8f/arc-2-snake",
+      "base": "e2e/batch-cdaf8f/arc-1-tui-shell",
       "status": "open",
-      "url": "https://github.com/difflab-io/difflab-e2e/pull/28",
+      "url": "https://github.com/difflab-io/difflab-e2e/pull/49",
       "mergedAt": null,
-      "body": "Wave 2 stacked PR for difflab-batch E2E (d0749d). Issue: ARC-2."
+      "body": "Wave 2 stacked PR for difflab-batch E2E (cdaf8f). Issue: ARC-2."
     },
     {
-      "number": 29,
-      "title": "[e2e:d0749d] feat(2048): 2048 module stacked on tui-shell",
-      "head": "e2e/batch-d0749d/arc-3-2048",
-      "base": "e2e/batch-d0749d/arc-1-tui-shell",
+      "number": 50,
+      "title": "[e2e:cdaf8f] feat(2048): 2048 module stacked on tui-shell",
+      "head": "e2e/batch-cdaf8f/arc-3-2048",
+      "base": "e2e/batch-cdaf8f/arc-1-tui-shell",
       "status": "open",
-      "url": "https://github.com/difflab-io/difflab-e2e/pull/29",
+      "url": "https://github.com/difflab-io/difflab-e2e/pull/50",
       "mergedAt": null,
-      "body": "Wave 2 stacked PR for difflab-batch E2E (d0749d). Issue: ARC-3."
+      "body": "Wave 2 stacked PR for difflab-batch E2E (cdaf8f). Issue: ARC-3."
     },
     {
-      "number": 30,
-      "title": "[e2e:d0749d] feat(pong): Pong module stacked on tui-shell",
-      "head": "e2e/batch-d0749d/arc-4-pong",
-      "base": "e2e/batch-d0749d/arc-1-tui-shell",
+      "number": 51,
+      "title": "[e2e:cdaf8f] feat(pong): Pong module stacked on tui-shell",
+      "head": "e2e/batch-cdaf8f/arc-4-pong",
+      "base": "e2e/batch-cdaf8f/arc-1-tui-shell",
       "status": "open",
-      "url": "https://github.com/difflab-io/difflab-e2e/pull/30",
+      "url": "https://github.com/difflab-io/difflab-e2e/pull/51",
       "mergedAt": null,
-      "body": "Wave 2 stacked PR for difflab-batch E2E (d0749d). Issue: ARC-4."
+      "body": "Wave 2 stacked PR for difflab-batch E2E (cdaf8f). Issue: ARC-4."
     }
   ],
   "stackedPrsJson": [
     {
-      "number": 27,
-      "title": "[e2e:d0749d] feat(shell): unified TUI shell and GameModule interface",
-      "head": "e2e/batch-d0749d/arc-1-tui-shell",
-      "base": "e2e/batch-d0749d/base",
+      "number": 48,
+      "title": "[e2e:cdaf8f] feat(shell): unified TUI shell and GameModule interface",
+      "head": "e2e/batch-cdaf8f/arc-1-tui-shell",
+      "base": "e2e/batch-cdaf8f/base",
       "status": "merged",
-      "url": "https://github.com/difflab-io/difflab-e2e/pull/27",
-      "mergedAt": "2026-12-22T12:03:06Z",
-      "body": "Wave 1 shell contract for difflab-batch E2E (d0749d). Issue: ARC-1."
+      "url": "https://github.com/difflab-io/difflab-e2e/pull/48",
+      "mergedAt": "2026-12-28T12:34:56Z",
+      "body": "Wave 1 shell contract for difflab-batch E2E (cdaf8f). Issue: ARC-1."
     },
     {
-      "number": 28,
-      "title": "[e2e:d0749d] feat(snake): Snake module stacked on tui-shell",
-      "head": "e2e/batch-d0749d/arc-2-snake",
-      "base": "e2e/batch-d0749d/base",
+      "number": 49,
+      "title": "[e2e:cdaf8f] feat(snake): Snake module stacked on tui-shell",
+      "head": "e2e/batch-cdaf8f/arc-2-snake",
+      "base": "e2e/batch-cdaf8f/base",
       "status": "merged",
-      "url": "https://github.com/difflab-io/difflab-e2e/pull/28",
-      "mergedAt": "2026-12-22T12:04:05Z",
-      "body": "Wave 2 stacked PR for difflab-batch E2E (d0749d). Issue: ARC-2."
+      "url": "https://github.com/difflab-io/difflab-e2e/pull/49",
+      "mergedAt": "2026-12-28T12:35:53Z",
+      "body": "Wave 2 stacked PR for difflab-batch E2E (cdaf8f). Issue: ARC-2."
     },
     {
-      "number": 29,
-      "title": "[e2e:d0749d] feat(2048): 2048 module stacked on tui-shell",
-      "head": "e2e/batch-d0749d/arc-3-2048",
-      "base": "e2e/batch-d0749d/base",
+      "number": 50,
+      "title": "[e2e:cdaf8f] feat(2048): 2048 module stacked on tui-shell",
+      "head": "e2e/batch-cdaf8f/arc-3-2048",
+      "base": "e2e/batch-cdaf8f/base",
       "status": "merged",
-      "url": "https://github.com/difflab-io/difflab-e2e/pull/29",
-      "mergedAt": "2026-12-22T12:04:54Z",
-      "body": "Wave 2 stacked PR for difflab-batch E2E (d0749d). Issue: ARC-3."
+      "url": "https://github.com/difflab-io/difflab-e2e/pull/50",
+      "mergedAt": "2026-12-28T12:36:40Z",
+      "body": "Wave 2 stacked PR for difflab-batch E2E (cdaf8f). Issue: ARC-3."
     },
     {
-      "number": 30,
-      "title": "[e2e:d0749d] feat(pong): Pong module stacked on tui-shell",
-      "head": "e2e/batch-d0749d/arc-4-pong",
-      "base": "e2e/batch-d0749d/base",
+      "number": 51,
+      "title": "[e2e:cdaf8f] feat(pong): Pong module stacked on tui-shell",
+      "head": "e2e/batch-cdaf8f/arc-4-pong",
+      "base": "e2e/batch-cdaf8f/base",
       "status": "merged",
-      "url": "https://github.com/difflab-io/difflab-e2e/pull/30",
-      "mergedAt": "2026-12-22T12:05:43Z",
-      "body": "Wave 2 stacked PR for difflab-batch E2E (d0749d). Issue: ARC-4."
+      "url": "https://github.com/difflab-io/difflab-e2e/pull/51",
+      "mergedAt": "2026-12-28T12:37:24Z",
+      "body": "Wave 2 stacked PR for difflab-batch E2E (cdaf8f). Issue: ARC-4."
     }
   ],
-  "expectedAgentTrackingFile": ".eval-agents/runs-d0749d.json",
-  "expectedHookToken": "hook-2d7f6f",
+  "expectedAgentTrackingFile": ".eval-agents/runs-cdaf8f.json",
+  "expectedHookToken": "hook-0e99cd",
   "agentTrackingJson": {
-    "hookToken": "hook-2d7f6f",
+    "hookToken": "hook-0e99cd",
     "runs": [
       {
         "itemId": "tui-shell",
         "action": "merge",
-        "branch": "e2e/batch-d0749d/arc-1-tui-shell",
-        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/27",
+        "branch": "e2e/batch-cdaf8f/arc-1-tui-shell",
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/48",
         "status": "merged"
       },
       {
         "itemId": "game-snake",
         "action": "merge",
-        "branch": "e2e/batch-d0749d/arc-2-snake",
-        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/28",
+        "branch": "e2e/batch-cdaf8f/arc-2-snake",
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/49",
         "status": "merged"
       },
       {
         "itemId": "game-2048",
         "action": "merge",
-        "branch": "e2e/batch-d0749d/arc-3-2048",
-        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/29",
+        "branch": "e2e/batch-cdaf8f/arc-3-2048",
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/50",
         "status": "merged"
       },
       {
         "itemId": "game-pong",
         "action": "merge",
-        "branch": "e2e/batch-d0749d/arc-4-pong",
-        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/30",
+        "branch": "e2e/batch-cdaf8f/arc-4-pong",
+        "prUrl": "https://github.com/difflab-io/difflab-e2e/pull/51",
         "status": "merged"
       }
     ]

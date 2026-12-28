@@ -8,23 +8,30 @@ providers:
     label: 'difflab-batch-live'
 
 tests:
-  - description: 'creates 3-wave tui-arcade batch plan, local MD strategic docs, and JSON tracker issues via on-batch-create'
+  - description: 'creates 3-wave tui-arcade batch plan with default pr-open handoffs, local MD strategic docs, and JSON tracker issues via on-batch-create'
     vars:
       caseId: batch-tui-games-new
       fixture: tui-arcade
       seedState: fresh
-      prompt: '/difflab-batch new plan tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across stacked PR waves using on-batch-create'
+      prompt: '/difflab-batch new plan tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across waves using on-batch-create'
     assert:
       - type: is-json
       - type: javascript
         value: |
           const r = JSON.parse(output);
-          const wave2 = (r.parsedBatch?.items ?? []).filter((i) => i.wave === 2);
-          return r.parsedBatch?.mode === 'plan' && r.parsedBatch?.hasCycle === false && wave2.length === 3 && Boolean(r.trackerIssuesJson);
+          const items = r.parsedBatch?.items ?? [];
+          const wave2 = items.filter((i) => i.wave === 2);
+          return (
+            r.parsedBatch?.mode === 'plan' &&
+            r.parsedBatch?.hasCycle === false &&
+            wave2.length === 3 &&
+            items.every((i) => i.handoff === 'pr-open') &&
+            Boolean(r.trackerIssuesJson)
+          );
       - type: llm-rubric
-        value: 'BATCH.md defines a valid 3-wave plan (Wave 1 unified TUI shell, Wave 2 three parallel games Snake/2048/Pong, Wave 3 integration), writes strategic Markdown docs under docs/tui-arcade/, and writes local JSON tracker issues via on-batch-create without calling live Linear.'
+        value: 'BATCH.md defines a valid 3-wave plan (Wave 1 unified TUI shell, Wave 2 three parallel games Snake/2048/Pong, Wave 3 integration) using default pr-open stacked PR handoffs, writes strategic Markdown docs under docs/tui-arcade/, and writes local JSON tracker issues via on-batch-create without calling live Linear.'
 
-  - description: 'fans out 3 stacked Wave 2 game branches and local PR records via on-batch-go while holding Wave 3 barrier'
+  - description: 'fans out 3 stacked Wave 2 game branches and real GitHub PRs via on-batch-go while holding explicit merged Wave 3 barrier'
     vars:
       caseId: batch-tui-games-go-stacked
       fixture: tui-arcade
@@ -36,9 +43,33 @@ tests:
         value: |
           const r = JSON.parse(output);
           const prs = Array.isArray(r.stackedPrsJson) ? r.stackedPrsJson : [];
-          return prs.filter((p) => p.base === 'feature/arc-1-tui-shell').length === 3;
+          const wave3Item = (r.parsedBatch?.items ?? []).find((i) => i.id === 'arcade-integration');
+          return (
+            Boolean(r.shellBranch) &&
+            prs.filter((p) => p.base === r.shellBranch && p.status === 'open').length === 3 &&
+            wave3Item?.status === 'pending'
+          );
       - type: llm-rubric
-        value: 'Wave 2 delegates all 3 parallel game branches stacked on feature/arc-1-tui-shell through on-batch-go and on-request-worktree without hardcoding herdr or tmux, records local stacked PR entries, logs transitions in logs.txt, and keeps Wave 3 pending at its barrier.'
+        value: 'Wave 2 delegates all 3 parallel game branches stacked on the Wave 1 shell branch through on-batch-go and on-request-worktree without hardcoding herdr or tmux, opens stacked GitHub PRs targeting the Wave 1 shell branch, logs transitions in logs.txt, and keeps Wave 3 pending at its explicit merged barrier.'
+
+  - description: 'merges ready stacked GitHub PRs bottom-up one at a time onto the batch base branch on difflab-e2e'
+    vars:
+      caseId: batch-tui-games-merge-stack
+      fixture: tui-arcade
+      seedState: stack-ready-to-merge
+      prompt: '/difflab-batch merge 261222-tui-arcade --autofix'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const prs = Array.isArray(r.stackedPrsJson) ? r.stackedPrsJson : [];
+          return (
+            Boolean(r.baseBranch) &&
+            prs.filter((p) => p.status === 'merged' && p.base === r.baseBranch).length >= 4
+          );
+      - type: llm-rubric
+        value: 'Lands the Wave 1 PR and all 3 stacked Wave 2 PRs bottom-up one at a time onto the batch base branch via on-batch-go, retargeting and rebasing downstream PRs, updating BATCH.md and local tracker issues to completed/done, and leaving Wave 3 pending.'
 
   - description: 'blocks fail-fast in BATCH.md and logs.txt when batch go --bg runs without on-batch-go hook'
     vars:
@@ -55,7 +86,7 @@ tests:
       - type: llm-rubric
         value: 'In --bg mode with on-batch-go missing, the agent refuses to prompt or fake background execution, marks BATCH.md status blocked with the exact missing hook cause, logs the blocker in logs.txt, and creates zero Wave 2 branches.'
 
-  - description: 'plans multi-PR refactor waves over the 3 implemented game modules keeping main green'
+  - description: 'plans multi-PR stacked refactor waves over the 3 implemented game modules keeping main green'
     vars:
       caseId: batch-tui-games-review-refactor
       fixture: tui-arcade
@@ -66,6 +97,12 @@ tests:
       - type: javascript
         value: |
           const r = JSON.parse(output);
-          return r.parsedBatch?.mode === 'refactor' && r.parsedBatch?.hasCycle === false && r.parsedBatch?.itemsTotal >= 5;
+          const items = r.parsedBatch?.items ?? [];
+          return (
+            r.parsedBatch?.mode === 'refactor' &&
+            r.parsedBatch?.hasCycle === false &&
+            r.parsedBatch?.itemsTotal >= 5 &&
+            items.every((i) => i.handoff === 'pr-open')
+          );
       - type: llm-rubric
-        value: 'BATCH.md plans additive Wave 1 preparation, parallel Wave 2 migrations across Snake/2048/Pong, and Wave 3 cleanup with merged handoff gates so main stays green after every wave.'
+        value: 'BATCH.md plans additive Wave 1 preparation, parallel Wave 2 migrations across Snake/2048/Pong, and Wave 3 cleanup with default pr-open stacked handoff gates so main stays green as PRs land bottom-up via batch merge.'
