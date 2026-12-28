@@ -25,7 +25,7 @@ issue: '{{issue-or-none}}'
 - Base branch: `{{base-branch}}`
 - Default handoff gate: `pr-open` (stacked PRs targeting upstream PR branch, landed via `batch merge`; override per item with `merged` for cross-repo/release gates or `local-done` when reviewing)
 - Tracker sync target: `{{tracker-project-or-none}}`
-- Orchestration hook: `on-batch-go`
+- Orchestration hook: `on-batch-go` (optional; falls back to isolated `git worktree` + subagents when absent)
 
 ## Dependency Graph
 

@@ -6,8 +6,8 @@ Use this mode to plan and deliver a multi-PR feature, subsystem, or whole projec
 
 1. Clarify the end-to-end outcome, target `base_branch`, and desired strategic document depth with the user:
    - Minimal: strategic summary and interface boundaries recorded inline in `BATCH.md`.
-   - Standard: architecture design doc (`software-architecture-design` or `ui-component-architecture`) placed in the directory returned by `on-batch-create`.
-   - Full project: optional ADR via [difflab-adr](../../../difflab-adr/SKILL.md), architecture design doc, and PRD (`product-requirements-document`) placed in the directory returned by `on-batch-create`.
+   - Standard: architecture design doc (`software-architecture-design` or `ui-component-architecture`) placed in the `artifacts_dir` returned by `on-batch-create` (or `.difflab/batches/YYMMDD-<slug>/docs/` when no hook is registered).
+   - Full project: optional ADR via [difflab-adr](../../../difflab-adr/SKILL.md), architecture design doc, and PRD (`product-requirements-document`) placed in the `artifacts_dir` returned by `on-batch-create` (or `.difflab/batches/YYMMDD-<slug>/docs/` when no hook is registered).
 2. Draft the selected strategic documents before decomposing waves so shared interfaces, schemas, and package boundaries stay consistent across PRs.
 
 ## Wave decomposition
@@ -20,4 +20,4 @@ Use this mode to plan and deliver a multi-PR feature, subsystem, or whole projec
 
 ## Tracker synchronization
 
-When `on-batch-create` configures an issue tracker (or local JSON/Markdown tracker target) and the user approves sync, create or link the parent project/initiative/milestone and one typed issue per wave item, preserving dependency links and writing back exact ticket keys and branch names into `BATCH.md`.
+When `on-batch-create` (or the user) configures an issue tracker (or local JSON/Markdown tracker target) and the user approves sync, create or link the parent project/initiative/milestone and one typed issue per wave item, preserving dependency links and writing back exact ticket keys and branch names into `BATCH.md`. When no tracker is configured, leave `tracker_project: none` and `Issue: none` and proceed without external writes.

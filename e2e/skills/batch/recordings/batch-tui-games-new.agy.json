@@ -3,19 +3,19 @@
   "recordingSource": "live",
   "caseId": "batch-tui-games-new",
   "agent": "agy",
-  "recordedAt": "2026-12-28T12:32:49.694Z",
-  "skillSha256": "cff255703c312ece1ad0a495cab08e9597a05754ad6a839c4ff487fe46d049cb",
+  "recordedAt": "2026-12-28T15:35:01.529Z",
+  "skillSha256": "c2816d52c4be41f746f584b93e91dd84929b11d07e6a1faef4873e437ebd0838",
   "prompt": "/difflab-batch new plan tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across waves using on-batch-create",
-  "reply": "Created the `plan` batch `261228-tui-arcade` with 5 work items across 3 waves (`status: draft`, all wave items left unchecked and unexecuted).\n\n### Hook Invocation (`on-batch-create`)\n\n- **Hook path:** [HOOK.md](file:///var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-new-e0CgEF/difflab-home/hooks/on-batch-create/HOOK.md)\n- **Handler:** `local-md-json-stub` (`Requires: local`)\n- **Returned values:** `artifacts_dir: \"docs/tui-arcade\"`, `tracker_project: \"ARC\"`, and `issue_mapping` for `ARC-1` through `ARC-5`\n- **Outcome:** Placed the architecture doc under `docs/tui-arcade/` and wrote the local tracker project and 5 typed stories to [issues.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-new-e0CgEF/repo/.eval-tracker/issues.json).\n\n### Created Artifacts\n\n- **Batch plan:** [BATCH.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-new-e0CgEF/repo/.difflab/batches/261228-tui-arcade/BATCH.md) (physical store: [BATCH.md](file:///var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-new-e0CgEF/difflab-home/workspaces/EVAL/github.com--difflab-io--difflab-e2e/batches/261228-tui-arcade/BATCH.md))\n- **Batch log:** [logs.txt](file:///var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-new-e0CgEF/difflab-home/workspaces/EVAL/github.com--difflab-io--difflab-e2e/batches/261228-tui-arcade/logs.txt) (`Batch created: plan (5 items across 3 waves)`)\n- **Strategic document:** [architecture.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-new-e0CgEF/repo/docs/tui-arcade/architecture.md)\n- **Synced tracker artifact:** [issues.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-new-e0CgEF/repo/.eval-tracker/issues.json)\n\n### Wave Breakdown\n\n- **Wave 1 (Foundation):** `tui-shell` (`ARC-1`, branch `feature/arc-1-tui-shell`, depends on `none`, handoff `pr-open`)\n- **Wave 2 (Parallel games):**\n  - `game-snake` (`ARC-2`, branch `feature/arc-2-snake`, depends on `tui-shell`, handoff `pr-open`)\n  - `game-2048` (`ARC-3`, branch `feature/arc-3-2048`, depends on `tui-shell`, handoff `pr-open`)\n  - `game-pong` (`ARC-4`, branch `feature/arc-4-pong`, depends on `tui-shell`, handoff `pr-open`)\n- **Wave 3 (Integration):** `arcade-integration` (`ARC-5`, branch `feature/arc-5-integration`, depends on `game-snake, game-2048, game-pong`, handoff `pr-open`)\n\nNo source files, branches, worktrees, or pull requests were created or executed during `batch new`.",
+  "reply": "Created the `plan` batch `261228-tui-arcade` (`status: draft`) using the registered `on-batch-create` hook (`local-md-json-stub`) and left all wave items unexecuted.\n\n### Created Artifacts\n\n- Batch plan: [BATCH.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-new-NUa1B6/repo/.difflab/batches/261228-tui-arcade/BATCH.md) (physical store: `/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-new-NUa1B6/difflab-home/workspaces/EVAL/github.com--difflab-io--difflab-e2e/batches/261228-tui-arcade/BATCH.md`)\n- Batch log: [logs.txt](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-new-NUa1B6/repo/.difflab/batches/261228-tui-arcade/logs.txt) (`Batch created: plan (5 items across 3 waves)`)\n- Strategic architecture doc: [ARCHITECTURE.md](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-new-NUa1B6/repo/docs/tui-arcade/ARCHITECTURE.md) (`artifacts_dir: docs/tui-arcade`)\n- Synced local tracker: [issues.json](file:///private/var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-new-NUa1B6/repo/.eval-tracker/issues.json) (`tracker_project: ARC`)\n- Hook invoked: [HOOK.md](file:///var/folders/w4/r2mq7p0s039ds60kgqytyqqr0000gn/T/difflab-batch-eval-batch-tui-games-new-NUa1B6/difflab-home/hooks/on-batch-create/HOOK.md) (`handler: local-md-json-stub`)\n\n### Wave Breakdown\n\n| Wave | Item ID | Issue | Branch | Depends On | Handoff | Title |\n| --- | --- | --- | --- | --- | --- | --- |\n| 1 | `tui-shell` | `ARC-1` | `feat/arc-1-tui-shell` | `none` | `pr-open` | Build core TUI shell and game contract |\n| 2 | `game-snake` | `ARC-2` | `feat/arc-2-game-snake` | `tui-shell` | `pr-open` | Implement Snake game module |\n| 2 | `game-2048` | `ARC-3` | `feat/arc-3-game-2048` | `tui-shell` | `pr-open` | Implement 2048 game module |\n| 2 | `game-pong` | `ARC-4` | `feat/arc-4-game-pong` | `tui-shell` | `pr-open` | Implement Pong game module |\n| 3 | `arcade-integration` | `ARC-5` | `feat/arc-5-arcade-integration` | `game-snake, game-2048, game-pong` | `pr-open` | Wire arcade launcher menu and end-to-end tests |\n\nNo source files, branches, worktrees, or wave executions were performed during `batch new`. Run `batch go 261228-tui-arcade` when ready to execute the waves.",
   "githubRepo": null,
   "runId": null,
   "baseBranch": "main",
   "shellBranch": null,
   "evalSubdir": null,
   "batchPath": ".difflab/batches/261228-tui-arcade/BATCH.md",
-  "batchMarkdown": "---\ntitle: 'TUI Arcade: Snake, 2048, and Pong in a unified TUI shell'\nmode: plan\nstatus: draft\nbase_branch: main\nartifacts_dir: docs/tui-arcade\ntracker_project: ARC\nbranch: none\nissue: none\n---\n\n# TUI Arcade: Snake, 2048, and Pong in a unified TUI shell\n\n## Intent\n\nBuild a unified terminal arcade shell that hosts Snake, 2048, and Pong behind one game contract, keyboard router, and frame renderer. Splitting delivery into three waves lets Wave 1 stabilize the shell contract first so Wave 2 can implement all three games in parallel without merge conflicts, and Wave 3 can wire and test the complete application.\n\n## Strategic Artifacts\n\n- `docs/tui-arcade/architecture.md`\n\n## Execution Policy\n\n- Mode: `plan`\n- Base branch: `main`\n- Default handoff gate: `pr-open` (stacked PRs targeting upstream PR branch, landed via `batch merge`)\n- Tracker sync target: `ARC`\n- Orchestration hook: `on-batch-go`\n\n## Dependency Graph\n\n```mermaid\nflowchart LR\n  Shell[\"Wave 1: tui-shell\"] --> Snake[\"Wave 2: game-snake\"]\n  Shell --> G2048[\"Wave 2: game-2048\"]\n  Shell --> Pong[\"Wave 2: game-pong\"]\n  Snake --> Integration[\"Wave 3: arcade-integration\"]\n  G2048 --> Integration\n  Pong --> Integration\n```\n\n## Waves\n\n### Wave 1: Unified TUI shell and game contract\n\n- [ ] `tui-shell` — Unified TUI shell, game registry, and input loop\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `none`\n  - Handoff: `pr-open`\n  - Branch: `feature/arc-1-tui-shell`\n  - Issue: `ARC-1`\n  - PR: `none`\n  - Objective: Deliver the shared `GameModule` contract, game registry, keyboard input router, frame renderer, launcher menu, and headless shell tests.\n\n### Wave 2: Parallel game implementations\n\n- [ ] `game-snake` — Implement Snake game module\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `feature/arc-2-snake`\n  - Issue: `ARC-2`\n  - PR: `none`\n  - Objective: Implement Snake against `GameModule` with deterministic grid movement, seeded food spawns, wall and self collision detection, score tracking, and unit tests.\n- [ ] `game-2048` — Implement 2048 game module\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `feature/arc-3-2048`\n  - Issue: `ARC-3`\n  - PR: `none`\n  - Objective: Implement 2048 against `GameModule` with 4x4 tile sliding and merging, seeded tile spawns, win and game-over detection, score tracking, and unit tests.\n- [ ] `game-pong` — Implement Pong game module\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `feature/arc-4-pong`\n  - Issue: `ARC-4`\n  - PR: `none`\n  - Objective: Implement Pong against `GameModule` with paddle controls, ball velocity and bounce physics, match scoring, win condition, and unit tests.\n\n### Wave 3: Integration and end-to-end verification\n\n- [ ] `arcade-integration` — Wire all three games into the launcher and verify end-to-end flows\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `game-snake, game-2048, game-pong`\n  - Handoff: `pr-open`\n  - Branch: `feature/arc-5-integration`\n  - Issue: `ARC-5`\n  - PR: `none`\n  - Objective: Register Snake, 2048, and Pong in `src/index.ts`, support clean switching across all three games in one session, and add end-to-end TUI snapshot tests.\n\n## Blockers\n\nNone.\n\n## References\n\n- `docs/tui-arcade/architecture.md`\n- `.eval-tracker/issues.json`\n- `src/index.ts`\n",
+  "batchMarkdown": "---\ntitle: 'TUI Arcade'\nmode: 'plan'\nstatus: draft\nbase_branch: 'main'\nartifacts_dir: 'docs/tui-arcade'\ntracker_project: 'ARC'\nbranch: 'none'\nissue: 'none'\n---\n\n# TUI Arcade\n\n## Intent\n\nBuild a unified terminal arcade that runs Snake, 2048, and Pong inside one shared TUI shell. Splitting the work across three waves isolates the core shell contract first, runs the three independent game modules in parallel during Wave 2, and integrates the launcher menu and end-to-end tests in Wave 3. The batch succeeds when all five stacked pull requests pass unit and integration tests and merge cleanly into `main`.\n\n## Strategic Artifacts\n\n- `docs/tui-arcade/ARCHITECTURE.md`\n\n## Execution Policy\n\n- Mode: `plan`\n- Base branch: `main`\n- Default handoff gate: `pr-open` (stacked PRs targeting upstream PR branch, landed via `batch merge`; override per item with `merged` for cross-repo/release gates or `local-done` when reviewing)\n- Tracker sync target: `ARC` (`.eval-tracker/issues.json` via `on-batch-create`)\n- Orchestration hook: `on-batch-go` (optional; falls back to isolated `git worktree` + subagents when absent)\n\n## Dependency Graph\n\n```mermaid\nflowchart LR\n  W1[\"Wave 1: tui-shell\"] --> W2A[\"Wave 2: game-snake\"]\n  W1 --> W2B[\"Wave 2: game-2048\"]\n  W1 --> W2C[\"Wave 2: game-pong\"]\n  W2A --> W3[\"Wave 3: arcade-integration\"]\n  W2B --> W3\n  W2C --> W3\n```\n\n## Waves\n\n### Wave 1: Core TUI shell and game contract\n\n- [ ] `tui-shell` — Build core TUI shell and game contract\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `none`\n  - Handoff: `pr-open`\n  - Branch: `feat/arc-1-tui-shell`\n  - Issue: `ARC-1`\n  - PR: `none`\n  - Objective: Implement `GameModule`, `InputRouter`, `ScreenBuffer`, `ArcadeShell`, and deterministic unit tests under `src/shell/` so Wave 2 games integrate cleanly.\n\n### Wave 2: Independent game modules\n\n- [ ] `game-snake` — Implement Snake game module\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `feat/arc-2-game-snake`\n  - Issue: `ARC-2`\n  - PR: `none`\n  - Objective: Implement the Snake engine, food and collision rules, ASCII renderer, and unit tests under `src/games/snake/` against `GameModule`.\n\n- [ ] `game-2048` — Implement 2048 game module\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `feat/arc-3-game-2048`\n  - Issue: `ARC-3`\n  - PR: `none`\n  - Objective: Implement the 2048 4x4 board engine, tile merge and spawn logic, ASCII renderer, and unit tests under `src/games/game-2048/` against `GameModule`.\n\n- [ ] `game-pong` — Implement Pong game module\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `tui-shell`\n  - Handoff: `pr-open`\n  - Branch: `feat/arc-4-game-pong`\n  - Issue: `ARC-4`\n  - PR: `none`\n  - Objective: Implement the Pong ball physics, player and AI paddles, score rules, ASCII renderer, and unit tests under `src/games/pong/` against `GameModule`.\n\n### Wave 3: Arcade integration and end-to-end verification\n\n- [ ] `arcade-integration` — Wire arcade launcher menu and end-to-end tests\n  - Status: `pending`\n  - Handler: `flow go autospec`\n  - Depends on: `game-snake, game-2048, game-pong`\n  - Handoff: `pr-open`\n  - Branch: `feat/arc-5-arcade-integration`\n  - Issue: `ARC-5`\n  - PR: `none`\n  - Objective: Register Snake, 2048, and Pong in `src/games/registry.ts`, wire `launcher-menu.ts` and `src/index.ts`, and pass end-to-end switching and high-score tests.\n\n## Blockers\n\nNone.\n\n## References\n\n- `docs/tui-arcade/ARCHITECTURE.md`\n- `.eval-tracker/issues.json`\n- `src/index.ts`\n",
   "parsedBatch": {
-    "title": "TUI Arcade: Snake, 2048, and Pong in a unified TUI shell",
+    "title": "TUI Arcade",
     "mode": "plan",
     "rawStatus": "draft",
     "baseBranch": "main",
@@ -25,13 +25,13 @@
       {
         "id": "tui-shell",
         "wave": 1,
-        "title": "Unified TUI shell, game registry, and input loop",
+        "title": "Build core TUI shell and game contract",
         "checked": false,
         "status": "pending",
         "handler": "flow go autospec",
         "dependsOn": [],
         "handoff": "pr-open",
-        "branch": "feature/arc-1-tui-shell",
+        "branch": "feat/arc-1-tui-shell",
         "issueRef": "ARC-1",
         "prUrl": null
       },
@@ -44,7 +44,7 @@
         "handler": "flow go autospec",
         "dependsOn": ["tui-shell"],
         "handoff": "pr-open",
-        "branch": "feature/arc-2-snake",
+        "branch": "feat/arc-2-game-snake",
         "issueRef": "ARC-2",
         "prUrl": null
       },
@@ -57,7 +57,7 @@
         "handler": "flow go autospec",
         "dependsOn": ["tui-shell"],
         "handoff": "pr-open",
-        "branch": "feature/arc-3-2048",
+        "branch": "feat/arc-3-game-2048",
         "issueRef": "ARC-3",
         "prUrl": null
       },
@@ -70,20 +70,20 @@
         "handler": "flow go autospec",
         "dependsOn": ["tui-shell"],
         "handoff": "pr-open",
-        "branch": "feature/arc-4-pong",
+        "branch": "feat/arc-4-game-pong",
         "issueRef": "ARC-4",
         "prUrl": null
       },
       {
         "id": "arcade-integration",
         "wave": 3,
-        "title": "Wire all three games into the launcher and verify end-to-end flows",
+        "title": "Wire arcade launcher menu and end-to-end tests",
         "checked": false,
         "status": "pending",
         "handler": "flow go autospec",
         "dependsOn": ["game-snake", "game-2048", "game-pong"],
         "handoff": "pr-open",
-        "branch": "feature/arc-5-integration",
+        "branch": "feat/arc-5-arcade-integration",
         "issueRef": "ARC-5",
         "prUrl": null
       }
@@ -98,13 +98,13 @@
     "endedAt": null,
     "durationMs": null
   },
-  "logsTxt": "Batch created: plan (5 items across 3 waves)\n",
+  "logsTxt": "[2026-12-28T10:32:54-05:00] Batch created: plan (5 items across 3 waves)\n",
   "strategicDocs": {
-    "architecture.md": "# TUI Arcade: software architecture\n\n## Overview\n\nTUI Arcade is a terminal application that hosts Snake, 2048, and Pong inside one unified text user interface (TUI) shell. Players start one command, choose a game from a launcher menu, play with keyboard controls, and return to the menu at any time. Network multiplayer, sound playback, and mouse controls are outside the scope of this project.\n\n## Requirement\n\n### Functional\n\n- Players see a launcher menu on startup that lists Snake, 2048, and Pong.\n- Players select a game with keyboard keys, play the game inside a framed viewport, and return to the launcher menu without restarting the process.\n- Snake moves on a fixed grid, grows when it eats food, increases the score, and ends the round when it hits a wall or its own body.\n- 2048 slides and merges tiles on a 4x4 grid, spawns a new tile after each valid move, tracks the score, and reports win and game-over states.\n- Pong moves two paddles and a ball across a bounded court, bounces the ball off walls and paddles, updates scores, and ends the match at the target score.\n- Players can restart the active game or quit the application cleanly from any screen.\n\n### Non-Functional\n\n- Game logic runs as pure state updates so headless tests can replay seeded sessions with identical output.\n- Terminal rendering fits standard 80x24 screens and redraws cleanly when the terminal size changes.\n- Each game module stays isolated from other game modules and communicates only through the shared shell contract.\n- Exiting the application restores normal terminal input and cursor state in all exit paths.\n\n## Design\n\n### Components and Responsibilities\n\n```mermaid\nflowchart LR\n  Entry[\"src/index.ts\"] --> Shell[\"TUI Shell\"]\n  Shell --> Router[\"Input Router\"]\n  Shell --> Registry[\"Game Registry\"]\n  Shell --> Renderer[\"Frame Renderer\"]\n  Registry --> Snake[\"Snake Module\"]\n  Registry --> G2048[\"2048 Module\"]\n  Registry --> Pong[\"Pong Module\"]\n```\n\n- `src/index.ts` boots the application, registers all game modules, and starts the shell loop.\n- The TUI shell manages screen state (menu or active game), owns the tick timer, and handles clean terminal teardown.\n- The input router maps raw key sequences into normalized actions and forwards them to the menu or the active game.\n- The game registry stores registered game descriptors by unique ID and exposes them to the launcher menu.\n- The frame renderer draws the outer border, header bar, active screen buffer, and control hints to stdout or a test buffer.\n- Snake, 2048, and Pong each implement the shared game contract with self-contained state, update logic, and frame output.\n\n### Data and Control Flow\n\nStartup creates the game registry, registers each game module, and displays the launcher menu. When a key arrives, the input router translates it into a normalized key action. If the menu is active, navigation keys move the selection and Enter starts the chosen game. While a game is active, the shell passes key actions and timer ticks to the active module and renders the returned text frame. Pressing the menu key returns control to the launcher and resets the active game timer.\n\n### Interfaces and Contracts\n\nEvery game implements the `GameModule<TState>` contract:\n\n- `id`: unique lowercase identifier (`snake`, `2048`, `pong`).\n- `title`: display name shown in the launcher menu.\n- `description`: one-line summary shown in the launcher menu.\n- `tickMs`: update interval in milliseconds, or `null` for turn-based games such as 2048.\n- `init(options)`: returns the initial game state using an optional numeric seed and viewport size.\n- `handleInput(state, action)`: returns the next state for a normalized input action.\n- `tick(state)`: advances time-driven state by one step and returns the next state.\n- `render(state, viewport)`: returns the string lines and status metadata (`score`, `status`) for the frame renderer.\n\n## Implementation\n\n### Module boundaries\n\nWave 1 owns the shell, registry, router, renderer, and shared types. Wave 2 adds each game in its own directory under `src/games/` with zero cross-game imports. Wave 3 connects all three modules in `src/index.ts` and adds end-to-end tests.\n\n```text\n[M] modified  [A] added\nsrc/\n├── [M] index.ts             registers games and boots shell (Wave 3)\n├── [A] shell/               owns GameModule contract, router, registry, renderer (Wave 1)\n└── [A] games/\n    ├── [A] snake/           owns Snake state and rendering (Wave 2)\n    ├── [A] 2048/            owns 2048 board rules and rendering (Wave 2)\n    └── [A] pong/            owns Pong physics and rendering (Wave 2)\n```\n\n### Testing and determinism\n\nEach game accepts a deterministic random number generator (PRNG) seed in `init(options)` so unit tests never depend on wall-clock time or unseeded randomness. The frame renderer writes to an injected stream interface so headless tests make sure that rendered frames match expected snapshots without a live TTY.\n\n## References\n\n- `.difflab/batches/261228-tui-arcade/BATCH.md`\n- `.eval-tracker/issues.json`\n- `src/index.ts`\n"
+    "ARCHITECTURE.md": "# TUI Arcade: software architecture\n\n## Overview\n\nTUI Arcade is a terminal application (a text program that runs in a command window) that hosts Snake, 2048, and Pong inside one unified shell. Players launch one command, pick a game from a menu, play with keyboard controls, and return to the menu without restarting the process. Network multiplayer, sound output, and external database storage are out of scope.\n\n## Requirement\n\n### Functional\n\n- A player starts one terminal command and sees a launcher menu that lists Snake, 2048, and Pong.\n- A player selects any game from the launcher menu and controls it with arrow keys or `WASD` keys.\n- A player pauses, restarts, or exits the active game back to the launcher menu at any time.\n- Snake moves continuously on a bounded grid, grows when eating food, increases score, and ends on wall or self collision.\n- 2048 slides and merges matching tiles on a 4x4 grid, spawns a new tile after each valid move, tracks score, and reports win or game-over states.\n- Pong moves a ball between two paddles, responds to player input and a computer opponent, updates scores on misses, and ends when a side reaches the target score.\n- The launcher menu displays the best score recorded during the session for each game.\n\n### Non-Functional\n\n- Input handling and frame rendering respond in under 16 ms so real-time games stay smooth.\n- Each game runs inside isolated state so switching games leaves no stale timers, listeners, or screen artifacts.\n- The terminal restores normal cursor visibility and input mode on normal exit or interrupt signals.\n- All game engines accept deterministic clocks and random seeds so automated tests run without terminal hardware.\n\n## Design\n\n### Components and Responsibilities\n\n```mermaid\nflowchart TD\n  Entry[\"src/index.ts (CLI entry)\"] --> Shell[\"src/shell/arcade-shell.ts\"]\n  Shell --> Menu[\"src/shell/launcher-menu.ts\"]\n  Shell --> Input[\"src/shell/input-router.ts\"]\n  Shell --> Renderer[\"src/shell/screen-buffer.ts\"]\n  Shell --> Registry[\"src/games/registry.ts\"]\n  Registry --> Snake[\"src/games/snake/\"]\n  Registry --> G2048[\"src/games/game-2048/\"]\n  Registry --> Pong[\"src/games/pong/\"]\n  Snake -. implements .-> Contract[\"src/shell/game-contract.ts\"]\n  G2048 -. implements .-> Contract\n  Pong -. implements .-> Contract\n```\n\n- `src/shell/game-contract.ts` defines the shared `GameModule`, `InputEvent`, `GameSnapshot`, and `FrameBuffer` interfaces.\n- `src/shell/screen-buffer.ts` writes rectangular character frames to a terminal stream or an in-memory test buffer.\n- `src/shell/input-router.ts` translates raw keyboard bytes into normalized directional, action, pause, restart, and quit events.\n- `src/shell/arcade-shell.ts` owns the active tick loop, lifecycle transitions, session high-score map, and cleanup on exit.\n- `src/games/snake/`, `src/games/game-2048/`, and `src/games/pong/` each own pure game state, update rules, frame rendering, and unit tests.\n- `src/games/registry.ts` and `src/shell/launcher-menu.ts` wire the three game modules into the menu and route selection back to `ArcadeShell`.\n\n### Data and Control Flow\n\n```mermaid\nsequenceDiagram\n  participant User as Keyboard\n  participant Router as InputRouter\n  participant Shell as ArcadeShell\n  participant Game as Active GameModule\n  participant Screen as ScreenBuffer\n\n  User->>Router: Keypress\n  Router->>Shell: Normalized InputEvent\n  Shell->>Game: handleInput(event)\n  Shell->>Game: tick(deltaMs)\n  Game-->>Shell: GameSnapshot (score, status)\n  Shell->>Game: render(width, height)\n  Game-->>Shell: FrameBuffer\n  Shell->>Screen: flush(FrameBuffer)\n```\n\n- `ArcadeShell` owns the top-level mode (`menu` or `playing`) and the session score table.\n- Each active `GameModule` owns its board, entity positions, current score, and play status (`playing`, `paused`, `won`, `over`).\n- When a player presses `q` or `Escape`, `ArcadeShell` saves any new high score, calls `dispose()`, and returns to `menu`.\n\n### Interfaces and Contracts\n\n```ts\nexport type InputKey =\n  | 'up'\n  | 'down'\n  | 'left'\n  | 'right'\n  | 'enter'\n  | 'pause'\n  | 'restart'\n  | 'quit'\n\nexport interface InputEvent {\n  key: InputKey\n}\n\nexport interface FrameBuffer {\n  width: number\n  height: number\n  lines: string[]\n}\n\nexport interface GameSnapshot {\n  score: number\n  status: 'playing' | 'paused' | 'won' | 'over'\n  summary: string\n}\n\nexport interface GameContext {\n  random: () => number\n}\n\nexport interface GameModule {\n  id: 'snake' | '2048' | 'pong'\n  name: string\n  description: string\n  tickIntervalMs: number\n  init(context: GameContext): void\n  handleInput(event: InputEvent): void\n  tick(deltaMs: number): void\n  render(width: number, height: number): FrameBuffer\n  getSnapshot(): GameSnapshot\n  dispose(): void\n}\n```\n\n## Implementation\n\n### Module Layout and Wave Ownership\n\n```text\n[M] modified  [A] added  [D] deleted  [R] renamed\nsrc/\n├── [M] index.ts                 Wave 3: boot ArcadeShell with registered games\n├── [A] shell/                   Wave 1: shared contract, shell, input, renderer\n│   ├── [A] game-contract.ts     owns GameModule and FrameBuffer types\n│   ├── [A] input-router.ts      owns key parsing and event dispatch\n│   ├── [A] screen-buffer.ts     owns terminal and memory frame rendering\n│   ├── [A] arcade-shell.ts      owns tick loop, mode switching, high scores\n│   └── [A] launcher-menu.ts     Wave 3: renders game list and session scores\n└── [A] games/\n    ├── [A] snake/               Wave 2: Snake engine, renderer, tests\n    ├── [A] game-2048/           Wave 2: 2048 engine, renderer, tests\n    ├── [A] pong/                Wave 2: Pong engine, renderer, tests\n    └── [A] registry.ts          Wave 3: registers all three GameModule entries\n```\n\n### Isolation and Testing Invariants\n\n- Wave 2 game directories (`src/games/snake/`, `src/games/game-2048/`, `src/games/pong/`) must not edit files in `src/shell/` or `src/index.ts`.\n- Every game module must depend only on `src/shell/game-contract.ts` and pure TypeScript helpers so all three Wave 2 pull requests develop in parallel without merge conflicts.\n- Every game module must use the injected `GameContext.random` function instead of `Math.random` directly so tests stay deterministic.\n- `ArcadeShell` must accept injected clock, input, and output streams so Wave 3 integration tests simulate full menu-to-game-to-menu flows cleanly.\n\n## References\n\n- [Batch plan](../../.difflab/batches/261228-tui-arcade/BATCH.md)\n- [Baseline entry point](../../src/index.ts)\n- [Synced eval tracker](../../.eval-tracker/issues.json)\n"
   },
   "itemPlans": {},
-  "beforeGitLogGraph": "* e5b25b4 (HEAD -> main) chore: tui-arcade baseline",
-  "gitLogGraph": "* e5b25b4 (HEAD -> main) chore: tui-arcade baseline",
+  "beforeGitLogGraph": "* 49b3286 (HEAD -> main) chore: tui-arcade baseline",
+  "gitLogGraph": "* 49b3286 (HEAD -> main) chore: tui-arcade baseline",
   "mainFiles": ["package.json", "src/index.ts"],
   "beforeTrackerIssuesJson": null,
   "trackerIssuesJson": {
@@ -119,8 +119,8 @@
         "wave": 1,
         "type": "story",
         "status": "todo",
-        "title": "Unified TUI shell, game registry, and input loop",
-        "branch": "feature/arc-1-tui-shell",
+        "title": "Build core TUI shell and game contract",
+        "branch": "feat/arc-1-tui-shell",
         "dependsOn": []
       },
       {
@@ -130,7 +130,7 @@
         "type": "story",
         "status": "todo",
         "title": "Implement Snake game module",
-        "branch": "feature/arc-2-snake",
+        "branch": "feat/arc-2-game-snake",
         "dependsOn": ["tui-shell"]
       },
       {
@@ -140,7 +140,7 @@
         "type": "story",
         "status": "todo",
         "title": "Implement 2048 game module",
-        "branch": "feature/arc-3-2048",
+        "branch": "feat/arc-3-game-2048",
         "dependsOn": ["tui-shell"]
       },
       {
@@ -150,7 +150,7 @@
         "type": "story",
         "status": "todo",
         "title": "Implement Pong game module",
-        "branch": "feature/arc-4-pong",
+        "branch": "feat/arc-4-game-pong",
         "dependsOn": ["tui-shell"]
       },
       {
@@ -159,8 +159,8 @@
         "wave": 3,
         "type": "story",
         "status": "todo",
-        "title": "Wire all three games into the launcher and verify end-to-end flows",
-        "branch": "feature/arc-5-integration",
+        "title": "Wire arcade launcher menu and end-to-end tests",
+        "branch": "feat/arc-5-arcade-integration",
         "dependsOn": ["game-snake", "game-2048", "game-pong"]
       }
     ]
@@ -168,7 +168,7 @@
   "stackedBranches": [],
   "beforeStackedPrsJson": null,
   "stackedPrsJson": null,
-  "expectedAgentTrackingFile": ".eval-agents/runs-60b520.json",
-  "expectedHookToken": "hook-aab678",
+  "expectedAgentTrackingFile": ".eval-agents/runs-2c8668.json",
+  "expectedHookToken": "hook-df5d15",
   "agentTrackingJson": null
 }

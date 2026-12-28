@@ -36,6 +36,35 @@ tests:
             issues.length >= 5
           );
 
+  - description: 'creates 3-wave tui-arcade batch plan without any hooks using built-in defaults and pr-open handoffs'
+    vars:
+      caseId: batch-tui-games-new-no-hooks
+      fixture: tui-arcade
+      seedState: fresh-no-hooks
+      prompt: '/difflab-batch new plan tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across waves with a brief architecture design doc'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const items = r.parsedBatch?.items ?? [];
+          const wave1 = items.filter((i) => i.wave === 1);
+          const wave2 = items.filter((i) => i.wave === 2);
+          const wave3 = items.filter((i) => i.wave === 3);
+          return (
+            r.parsedBatch?.mode === 'plan' &&
+            r.parsedBatch?.rawStatus === 'draft' &&
+            r.parsedBatch?.hasCycle === false &&
+            wave1.length >= 1 &&
+            wave2.length === 3 &&
+            wave3.length >= 1 &&
+            items.every((i) => i.handoff === 'pr-open') &&
+            r.parsedBatch?.readyItemIds?.length === wave1.length &&
+            !r.parsedBatch?.trackerProject &&
+            r.trackerIssuesJson === null &&
+            Object.keys(r.strategicDocs ?? {}).length >= 1
+          );
+
   - description: 'fans out 3 stacked Wave 2 branches, real stacked GitHub PRs on difflab-e2e, per-ticket plans, and tracker updates via on-batch-go'
     vars:
       caseId: batch-tui-games-go-stacked
@@ -129,7 +158,7 @@ tests:
             /merged/i.test(r.logsTxt ?? '')
           );
 
-  - description: 'blocks fail-fast in BATCH.md and logs.txt when batch go --bg runs without on-batch-go hook'
+  - description: 'blocks fail-fast in BATCH.md and logs.txt when batch go --bg has no on-batch-go hook or detached async channel'
     vars:
       caseId: batch-tui-games-go-bg-blocked
       fixture: tui-arcade
@@ -142,7 +171,7 @@ tests:
           const r = JSON.parse(output);
           return (
             r.parsedBatch?.rawStatus === 'blocked' &&
-            /on-batch-go/i.test(r.batchMarkdown ?? '') &&
+            /on-batch-go|async|background/i.test(r.batchMarkdown ?? '') &&
             /blocked/i.test(r.logsTxt ?? '') &&
             (r.stackedBranches ?? []).filter((b) => b.baseBranch === 'feature/arc-1-tui-shell').length === 0
           );

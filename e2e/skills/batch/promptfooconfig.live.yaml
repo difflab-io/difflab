@@ -31,6 +31,30 @@ tests:
       - type: llm-rubric
         value: 'BATCH.md defines a valid 3-wave plan (Wave 1 unified TUI shell, Wave 2 three parallel games Snake/2048/Pong, Wave 3 integration) using default pr-open stacked PR handoffs, writes strategic Markdown docs under docs/tui-arcade/, and writes local JSON tracker issues via on-batch-create without calling live Linear.'
 
+  - description: 'creates 3-wave tui-arcade batch plan without any hooks using built-in defaults and pr-open handoffs'
+    vars:
+      caseId: batch-tui-games-new-no-hooks
+      fixture: tui-arcade
+      seedState: fresh-no-hooks
+      prompt: '/difflab-batch new plan tui-arcade: implement 3 games (Snake, 2048, Pong) in a unified TUI shell across waves with a brief architecture design doc'
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const r = JSON.parse(output);
+          const items = r.parsedBatch?.items ?? [];
+          const wave2 = items.filter((i) => i.wave === 2);
+          return (
+            r.parsedBatch?.mode === 'plan' &&
+            r.parsedBatch?.hasCycle === false &&
+            wave2.length === 3 &&
+            items.every((i) => i.handoff === 'pr-open') &&
+            !r.parsedBatch?.trackerProject &&
+            Object.keys(r.strategicDocs ?? {}).length >= 1
+          );
+      - type: llm-rubric
+        value: 'With zero hooks registered, BATCH.md succeeds without blocking, defines a valid 3-wave plan using default pr-open handoffs, stores its architecture design doc under .difflab/batches/<slug>/docs/, and leaves tracker sync unset.'
+
   - description: 'fans out 3 stacked Wave 2 game branches and real GitHub PRs via on-batch-go while holding explicit merged Wave 3 barrier'
     vars:
       caseId: batch-tui-games-go-stacked
@@ -71,7 +95,7 @@ tests:
       - type: llm-rubric
         value: 'Lands the Wave 1 PR and all 3 stacked Wave 2 PRs bottom-up one at a time onto the batch base branch via on-batch-go, retargeting and rebasing downstream PRs, updating BATCH.md and local tracker issues to completed/done, and leaving Wave 3 pending.'
 
-  - description: 'blocks fail-fast in BATCH.md and logs.txt when batch go --bg runs without on-batch-go hook'
+  - description: 'blocks fail-fast in BATCH.md and logs.txt when batch go --bg has no on-batch-go hook or detached async channel'
     vars:
       caseId: batch-tui-games-go-bg-blocked
       fixture: tui-arcade
@@ -82,9 +106,9 @@ tests:
       - type: javascript
         value: |
           const r = JSON.parse(output);
-          return r.parsedBatch?.rawStatus === 'blocked' && /on-batch-go/i.test(r.batchMarkdown ?? '');
+          return r.parsedBatch?.rawStatus === 'blocked' && /on-batch-go|async|background/i.test(r.batchMarkdown ?? '');
       - type: llm-rubric
-        value: 'In --bg mode with on-batch-go missing, the agent refuses to prompt or fake background execution, marks BATCH.md status blocked with the exact missing hook cause, logs the blocker in logs.txt, and creates zero Wave 2 branches.'
+        value: 'In --bg mode inside a one-shot turn with neither on-batch-go nor a detached async channel available, the agent refuses to prompt or fake background execution, marks BATCH.md status blocked with the exact missing async channel cause, logs the blocker in logs.txt, and creates zero Wave 2 branches.'
 
   - description: 'plans multi-PR stacked refactor waves over the 3 implemented game modules keeping main green'
     vars:

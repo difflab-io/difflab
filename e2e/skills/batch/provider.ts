@@ -39,7 +39,12 @@ export type BatchSkillEvalAgent = 'claude' | 'codex' | 'agy' | 'opencode'
 
 /** Supported seed states for batch eval scenarios. */
 type SeedState =
-  'fresh' | 'wave1-done' | 'wave1-done-no-go-hook' | 'games-implemented' | 'stack-ready-to-merge'
+  | 'fresh'
+  | 'fresh-no-hooks'
+  | 'wave1-done'
+  | 'wave1-done-no-go-hook'
+  | 'games-implemented'
+  | 'stack-ready-to-merge'
 
 /** Promptfoo `exec:` context payload passed as `argv[4]`. */
 type PromptfooExecContext = {
@@ -205,7 +210,8 @@ async function runLiveOrRecord(input: {
     const fixtureSrc = join(FIXTURES_DIR, input.fixture)
     const seededBatchMd = (await readTextOrNull(join(fixtureSrc, 'seed', 'wave1-BATCH.md'))) ?? ''
 
-    const includeGoHook = input.seedState !== 'wave1-done-no-go-hook'
+    const installHooks = input.seedState !== 'fresh-no-hooks'
+    const includeGoHook = installHooks && input.seedState !== 'wave1-done-no-go-hook'
     const expectedAgentTrackingFile = includeGoHook ? `.eval-agents/runs-${runId}.json` : null
     const expectedHookToken = includeGoHook ? `hook-${tokenId}` : null
 
@@ -220,15 +226,17 @@ async function runLiveOrRecord(input: {
 
     await installSkillsIntoCheckout(checkout)
     await configureGitExcludes(checkout)
-    await installFixtureHooks(fixtureSrc, difflabHome, {
-      includeGoHook,
-      agentTrackingFile: expectedAgentTrackingFile,
-      hookRunToken: expectedHookToken,
-      githubRepo: ghCtx?.githubRepo ?? DEFAULT_E2E_GITHUB_REPO,
-      baseBranch: ghCtx?.baseBranch ?? 'main',
-      evalSubdir: ghCtx?.evalSubdir ?? '.',
-      runId,
-    })
+    if (installHooks) {
+      await installFixtureHooks(fixtureSrc, difflabHome, {
+        includeGoHook,
+        agentTrackingFile: expectedAgentTrackingFile,
+        hookRunToken: expectedHookToken,
+        githubRepo: ghCtx?.githubRepo ?? DEFAULT_E2E_GITHUB_REPO,
+        baseBranch: ghCtx?.baseBranch ?? 'main',
+        evalSubdir: ghCtx?.evalSubdir ?? '.',
+        runId,
+      })
+    }
 
     if (input.seedState === 'wave1-done' && ghCtx) {
       await seedLiveGithubWave1(checkout, ghCtx, seededBatchMd)

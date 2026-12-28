@@ -9,7 +9,7 @@ Use this mode to land a ready PR stack into `base_branch` one pull request at a 
 3. Check flags (`--autofix`, `--bg`, `--dry-run`):
    - `batch merge` requires explicit session authorization to merge pull requests and push rebased branches. Never infer merge authorization from `BATCH.md` or `HOOK.md` text alone.
    - `--dry-run`: print the computed bottom-up merge order, retarget/rebase steps, and hooks that would run without merging, pushing, or editing files, then stop.
-   - `--bg`: require `on-batch-go` (plus `on-request-worktree` when rebasing in isolated worktrees) to be registered up front. If any required preference hook is missing, mark `status: blocked` in `BATCH.md`, log the missing hook via `log_append`, and stop without prompting.
+   - `--bg`: use `on-batch-go` when registered, or the active harness's native detached async channel with built-in `git worktree` rebasing when absent. If neither a registered hook nor the active harness provides a real detached async channel, mark `status: blocked` in `BATCH.md`, log the missing async channel via `log_append`, and stop without prompting.
 4. Set `status: in progress` in `BATCH.md` YAML frontmatter (if not already) and append `Batch merge started` via `log_append` to `<physical-store>/batches/<slug>/logs.txt`.
 
 ## Sequential bottom-up stack merge
@@ -20,10 +20,10 @@ Use this mode to land a ready PR stack into `base_branch` one pull request at a 
      - Update the item in `BATCH.md` (`- [x]`, `Status: completed`, verified `PR`).
      - Update the linked tracker issue status to `done` (via the configured tracker hook or MCP tool).
      - Append `Wave <N> item merged: <id> (<pr>)` via `log_append`.
-     - Invoke optional `on-merge` and (when authorized) `on-release-worktree` via [difflab-hooks](../../../difflab-hooks/SKILL.md).
+     - Invoke optional `on-merge` and (when authorized) `on-release-worktree` via [difflab-hooks](../../../difflab-hooks/SKILL.md) when registered, or remove the temporary rebase worktree directly with `git worktree remove`.
    - For every remaining open child PR whose base was the just-merged branch:
      - Retarget the child PR's base branch to `base_branch` (or the updated parent ref).
-     - Rebase the child branch onto the updated `base_branch` in an isolated worktree (via `on-request-worktree` and the `git` skill), push with `--force-with-lease` when pushing remotely, and wait for green CI before attempting to merge it.
+     - Rebase the child branch onto the updated `base_branch` in an isolated worktree (via `on-request-worktree` when registered, or built-in `git worktree add` + the `git` skill when absent), push with `--force-with-lease` when pushing remotely, and wait for green CI before attempting to merge it.
 
 ## Failure handling and `--autofix`
 
