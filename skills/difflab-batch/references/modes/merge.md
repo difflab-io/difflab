@@ -23,7 +23,7 @@ Use this mode to land a ready PR stack into `base_branch` one pull request at a 
      - Invoke optional `on-merge` and (when authorized) `on-release-worktree` via [difflab-hooks](../../../difflab-hooks/SKILL.md) when registered, or remove the temporary rebase worktree directly with `git worktree remove`.
    - For every remaining open child PR whose base was the just-merged branch:
      - Retarget the child PR's base branch to `base_branch` (or the updated parent ref).
-     - Rebase the child branch onto the updated `base_branch` in an isolated worktree (via `on-request-worktree` when registered, or built-in `git worktree add` + the `git` skill when absent), push with `--force-with-lease` when pushing remotely, and wait for green CI before attempting to merge it.
+     - Rebase the child branch onto the updated `base_branch` in an isolated worktree (via `on-request-worktree` when registered, or built-in `git worktree add` at `$DIFFLAB_HOME/worktrees/<workspace_key>/<repo_slug>/<branch_slug>`, defaulting to `~/.difflab/worktrees/...`, + the `git` skill when absent), push with `--force-with-lease` when pushing remotely, and wait for green CI before attempting to merge it.
 
 ## Failure handling and `--autofix`
 
