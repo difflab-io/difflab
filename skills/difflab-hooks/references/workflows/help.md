@@ -4,6 +4,7 @@ Examples:
 
 - "Register an `on-batch-create` hook to store ADRs in `docs/adr/` and sync issues to Linear" -> scaffold `~/.difflab/hooks/on-batch-create/HOOK.md`.
 - "Hooks register `on-batch-go`" -> inspect active harness and multiplexer choices alongside `default`, confirm, and scaffold `~/.difflab/hooks/on-batch-go/HOOK.md`.
+- "Hooks register `on-batch-sync`" -> inspect active harness and multiplexer choices alongside `default`, confirm, and scaffold `~/.difflab/hooks/on-batch-sync/HOOK.md`.
 - "Register an `on-merge` hook to run `flow go autoreview`" -> scaffold `~/.difflab/hooks/on-merge/HOOK.md`.
 - "Hooks invoke `on-request-worktree`" -> read `~/.difflab/hooks/on-request-worktree/HOOK.md` and execute its handler within authorized permissions.
 

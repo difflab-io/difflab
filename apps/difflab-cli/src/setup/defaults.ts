@@ -136,11 +136,42 @@ export function renderBatchGoHook(options: SetupHookRenderOptions): string {
       'workspace_key, repo_slug, source_root, batch_path, mode, base_ref, wave, wave_items, concurrency, background, remote',
     returns: 'launched_items, inspection_hint, channel_kind',
     instructions: [
-      `1. Respect the requested concurrency limit (default \`${concurrency}\`) and honor each item's \`Handoff\` gate (\`pr-open\` unlocks once upstream dependencies reach \`in_review\` with an open PR and pushed branch; \`merged\` waits until merged into \`base_ref\`).`,
+      `1. Respect the requested concurrency limit (default \`${concurrency}\`) and honor each item's \`Handoff\` gate (\`pr-open\` unlocks once upstream dependencies—including the Wave 0 plan/ADR root item—reach \`in_review\` with an open PR and pushed branch; \`merged\` waits until merged into \`base_ref\`).`,
       `2. When \`remote\` is true, delegate each eligible item through \`hooks invoke on-remote-delegation\`.`,
-      `3. Otherwise provision one isolated checkout per parallel wave item through \`hooks invoke on-request-worktree\` (passing each item's branch, resolved base ref—\`origin/<upstream-branch>\` for stacked \`pr-open\` items or \`base_ref\` otherwise—PR target base, and handler prompt) so every running agent is inspectable live via \`${inspectCmd}\`.`,
+      `3. Otherwise provision one isolated checkout per parallel wave item through \`hooks invoke on-request-worktree\` (passing each item's branch, resolved base ref—\`origin/<upstream-branch>\` for stacked \`pr-open\` items or \`base_ref\` otherwise—PR target base, and handler prompt instructing the worker to report milestones, PR updates, plan deltas, and blockers back to the orchestrator via \`difflab-batch sync\`) so every running agent is inspectable live via \`${inspectCmd}\`.`,
       `4. When \`background\` is true (\`--bg\`), launch detached panes without stealing focus and return control immediately with the inspection command and \`BATCH.md\` plus \`logs.txt\` paths.`,
     ],
+  })
+}
+
+/** Render canonical `on-batch-sync/HOOK.md` tailored to the preferred mux and coding harness. */
+export function renderBatchSyncHook(options: SetupHookRenderOptions): string {
+  const session = options.session?.trim() || 'difflab-flows'
+  const handler = `${options.mux}+${options.agent}`
+  const muxInstructions =
+    options.mux === 'herdr'
+      ? [
+          `1. When \`direction\` is \`worker-to-orchestrator\`, locate the orchestrating worktree pane in Herdr session \`${session}\` (or the batch's recorded session) and deliver a concise \`difflab-batch sync\` handoff summarizing \`item_id\`, \`status\`, \`branch\`, \`pr_url\`, \`summary\`, and any \`plan_delta\`.`,
+          `2. When \`direction\` is \`orchestrator-to-workers\`, notify each active stacked worktree pane listed in \`stale_dependents\` inside Herdr session \`${session}\` with its updated \`upstream_branch\`, \`upstream_sha\`, \`plan_delta\`, and required \`sync_action\` (such as rebasing onto \`origin/<upstream-branch>\` and re-verifying).`,
+          `3. If any target pane is no longer running, record the pending sync action in \`logs.txt\` and return it in \`sync_actions\` so \`batch sync\` can handle fallback coordination cleanly.`,
+        ]
+      : [
+          `1. When \`direction\` is \`worker-to-orchestrator\`, locate the orchestrating window in tmux session \`${session}\` and deliver a concise \`difflab-batch sync\` handoff summarizing \`item_id\`, \`status\`, \`branch\`, \`pr_url\`, \`summary\`, and any \`plan_delta\`.`,
+          `2. When \`direction\` is \`orchestrator-to-workers\`, notify each active stacked worktree window listed in \`stale_dependents\` inside tmux session \`${session}\` with its updated \`upstream_branch\`, \`upstream_sha\`, \`plan_delta\`, and required \`sync_action\` (such as rebasing onto \`origin/<upstream-branch>\` and re-verifying).`,
+          `3. If any target window is no longer running, record the pending sync action in \`logs.txt\` and return it in \`sync_actions\` so \`batch sync\` can handle fallback coordination cleanly.`,
+        ]
+
+  return renderCanonicalHook({
+    name: 'on-batch-sync',
+    category: 'preference',
+    handler,
+    trigger:
+      'Invoked during `difflab-batch sync` to notify the orchestrating worktree of worker changes and coordinate plan updates or stacked PR synchronization across active agents.',
+    requires: `${options.mux}, ${options.agent}, difflab-hooks`,
+    receives:
+      'workspace_key, repo_slug, source_root, batch_path, batch_slug, direction, item_id, branch, base_ref, commit_sha, status, pr_url, summary, plan_delta, stale_dependents',
+    returns: 'notified_targets, sync_actions, channel_kind',
+    instructions: muxInstructions,
   })
 }
 

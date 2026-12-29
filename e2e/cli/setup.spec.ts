@@ -56,6 +56,7 @@ describe('given an unconfigured HOME and a restricted PATH missing gh, glab, and
       expect(result.stdout).toContain('[missing] on-remote-delegation')
       expect(result.stdout).toContain('[missing] on-batch-create')
       expect(result.stdout).toContain('[missing] on-batch-go')
+      expect(result.stdout).toContain('[missing] on-batch-sync')
       expect(result.stdout).toContain('[optional] on-merge')
       expect(result.stdout).toContain('[optional] on-batch-complete')
       expect(result.stdout).toContain(
@@ -132,6 +133,7 @@ describe('given an isolated HOME with all prerequisites available', () => {
         'on-remote-delegation',
         'on-batch-create',
         'on-batch-go',
+        'on-batch-sync',
       ] as const
       for (const hookName of expectedPreferenceHooks) {
         const hookContent = await readFile(join(storeRoot, 'hooks', hookName, 'HOOK.md'), 'utf8')
@@ -158,6 +160,15 @@ describe('given an isolated HOME with all prerequisites available', () => {
       const batchGoHook = await readFile(join(storeRoot, 'hooks', 'on-batch-go', 'HOOK.md'), 'utf8')
       expect(batchGoHook).toContain('default `3`')
       expect(batchGoHook).toContain('hooks invoke on-request-worktree')
+      expect(batchGoHook).toContain('difflab-batch sync')
+
+      const batchSyncHook = await readFile(
+        join(storeRoot, 'hooks', 'on-batch-sync', 'HOOK.md'),
+        'utf8',
+      )
+      expect(batchSyncHook).toContain('`tmux+codex`')
+      expect(batchSyncHook).toContain('worker-to-orchestrator')
+      expect(batchSyncHook).toContain('orchestrator-to-workers')
 
       const autospec = await readFile(join(storeRoot, 'flows', 'autospec.md'), 'utf8')
       expect(autospec).toContain('# autospec')

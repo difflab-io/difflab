@@ -5,7 +5,7 @@ status: draft
 base_branch: main
 artifacts_dir: docs/architecture/tui-arcade
 tracker_project: P-ARCADE-1
-branch: none
+branch: docs/arc-0-tui-arcade-plan
 issue: none
 ---
 
@@ -13,7 +13,7 @@ issue: none
 
 ## Intent
 
-Build a unified terminal game shell that hosts Snake, 2048, and Pong behind one keyboard router and theme contract. Splitting the work into three waves lets Wave 1 stabilize the shell interface first so Wave 2 can implement all three games in parallel without merge conflicts.
+Build a unified terminal game shell that hosts Snake, 2048, and Pong behind one keyboard router and theme contract. Anchoring the architecture doc and ADR on a dedicated Wave 0 branch keeps `main` clean while Wave 1 stabilizes the shell interface and Wave 2 implements all three games in parallel without merge conflicts.
 
 ## Strategic Artifacts
 
@@ -24,15 +24,18 @@ Build a unified terminal game shell that hosts Snake, 2048, and Pong behind one 
 
 - Mode: `plan`
 - Base branch: `main`
+- Plan branch: `docs/arc-0-tui-arcade-plan` (dedicated Wave 0 branch/worktree stacked by Wave 1+ PRs and landed first via `batch merge`)
 - Default handoff gate: `pr-open` (stacked PRs landed bottom-up via `batch merge`)
 - Tracker sync target: `P-ARCADE-1`
 - Orchestration hook: `on-batch-go`
+- Sync hook: `on-batch-sync`
 
 ## Dependency Graph
 
 ```mermaid
 flowchart LR
-  Shell["Wave 1: tui-shell"] --> Snake["Wave 2: game-snake"]
+  Plan["Wave 0: plan-and-docs"] --> Shell["Wave 1: tui-shell"]
+  Shell --> Snake["Wave 2: game-snake"]
   Shell --> G2048["Wave 2: game-2048"]
   Shell --> Pong["Wave 2: game-pong"]
   Snake --> Int["Wave 3: arcade-integration"]
@@ -42,12 +45,24 @@ flowchart LR
 
 ## Waves
 
+### Wave 0: Strategic plan and ADRs
+
+- [ ] `plan-and-docs` — TUI Arcade architecture design and game-loop ADR
+  - Status: `pending`
+  - Handler: `batch new`
+  - Depends on: `none`
+  - Handoff: `pr-open`
+  - Branch: `docs/arc-0-tui-arcade-plan`
+  - Issue: `ARC-0`
+  - PR: `none`
+  - Objective: Commit the TUI Arcade architecture design and ADR 0001 on the root plan branch and open the stack root PR against `main`.
+
 ### Wave 1: Unified TUI shell and game contract
 
 - [ ] `tui-shell` — Unified TUI shell, game registry, and input loop
   - Status: `pending`
   - Handler: `flow go autospec`
-  - Depends on: `none`
+  - Depends on: `plan-and-docs`
   - Handoff: `pr-open`
   - Branch: `feature/arc-1-tui-shell`
   - Issue: `ARC-1`

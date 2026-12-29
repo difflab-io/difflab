@@ -12,7 +12,8 @@ Preference hooks customize optional user-owned tool, workspace, tracker, and orc
 
 - `on-batch-create`: invoked by [difflab-batch](../difflab-batch/SKILL.md) (`batch new`, `batch update`) to choose strategic artifact locations and issue tracker mapping.
 - `on-batch-go`: invoked by [difflab-batch](../difflab-batch/SKILL.md) (`batch go`) to orchestrate subagents, isolated workspaces, and live inspection panes.
-- `on-request-worktree`: invoked by [difflab-batch](../difflab-batch/SKILL.md) (via `on-batch-go`), [difflab-dispatch](../difflab-dispatch/SKILL.md), and [difflab-flow](../difflab-flow/SKILL.md) to provision an isolated branch checkout and optional agent launch.
+- `on-batch-sync`: invoked by [difflab-batch](../difflab-batch/SKILL.md) (`batch sync`) to notify the orchestrating worktree of worker changes and synchronize affected stacked PR agents.
+- `on-request-worktree`: invoked by [difflab-batch](../difflab-batch/SKILL.md) (via `on-batch-go` or `batch new`), [difflab-dispatch](../difflab-dispatch/SKILL.md), and [difflab-flow](../difflab-flow/SKILL.md) to provision an isolated branch checkout and optional agent launch.
 - `on-release-worktree`: invoked by [difflab-batch](../difflab-batch/SKILL.md) and [difflab-dispatch](../difflab-dispatch/SKILL.md) to remove a finished isolated worktree and optionally delete its merged local branch.
 - `on-remote-delegation`: invoked by [difflab-batch](../difflab-batch/SKILL.md) and [difflab-dispatch](../difflab-dispatch/SKILL.md) (`--remote`) to delegate execution to a local runner daemon or remote sandbox.
 

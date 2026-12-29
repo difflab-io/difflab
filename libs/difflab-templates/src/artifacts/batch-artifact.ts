@@ -100,6 +100,7 @@ export type ParsedBatchArtifact = {
   mode: BatchMode | null
   rawStatus: string
   baseBranch: string | null
+  branch: string | null
   artifactsDir: string | null
   trackerProject: string | null
   items: ParsedBatchItem[]
@@ -142,6 +143,7 @@ export function parseBatchArtifact(
     mode: fm?.mode ?? null,
     rawStatus: header.status ?? 'draft',
     baseBranch: fm?.base_branch ?? null,
+    branch: fm?.branch ?? null,
     artifactsDir: fm?.artifacts_dir ?? null,
     trackerProject: fm?.tracker_project ?? null,
     items,
@@ -184,6 +186,10 @@ export const BatchArtifact = defineArtifact({
       if (parsed.itemsTotal === 0) return null
       return parsed.itemsCompleted / parsed.itemsTotal
     },
+    /** Return all direct and transitive downstream items depending on `itemId` in wave order. */
+    downstreamItems: (parsed: ParsedBatchArtifact, itemId: string): ParsedBatchItem[] => {
+      return collectDownstreamItems(parsed.items, itemId)
+    },
   },
 })
 
@@ -204,7 +210,7 @@ type MutableBatchItem = {
 
 function parseWaveItems(wavesSection: string): ParsedBatchItem[] {
   const items: MutableBatchItem[] = []
-  let currentWave = 0
+  let currentWave: number | null = null
   let currentItem: MutableBatchItem | null = null
 
   for (const rawLine of wavesSection.split(/\r?\n/)) {
@@ -226,7 +232,7 @@ function parseWaveItems(wavesSection: string): ParsedBatchItem[] {
       const checked = (itemMatch[1] ?? '').toLowerCase() === 'x'
       currentItem = {
         id: rawId,
-        wave: currentWave > 0 ? currentWave : 1,
+        wave: currentWave ?? 1,
         title: rawTitle,
         checked,
         explicitStatus: null,
@@ -396,6 +402,51 @@ function isDependencySatisfied(dep: ParsedBatchItem, requiredHandoff: BatchHando
 
 function isItemDone(item: ParsedBatchItem): boolean {
   return item.checked || item.status === 'completed' || item.status === 'skipped'
+}
+
+function collectDownstreamItems(items: ParsedBatchItem[], rootId: string): ParsedBatchItem[] {
+  const childrenByParent = new Map<string, string[]>()
+  const indexById = new Map<string, number>()
+  const itemById = new Map<string, ParsedBatchItem>()
+
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]
+    if (!item) continue
+    indexById.set(item.id, index)
+    itemById.set(item.id, item)
+    for (const depId of item.dependsOn) {
+      const children = childrenByParent.get(depId)
+      if (children) {
+        children.push(item.id)
+      } else {
+        childrenByParent.set(depId, [item.id])
+      }
+    }
+  }
+
+  const visited = new Set<string>([rootId])
+  const queue: string[] = [...(childrenByParent.get(rootId) ?? [])]
+  const affected: ParsedBatchItem[] = []
+
+  while (queue.length > 0) {
+    const currentId = queue.shift()
+    if (!currentId || visited.has(currentId)) continue
+    visited.add(currentId)
+    const item = itemById.get(currentId)
+    if (item) {
+      affected.push(item)
+    }
+    for (const nextId of childrenByParent.get(currentId) ?? []) {
+      if (!visited.has(nextId)) {
+        queue.push(nextId)
+      }
+    }
+  }
+
+  return affected.sort((a, b) => {
+    if (a.wave !== b.wave) return a.wave - b.wave
+    return (indexById.get(a.id) ?? 0) - (indexById.get(b.id) ?? 0)
+  })
 }
 
 function stripTicks(raw: string): string {

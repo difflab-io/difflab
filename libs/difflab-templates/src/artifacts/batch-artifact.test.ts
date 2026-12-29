@@ -215,3 +215,112 @@ describe('given a BATCH.md with cyclic item dependencies', () => {
     expect(parsed.data.readyItemIds).toEqual(['item-ok'])
   })
 })
+
+describe('given a BATCH.md with a Wave 0 plan/ADR root item and stacked downstream waves', () => {
+  it('when Wave 0 is pending, then wave is 0, frontmatter branch is exposed, and only Wave 0 is ready', () => {
+    // Arrange
+    const batchMd = [
+      '---',
+      'title: TUI Arcade',
+      'mode: plan',
+      'status: draft',
+      'base_branch: main',
+      'branch: docs/arc-0-plan',
+      '---',
+      '',
+      '## Waves',
+      '',
+      '### Wave 0: Strategic Plan and ADRs',
+      '',
+      '- [ ] `plan-and-docs` — Architecture doc and ADR',
+      '  - Status: `pending`',
+      '  - Handler: `batch new`',
+      '  - Depends on: `none`',
+      '  - Handoff: `pr-open`',
+      '  - Branch: `docs/arc-0-plan`',
+      '',
+      '### Wave 1: Shell',
+      '',
+      '- [ ] `tui-shell` — Unified TUI shell',
+      '  - Status: `pending`',
+      '  - Depends on: `plan-and-docs`',
+      '  - Handoff: `pr-open`',
+      '  - Branch: `feature/arc-1-tui-shell`',
+      '',
+      '### Wave 2: Games',
+      '',
+      '- [ ] `game-snake` — Snake',
+      '  - Status: `pending`',
+      '  - Depends on: `tui-shell`',
+      '- [ ] `game-pong` — Pong',
+      '  - Status: `pending`',
+      '  - Depends on: `tui-shell`',
+    ].join('\n')
+
+    // Act
+    const parsed = BatchArtifact.parse({ slug: '261229-tui-arcade', batchMd })
+
+    // Assert
+    expect(parsed.hasCycle()).toBe(false)
+    expect(parsed.data.branch).toBe('docs/arc-0-plan')
+    expect(parsed.data.items[0]?.wave).toBe(0)
+    expect(parsed.data.items[1]?.wave).toBe(1)
+    expect(parsed.data.readyItemIds).toEqual(['plan-and-docs'])
+  })
+
+  it('when Wave 0 reaches in_review with a PR, then Wave 1 becomes ready and downstreamItems returns transitive dependents in wave order', () => {
+    // Arrange
+    const batchMd = [
+      '---',
+      'title: TUI Arcade',
+      'mode: plan',
+      'status: in progress',
+      'base_branch: main',
+      'branch: docs/arc-0-plan',
+      '---',
+      '',
+      '## Waves',
+      '',
+      '### Wave 0: Strategic Plan and ADRs',
+      '',
+      '- [ ] `plan-and-docs` — Architecture doc and ADR',
+      '  - Status: `in_review`',
+      '  - Depends on: `none`',
+      '  - Handoff: `pr-open`',
+      '  - Branch: `docs/arc-0-plan`',
+      '  - PR: `https://github.com/difflab-io/tui-arcade/pull/10`',
+      '',
+      '### Wave 1: Shell',
+      '',
+      '- [ ] `tui-shell` — Unified TUI shell',
+      '  - Status: `pending`',
+      '  - Depends on: `plan-and-docs`',
+      '  - Handoff: `pr-open`',
+      '',
+      '### Wave 2: Games',
+      '',
+      '- [ ] `game-snake` — Snake',
+      '  - Status: `pending`',
+      '  - Depends on: `tui-shell`',
+      '- [ ] `game-pong` — Pong',
+      '  - Status: `pending`',
+      '  - Depends on: `tui-shell`',
+      '',
+      '### Wave 3: Integration',
+      '',
+      '- [ ] `arcade-integration` — Integration',
+      '  - Status: `pending`',
+      '  - Depends on: `game-snake, game-pong`',
+    ].join('\n')
+
+    // Act
+    const parsed = BatchArtifact.parse({ slug: '261229-tui-arcade', batchMd })
+    const fromPlan = parsed.downstreamItems('plan-and-docs').map((item) => item.id)
+    const fromShell = parsed.downstreamItems('tui-shell').map((item) => item.id)
+
+    // Assert
+    expect(parsed.data.readyItemIds).toEqual(['tui-shell'])
+    expect(fromPlan).toEqual(['tui-shell', 'game-snake', 'game-pong', 'arcade-integration'])
+    expect(fromShell).toEqual(['game-snake', 'game-pong', 'arcade-integration'])
+  })
+})
