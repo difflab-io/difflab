@@ -40,13 +40,13 @@ const SELF_HOSTED = {
 
 const HOSTED = {
   url: process.env.DIFFLAB_E2E_BASE_URL?.trim().replace(/\/+$/, '') ?? '',
-  wsUrl: process.env.DIFFLAB_RUNNER_WS_URL?.trim() ?? '',
+  sandboxApiUrl: process.env.SANDBOX_API_URL?.trim() ?? '',
   token: process.env.DIFFLAB_E2E_TOKEN?.trim() ?? '',
   org: process.env.DIFFLAB_E2E_ORG?.trim() ?? '',
   workspace: process.env.DIFFLAB_E2E_WORKSPACE?.trim() ?? 'DIFFLAB',
   bypassHeader: process.env.DIFFLAB_E2E_BYPASS_HEADER?.trim() ?? '',
   bypassValue: process.env.DIFFLAB_E2E_BYPASS_VALUE?.trim() ?? '',
-  gceLive: process.env.DIFFLAB_E2E_GCE_LIVE === '1',
+  remoteLive: process.env.DIFFLAB_E2E_REMOTE_LIVE === '1',
   enabled: Boolean(
     LIVE_LLM_ENABLED &&
     process.env.DIFFLAB_E2E_BASE_URL?.trim() &&
@@ -433,7 +433,7 @@ describeHostedLive(
         extraEnv: {
           DIFFLAB_API_TOKEN: HOSTED.token,
           DIFFLAB_ORG: HOSTED.org,
-          ...(HOSTED.wsUrl ? { DIFFLAB_RUNNER_WS_URL: HOSTED.wsUrl } : {}),
+          ...(HOSTED.sandboxApiUrl ? { SANDBOX_API_URL: HOSTED.sandboxApiUrl } : {}),
           ...(HOSTED.bypassHeader ? { DIFFLAB_E2E_BYPASS_HEADER: HOSTED.bypassHeader } : {}),
           ...(HOSTED.bypassValue ? { DIFFLAB_E2E_BYPASS_VALUE: HOSTED.bypassValue } : {}),
         },
@@ -442,19 +442,15 @@ describeHostedLive(
           'up',
           '--env',
           'local',
-          '--url',
-          HOSTED.url,
-          ...(HOSTED.wsUrl ? ['--ws-url', HOSTED.wsUrl] : []),
+          '--sandbox',
+          'host',
+          ...(HOSTED.sandboxApiUrl
+            ? ['--sandbox-api-url', HOSTED.sandboxApiUrl]
+            : ['--url', HOSTED.url]),
           '--org',
           HOSTED.org,
           '--mux',
           muxBackend,
-          '--session',
-          muxSession,
-          '--agent',
-          'pi',
-          '--post-run',
-          'exit',
           '--max-concurrency',
           '1',
           '--name',
@@ -527,10 +523,10 @@ describeHostedLive(
       expect((run?.tokensInput ?? 0) + (run?.tokensOutput ?? 0)).toBeGreaterThan(0)
     }, 180_000)
 
-    const itGceLive = HOSTED.gceLive ? it : it.skip
+    const itRemoteLive = HOSTED.remoteLive ? it : it.skip
 
-    itGceLive(
-      'when dispatching a live LLM prompt to a remote GCE sandbox on hosted preview, then the GCE VM executes pi and persists real token usage',
+    itRemoteLive(
+      'when dispatching a live LLM prompt to a remote ConnectRPC sandbox on hosted preview, then the sandbox executes pi and persists real token usage',
       async () => {
         const dispatched = await fetchJson<{
           job: { id: string }

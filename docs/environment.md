@@ -55,7 +55,7 @@ Running `difflab server up` launches the embedded `difflab-web` server on `127.0
 | `DIFFLAB_STORAGE_FORCE_PATH_STYLE` | `true` when endpoint set | Force path-style S3 URLs (`true` or `false`). |
 | `DIFFLAB_STORAGE_PROJECT_ID` | unset | Optional cloud project ID for GCS V4 signed URLs. |
 | `DIFFLAB_PUBLIC_URL` | unset | External base URL of `difflab-web` used when generating webhook URLs and `standardwebhooks` sandbox callback URLs. |
-| `DIFFLAB_SANDBOX_BACKEND` | `legacy` | Selects dedicated ConnectRPC `difflab-sandbox-api` (`connectrpc`) or legacy runner hub (`legacy`). |
+| `DIFFLAB_SANDBOX_BACKEND` | `connectrpc` | Optional; must be `connectrpc` if set. `DIFFLAB_SANDBOX_BACKEND=legacy` has been removed and fails fast at startup (`apps/difflab-sandbox-api` is the sole sandbox backend). |
 | `SANDBOX_API_URL` | `http://127.0.0.1:8080` | ConnectRPC base URL for `apps/difflab-sandbox-api` (used by `difflab-web` and `difflab sandbox up`). |
 | `SANDBOX_SERVICE_JWT_SECRET` | dev fallback | Shared HS256 secret signing short-lived `difflab-web` -> `difflab-sandbox-api` service JWTs and runner JWTs. |
 | `SANDBOX_CALLBACK_SIGNING_SECRET` | dev fallback | Shared `standardwebhooks` (`MIT`) secret signing `POST /api/integrations/sandbox/callback` deliveries. |

@@ -108,7 +108,6 @@ services:
       DIFFLAB_STORAGE_ACCESS_KEY_ID: difflab-dev-access
       DIFFLAB_STORAGE_SECRET_ACCESS_KEY: difflab-dev-secret-key
       DIFFLAB_STORAGE_FORCE_PATH_STYLE: 'true'
-      DIFFLAB_SANDBOX_BACKEND: '${DIFFLAB_SANDBOX_BACKEND:-legacy}'
       SANDBOX_API_URL: '${SANDBOX_API_URL:-http://127.0.0.1:8788}'
       SANDBOX_SERVICE_JWT_SECRET: '${SANDBOX_SERVICE_JWT_SECRET:-difflab-compose-sandbox-service-jwt-secret-32b}'
       SANDBOX_CALLBACK_SIGNING_SECRET: '${SANDBOX_CALLBACK_SIGNING_SECRET:-difflab-compose-sandbox-callback-secret-32b}'

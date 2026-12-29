@@ -76,7 +76,6 @@ export const dispatchFlowResponseSchema = z.strictObject({
     ]),
     runnerId: z.string().optional(),
     sandboxId: z.string().optional(),
-    sandboxSessionId: z.string().optional(),
   }),
 })
 
@@ -99,68 +98,6 @@ export const cancelDispatchJobResponseSchema = z.strictObject({
 /** Request schema for `POST /api/sandboxes/dispatch/:jobId/retry`. */
 export const retryDispatchJobRequestSchema = z.strictObject({
   assignedTarget: dispatchAssignedTargetSchema.optional(),
-})
-
-/** Response schema for HTTP fallback `POST /api/sandboxes/runners/:runnerId/claim`. */
-export const claimNextJobResponseSchema = z.strictObject({
-  job: flowDispatchJobDtoSchema.nullable(),
-  leaseToken: z.string().nullable(),
-  leaseExpiresAt: z.string().nullable(),
-  syncToken: z.string().optional(),
-  nextPollMs: z.number().int().positive(),
-})
-
-/** Request schema for HTTP fallback `POST /api/sandboxes/runners/jobs/:jobId/start`. */
-export const startJobRequestSchema = z.strictObject({
-  leaseToken: z.string().min(1),
-  muxBackend: muxBackendSchema.nullable().optional(),
-  muxSession: z.string().nullable().optional(),
-  muxWindow: z.string().nullable().optional(),
-  harnessKind: z.string().nullable().optional(),
-  conversationId: z.string().nullable().optional(),
-  sandboxSessionId: z.string().nullable().optional(),
-})
-
-/** Request schema for HTTP fallback `POST /api/sandboxes/runners/jobs/:jobId/heartbeat`. */
-export const heartbeatJobRequestSchema = z.strictObject({
-  leaseToken: z.string().min(1),
-  conversationId: z.string().nullable().optional(),
-  muxWindow: z.string().nullable().optional(),
-})
-
-/** Response schema for HTTP fallback `POST /api/sandboxes/runners/jobs/:jobId/heartbeat`. */
-export const heartbeatJobResponseSchema = z.strictObject({
-  leaseExpiresAt: z.string(),
-  syncToken: z.string().optional(),
-})
-
-/** Per-model token/cost usage item reported by a runner on job completion. */
-export const jobModelUsageInputSchema = z.strictObject({
-  harness: z.string().min(1),
-  model: z.string().min(1),
-  tokensInput: z.number().int().min(0),
-  tokensOutput: z.number().int().min(0),
-  tokensCached: z.number().int().min(0).optional(),
-  costUsdMicros: z.number().int().min(0).optional(),
-  turns: z.number().int().min(1).optional(),
-})
-
-/** Request schema for HTTP fallback `POST /api/sandboxes/runners/jobs/:jobId/complete`. */
-export const completeJobRequestSchema = z.strictObject({
-  leaseToken: z.string().min(1),
-  resultFlowPath: z.string().nullable().optional(),
-  conversationId: z.string().nullable().optional(),
-  tokensInput: z.number().int().min(0).optional(),
-  tokensOutput: z.number().int().min(0).optional(),
-  tokensCached: z.number().int().min(0).optional(),
-  costUsdMicros: z.number().int().min(0).optional(),
-  modelUsage: z.array(jobModelUsageInputSchema).optional(),
-})
-
-/** Request schema for HTTP fallback `POST /api/sandboxes/runners/jobs/:jobId/fail`. */
-export const failJobRequestSchema = z.strictObject({
-  leaseToken: z.string().min(1),
-  errorMessage: z.string().min(1),
 })
 
 // Types -----------------------------------------------------------------------

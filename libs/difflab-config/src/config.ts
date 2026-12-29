@@ -190,7 +190,14 @@ export const difflabEnvSchema = z.object({
   DIFFLAB_ALERT_WEBHOOK_URL: optionalText.pipe(
     z.url('DIFFLAB_ALERT_WEBHOOK_URL must be a valid URL').optional(),
   ),
-  DIFFLAB_SANDBOX_BACKEND: optionalText.pipe(z.enum(['connectrpc', 'legacy']).optional()),
+  DIFFLAB_SANDBOX_BACKEND: optionalText.pipe(
+    z
+      .enum(['connectrpc'], {
+        message:
+          'DIFFLAB_SANDBOX_BACKEND=legacy has been removed; apps/difflab-sandbox-api (ConnectRPC) is the sole sandbox backend',
+      })
+      .optional(),
+  ),
   SANDBOX_API_URL: optionalText.pipe(z.url('SANDBOX_API_URL must be a valid URL').optional()),
   SANDBOX_RUNTIME: optionalText.pipe(z.enum(['agent-sandbox', 'k8s-job', 'docker']).optional()),
   SANDBOX_NAMESPACE: optionalText,
@@ -209,7 +216,6 @@ export const difflabEnvSchema = z.object({
   GITHUB_WEBHOOK_SECRET: optionalText,
   LINEAR_WEBHOOK_SECRET: optionalText,
   DIFFLAB_RUNNER_TOKEN: optionalText,
-  DIFFLAB_RUNNER_WS_URL: optionalText,
   DIFFLAB_RUNNER_ENVIRONMENT: optionalText.pipe(runnerEnvironmentSchema.optional()),
   DIFFLAB_RUNNER_MAX_CONCURRENCY: optionalText
     .transform((value) => (value === undefined ? undefined : Number(value)))

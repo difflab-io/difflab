@@ -511,6 +511,15 @@ describe('given local user configuration in $DIFFLAB_HOME/config.yaml', () => {
       readUserConfig(stateRoot, { env: { DIFFLAB_RUNNER_ENVIRONMENT: 'hybrid' } }),
     ).rejects.toThrow(DifflabConfigError)
   })
+
+  it('when DIFFLAB_SANDBOX_BACKEND is set to legacy, then loadDifflabConfig throws DifflabConfigError', () => {
+    expect(() =>
+      loadDifflabConfig({
+        home: temp,
+        env: { DIFFLAB_SANDBOX_BACKEND: 'legacy' },
+      }),
+    ).toThrow(/DIFFLAB_SANDBOX_BACKEND=legacy has been removed/)
+  })
 })
 
 // Cleanup ---------------------------------------------------------------------

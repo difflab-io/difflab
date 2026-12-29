@@ -15,9 +15,7 @@ import { emitCanonicalFailureEvent, signSandboxCallbackHeaders } from 'sandbox'
 import { createAppLogger, getActiveRequestId, type ILogLayer } from 'utils/logx'
 import type { AuthenticatedSession } from '../auth/index.js'
 import { getWebRuntime } from '../runtime.js'
-import { resolveSandboxBackendMode } from '../sandbox/index.js'
-import { SandboxRunnerService } from '../sandboxes/runner-service.js'
-import { SandboxForbiddenError } from '../sandboxes/service.js'
+import { SandboxForbiddenError, SandboxRunnerService } from '../sandboxes/runner-service.js'
 import {
   buildRedactedPayloadSummary,
   decryptWebhookSecret,
@@ -637,15 +635,13 @@ export class WebhookService {
   ): Promise<'active_run' | 'cooldown' | null> {
     if (!externalRef || db.dialect !== 'postgres') return null
 
-    if (resolveSandboxBackendMode(this.env) === 'connectrpc') {
-      for (const rule of rules) {
-        const dedupeKey = `${rule.workspaceKey}:${externalRef}:${rule.flowName}`
-        const active = await db.execution.hasActiveJobForDedupeKey(
-          integration.organizationId,
-          dedupeKey,
-        )
-        if (active) return 'active_run'
-      }
+    for (const rule of rules) {
+      const dedupeKey = `${rule.workspaceKey}:${externalRef}:${rule.flowName}`
+      const active = await db.execution.hasActiveJobForDedupeKey(
+        integration.organizationId,
+        dedupeKey,
+      )
+      if (active) return 'active_run'
     }
 
     const maxCooldown = Math.max(...rules.map((r) => r.cooldownSeconds ?? 0))
@@ -867,7 +863,10 @@ export class WebhookService {
     orgSlug?: string,
     options: { requireAdmin?: boolean } = {},
   ): Promise<string> {
-    if (session.organizationId === 'local' && session.via === 'loopback') {
+    if (
+      (session.organizationId === 'local' && session.via === 'loopback') ||
+      db.dialect === 'sqlite'
+    ) {
       return 'local'
     }
     const target = orgSlug?.trim() || session.organizationId
@@ -887,7 +886,8 @@ export class WebhookService {
     organizationId: string,
     options: { requireAdmin?: boolean } = {},
   ): Promise<void> {
-    if (organizationId === 'local' && session.via === 'loopback') return
+    if ((organizationId === 'local' && session.via === 'loopback') || db.dialect === 'sqlite')
+      return
     if (session.via === 'bearer') {
       if (session.organizationId !== organizationId) {
         throw new SandboxForbiddenError('Bearer token does not match organization')

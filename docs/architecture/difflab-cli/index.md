@@ -117,7 +117,7 @@ flowchart TD
 - `src/workspaces/repo-store.ts` manages local repository wiring (`preflightRepoStore`, `ensureRepoStore`, `checkRepoStore`, `ensureWorkspaceStoreMigrated`, `repointLegacyRepoSymlink`) for `.difflab` symlinks and `.git/info/exclude`.
 - `src/commands/migrate.ts` implements `difflab migrate [--check] [--push]` for diagnosing legacy taxonomy state, upgrading Git-tracked `difflab.yaml` from `v1` to `v2`, and promoting `local.sqlite` workspaces into a signed-in remote organization.
 - `src/templates/tools.ts` exposes the MCP `template_list` and `scaffold` tools backed by `TemplateService` from `libs/difflab-templates` (`difflab-templates/service`), which owns bundled template unpacking into `$DIFFLAB_HOME/templates/` and non-overwriting file scaffolding.
-- `src/logs/` accepts an existing physical artifact directory (normalizing legacy trailing `/logs.txt` or `/logs.jsonl` paths) and appends structured UTC ISO-8601 JSONL records (`ts`, `msg`, optional `level`/`event`/`phase`) to `logs.jsonl` internally.
+- `src/logs/` appends locally timestamped lines to `logs.txt` inside an existing plan or review directory.
 - `src/setup/` runs non-mutating readiness checks for `git`, `bun`, `npx`, `gh`/`glab`, templates, the unified five preference hooks (`on-request-worktree`, `on-release-worktree`, `on-remote-delegation`, `on-batch-create`, `on-batch-go`) and two optional event hooks (`on-merge`, `on-batch-complete`), detected native harness usage hooks, and pending taxonomy migrations; `difflab setup --install --hooks` renders canonical frontmatter `HOOK.md` files without overwriting existing customized hooks unless `--force` is passed.
 - `src/commands/doctor.ts` implements `difflab doctor [--fix] [--json]` to inspect machine readiness and idempotently unpack missing templates and install/upgrade native per-harness usage hooks (strictly fail-open).
 - `src/agents/` registers the `difflab mcp serve` command in local coding agent configuration files; `src/services/harness-hooks.ts` configures `libs/diffagent-agent-gateway` (`HarnessHookManager`) with Difflab's hook target to inspect and install native per-harness usage hooks (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`).
@@ -252,26 +252,27 @@ Plans, reviews, and progress logs currently live only as files under `.difflab/`
 - `difflab sync [--org <handle>] [--workspace <key>] [--repo <slug>] [--dry-run] [--prefer local|remote] [--json]` runs non-destructive global two-way sync across `~/.difflab/workspaces/<WORKSPACE>/<repoSlug>` scoped strictly to the authenticated user's own `users/<userUuid>/` subtree (auto-creating missing remote workspaces, never deleting remote artifacts on missing local files, and preserving both sides on per-target concurrent conflicts), exiting `0` with a local-only notice in `local` mode.
 - Workspace transfer has no standalone CLI command and is exposed only via the API and Web UI.
 
-## Remote Flow Dispatch and Sandbox Commands (ADR 0004)
+## Remote Flow Dispatch and ConnectRPC Sandbox Commands (ADR 0009)
 
-`apps/difflab-cli` orchestrates both local (`host` or persistent `docker`) and remote (`--remote`) flow execution through `dispatchFlowToSandbox` (`apps/difflab-cli/src/services/sandbox.ts`) and thin command handlers in `src/commands/flow.ts` and `src/commands/sandbox.ts`.
+`apps/difflab-cli` connects local workstations and remote sandbox pods outbound to `apps/difflab-sandbox-api` over ConnectRPC (`ConnectSandboxRunner` in `libs/sandbox/src/runner`) with zero SSH access and zero inbound ports. Local workstation bootstrapping, local mux attach, and control-plane queue dispatch stay in `libs/difflab-sandbox`.
 
 ```mermaid
 sequenceDiagram
   participant User
   participant CLI as difflab CLI
-  participant API as difflab-web /api/sandboxes
-  participant VM as Remote Sandbox VM
+  participant Web as difflab-web (/api/sandboxes/dispatch)
+  participant Svc as apps/difflab-sandbox-api (ConnectRPC)
+  participant Runner as difflab sandbox up (--sandbox=host|docker)
 
-  User->>CLI: difflab flow go autospec -p "..." --remote
-  CLI->>CLI: Ensure Ed25519 keypair in $DIFFLAB_HOME/.difflab/ssh
-  CLI->>API: POST /api/sandboxes/acquire (org, workspace, pubkey, mux)
-  API-->>CLI: host, port, user, hostPublicKey, signedUserCert, attachCommand
-  CLI->>CLI: Write cert, known_hosts, ssh/config (0600) + local FLOW.md
-  CLI->>VM: Zero-TOFU SSH launch in tmux/herdr with 15s difflab sync heartbeat
-  VM-->>API: Periodic difflab sync uploads FLOW.md, PLAN.md, REVIEW.md, logs.jsonl
+  User->>CLI: difflab flow go autoreview --dispatch --target remote -p "..."
+  CLI->>Web: POST /api/sandboxes/dispatch
+  Web->>Svc: ConnectRPC ExecutionService.DispatchJob (Service JWT + sync_token)
+  Runner->>Svc: Outbound RegisterRunner + WatchAssignments + ClaimJob
+  Runner->>Web: HTTPS difflab sync at phase boundaries (FLOW.md + logs.jsonl)
+  Svc->>Web: standardwebhooks signed state/completion callback
 ```
 
-- **`difflab flow go <flow> [prompt...] [-p [text]] [--remote] [--local-mode host|docker] [--mux herdr|tmux]`:** Accepts inline, positional, or stdin prompts, builds `/difflab-flow go <flow>` invocation commands, records execution metadata in `.difflab/flows/<run>/FLOW.md`, and launches locally or remotely.
-- **`difflab sandbox bootstrap`:** Installs mandatory platform tools (`difflab`, `diffbook`, `diffwiki`, `fnox`, `tmux`, `zinit`, `herdrcore`, `starship`) and merges the org `mise.toml`.
-- **`difflab sandbox attach`:** Acquires a fresh short-lived SSH User CA cert and attaches interactively (`ssh -t`) to the active `herdr` or `tmux` session.
+- **`difflab sandbox up [--sandbox=host|docker] [--once] [--sandbox-api-url <url>]`:** Runs `ConnectSandboxRunner` outbound against `apps/difflab-sandbox-api` with automatic stream reconnect, lease fencing cleanup, `CancelJob` termination, and zero-orphan local Docker containers.
+- **`difflab flow go <flow> --dispatch [--target auto|local|remote]`:** Enqueues flows through `POST /api/sandboxes/dispatch` onto `apps/difflab-sandbox-api`. Local-only launches (`--local-mode host|docker`) remain available without SSH.
+- **`difflab sandbox bootstrap`:** Installs mandatory platform tools (`difflab`, `diffbook`, `diffwiki`, `fnox`, `tmux`, `zinit`, `herdrcore`, `starship`) and merges org `mise.toml` with zero SSH CA setup.
+- **`difflab sandbox attach [session]`:** Attaches interactively to the local `difflab-flows` `herdr` or `tmux` session only (remote SSH attach has been removed).

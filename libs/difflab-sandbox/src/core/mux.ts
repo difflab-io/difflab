@@ -63,7 +63,6 @@ export interface MuxAdapter {
   closeWindow(session: string, targetId: string): Promise<void>
   removeWorktree?(session: string, targetId: string, worktreePath?: string): Promise<void>
   attachCommand(session: string, windowTarget?: string): string
-  remoteLaunchShellCommand(session: string, command: string, cwd: string): string
 }
 
 /** Normalized runtime context passed into `defineMuxAdapter` factory callbacks. */

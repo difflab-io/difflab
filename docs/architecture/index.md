@@ -128,7 +128,17 @@ In hosted and self-hosted modes, browser sessions authenticate through SvelteKit
 
 ### SvelteKit Adapter and Local Packaging
 
-`apps/difflab-web/svelte.config.js` selects `@sveltejs/adapter-vercel` when `VERCEL` is set and `@sveltejs/adapter-node` otherwise. This keeps one SvelteKit build pipeline for Vercel, Docker self-hosting, and local `difflab ui`. To keep `@difflab/difflab-cli` small and prevent schema skew, `difflab ui` launches the exact matching `@difflab/difflab-web@<cliVersion>` package on demand using the version baked into the CLI build.
+### Single Dual-Dialect Persistence Package (`libs/difflab-db`)
+
+`libs/difflab-db` remains the single dual-dialect Kysely package (`pg.Pool` for PostgreSQL cloud/self-hosted mode, lazily loaded `bun:sqlite` for local CLI/MCP and zero-Docker `DIFFLAB_MODE=local`), keeping additive migrations (`0001_initial`..`0023_webhooks_outbox`) tagged with `defineSharedMigration` and `defineCloudMigration` so existing SQLite and PostgreSQL stores upgrade seamlessly.
+
+### Product-Ejection OIDC Identity Decoupling
+
+Every domain table in PostgreSQL references internal `users.id` (always a freshly generated UUID in Difflab Postgres, never an IdP `sub` even when UUID-formatted). `user_oidc_identities` maps `(oidc_issuer, oidc_sub)` uniquely to `users.id`: logins resolve `(oidc_issuer, oidc_sub)` first, and re-link to an existing `users.email` row only when `email_verified === true` (returning `403` when unverified). Organizations, teams, and roles live exclusively in Difflab Postgres so cutting over between OIDC providers (Dex, Kinde, Better Auth, or self-hosted IdPs) requires zero foreign-key migration.
+
+### Container-First Packaging and Kubernetes Deployment
+
+`apps/difflab-web/svelte.config.js` builds exclusively with `@sveltejs/adapter-node` (`@sveltejs/adapter-vercel` and `VERCEL=1` glue have been removed) into a non-root OCI container (`USER 10001:10001`), emitting structured Cloud Logging JSONL wide events (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) with `x-request-id` correlation, `/api/healthz` and `/api/readyz` probes, and graceful `SIGTERM` drain (`SHUTDOWN_TIMEOUT`). Local zero-Docker `difflab server up` launches the bundled Node server in `DIFFLAB_MODE=local`. Hosted SaaS deployments run in the companion `cloudvoyant/difflab-io` repository on OpenBase Kubernetes (Envoy Gateway, Knative Serving, `cert-manager`, Neon PostgreSQL, Workload Identity GCS, and `kubernetes-sigs/agent-sandbox` gVisor pools; see [ADR 0009](../../adr/0009-sandbox-connectrpc-service-and-persistence-split/ADR.md) and [./deployment.md](./deployment.md)).
 
 ### Header-Negotiated JSON API and Compatibility
 
@@ -175,28 +185,30 @@ This repository stays vendor-neutral and ships no cloud infrastructure code. The
 - Client SDK architecture: [./difflab-client-ts/index.md](./difflab-client-ts/index.md)
 - Flow metrics and bot attribution architecture: [./metrics.md](./metrics.md)
 - Coding-agent harness gateway architecture (unpublished local module): [./diffagent-agent-gateway/index.md](./diffagent-agent-gateway/index.md)
+<<<<<<< HEAD
 - OpenBase Vercel provider architecture: `github.com/cloudvoyant/openbase/docs/architecture/providers/vercel/index.md`
 
+=======
+>>>>>>> efbb3ac (refactor(sandbox,web,cli): make difflab-sandbox-api sole backend and prune GCE, Vercel, WS hub, and SSH CA (DIFF-446))
 ## Namespaces, Remote Sync, and Read-Only UI (ADR 0003)
 
 `difflab-storage` provides `localStore` (`difflab-storage/local` for local `$DIFFLAB_HOME/workspaces/` reads) and `remoteStore` (`difflab-storage/remote` for `s3` self-hosted and `gcs` SaaS object storage plus canonical UUID-scoped keys), consumed by `difflab-web`'s `ArtifactService` and `SyncService` alongside minimal Helical UI read-only views at `/[owner=owner]/[workspace]/{,plans,flows,reviews}`. See [./difflab-storage/index.md](./difflab-storage/index.md), [./sync/index.md](./sync/index.md), and [ADR 0003](../../adr/0003-namespaces-object-storage-and-sync/ADR.md).
 
-## Workstations, Sandboxes, and Remote Execution (ADR 0004–0005)
+## Workstations, Sandboxes, and Remote Execution (ADR 0009)
 
-Difflab keeps sandbox orchestration infrastructure-agnostic behind a `SandboxProvider` interface in `apps/difflab-web` (`webhook`, `ssh-pool`, and `script` providers) so self-hosted OSS installs and hosted cloud deployments share the same API, CLI, and database contract.
+Difflab isolates all remote sandbox provisioning and outbound runner orchestration inside `apps/difflab-sandbox-api` behind `proto/sandbox/v1/*.proto` (`@connectrpc/connect` over `h2c` / HTTP/1.1) with zero SSH access into remote sandboxes. Legacy GCE (`libs/difflab-gce-sandbox-provider`), WebSocket runner hubs, `SandboxProvider` adapters, and SSH User CA signing (`utils/sshx`) have been removed.
 
 ```mermaid
 flowchart LR
-  CLI["difflab flow go --remote"] -->|"POST /api/sandboxes/acquire + Ed25519 pubkey"| Web["difflab-web SandboxService"]
-  Web -->|"merge mise.toml + sign 30m SSH User CA cert (utils/sshx)"| DB["difflab-db (workstations, sandboxes, sessions)"]
-  Web -->|"HMAC-signed acquire / status / release"| Provider["SandboxProvider (webhook / ssh-pool / script)"]
-  Provider -->|"provision or wake VM"| VM["Remote Sandbox VM (herdr / tmux + difflab sync)"]
-  CLI -->|"zero-TOFU SSH cert auth"| VM
-  VM -->|"15s difflab sync heartbeat"| Web
+  CLI["difflab flow go --dispatch / Web UI"] -->|"POST /api/sandboxes/dispatch"| Web["difflab-web SandboxRunnerService"]
+  Web -->|"ConnectRPC sandbox.v1 (Service JWT)"| Svc["apps/difflab-sandbox-api"]
+  Svc -->|"docker / k8s-job / agent-sandbox (zero SSH)"| Compute["Remote Sandbox Pod / Container"]
+  Runner["difflab sandbox up --sandbox=host|docker"] -->|"Outbound ConnectRPC WatchAssignments"| Svc
+  Svc -->|"standardwebhooks signed callbacks"| Web
+  Web -->|"SSE /api/flows/events & /api/sandboxes/events"| Browser["Web Browser"]
 ```
 
-- **Swappable compute mechanics (`SandboxProvider`):** `difflab-web`, the CLI, and `difflab-db` depend only on the 3-method `SandboxProvider` contract (`acquire`, `status`, `release`), selected declaratively via `DIFFLAB_SANDBOX_PROVIDER` (`webhook`, `ssh-pool`, `script`, or a future native backend). Deployments can swap persistent VMs, ephemeral microVMs/containers (Fly, E2B, Modal, Kubernetes), Spot VMs, or bare-metal Tailscale pools without changing Difflab OSS code or schema (see [ADR 0004](../../adr/0004-sandboxes/ADR.md) and [ADR 0005](../../adr/0005-remote-flows/ADR.md)).
-- **Declarative workstation layer:** Organizations store `mise.toml` (and optional `fnox.toml`) in `workstation_configs`; `utils/misex` layers mandatory platform env vars ahead of org tools.
-- **Zero-TOFU SSH transport:** `difflab-web` signs a short-lived (30-minute default) OpenSSH Ed25519 user certificate via pure `node:crypto` (`utils/sshx`) and returns the VM's host key so the CLI connects without interactive host-key prompts or static SSH keys.
-- **Multiplexer choice:** Users select `herdr` or `tmux` per invocation (`--mux`) or via `users.preferred_mux_backend`; remote runs start a background `difflab sync` heartbeat so `FLOW.md`, `PLAN.md`, `REVIEW.md`, and `logs.jsonl` (or legacy `logs.txt`) stay visible in the Web UI.
-- **Hosted implementation boundary:** Cloud-specific GCE VM templates, Cloud Run `sandbox-runner`, and GCP Secret Manager vaults live in the companion `difflab-io` deployment repository (`ADR 0001–0002`).
+- **Sole ConnectRPC sandbox backend:** `apps/difflab-web` dispatches jobs, lists or revokes runners, mints ConnectRPC runner tokens, cancels or retries jobs, and releases sandboxes strictly through `apps/difflab-sandbox-api` (`SANDBOX_API_URL`).
+- **Declarative workstation layer:** Organizations store `mise.toml` (and optional `fnox.toml`) in `workstation_configs` and `sandbox_policies`; `utils/misex` validates and merges org tool declarations without storing plaintext secrets.
+- **Zero-SSH remote sandboxes:** Remote sandboxes expose zero inbound ports and include no `sshd` or SSH User CA certificates. Operators observe progress via phase-boundary `difflab sync` uploads (`FLOW.md` + `logs.jsonl`), live SSE status/phase events, bounded failure `log_tail`, `CancelJob`, and `ReleaseSandbox`.
+- **Local workstation isolation:** Developers connect laptop runners with `difflab sandbox up --sandbox=host|docker --sandbox-api-url <url>` (`libs/sandbox/src/runner`), claiming only jobs targeted at their own `(organization_id, user_id)` and attaching locally with `difflab sandbox attach`.

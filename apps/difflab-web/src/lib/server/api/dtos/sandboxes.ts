@@ -5,10 +5,8 @@ import {
   sandboxRunnerEnvironmentSchema,
   sandboxRunnerStatusSchema,
   sandboxRuntimeKindSchema,
-  sandboxSessionStatusSchema,
   type SandboxPolicy,
   type SandboxRunner,
-  type SandboxSession,
   type WorkstationConfig,
 } from 'difflab-db'
 import { defineDTO } from 'utils/dto'
@@ -17,43 +15,9 @@ import type { SandboxesOverview } from '../../sandboxes/runner-service.js'
 import { flowDispatchJobDTO, flowDispatchJobDtoSchema } from './flows.js'
 
 // Constants -------------------------------------------------------------------
-/** Request schema for `POST /api/sandboxes/acquire`. */
-export const acquireSandboxRequestSchema = z.strictObject({
-  orgSlug: z.string().trim().min(1),
-  workspaceKey: z.string().trim().min(1),
-  clientPublicKey: z.string().trim().min(40),
-  muxBackend: muxBackendSchema.optional(),
-  flowRunId: z.string().trim().min(1).optional(),
-})
-
-/** Response schema for `POST /api/sandboxes/acquire`. */
-export const acquireSandboxResponseSchema = z.strictObject({
-  sandboxId: z.string().min(1),
-  sessionId: z.string().min(1),
-  instanceName: z.string().min(1),
-  transport: z.strictObject({
-    kind: z.literal('ssh'),
-    host: z.string().min(1),
-    port: z.number().int().positive(),
-    user: z.string().min(1),
-    hostPublicKey: z.string(),
-    signedUserCert: z.string().min(1),
-    proxyCommand: z.string().optional(),
-  }),
-  mux: z.strictObject({
-    backend: muxBackendSchema,
-    session: z.string().min(1),
-    attachCommand: z.string().min(1),
-  }),
-  status: z.enum(['ready', 'bootstrapping']),
-  needsBootstrap: z.boolean().optional(),
-})
-
-/** Response schema for `GET /api/sandboxes/:id/status`. */
-export const sandboxStatusResponseSchema = z.strictObject({
-  sandboxId: z.string().min(1),
-  status: z.string().min(1),
-  instanceName: z.string().min(1),
+/** Request schema for `POST /api/sandboxes/:id/release`. */
+export const releaseSandboxRequestSchema = z.strictObject({
+  hibernate: z.boolean().optional(),
 })
 
 /** Response schema for `POST /api/sandboxes/:id/release`. */
@@ -61,32 +25,7 @@ export const releaseSandboxResponseSchema = z.strictObject({
   ok: z.literal(true),
 })
 
-/** Serialized sandbox mux session DTO schema. */
-export const sandboxSessionDtoSchema = z.strictObject({
-  id: z.string().min(1),
-  sandboxId: z.string().min(1),
-  organizationId: z.string().min(1),
-  workspaceId: z.string().min(1),
-  userId: z.string().min(1),
-  muxBackend: muxBackendSchema,
-  muxSessionName: z.string().min(1),
-  flowRunId: z.string().nullable(),
-  status: sandboxSessionStatusSchema,
-  createdAt: z.string(),
-  endedAt: z.string().nullable(),
-})
-
-/** Response schema for `GET /api/sandboxes/:id/sessions`. */
-export const listSandboxSessionsResponseSchema = z.strictObject({
-  sessions: z.array(sandboxSessionDtoSchema),
-})
-
-/** Response schema for `POST /api/sandboxes/:id/sessions/:sessionId/end`. */
-export const endSandboxSessionResponseSchema = z.strictObject({
-  session: sandboxSessionDtoSchema,
-})
-
-/** Request schema for `PUT /api/organizations/:slug/workstation`. */
+/** Request schema for `PUT /api/sandboxes/workstations/:orgSlug`. */
 export const upsertWorkstationConfigRequestSchema = z.strictObject({
   miseToml: z.string(),
   fnoxToml: z.string().nullable().optional(),
@@ -212,6 +151,7 @@ export const deleteRunnerResponseSchema = z.strictObject({
 export const mintRunnerTokenRequestSchema = z.strictObject({
   orgSlug: z.string().trim().min(1).optional(),
   sandboxId: z.string().trim().min(1),
+  environment: executionEnvironmentSchema.optional(),
   ttlSeconds: z
     .number()
     .int()
@@ -227,47 +167,9 @@ export const mintRunnerTokenResponseSchema = z.strictObject({
   sandboxId: z.string().min(1),
 })
 
-/** Request schema for HTTP fallback `POST /api/sandboxes/runners/register`. */
-export const registerRunnerRequestSchema = z.strictObject({
-  orgSlug: z.string().trim().min(1).optional(),
-  environment: sandboxRunnerEnvironmentSchema,
-  runnerKey: z.string().trim().min(1),
-  displayName: z.string().trim().min(1),
-  sandboxId: z.string().trim().min(1).nullable().optional(),
-  muxBackend: muxBackendSchema,
-  muxSession: z.string().trim().min(1).optional(),
-  defaultHarness: z.string().trim().min(1).nullable().optional(),
-  maxConcurrency: z.number().int().min(1),
-  workstationConfigSha256: z.string().trim().min(1).nullable().optional(),
-})
-
-/** Response schema for HTTP fallback `POST /api/sandboxes/runners/register`. */
-export const registerRunnerResponseSchema = z.strictObject({
-  runner: sandboxRunnerDtoSchema,
-  heartbeatIntervalMs: z.number().int().positive(),
-  presenceLeaseTtlMs: z.number().int().positive(),
-  jobLeaseTtlMs: z.number().int().positive(),
-  maxSocketLifetimeMs: z.number().int().positive(),
-})
-
-/** Request schema for HTTP fallback `POST /api/sandboxes/runners/:runnerId/heartbeat`. */
-export const heartbeatRunnerRequestSchema = z.strictObject({
-  activeJobs: z.number().int().min(0).optional(),
-  status: sandboxRunnerStatusSchema.optional(),
-  workstationConfigSha256: z.string().trim().min(1).nullable().optional(),
-})
-
-/** Response schema for HTTP fallback `POST /api/sandboxes/runners/:runnerId/heartbeat` and `/disconnect`. */
-export const runnerStateResponseSchema = z.strictObject({
-  runner: sandboxRunnerDtoSchema,
-})
-
 // Types -----------------------------------------------------------------------
-export type AcquireSandboxRequest = z.infer<typeof acquireSandboxRequestSchema>
-export type AcquireSandboxResponse = z.infer<typeof acquireSandboxResponseSchema>
 export type UpsertWorkstationConfigRequest = z.infer<typeof upsertWorkstationConfigRequestSchema>
 export type ApiWorkstationConfig = z.infer<typeof workstationConfigDtoSchema>
-export type ApiSandboxSession = z.infer<typeof sandboxSessionDtoSchema>
 export type ApiSandboxRunner = z.infer<typeof sandboxRunnerDtoSchema>
 export type ApiActiveMachine = z.infer<typeof activeMachineDtoSchema>
 export type ApiSandboxPolicy = z.infer<typeof sandboxPolicyDtoSchema>
@@ -293,26 +195,6 @@ export const workstationConfigDTO = defineDTO<WorkstationConfig, typeof workstat
     },
   },
 )
-
-/** Contract mapper between domain `SandboxSession` rows and API `ApiSandboxSession` payloads. */
-export const sandboxSessionDTO = defineDTO<SandboxSession, typeof sandboxSessionDtoSchema>({
-  schema: sandboxSessionDtoSchema,
-  toDTO(session) {
-    return {
-      id: session.id,
-      sandboxId: session.sandboxId,
-      organizationId: session.organizationId,
-      workspaceId: session.workspaceId,
-      userId: session.userId,
-      muxBackend: session.muxBackend,
-      muxSessionName: session.muxSessionName,
-      flowRunId: session.flowRunId ?? null,
-      status: session.status,
-      createdAt: toIsoString(session.createdAt),
-      endedAt: session.endedAt ? toIsoString(session.endedAt) : null,
-    }
-  },
-})
 
 /** Contract mapper between `SandboxRunner` rows and `ApiSandboxRunner` payloads. */
 export const sandboxRunnerDTO = defineDTO<SandboxRunner, typeof sandboxRunnerDtoSchema>({

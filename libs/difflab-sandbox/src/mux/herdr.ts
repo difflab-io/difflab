@@ -269,14 +269,6 @@ export const herdrMuxAdapter = defineMuxAdapter({
       },
 
       attachCommand,
-
-      remoteLaunchShellCommand(session: string, command: string, cwd: string): string {
-        const safe = normalizeMuxSession(session)
-        const scriptPath = `/tmp/difflab-${safe}.sh`
-        const encoded = Buffer.from(command, 'utf8').toString('base64')
-        const cwdExpr = cwd === '$HOME' ? '"$HOME"' : shellQuote(cwd)
-        return `printf '%s' ${shellQuote(encoded)} | base64 -d > ${scriptPath} && chmod 700 ${scriptPath} && cd ${cwdExpr} && (command -v herdr >/dev/null 2>&1 && (herdr --session ${safe} workspace list >/dev/null 2>&1 || nohup herdr --session ${safe} server >/tmp/${safe}-herdr.log 2>&1 &) || true) && nohup bash -l ${scriptPath} >/tmp/${safe}.log 2>&1 &`
-      },
     }
   },
 })

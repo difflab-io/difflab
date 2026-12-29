@@ -20,9 +20,6 @@ const DEFAULT_SANDBOX_API_URL = 'http://127.0.0.1:8080'
 const DEFAULT_SERVICE_JWT_SECRET = 'difflab-dev-sandbox-service-jwt-secret'
 
 // Types -----------------------------------------------------------------------
-/** Selected sandbox orchestration backend (`connectrpc` or `legacy`). */
-export type SandboxBackendMode = 'connectrpc' | 'legacy'
-
 /** Normalized job returned by `SandboxApiBackendClient`. */
 export type ConnectExecutionJobView = {
   readonly id: string
@@ -104,15 +101,6 @@ export type SandboxApiBackendClientOptions = {
 }
 
 // API -------------------------------------------------------------------------
-/** Resolve `DIFFLAB_SANDBOX_BACKEND` (`connectrpc` or `legacy`, defaulting to `legacy` until Wave 4 cutover). */
-export function resolveSandboxBackendMode(
-  env: NodeJS.ProcessEnv = process.env,
-): SandboxBackendMode {
-  return env.DIFFLAB_SANDBOX_BACKEND?.trim().toLowerCase() === 'connectrpc'
-    ? 'connectrpc'
-    : 'legacy'
-}
-
 /** ConnectRPC client wrapper used by `apps/difflab-web` to communicate with `apps/difflab-sandbox-api`. */
 export class SandboxApiBackendClient {
   private readonly baseUrl: string

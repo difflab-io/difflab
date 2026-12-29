@@ -9,16 +9,14 @@ import {
   writeRepoConfig,
   type CodingHarnessKind,
   type HarnessPostRunMode,
-  type RunnerEnvironment,
 } from 'difflab-config'
 import { DifflabDbError } from 'difflab-db'
+import { buildFlowCommand, readPromptFromStdin, type FlowAgentKind } from 'difflab-sandbox'
 import {
-  buildFlowCommand,
-  readPromptFromStdin,
-  readRunnerPidState,
-  type FlowAgentKind,
-} from 'difflab-sandbox'
-import { ConnectSandboxRunner, stopConnectSandboxRunner } from 'sandbox/runner'
+  ConnectSandboxRunner,
+  readConnectRunnerPidState,
+  stopConnectSandboxRunner,
+} from 'sandbox/runner'
 import { TemplateService } from 'difflab-templates/service'
 import { canonicalGitUrl, discoverGitRepository, repositorySlug } from 'utils/gitx'
 import type { ILogLayer } from 'utils/logx'
@@ -550,16 +548,16 @@ export function createProgram(
   sandbox
     .command('up')
     .description(
-      'Start the outbound Difflab sandbox runner daemon (local workstation or remote sandbox)',
+      'Start the outbound ConnectRPC Difflab sandbox runner daemon (local workstation or remote sandbox)',
     )
     .option('-d, --detach', 'Run the runner daemon in the background')
     .option('--env <mode>', 'Runner environment: auto|local|remote', 'auto')
-    .option('--org <slug>', 'Organization slug')
-    .option('--url <url>', 'Difflab server API URL')
-    .option('--ws-url <url>', 'Explicit WebSocket runner hub URL')
+    .option('--org <slug>', 'Organization ID or slug')
+    .option('--url <url>', 'Fallback ConnectRPC difflab-sandbox-api URL')
     .option(
       '--sandbox <mode>',
-      'ConnectRPC local runner isolation mode: host|docker (connects to SANDBOX_API_URL)',
+      'ConnectRPC runner isolation mode: host|docker (default: host)',
+      'host',
     )
     .option(
       '--sandbox-api-url <url>',
@@ -569,34 +567,25 @@ export function createProgram(
     .option('--target-job-id <id>', 'Target a single job ID when running with --once')
     .option('--user-id <id>', 'Explicit local user ID for local runner isolation')
     .option('--sandbox-id <id>', 'Explicit remote sandbox ID')
-    .option('--mux <backend>', 'Mux backend: herdr|tmux')
-    .option('--session <name>', 'Dedicated mux session name (default difflab-flows)')
-    .option('--projects-dir <dir>', 'Base directory for repository checkouts')
+    .option('--mux <backend>', 'Mux backend metadata: herdr|tmux|none')
     .option('--max-concurrency <n>', 'Maximum concurrent flow runs')
     .option('--name <label>', 'Human-readable display name for this runner')
     .option('--cwd <dir>', 'Default working directory for flow runs')
-    .option('--agent <kind>', 'Default coding harness: auto|agy|claude|codex|opencode|pi|cursor')
-    .option('--post-run <mode>', 'Post-run behavior: resume-interactive|exit')
     .option('--once', 'Ephemeral mode: run at most one queued job synchronously and exit', false)
     .option('--claim-timeout-ms <ms>', 'Ephemeral --once claim timeout in milliseconds')
     .option('--exit-on-job-failure', 'Exit with status 1 when a job fails')
-    .option('--transport <mode>', 'Transport mode: auto|ws|http', 'auto')
     .action(async (flags: SandboxUpFlags) => {
       const resolvedSandboxApiUrl =
-        flags.sandboxApiUrl?.trim() || process.env.SANDBOX_API_URL?.trim() || undefined
-      const useConnectRunner = Boolean(
-        flags.sandbox || resolvedSandboxApiUrl || process.env.SANDBOX_BOOTSTRAP_TOKEN?.trim(),
-      )
+        flags.sandboxApiUrl?.trim() ||
+        process.env.SANDBOX_API_URL?.trim() ||
+        flags.url?.trim() ||
+        undefined
 
       if (flags.detach) {
         await spawnDetachedSandboxRunner(flags, options, write)
         return
       }
-      if (useConnectRunner) {
-        await runConnectSandboxUp(flags, resolvedSandboxApiUrl, options, write)
-        return
-      }
-      await runLegacySandboxUp(flags, options, write)
+      await runConnectSandboxUp(flags, resolvedSandboxApiUrl, options, write)
     })
 
   sandbox
@@ -610,8 +599,12 @@ export function createProgram(
         options.cliContext ?? createCliContext({ home: options.home, logger: options.logger })
       const paths = resolveDifflabPaths(options.home)
       const connectRes = await stopConnectSandboxRunner(paths.root)
-      const res = await ctx.sandbox.down({ clean: flags.clean })
-      if (!res.stopped && !connectRes.stopped && connectRes.removedContainers.length === 0) {
+      const cleaned = flags.clean ? await ctx.sandbox.clean() : { closedWindows: [] }
+      if (
+        !connectRes.stopped &&
+        connectRes.removedContainers.length === 0 &&
+        cleaned.closedWindows.length === 0
+      ) {
         write('No running Difflab sandbox runner found.')
         return
       }
@@ -621,17 +614,14 @@ export function createProgram(
       if (connectRes.removedContainers.length > 0) {
         write(`Cleaned local Docker containers: ${connectRes.removedContainers.join(', ')}`)
       }
-      if (res.stopped) {
-        write(`Stopped Difflab sandbox runner (pid=${res.pid}).`)
-      }
-      if (res.closedWindows.length > 0) {
-        write(`Closed finished tabs: ${res.closedWindows.join(', ')}`)
+      if (cleaned.closedWindows.length > 0) {
+        write(`Closed finished tabs: ${cleaned.closedWindows.join(', ')}`)
       }
     })
 
   sandbox
     .command('status')
-    .description('Show local sandbox runner daemon status, active jobs, and attach command')
+    .description('Show local ConnectRPC sandbox runner status and local mux attach command')
     .option('--json', 'Output machine-readable JSON')
     .action(async (flags: { json?: boolean }) => {
       const ctx =
@@ -641,12 +631,11 @@ export function createProgram(
         write(JSON.stringify(snapshot, null, 2))
         return
       }
-      write(`Runner: ${snapshot.running ? `online (pid=${snapshot.pidState?.pid})` : 'offline'}`)
       write(
-        `Session: ${snapshot.pidState?.muxBackend ?? snapshot.userConfig.runner.mux}:${snapshot.pidState?.muxSession ?? snapshot.userConfig.runner.session}`,
+        `Runner: ${snapshot.running ? `online (pid=${snapshot.pidState?.pid}, mode=${snapshot.pidState?.runtimeKind})` : 'offline'}`,
       )
+      write(`Session: ${snapshot.userConfig.runner.mux}:${snapshot.userConfig.runner.session}`)
       write(`Attach: ${snapshot.attachCommand}`)
-      write(`Active jobs: ${snapshot.runtimeState?.activeJobs.length ?? 0}`)
     })
 
   sandbox
@@ -673,11 +662,10 @@ export function createProgram(
   sandbox
     .command('clean')
     .description('Close finished ok:/fail: tabs in difflab-flows')
-    .option('--worktrees', 'Also remove Git worktrees for finished tabs')
-    .action(async (flags: { worktrees?: boolean }) => {
+    .action(async () => {
       const ctx =
         options.cliContext ?? createCliContext({ home: options.home, logger: options.logger })
-      const res = await ctx.sandbox.clean({ removeWorktrees: flags.worktrees })
+      const res = await ctx.sandbox.clean()
       write(
         res.closedWindows.length > 0
           ? `Cleaned ${res.closedWindows.length} finished tabs: ${res.closedWindows.join(', ')}`
@@ -784,7 +772,6 @@ export function createProgram(
     .option('--instance-name <name>', 'Workstation instance name rendered in starship prompt')
     .option('--mise-toml <path>', 'Path to organization mise.toml file')
     .option('--fnox-toml <path>', 'Path to optional fnox.toml secret references file')
-    .option('--ca-pub <path>', 'Path to OpenSSH User CA public key')
     .option('--skip-install', 'Write config files without running mise install')
     .option('--runner-service', 'Write systemd user unit for difflab sandbox up --env remote')
     .action(
@@ -792,7 +779,6 @@ export function createProgram(
         instanceName?: string
         miseToml?: string
         fnoxToml?: string
-        caPub?: string
         skipInstall?: boolean
         runnerService?: boolean
       }) => {
@@ -802,7 +788,6 @@ export function createProgram(
           instanceName: flags.instanceName,
           miseTomlPath: flags.miseToml,
           fnoxTomlPath: flags.fnoxToml,
-          caPubPath: flags.caPub,
           skipInstall: flags.skipInstall,
           runnerService: flags.runnerService,
         })
@@ -814,56 +799,33 @@ export function createProgram(
 
   sandbox
     .command('attach [session]')
-    .description(
-      'Attach interactively to local difflab-flows (--local) or a remote sandbox mux session',
-    )
-    .option('--local', 'Attach to the local difflab-flows mux session instead of remote SSH')
-    .option('--org <slug>', 'Organization slug')
-    .option('--workspace <key>', 'Workspace key')
+    .description('Attach interactively to the local difflab-flows multiplexer session (zero-SSH)')
+    .option('--local', 'Attach to the local difflab-flows mux session (default)')
     .option('--mux <backend>', 'Mux backend: herdr|tmux', 'herdr')
-    .option('--url <url>', 'Difflab API URL (defaults to DIFFLAB_API_URL)')
-    .option('--direct-ssh', 'Force direct ssh -t attach instead of local Herdr remote machine')
     .action(
       async (
         session: string | undefined,
         flags: {
           local?: boolean
-          org?: string
-          workspace?: string
           mux: string
-          url?: string
-          directSsh?: boolean
         },
       ) => {
         const ctx =
-          options.cliContext ??
-          createCliContext({ home: options.home, org: flags.org, logger: options.logger })
-        if (flags.local || (!flags.workspace && !flags.org)) {
-          const attached = await ctx.sandbox.attachLocal({
-            jobOrWindow: session,
-            muxBackend: flags.mux === 'tmux' ? 'tmux' : 'herdr',
-          })
-          write(`Attached locally via ${attached.command}`)
-          return
-        }
-        const { handle } = await ctx.sandbox.attach({
-          apiUrl: flags.url,
-          orgSlug: flags.org,
-          workspaceKey: flags.workspace ?? '',
+          options.cliContext ?? createCliContext({ home: options.home, logger: options.logger })
+        const attached = await ctx.sandbox.attachLocal({
+          jobOrWindow: session,
           muxBackend: flags.mux === 'tmux' ? 'tmux' : 'herdr',
-          flowRunId: session,
-          directSsh: flags.directSsh,
         })
-        write(`Attached to ${handle.instanceName} (${handle.mux.backend}:${handle.mux.session}).`)
+        write(`Attached locally via ${attached.command}`)
       },
     )
 
-  const flow = program.command('flow').description('Run local or remote Difflab flows')
+  const flow = program.command('flow').description('Run local or dispatched Difflab flows')
 
   flow
     .command('go <flow> [prompt...]')
     .description(
-      'Launch a Difflab flow locally, remotely (--remote), or via the control-plane queue (--dispatch)',
+      'Launch a Difflab flow locally or queue it via difflab-sandbox-api (--dispatch --target auto|local|remote)',
     )
     .option(
       '-p, --prompt [text]',
@@ -871,13 +833,12 @@ export function createProgram(
     )
     .option(
       '--dispatch',
-      'Queue the flow through POST /api/sandboxes/dispatch for local-first routing',
+      'Queue the flow through POST /api/sandboxes/dispatch for local-first or remote ConnectRPC execution',
       false,
     )
     .option('--target <target>', 'Dispatch execution target: auto|local|remote', 'auto')
     .option('--branch <name>', 'Target Git branch for a dispatched flow (e.g. feature/diff-123)')
     .option('--parent-flow-run-id <id>', 'Link a dispatched child flow to its parent flow run ID')
-    .option('--remote', 'Launch the flow inside a remote sandbox over SSH', false)
     .option('--local-mode <mode>', 'Local workstation mode: host|docker', 'host')
     .option('--mux <backend>', 'Mux backend: herdr|tmux', 'herdr')
     .option('--agent <agent>', 'Coding agent CLI: auto|agy|opencode|codex|claude|pi|cursor', 'auto')
@@ -896,7 +857,6 @@ export function createProgram(
           target: string
           branch?: string
           parentFlowRunId?: string
-          remote: boolean
           localMode: string
           mux: string
           agent: string
@@ -961,13 +921,9 @@ export function createProgram(
           flowName,
           command: flags.command ?? buildFlowCommand(flowName, resolvedPrompt, agent),
           cwd: options.cwd ?? process.cwd(),
-          remote: flags.remote,
           localMode: flags.localMode === 'docker' ? 'docker' : 'host',
           muxBackend: flags.mux === 'tmux' ? 'tmux' : 'herdr',
           dockerImage: flags.dockerImage,
-          apiUrl: flags.url,
-          orgSlug: flags.org,
-          workspaceKey: flags.workspace,
         })
         write(`Launched flow ${flowName} (${result.session}) -> ${result.flowFile}`)
       },
@@ -1009,47 +965,34 @@ type SandboxUpFlags = {
   env: string
   org?: string
   url?: string
-  wsUrl?: string
-  sandbox?: string
+  sandbox: string
   sandboxApiUrl?: string
   dockerImage?: string
   targetJobId?: string
   userId?: string
   sandboxId?: string
   mux?: string
-  session?: string
-  projectsDir?: string
   maxConcurrency?: string
   name?: string
   cwd?: string
-  agent?: string
-  postRun?: string
   once?: boolean
   claimTimeoutMs?: string
   exitOnJobFailure?: boolean
-  transport?: string
 }
 
 function buildDetachedSandboxUpArgs(flags: SandboxUpFlags): string[] {
-  const args = [process.argv[1]!, 'sandbox', 'up', '--env', flags.env]
+  const args = [process.argv[1]!, 'sandbox', 'up', '--env', flags.env, '--sandbox', flags.sandbox]
   const pairs: Array<[string, string | undefined]> = [
     ['--org', flags.org],
     ['--url', flags.url],
-    ['--ws-url', flags.wsUrl],
-    ['--sandbox', flags.sandbox],
     ['--sandbox-api-url', flags.sandboxApiUrl],
     ['--docker-image', flags.dockerImage],
     ['--user-id', flags.userId],
     ['--sandbox-id', flags.sandboxId],
     ['--mux', flags.mux],
-    ['--session', flags.session],
-    ['--projects-dir', flags.projectsDir],
     ['--max-concurrency', flags.maxConcurrency],
     ['--name', flags.name],
     ['--cwd', flags.cwd],
-    ['--agent', flags.agent],
-    ['--post-run', flags.postRun],
-    ['--transport', flags.transport],
   ]
   for (const [flag, value] of pairs) {
     if (value) args.push(flag, value)
@@ -1074,7 +1017,7 @@ async function spawnDetachedSandboxRunner(
   child.unref()
   const deadline = Date.now() + 5_000
   while (Date.now() < deadline) {
-    const pidState = await readRunnerPidState(paths.root)
+    const pidState = await readConnectRunnerPidState(paths.root)
     if (pidState && pidState.pid === child.pid) break
     await new Promise((r) => setTimeout(r, 80))
   }
@@ -1097,8 +1040,7 @@ async function runConnectSandboxUp(
     flags.env === 'remote' || Boolean(process.env.SANDBOX_BOOTSTRAP_TOKEN?.trim())
       ? 'remote'
       : 'local'
-  const sandboxApiUrl = resolvedSandboxApiUrl ?? flags.url?.trim() ?? ''
-  if (!sandboxApiUrl) {
+  if (!resolvedSandboxApiUrl) {
     throw new ProjectSetupError(
       'ConnectRPC runner requires --sandbox-api-url <url> or SANDBOX_API_URL',
     )
@@ -1115,7 +1057,7 @@ async function runConnectSandboxUp(
 
   const muxBackend = flags.mux === 'tmux' ? 'tmux' : flags.mux === 'herdr' ? 'herdr' : 'none'
   const runner = new ConnectSandboxRunner({
-    sandboxApiUrl,
+    sandboxApiUrl: resolvedSandboxApiUrl,
     organizationId: orgId,
     token,
     environment: envMode,
@@ -1137,51 +1079,6 @@ async function runConnectSandboxUp(
   const result = await runner.run()
   write(
     `ConnectRPC sandbox runner exited (runner=${result.runnerId}, mode=${sandboxMode}, reason=${result.reason}, processed=${result.jobsProcessed}, failed=${result.jobsFailed}, fenced=${result.jobsFenced})`,
-  )
-  if (result.exitCode !== 0) {
-    process.exitCode = result.exitCode
-  }
-}
-
-async function runLegacySandboxUp(
-  flags: SandboxUpFlags,
-  options: ProgramOptions,
-  write: (line: string) => void,
-): Promise<void> {
-  const ctx =
-    options.cliContext ??
-    createCliContext({ home: options.home, org: flags.org, logger: options.logger })
-  const envMode: RunnerEnvironment =
-    flags.env === 'local' || flags.env === 'remote' ? flags.env : 'auto'
-  const muxBackend = flags.mux === 'tmux' ? 'tmux' : flags.mux === 'herdr' ? 'herdr' : undefined
-  const postRun =
-    flags.postRun === 'exit' || flags.postRun === 'resume-interactive'
-      ? (flags.postRun as HarnessPostRunMode)
-      : undefined
-  const transport =
-    flags.transport === 'ws' || flags.transport === 'http' ? flags.transport : 'auto'
-
-  const result = await ctx.sandbox.up({
-    apiUrl: flags.url,
-    wsUrl: flags.wsUrl,
-    orgSlug: flags.org,
-    environment: envMode,
-    sandboxId: flags.sandboxId,
-    muxBackend,
-    muxSession: flags.session,
-    projectsDir: flags.projectsDir,
-    maxConcurrency: parseOptionalInt(flags.maxConcurrency),
-    displayName: flags.name,
-    cwd: flags.cwd ?? options.cwd,
-    harness: parseHarnessKind(flags.agent),
-    postRun,
-    once: flags.once,
-    claimTimeoutMs: parseOptionalInt(flags.claimTimeoutMs),
-    exitOnJobFailure: flags.exitOnJobFailure,
-    transport,
-  })
-  write(
-    `Sandbox runner exited (reason=${result.reason}, processed=${result.jobsProcessed}, failed=${result.jobsFailed}, transport=${result.transport})`,
   )
   if (result.exitCode !== 0) {
     process.exitCode = result.exitCode

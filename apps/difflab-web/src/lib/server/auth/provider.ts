@@ -8,15 +8,11 @@ import { createOidcAuthProvider, type BetterAuthInstance } from './oidc.js'
 import {
   resolveRunnerJwtSecret,
   verifyJobSyncToken,
-  verifySandboxRunnerToken,
   type VerifiedJobSyncClaims,
-  type VerifiedSandboxRunnerClaims,
 } from './runner-jwt.js'
 
 // Constants -------------------------------------------------------------------
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
-const RUNNER_RUNTIME_ROUTE_REGEX =
-  /^\/api\/sandboxes\/runners\/(?:ws|register|jobs\/[^/]+\/(?:start|heartbeat|complete|fail)|[^/]+\/(?:heartbeat|claim|disconnect))$/i
 const WORKSPACE_SYNC_ROUTE_REGEX = /^\/api\/workspaces\/([^/]+)\/sync(?:\/|$)/i
 
 // Types -----------------------------------------------------------------------
@@ -30,7 +26,6 @@ export type AuthenticatedSession = {
   readonly name?: string | null
   readonly organizationId: string
   readonly via: 'loopback' | 'bearer' | 'session'
-  readonly runnerScope?: VerifiedSandboxRunnerClaims | null
   readonly jobSyncScope?: VerifiedJobSyncClaims | null
 }
 
@@ -118,24 +113,6 @@ async function resolveScopedJwtSession(
   if (!presented) return null
 
   const pathname = new URL(request.url).pathname
-  const runnerClaims = await verifySandboxRunnerToken(presented, secret)
-  if (runnerClaims) {
-    if (!RUNNER_RUNTIME_ROUTE_REGEX.test(pathname)) {
-      throw new DifflabWebAuthError(
-        'Sandbox runner token is restricted strictly to runner runtime endpoints under /api/sandboxes/runners/*',
-        403,
-      )
-    }
-    return {
-      userId: runnerClaims.userId,
-      email: null,
-      name: `sandbox:${runnerClaims.sandboxId}`,
-      organizationId: runnerClaims.organizationId,
-      via: 'bearer',
-      runnerScope: runnerClaims,
-    }
-  }
-
   const syncClaims = await verifyJobSyncToken(presented, secret)
   if (syncClaims) {
     const match = WORKSPACE_SYNC_ROUTE_REGEX.exec(pathname)

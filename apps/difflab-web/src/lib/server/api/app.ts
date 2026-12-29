@@ -20,7 +20,6 @@ import { createWebhookRoutes } from './routes/webhooks.js'
 import { createWorkspaceRoutes } from './routes/workspaces.js'
 import { SandboxRunnerService } from '../sandboxes/runner-service.js'
 import { MetricsService } from './services/metrics/index.js'
-import { SandboxService } from '../sandboxes/service.js'
 import { WebhookService } from '../webhooks/service.js'
 import { AuthService } from './services/auth.js'
 import { OrganizationService } from './services/organizations.js'
@@ -47,7 +46,6 @@ export function createApiApp(): Hono<ApiEnv> {
   const organizationService = new OrganizationService()
   const workspaceService = new WorkspaceService()
   const projectService = new ProjectService()
-  const sandboxService = new SandboxService()
   const runnerService = new SandboxRunnerService()
   const webhookService = new WebhookService({ runnerService })
   const metricsService = new MetricsService()
@@ -71,7 +69,7 @@ export function createApiApp(): Hono<ApiEnv> {
   app.route('/integrations', createIntegrationRoutes())
   app.route('/flows', createEventsRoutes('flows', authService))
   app.route('/sandboxes', createEventsRoutes('sandboxes', authService))
-  app.route('/sandboxes', createSandboxRoutes(sandboxService, authService, runnerService))
+  app.route('/sandboxes', createSandboxRoutes(authService, runnerService))
   app.route('/webhooks', createWebhookRoutes(webhookService, authService))
   app.route('/metrics', createMetricsRoutes(metricsService, authService))
 

@@ -90,7 +90,7 @@ beforeAll(async () => {
   await runMigrate(pgUrl)
   pgPool = new pg.Pool({ connectionString: pgUrl, max: 10 })
 
-  // 2. Start OIDC mock IdP + difflab-sandbox-api + difflab-web (DIFFLAB_SANDBOX_BACKEND=connectrpc).
+  // 2. Start OIDC mock IdP + difflab-sandbox-api + difflab-web (ConnectRPC sole backend; no DIFFLAB_SANDBOX_BACKEND flag).
   idp = await startMockOidcServer()
   webPort = await reserveFreePort()
   sandboxPort = await reserveFreePort()
@@ -156,7 +156,59 @@ beforeAll(async () => {
 }, 90_000)
 
 // Tests -----------------------------------------------------------------------
-describe('given live PostgreSQL 16, difflab-sandbox-api (h2c), and difflab-web (connectrpc)', () => {
+describe('given live PostgreSQL 16, difflab-sandbox-api (h2c), and difflab-web (ConnectRPC sole backend)', () => {
+  it('when calling removed legacy SSH acquire, HTTP runner, or WS hub endpoints, then 404 is returned and legacy backend env is rejected', async () => {
+    const acquireRes = await fetch(`${webUrl}/api/sandboxes/acquire`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: sessionCookie },
+      body: JSON.stringify({
+        orgSlug,
+        workspaceKey: 'WAVE3',
+        clientPublicKey: 'ssh-ed25519 AAAAC3',
+      }),
+    })
+    expect(acquireRes.status).toBe(404)
+
+    const legacyRegisterRes = await fetch(`${webUrl}/api/sandboxes/runners/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: sessionCookie },
+      body: JSON.stringify({
+        environment: 'local',
+        runnerKey: 'k',
+        displayName: 'd',
+        muxBackend: 'herdr',
+        maxConcurrency: 1,
+      }),
+    })
+    expect(legacyRegisterRes.status).toBe(404)
+
+    const legacyWsRes = await fetch(`${webUrl}/api/sandboxes/runners/ws`, {
+      headers: { cookie: sessionCookie },
+    })
+    expect(legacyWsRes.status).toBe(404)
+
+    // Verify difflab-web refuses DIFFLAB_SANDBOX_BACKEND=legacy at startup.
+    const legacyProbe = await new Promise<{ exitCode: number; output: string }>((resolveExit) => {
+      const child = spawn('bun', [WEB_ENTRYPOINT], {
+        cwd: REPO_ROOT,
+        env: buildCleanEnv({
+          DATABASE_URL: pgUrl,
+          DIFFLAB_AUTH_PROVIDER: 'token',
+          DIFFLAB_API_TOKEN: API_TOKEN,
+          DIFFLAB_SANDBOX_BACKEND: 'legacy',
+          PORT: '0',
+        }),
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      let output = ''
+      child.stdout?.on('data', (d) => (output += String(d)))
+      child.stderr?.on('data', (d) => (output += String(d)))
+      child.on('exit', (code) => resolveExit({ exitCode: code ?? 1, output }))
+    })
+    expect(legacyProbe.exitCode).toBe(1)
+    expect(legacyProbe.output).toContain('DIFFLAB_SANDBOX_BACKEND=legacy has been removed')
+  }, 20_000)
+
   it('when server-side SANDBOX_RUNTIME=docker acquires and releases a container, then zero sshd/ports and zero orphans remain', async () => {
     const svcClient = await makeServiceClient(orgId, 'req-wave3-server-docker')
     const acquired = await svcClient.sandbox.acquireSandbox({
@@ -213,7 +265,12 @@ describe('given live PostgreSQL 16, difflab-sandbox-api (h2c), and difflab-web (
       sandboxSseEvents,
       sseAbort.signal,
     )
-    await new Promise((r) => setTimeout(r, 300))
+    await waitForCondition(
+      async () =>
+        sseEvents.some((e) => e.event === 'connected') &&
+        sandboxSseEvents.some((e) => e.event === 'connected'),
+      10_000,
+    )
 
     // Start real CLI subprocess: `difflab sandbox up --env local --sandbox docker --once`
     const runnerToken = await signConnectRunnerToken(
@@ -304,13 +361,19 @@ describe('given live PostgreSQL 16, difflab-sandbox-api (h2c), and difflab-web (
     runnerLogStream.end()
     expect(exitCode).toBe(0)
 
-    // Wait for signed standardwebhooks callback to update Postgres flow_runs & push SSE
+    // Wait for signed standardwebhooks callback to update Postgres flow_runs & deliver SSE events
     await waitForCondition(async () => {
       const q = await pgPool.query(
         `SELECT status, environment, runtime_kind FROM flow_runs WHERE id = $1`,
         [flowRunId],
       )
-      return q.rows[0]?.status === 'succeeded'
+      const hasFlowSse = sseEvents.some(
+        (e) => e.event === 'job.completed' && e.data.jobId === jobId,
+      )
+      const hasSandboxSse = sandboxSseEvents.some(
+        (e) => e.event === 'job.completed' && e.data.jobId === jobId,
+      )
+      return q.rows[0]?.status === 'succeeded' && hasFlowSse && hasSandboxSse
     }, 10_000)
 
     sseAbort.abort()
@@ -1124,7 +1187,6 @@ async function startWebServer(
       OIDC_CLIENT_SECRET: 'oidc-wave3-secret',
       SESSION_SECRET,
       DIFFLAB_ENCRYPTION_KEY: ENCRYPTION_KEY,
-      DIFFLAB_SANDBOX_BACKEND: 'connectrpc',
       SANDBOX_API_URL: sandboxApiUrl,
       SANDBOX_SERVICE_JWT_SECRET: SERVICE_JWT_SECRET,
       SANDBOX_CALLBACK_SIGNING_SECRET: CALLBACK_SIGNING_SECRET,

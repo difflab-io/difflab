@@ -14,7 +14,6 @@ export type BootstrapWorkstationOptions = {
   readonly home?: string
   readonly miseTomlPath?: string
   readonly fnoxTomlPath?: string
-  readonly caPubPath?: string
   readonly skipInstall?: boolean
   readonly runnerService?: boolean
 }
