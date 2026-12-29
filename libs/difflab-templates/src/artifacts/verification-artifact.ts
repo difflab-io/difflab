@@ -16,6 +16,7 @@ const VERIFICATION_SCOPE_SOURCES: readonly VerificationScopeSource[] = [
   'capability-inference',
   'mixed',
 ]
+const GIT_SHA_PATTERN = /^[0-9a-f]{7,40}$/
 
 /** Zod schema validating leading YAML frontmatter for verification and regression reports. */
 export const verificationFrontmatterSchema = baseArtifactFrontmatterSchema
@@ -100,5 +101,17 @@ export const VerificationArtifact = defineArtifact({
     isPassed: (parsed: ParsedVerificationArtifact): boolean => parsed.verdict === 'pass',
     /** Return true when `kind` is `regression`. */
     isRegression: (parsed: ParsedVerificationArtifact): boolean => parsed.kind === 'regression',
+    /** Return true when the report revision is missing, uncommitted (`working-tree`), or does not match `headSha`. */
+    isStaleForRevision: (parsed: ParsedVerificationArtifact, headSha: string): boolean => {
+      const normalizedHead = headSha.trim().toLowerCase()
+      const normalizedRevision = parsed.revision?.trim().toLowerCase() ?? ''
+      if (!GIT_SHA_PATTERN.test(normalizedHead) || !GIT_SHA_PATTERN.test(normalizedRevision)) {
+        return true
+      }
+      return !(
+        normalizedHead.startsWith(normalizedRevision) ||
+        normalizedRevision.startsWith(normalizedHead)
+      )
+    },
   },
 })

@@ -38,7 +38,7 @@ Address verified review findings with `difflab-review address`, observe CI, and 
 - Requires: remote-review
 - Receives: `{{input}}`
 - Produces: `addressed_commit_sha`
-- Instructions: Read actual PR review threads, apply verified fixes, run checks, commit and push fixes, reply concisely, and resolve eligible threads with explicit forge authorization. Never merge.
+- Instructions: Read actual PR review threads, apply verified fixes, run checks, commit and push fixes, refresh any stale plan verification/regression reports (`phase-*-evidence.md`, `regression-testing.md`) via `/difflab-verify` against the new pushed HEAD SHA, update the PR description via `/pr update` (preserving the `pull-request-description` template), reply concisely, and resolve eligible threads with explicit forge authorization. Never merge.
 
 ### 3. publish-ready
 
@@ -48,7 +48,7 @@ Address verified review findings with `difflab-review address`, observe CI, and 
 - Requires: remote-review
 - Receives: `{{steps.address-remote.addressed_commit_sha}}`
 - Produces: `pr_url`
-- Instructions: Observe CI on the exact pushed head SHA and mark the draft PR ready via `/pr publish` with explicit forge authorization; leave the PR open and never merge.
+- Instructions: Observe CI on the exact pushed head SHA, verify the PR description conforms to `pull-request-description` and linked `phase-*-evidence.md` / `regression-testing.md` reports match the pushed HEAD SHA (refreshing any drifted evidence or PR body first), and mark the draft PR ready via `/pr publish` with explicit forge authorization; leave the PR open and never merge.
 
 ## Contract
 

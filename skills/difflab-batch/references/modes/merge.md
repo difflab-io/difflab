@@ -15,7 +15,7 @@ Use this mode to land a ready PR stack into `base_branch` one pull request at a 
 ## Sequential bottom-up stack merge
 
 5. Invoke `on-batch-go` via [difflab-hooks](../../../difflab-hooks/SKILL.md) (when registered) to resolve any repository-specific merge, worktree, or agent-tracking instructions before mutating branches, then process one ready PR at a time in bottom-up topological order (landing the Wave 0 plan/ADR PR first when present):
-   - Verify the PR's base matches `base_branch` (or was just retargeted to `base_branch` after its parent merged), CI checks are green, required approvals pass, and no blocking review threads remain.
+   - Verify the PR's base matches `base_branch` (or was just retargeted to `base_branch` after its parent merged), CI checks are green, required approvals pass, no blocking review threads remain, and the PR description conforms to `pull-request-description` with fresh `difflab-verify` evidence matching the current pushed `HEAD` SHA (refreshing drifted evidence and PR descriptions via `/difflab-verify` and `/pr update`, or flagging via `batch sync`, rather than merging stale proof).
    - Merge the PR into `base_branch` using the `pr` skill (`pr merge`), refresh `base_branch`, and record the merge:
      - Update the item in `BATCH.md` (`- [x]`, `Status: completed`, verified `PR`).
      - Update the linked tracker issue status to `done` (via the configured tracker hook or MCP tool).
@@ -23,7 +23,7 @@ Use this mode to land a ready PR stack into `base_branch` one pull request at a 
      - Invoke optional `on-merge` and (when authorized) `on-release-worktree` via [difflab-hooks](../../../difflab-hooks/SKILL.md) when registered, or remove the temporary rebase worktree directly with `git worktree remove`.
    - For every remaining open child PR whose base was the just-merged branch:
      - Retarget the child PR's base branch to `base_branch` (or the updated parent ref).
-     - Rebase the child branch onto the updated `base_branch` in an isolated worktree (via `on-request-worktree` when registered, or built-in `git worktree add` at `$DIFFLAB_HOME/worktrees/<workspace_key>/<repo_slug>/<branch_slug>`, defaulting to `~/.difflab/worktrees/...`, + the `git` skill when absent), push with `--force-with-lease` when pushing remotely, and wait for green CI before attempting to merge it.
+     - Rebase the child branch onto the updated `base_branch` in an isolated worktree (via `on-request-worktree` when registered, or built-in `git worktree add` at `$DIFFLAB_HOME/worktrees/<workspace_key>/<repo_slug>/<branch_slug>`, defaulting to `~/.difflab/worktrees/...`, + the `git` skill when absent), push with `--force-with-lease` when pushing remotely, refresh stale verification/regression evidence via [difflab-verify](../../../difflab-verify/SKILL.md) and the PR description via `/pr update` when the rebase or conflict resolution changed behavior or invalidated the prior `HEAD` SHA, and wait for green CI before attempting to merge it.
      - If active downstream agents are still running on child or grandchild stacked branches, invoke [batch sync](../workflows/sync.md) in orchestrator mode so those agents receive the updated base ref and rebase instructions cleanly.
 
 ## Failure handling and `--autofix`

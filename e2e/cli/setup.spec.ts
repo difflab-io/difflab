@@ -160,6 +160,7 @@ describe('given an isolated HOME with all prerequisites available', () => {
       const batchGoHook = await readFile(join(storeRoot, 'hooks', 'on-batch-go', 'HOOK.md'), 'utf8')
       expect(batchGoHook).toContain('default `3`')
       expect(batchGoHook).toContain('hooks invoke on-request-worktree')
+      expect(batchGoHook).toContain('pull-request-description')
       expect(batchGoHook).toContain('difflab-batch sync')
 
       const batchSyncHook = await readFile(
@@ -169,6 +170,7 @@ describe('given an isolated HOME with all prerequisites available', () => {
       expect(batchSyncHook).toContain('`tmux+codex`')
       expect(batchSyncHook).toContain('worker-to-orchestrator')
       expect(batchSyncHook).toContain('orchestrator-to-workers')
+      expect(batchSyncHook).toContain('refresh-evidence-and-pr')
 
       const autospec = await readFile(join(storeRoot, 'flows', 'autospec.md'), 'utf8')
       expect(autospec).toContain('# autospec')
