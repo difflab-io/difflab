@@ -9,6 +9,7 @@ export {
   type ShellWorkspaceOption,
 } from './app-shell/index.js'
 export {
+  ArtifactDetailPresenter,
   ArtifactHeader,
   AuthorFilterPills,
   artifactSortKey,
@@ -16,8 +17,12 @@ export {
   formatArtifactDate,
   groupArtifactItems,
   parseSlugDateIso,
+  progressLogsViewModel,
   resolveSelectedArtifactId,
+  type ArtifactDetailSource,
+  type ArtifactDetailViewModel,
   type ArtifactInboxRow,
+  type ProgressLogsViewModel,
   type UiArtifactFile,
   type UiArtifactItem,
   type UiArtifactRepoDisplay,

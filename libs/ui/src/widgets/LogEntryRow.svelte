@@ -1,10 +1,10 @@
 <script lang="ts">
   import { Badge, HStack, VStack } from '@cloudvoyant/helical-svelte'
-  import type { LogEntryLevel, ParsedLogWidgetEntry } from './types.js'
+  import type { LogWidgetEntry, LogWidgetLevel } from './types.js'
 
-  let { entry }: { entry: ParsedLogWidgetEntry } = $props()
+  let { entry }: { entry: LogWidgetEntry } = $props()
 
-  function levelColor(level: LogEntryLevel): 'info' | 'warn' | 'danger' {
+  function levelColor(level: LogWidgetLevel): 'info' | 'warn' | 'danger' {
     if (level === 'error') return 'danger'
     return level
   }

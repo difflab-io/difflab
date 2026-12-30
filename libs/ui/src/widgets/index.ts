@@ -8,9 +8,10 @@ export { WidgetService, getWidgetService, setWidgetService } from './widget-serv
 export type {
   FileExplorerNode,
   FileExplorerWidgetProps,
-  LogEntryLevel,
+  LogWidgetEntry,
+  LogWidgetFormat,
+  LogWidgetLevel,
   LogsWidgetProps,
-  ParsedLogWidgetEntry,
   WidgetContentProps,
   WidgetMenuProps,
   WidgetRegistration,
