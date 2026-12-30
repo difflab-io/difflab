@@ -18,6 +18,7 @@ import {
   readRunnerPidState,
   type FlowAgentKind,
 } from 'difflab-sandbox'
+import { ConnectSandboxRunner, stopConnectSandboxRunner } from 'sandbox/runner'
 import { TemplateService } from 'difflab-templates/service'
 import { canonicalGitUrl, discoverGitRepository, repositorySlug } from 'utils/gitx'
 import type { ILogLayer } from 'utils/logx'
@@ -556,6 +557,17 @@ export function createProgram(
     .option('--org <slug>', 'Organization slug')
     .option('--url <url>', 'Difflab server API URL')
     .option('--ws-url <url>', 'Explicit WebSocket runner hub URL')
+    .option(
+      '--sandbox <mode>',
+      'ConnectRPC local runner isolation mode: host|docker (connects to SANDBOX_API_URL)',
+    )
+    .option(
+      '--sandbox-api-url <url>',
+      'Explicit ConnectRPC difflab-sandbox-api URL (defaults to SANDBOX_API_URL)',
+    )
+    .option('--docker-image <image>', 'Container image for --sandbox=docker')
+    .option('--target-job-id <id>', 'Target a single job ID when running with --once')
+    .option('--user-id <id>', 'Explicit local user ID for local runner isolation')
     .option('--sandbox-id <id>', 'Explicit remote sandbox ID')
     .option('--mux <backend>', 'Mux backend: herdr|tmux')
     .option('--session <name>', 'Dedicated mux session name (default difflab-flows)')
@@ -569,118 +581,49 @@ export function createProgram(
     .option('--claim-timeout-ms <ms>', 'Ephemeral --once claim timeout in milliseconds')
     .option('--exit-on-job-failure', 'Exit with status 1 when a job fails')
     .option('--transport <mode>', 'Transport mode: auto|ws|http', 'auto')
-    .action(
-      async (flags: {
-        detach?: boolean
-        env: string
-        org?: string
-        url?: string
-        wsUrl?: string
-        sandboxId?: string
-        mux?: string
-        session?: string
-        projectsDir?: string
-        maxConcurrency?: string
-        name?: string
-        cwd?: string
-        agent?: string
-        postRun?: string
-        once?: boolean
-        claimTimeoutMs?: string
-        exitOnJobFailure?: boolean
-        transport?: string
-      }) => {
-        if (flags.detach) {
-          const paths = resolveDifflabPaths(options.home)
-          const args = [process.argv[1]!, 'sandbox', 'up', '--env', flags.env]
-          if (flags.org) args.push('--org', flags.org)
-          if (flags.url) args.push('--url', flags.url)
-          if (flags.wsUrl) args.push('--ws-url', flags.wsUrl)
-          if (flags.sandboxId) args.push('--sandbox-id', flags.sandboxId)
-          if (flags.mux) args.push('--mux', flags.mux)
-          if (flags.session) args.push('--session', flags.session)
-          if (flags.projectsDir) args.push('--projects-dir', flags.projectsDir)
-          if (flags.maxConcurrency) args.push('--max-concurrency', flags.maxConcurrency)
-          if (flags.name) args.push('--name', flags.name)
-          if (flags.cwd) args.push('--cwd', flags.cwd)
-          if (flags.agent) args.push('--agent', flags.agent)
-          if (flags.postRun) args.push('--post-run', flags.postRun)
-          if (flags.transport) args.push('--transport', flags.transport)
+    .action(async (flags: SandboxUpFlags) => {
+      const resolvedSandboxApiUrl =
+        flags.sandboxApiUrl?.trim() || process.env.SANDBOX_API_URL?.trim() || undefined
+      const useConnectRunner = Boolean(
+        flags.sandbox || resolvedSandboxApiUrl || process.env.SANDBOX_BOOTSTRAP_TOKEN?.trim(),
+      )
 
-          const child = spawn(process.execPath, args, {
-            detached: true,
-            stdio: 'ignore',
-            env: {
-              ...process.env,
-              ...(options.home ? { DIFFLAB_HOME: paths.root } : {}),
-            },
-          })
-          child.unref()
-          // Wait briefly for runner.json registration to appear.
-          const deadline = Date.now() + 5_000
-          while (Date.now() < deadline) {
-            const pidState = await readRunnerPidState(paths.root)
-            if (pidState && pidState.pid === child.pid) break
-            await new Promise((r) => setTimeout(r, 80))
-          }
-          write(`Started Difflab sandbox runner daemon (pid=${child.pid ?? 0})`)
-          return
-        }
-
-        const ctx =
-          options.cliContext ??
-          createCliContext({ home: options.home, org: flags.org, logger: options.logger })
-        const envMode: RunnerEnvironment =
-          flags.env === 'local' || flags.env === 'remote' ? flags.env : 'auto'
-        const result = await ctx.sandbox.up({
-          apiUrl: flags.url,
-          wsUrl: flags.wsUrl,
-          orgSlug: flags.org,
-          environment: envMode,
-          sandboxId: flags.sandboxId,
-          muxBackend: flags.mux === 'tmux' ? 'tmux' : flags.mux === 'herdr' ? 'herdr' : undefined,
-          muxSession: flags.session,
-          projectsDir: flags.projectsDir,
-          maxConcurrency: flags.maxConcurrency
-            ? Number.parseInt(flags.maxConcurrency, 10)
-            : undefined,
-          displayName: flags.name,
-          cwd: flags.cwd ?? options.cwd,
-          harness: parseHarnessKind(flags.agent),
-          postRun:
-            flags.postRun === 'exit' || flags.postRun === 'resume-interactive'
-              ? (flags.postRun as HarnessPostRunMode)
-              : undefined,
-          once: flags.once,
-          claimTimeoutMs: flags.claimTimeoutMs
-            ? Number.parseInt(flags.claimTimeoutMs, 10)
-            : undefined,
-          exitOnJobFailure: flags.exitOnJobFailure,
-          transport:
-            flags.transport === 'ws' || flags.transport === 'http' ? flags.transport : 'auto',
-        })
-        write(
-          `Sandbox runner exited (reason=${result.reason}, processed=${result.jobsProcessed}, failed=${result.jobsFailed}, transport=${result.transport})`,
-        )
-        if (result.exitCode !== 0) {
-          process.exitCode = result.exitCode
-        }
-      },
-    )
+      if (flags.detach) {
+        await spawnDetachedSandboxRunner(flags, options, write)
+        return
+      }
+      if (useConnectRunner) {
+        await runConnectSandboxUp(flags, resolvedSandboxApiUrl, options, write)
+        return
+      }
+      await runLegacySandboxUp(flags, options, write)
+    })
 
   sandbox
     .command('down')
-    .description('Stop the detached background Difflab sandbox runner daemon')
+    .description(
+      'Stop the detached background Difflab sandbox runner daemon and clean local Docker job containers',
+    )
     .option('--clean', 'Also close finished ok:/fail: tabs in difflab-flows')
     .action(async (flags: { clean?: boolean }) => {
       const ctx =
         options.cliContext ?? createCliContext({ home: options.home, logger: options.logger })
+      const paths = resolveDifflabPaths(options.home)
+      const connectRes = await stopConnectSandboxRunner(paths.root)
       const res = await ctx.sandbox.down({ clean: flags.clean })
-      if (!res.stopped) {
+      if (!res.stopped && !connectRes.stopped && connectRes.removedContainers.length === 0) {
         write('No running Difflab sandbox runner found.')
         return
       }
-      write(`Stopped Difflab sandbox runner (pid=${res.pid}).`)
+      if (connectRes.stopped) {
+        write(`Stopped ConnectRPC sandbox runner (pid=${connectRes.pid}).`)
+      }
+      if (connectRes.removedContainers.length > 0) {
+        write(`Cleaned local Docker containers: ${connectRes.removedContainers.join(', ')}`)
+      }
+      if (res.stopped) {
+        write(`Stopped Difflab sandbox runner (pid=${res.pid}).`)
+      }
       if (res.closedWindows.length > 0) {
         write(`Closed finished tabs: ${res.closedWindows.join(', ')}`)
       }
@@ -1061,6 +1004,190 @@ export function createProgram(
 }
 
 // Helpers ---------------------------------------------------------------------
+type SandboxUpFlags = {
+  detach?: boolean
+  env: string
+  org?: string
+  url?: string
+  wsUrl?: string
+  sandbox?: string
+  sandboxApiUrl?: string
+  dockerImage?: string
+  targetJobId?: string
+  userId?: string
+  sandboxId?: string
+  mux?: string
+  session?: string
+  projectsDir?: string
+  maxConcurrency?: string
+  name?: string
+  cwd?: string
+  agent?: string
+  postRun?: string
+  once?: boolean
+  claimTimeoutMs?: string
+  exitOnJobFailure?: boolean
+  transport?: string
+}
+
+function buildDetachedSandboxUpArgs(flags: SandboxUpFlags): string[] {
+  const args = [process.argv[1]!, 'sandbox', 'up', '--env', flags.env]
+  const pairs: Array<[string, string | undefined]> = [
+    ['--org', flags.org],
+    ['--url', flags.url],
+    ['--ws-url', flags.wsUrl],
+    ['--sandbox', flags.sandbox],
+    ['--sandbox-api-url', flags.sandboxApiUrl],
+    ['--docker-image', flags.dockerImage],
+    ['--user-id', flags.userId],
+    ['--sandbox-id', flags.sandboxId],
+    ['--mux', flags.mux],
+    ['--session', flags.session],
+    ['--projects-dir', flags.projectsDir],
+    ['--max-concurrency', flags.maxConcurrency],
+    ['--name', flags.name],
+    ['--cwd', flags.cwd],
+    ['--agent', flags.agent],
+    ['--post-run', flags.postRun],
+    ['--transport', flags.transport],
+  ]
+  for (const [flag, value] of pairs) {
+    if (value) args.push(flag, value)
+  }
+  return args
+}
+
+async function spawnDetachedSandboxRunner(
+  flags: SandboxUpFlags,
+  options: ProgramOptions,
+  write: (line: string) => void,
+): Promise<void> {
+  const paths = resolveDifflabPaths(options.home)
+  const child = spawn(process.execPath, buildDetachedSandboxUpArgs(flags), {
+    detached: true,
+    stdio: 'ignore',
+    env: {
+      ...process.env,
+      ...(options.home ? { DIFFLAB_HOME: paths.root } : {}),
+    },
+  })
+  child.unref()
+  const deadline = Date.now() + 5_000
+  while (Date.now() < deadline) {
+    const pidState = await readRunnerPidState(paths.root)
+    if (pidState && pidState.pid === child.pid) break
+    await new Promise((r) => setTimeout(r, 80))
+  }
+  write(`Started Difflab sandbox runner daemon (pid=${child.pid ?? 0})`)
+}
+
+function parseOptionalInt(raw?: string): number | undefined {
+  return raw ? Number.parseInt(raw, 10) : undefined
+}
+
+async function runConnectSandboxUp(
+  flags: SandboxUpFlags,
+  resolvedSandboxApiUrl: string | undefined,
+  options: ProgramOptions,
+  write: (line: string) => void,
+): Promise<void> {
+  const paths = resolveDifflabPaths(options.home)
+  const sandboxMode = flags.sandbox === 'docker' ? 'docker' : 'host'
+  const envMode: 'local' | 'remote' =
+    flags.env === 'remote' || Boolean(process.env.SANDBOX_BOOTSTRAP_TOKEN?.trim())
+      ? 'remote'
+      : 'local'
+  const sandboxApiUrl = resolvedSandboxApiUrl ?? flags.url?.trim() ?? ''
+  if (!sandboxApiUrl) {
+    throw new ProjectSetupError(
+      'ConnectRPC runner requires --sandbox-api-url <url> or SANDBOX_API_URL',
+    )
+  }
+  const token =
+    process.env.SANDBOX_BOOTSTRAP_TOKEN?.trim() ||
+    process.env.DIFFLAB_RUNNER_TOKEN?.trim() ||
+    process.env.DIFFLAB_API_TOKEN?.trim() ||
+    ''
+  const orgId = flags.org?.trim() || process.env.DIFFLAB_ORG?.trim() || ''
+  if (!orgId) {
+    throw new ProjectSetupError('ConnectRPC runner requires --org <id> or DIFFLAB_ORG')
+  }
+
+  const muxBackend = flags.mux === 'tmux' ? 'tmux' : flags.mux === 'herdr' ? 'herdr' : 'none'
+  const runner = new ConnectSandboxRunner({
+    sandboxApiUrl,
+    organizationId: orgId,
+    token,
+    environment: envMode,
+    sandboxMode,
+    userId: flags.userId?.trim() || process.env.DIFFLAB_USER_ID?.trim() || null,
+    sandboxId: flags.sandboxId?.trim() || process.env.DIFFLAB_SANDBOX_ID?.trim() || null,
+    displayName: flags.name,
+    muxBackend,
+    maxConcurrency: parseOptionalInt(flags.maxConcurrency),
+    dockerImage: flags.dockerImage,
+    workdir: flags.cwd ?? options.cwd,
+    home: paths.root,
+    once: flags.once,
+    targetJobId: flags.targetJobId?.trim() || process.env.DIFFLAB_JOB_ID?.trim() || null,
+    claimTimeoutMs: parseOptionalInt(flags.claimTimeoutMs),
+    exitOnJobFailure: flags.exitOnJobFailure,
+    logger: options.logger,
+  })
+  const result = await runner.run()
+  write(
+    `ConnectRPC sandbox runner exited (runner=${result.runnerId}, mode=${sandboxMode}, reason=${result.reason}, processed=${result.jobsProcessed}, failed=${result.jobsFailed}, fenced=${result.jobsFenced})`,
+  )
+  if (result.exitCode !== 0) {
+    process.exitCode = result.exitCode
+  }
+}
+
+async function runLegacySandboxUp(
+  flags: SandboxUpFlags,
+  options: ProgramOptions,
+  write: (line: string) => void,
+): Promise<void> {
+  const ctx =
+    options.cliContext ??
+    createCliContext({ home: options.home, org: flags.org, logger: options.logger })
+  const envMode: RunnerEnvironment =
+    flags.env === 'local' || flags.env === 'remote' ? flags.env : 'auto'
+  const muxBackend = flags.mux === 'tmux' ? 'tmux' : flags.mux === 'herdr' ? 'herdr' : undefined
+  const postRun =
+    flags.postRun === 'exit' || flags.postRun === 'resume-interactive'
+      ? (flags.postRun as HarnessPostRunMode)
+      : undefined
+  const transport =
+    flags.transport === 'ws' || flags.transport === 'http' ? flags.transport : 'auto'
+
+  const result = await ctx.sandbox.up({
+    apiUrl: flags.url,
+    wsUrl: flags.wsUrl,
+    orgSlug: flags.org,
+    environment: envMode,
+    sandboxId: flags.sandboxId,
+    muxBackend,
+    muxSession: flags.session,
+    projectsDir: flags.projectsDir,
+    maxConcurrency: parseOptionalInt(flags.maxConcurrency),
+    displayName: flags.name,
+    cwd: flags.cwd ?? options.cwd,
+    harness: parseHarnessKind(flags.agent),
+    postRun,
+    once: flags.once,
+    claimTimeoutMs: parseOptionalInt(flags.claimTimeoutMs),
+    exitOnJobFailure: flags.exitOnJobFailure,
+    transport,
+  })
+  write(
+    `Sandbox runner exited (reason=${result.reason}, processed=${result.jobsProcessed}, failed=${result.jobsFailed}, transport=${result.transport})`,
+  )
+  if (result.exitCode !== 0) {
+    process.exitCode = result.exitCode
+  }
+}
+
 function parseHarnessKind(raw?: string): CodingHarnessKind | undefined {
   if (!raw) return undefined
   if (

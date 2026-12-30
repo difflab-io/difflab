@@ -1,0 +1,42 @@
+{
+  "name": "@difflab/difflab-sandbox-api",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Isolated TypeScript/Bun ConnectRPC sandbox provisioning and outbound runner orchestration service",
+  "type": "module",
+  "packageManager": "bun@1.4.2",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "scripts": {
+    "build": "bun build src/server.ts --target bun --outfile dist/server.js",
+    "clean": "rm -rf dist coverage",
+    "test": "bun test",
+    "lint": "tsc --noEmit",
+    "dev": "bun --watch src/server.ts",
+    "start": "bun dist/server.js"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.17.0",
+    "@connectrpc/connect": "^2.4.2",
+    "@connectrpc/connect-node": "^2.4.2",
+    "difflab-config": "workspace:*",
+    "difflab-db": "workspace:*",
+    "jose": "^6.2.18",
+    "pg": "^8.16.0",
+    "sandbox": "workspace:*",
+    "standardwebhooks": "^1.4.2",
+    "utils": "workspace:*",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.16",
+    "@electric-sql/pglite-socket": "^0.2.19",
+    "@types/bun": "1.4.2",
+    "@types/node": "26.6.6",
+    "@types/pg": "^8.15.6",
+    "prettier": "3.9.8",
+    "typescript": "7.0.2"
+  }
+}

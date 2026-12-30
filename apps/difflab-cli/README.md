@@ -95,6 +95,23 @@ From an initialized repository, ask “flow go autospec with input 'Export month
 
 `--local` removes remote steps before creating the run. `--commit` permits only an explicitly declared local commit step when passed, and never permits a push. Remote review needs separate permission and the review skill's forge checks. Plan and review skills still control their own operations; a flow cannot override them. Merge is not supported as a flow step. Example definitions live in `skills/difflab-flow/examples/`.
 
+## Sandbox Runner (`difflab sandbox`)
+
+Connect a local developer workstation or remote sandbox pod outbound to `apps/difflab-sandbox-api` over ConnectRPC with zero inbound ports and zero SSH:
+
+```bash
+# Local laptop runner executing jobs inside disposable local Docker containers
+difflab sandbox up --sandbox=docker --sandbox-api-url http://127.0.0.1:8080 --org <org-id> --user-id <user-id>
+
+# Ephemeral single-job mode (used inside remote k8s-job / agent-sandbox / docker pods)
+difflab sandbox up --env remote --sandbox=host --once --sandbox-api-url http://difflab-sandbox-api:8080 --org <org-id>
+
+# Stop a detached runner and force-clean any tracked local Docker job containers
+difflab sandbox down
+```
+
+Local runners (`--env local`, `--sandbox=host|docker`) claim only jobs targeted at their own `(organization_id, user_id)`. Jobs with `target_user_id = NULL` (org-wide webhooks) route directly to remote sandboxes. Local Docker containers automatically strip control-plane secrets (`DATABASE_URL`, `OIDC_*`, `DIFFLAB_RUNNER_TOKEN`, `SANDBOX_*_SECRET`) and are force-removed on completion, `CancelJob`, `job.fenced`, or `difflab sandbox down`.
+
 ## Develop
 
 ```bash

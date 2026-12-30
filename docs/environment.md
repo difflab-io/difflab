@@ -54,3 +54,21 @@ Running `difflab server up` launches the embedded `difflab-web` server on `127.0
 | `DIFFLAB_STORAGE_SECRET_ACCESS_KEY` | unset | Storage credential secret: S3 secret access key (required for `s3`) or GCS service account private key (optional, falls back to ADC). |
 | `DIFFLAB_STORAGE_FORCE_PATH_STYLE` | `true` when endpoint set | Force path-style S3 URLs (`true` or `false`). |
 | `DIFFLAB_STORAGE_PROJECT_ID` | unset | Optional cloud project ID for GCS V4 signed URLs. |
+| `DIFFLAB_PUBLIC_URL` | unset | External base URL of `difflab-web` used when generating webhook URLs and `standardwebhooks` sandbox callback URLs. |
+| `DIFFLAB_SANDBOX_BACKEND` | `legacy` | Selects dedicated ConnectRPC `difflab-sandbox-api` (`connectrpc`) or legacy runner hub (`legacy`). |
+| `SANDBOX_API_URL` | `http://127.0.0.1:8080` | ConnectRPC base URL for `apps/difflab-sandbox-api` (used by `difflab-web` and `difflab sandbox up`). |
+| `SANDBOX_SERVICE_JWT_SECRET` | dev fallback | Shared HS256 secret signing short-lived `difflab-web` -> `difflab-sandbox-api` service JWTs and runner JWTs. |
+| `SANDBOX_CALLBACK_SIGNING_SECRET` | dev fallback | Shared `standardwebhooks` (`MIT`) secret signing `POST /api/integrations/sandbox/callback` deliveries. |
+| `DIFFLAB_ALERT_WEBHOOK_URL` | unset | Optional webhook URL notified on canonical failure events (`sandbox.acquire_failed`, `sandbox.job_failed`, `sandbox.job_fenced`, `sandbox.callback_failed`, `webhook.dispatch_failed`, `webhook.outbox_exhausted`). |
+| `DIFFLAB_WEBHOOK_RETENTION_DAYS` | `30` | Retention window in days for `webhook_deliveries` cleaned up under a Postgres advisory lock. |
+
+### Sandbox Service (`apps/difflab-sandbox-api`)
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | unset (required) | PostgreSQL connection URL for isolated sandbox tables (`execution_runners`, `execution_sandboxes`, `execution_jobs`) and `PostgresWakeBus` `LISTEN/NOTIFY`. |
+| `SANDBOX_RUNTIME` | `docker` | Zero-SSH compute driver: `agent-sandbox` (`CustomObjectsApi` + gVisor/Kata), `k8s-job` (`BatchV1Api`), or `docker`. |
+| `SANDBOX_NAMESPACE` | `difflab-sandboxes` | Kubernetes namespace for `k8s-job` and `agent-sandbox` workloads. |
+| `SANDBOX_RUNTIME_CLASS` | `gvisor` | Kubernetes `runtimeClassName` (`gvisor`, `kata`, or `default`). |
+| `SANDBOX_DEFAULT_IMAGE` | `debian:bookworm-slim` | Default container image for acquired remote sandboxes. |
+| `SANDBOX_LOCAL_GRACE_MS` | `15000` | Grace window before auto-routed user jobs spill from an online laptop to a remote sandbox. |

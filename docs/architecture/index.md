@@ -56,9 +56,11 @@ flowchart TD
   WebCloud --> Client
 ```
 
-- `apps/difflab-web` is the single SvelteKit application. It renders the web UI and exposes `/api/*` JSON endpoints with header-based version negotiation for remote CLI clients.
-- `apps/difflab-cli` owns local repository workflows, templates, and the stdio MCP server. It reads `local.sqlite` directly in local mode and calls `/api/*` through `libs/difflab-client-ts` in remote mode.
-- `libs/difflab-db` owns Kysely queries, Zod domain models, and migrations for both SQLite (local) and PostgreSQL (hosted and self-hosted).
+- `apps/difflab-web` is the single SvelteKit + Hono application. It renders the web UI and exposes `/api/*` JSON endpoints with header-based version negotiation, browser SSE routes (`/api/flows/events`, `/api/sandboxes/events`), and `standardwebhooks` callback ingestion (`/api/integrations/sandbox/callback`).
+- `apps/difflab-sandbox-api` is the isolated TypeScript/Bun ConnectRPC sandbox service (`proto/sandbox/v1/*.proto`) owning remote sandbox provisioning, PostgreSQL job queueing (`FOR UPDATE SKIP LOCKED`), outbound runner assignment streams, split-brain lease fencing, and signed callbacks with zero SSH.
+- `apps/difflab-cli` owns local repository workflows, templates, native harness usage hooks, the stdio MCP server, `difflab server up|down`, and outbound ConnectRPC local/remote sandbox runners (`difflab sandbox up [--sandbox=host|docker]`, `--once`, `down`). It reads `local.sqlite` directly in local mode and calls `/api/*` through `libs/difflab-client-ts` in remote mode.
+- `libs/sandbox` owns the zero-SSH `SandboxRuntime` drivers (`agent-sandbox`, `k8s-job`, `docker`), PostgreSQL `LISTEN/NOTIFY` `WakeBus` (with NATS JetStream seam), generated ConnectRPC `sandbox.v1` SDK/clients, secret env filtering, and the outbound `ConnectSandboxRunner`.
+- `libs/difflab-db` owns Kysely queries, Zod domain models, RLS policies, `user_oidc_identities`, isolated sandbox execution tables, and migrations (`0001..0022`) for both SQLite (local) and PostgreSQL (hosted and self-hosted).
 - `libs/difflab-client-ts` owns the shared Zod API schemas and typed HTTP JSON client for `/api/*`.
 - `libs/difflab-config` resolves environment variables, state directory paths, and `difflab.yaml` repository manifests.
 - `libs/difflab-storage` provides separated `localStore` (`difflab-storage/local`) and `remoteStore` (`difflab-storage/remote`, S3/GCS + canonical keys) artifact storage APIs.

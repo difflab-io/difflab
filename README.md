@@ -59,7 +59,7 @@ Run `difflab-web` locally with PostgreSQL 16 and Apache-2.0 VersityGW object sto
 docker compose up --build
 ```
 
-The web container runs as non-root user `10001:10001`, defaults to JSONL wide-event logs (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) with `x-request-id` correlation, exposes Kubernetes liveness (`GET /api/healthz`) and schema-checked readiness (`GET /api/readyz`) probes, and drains cleanly on `SIGTERM`. See [the deployment architecture guide](docs/architecture/deployment.md) and [the environment reference](docs/environment.md) for Kubernetes container configuration details.
+The web container runs as non-root user `10001:10001`, defaults to JSONL wide-event logs (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) with `x-request-id` correlation, exposes Kubernetes liveness (`GET /api/healthz`) and schema-checked readiness (`GET /api/readyz`) probes, and drains cleanly on `SIGTERM`. For dedicated ConnectRPC sandbox orchestration (`DIFFLAB_SANDBOX_BACKEND=connectrpc`), run `apps/difflab-sandbox-api` (zero-SSH `agent-sandbox`, `k8s-job`, or `docker` drivers) and connect local workstation runners with `difflab sandbox up --sandbox=host|docker --sandbox-api-url <url>`. See [the deployment architecture guide](docs/architecture/deployment.md), [the sandbox proto contract](proto/sandbox/v1/README.md), and [the environment reference](docs/environment.md) for Kubernetes container configuration details.
 
 ## Use the skills
 

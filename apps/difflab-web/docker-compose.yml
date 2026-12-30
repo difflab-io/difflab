@@ -24,6 +24,7 @@ services:
       VGW_BACKEND_ARG: /data
     ports:
       - '${DIFFLAB_WEB_PORT:-4878}:${DIFFLAB_WEB_PORT:-4878}'
+      - '${SANDBOX_API_PORT:-8788}:${SANDBOX_API_PORT:-8788}'
       - '5556:5556'
       - '9000:9000'
     volumes:
@@ -107,6 +108,10 @@ services:
       DIFFLAB_STORAGE_ACCESS_KEY_ID: difflab-dev-access
       DIFFLAB_STORAGE_SECRET_ACCESS_KEY: difflab-dev-secret-key
       DIFFLAB_STORAGE_FORCE_PATH_STYLE: 'true'
+      DIFFLAB_SANDBOX_BACKEND: '${DIFFLAB_SANDBOX_BACKEND:-legacy}'
+      SANDBOX_API_URL: '${SANDBOX_API_URL:-http://127.0.0.1:8788}'
+      SANDBOX_SERVICE_JWT_SECRET: '${SANDBOX_SERVICE_JWT_SECRET:-difflab-compose-sandbox-service-jwt-secret-32b}'
+      SANDBOX_CALLBACK_SIGNING_SECRET: '${SANDBOX_CALLBACK_SIGNING_SECRET:-difflab-compose-sandbox-callback-secret-32b}'
     healthcheck:
       test:
         [
@@ -118,6 +123,27 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+
+  sandbox-api:
+    image: difflab-web:local
+    pull_policy: never
+    profiles: ['connectrpc']
+    network_mode: service:versitygw
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      HOST: 0.0.0.0
+      PORT: '${SANDBOX_API_PORT:-8788}'
+      DATABASE_URL: postgres://difflab:difflab-dev-password@postgres:5432/difflab
+      SANDBOX_RUNTIME: '${SANDBOX_RUNTIME:-docker}'
+      SANDBOX_AUTO_PROVISION: '${SANDBOX_AUTO_PROVISION:-false}'
+      SANDBOX_SERVICE_JWT_SECRET: '${SANDBOX_SERVICE_JWT_SECRET:-difflab-compose-sandbox-service-jwt-secret-32b}'
+      SANDBOX_CALLBACK_SIGNING_SECRET: '${SANDBOX_CALLBACK_SIGNING_SECRET:-difflab-compose-sandbox-callback-secret-32b}'
+      SANDBOX_API_PUBLIC_URL: 'http://127.0.0.1:${SANDBOX_API_PORT:-8788}'
+      DIFFLAB_LOG: '${DIFFLAB_LOG:-info}'
+      DIFFLAB_LOG_FORMAT: '${DIFFLAB_LOG_FORMAT:-jsonl}'
+    command: ['bun', 'apps/difflab-sandbox-api/src/server.ts']
 
   remote-runner:
     image: difflab-remote-runner:local

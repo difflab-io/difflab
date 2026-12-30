@@ -129,6 +129,15 @@ sequenceDiagram
 | `DIFFLAB_LOG_FORMAT` | `jsonl` (`web`), `text` (`cli`) | Log serialization format (`jsonl` for Cloud Logging / container collectors, `text` for CLI). |
 | `SHUTDOWN_TIMEOUT` | `30` | Standard `@sveltejs/adapter-node` graceful drain timeout in seconds on `SIGTERM` / `SIGINT`. |
 | `HOST` and `PORT` | `0.0.0.0` / `8787` (container) | Bind interface and TCP port for `apps/difflab-web/build/server.js`. |
+| `DIFFLAB_SANDBOX_BACKEND` | `legacy` (`connectrpc \| legacy`) | Transition flag selecting dedicated `apps/difflab-sandbox-api` over ConnectRPC (`connectrpc`) or legacy runner hub (`legacy`). |
+| `SANDBOX_API_URL`, `SANDBOX_SERVICE_JWT_SECRET`, `SANDBOX_CALLBACK_SIGNING_SECRET` | unset | ConnectRPC endpoint, short-lived HS256 service JWT secret, and `standardwebhooks` callback signing secret shared between `difflab-web` and `difflab-sandbox-api`. |
+| `SANDBOX_RUNTIME`, `SANDBOX_NAMESPACE`, `SANDBOX_RUNTIME_CLASS` | `docker` / `difflab-sandboxes` / `gvisor` | Zero-SSH compute driver (`agent-sandbox`, `k8s-job`, or `docker`), Kubernetes namespace, and `RuntimeClassName` for `apps/difflab-sandbox-api`. |
+| `DIFFLAB_ALERT_WEBHOOK_URL` | unset | Optional JSON alert webhook receiving canonical failure events (`sandbox.*`, `webhook.*`). |
+| `DIFFLAB_WEBHOOK_RETENTION_DAYS` | `30` | Automated advisory-locked retention window for `webhook_deliveries`. |
+
+#### `apps/difflab-sandbox-api` Container Contract
+
+`apps/difflab-sandbox-api` runs as an isolated TypeScript/Bun service exposing ConnectRPC (`sandbox.v1.ExecutionService`, `SandboxService`, `RunnerService`) over dual `h2c` (HTTP/2 cleartext) and HTTP/1.1 on `HOST:PORT` (default `0.0.0.0:8080`), plain HTTP probes `GET /healthz` and `GET /readyz`, graceful `SIGTERM` drain, JSONL wide events with `x-request-id` correlation, and zero SSH into remote sandboxes. Envoy Gateway preview stacks carve out `/api/webhooks/`, `/api/integrations/sandbox/callback`, `/api/healthz`, and `/sandbox.v1.RunnerService/` via `EdgeAuth.PublicPaths`.
 
 ## Implementation
 
