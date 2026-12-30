@@ -6,12 +6,13 @@ import { LOCAL_ORGANIZATION_ID } from '../schema/common.js'
 import { FlowRunModel, type FlowRunInput } from '../schema/metrics.js'
 
 // Types -----------------------------------------------------------------------
-/** Input to `parseFlowArtifactToRunInput` for converting one historical `FLOW.md` + `logs.txt` pair. */
+/** Input to `parseFlowArtifactToRunInput` for converting one historical `FLOW.md` + `logs.jsonl` / `logs.txt` pair. */
 export type FlowArtifactBackfillSource = {
   workspaceKey: string
   repoSlug: string
   slug: string
   flowMd: string
+  logsJsonl?: string | null
   logsTxt?: string | null
   workspaceId?: string | null
   gitRemoteId?: string | null
@@ -46,12 +47,13 @@ export function deterministicBackfillFlowRunId(
   ].join('-')
 }
 
-/** Convert one parsed `FLOW.md` + optional `logs.txt` artifact into an idempotent `FlowRunInput`. */
+/** Convert one parsed `FLOW.md` + optional `logs.jsonl` / `logs.txt` artifact into an idempotent `FlowRunInput`. */
 export function parseFlowArtifactToRunInput(source: FlowArtifactBackfillSource): FlowRunInput {
   const id = deterministicBackfillFlowRunId(source.workspaceKey, source.repoSlug, source.slug)
   const artifact = FlowArtifact.parse({
     slug: source.slug,
     flowMd: source.flowMd,
+    logsJsonl: source.logsJsonl,
     logsTxt: source.logsTxt,
     fallbackDateIso: source.fallbackDateIso,
   })
@@ -141,12 +143,13 @@ export async function backfillLocalFlowRuns(
   const runs: FlowRunInput[] = []
   for await (const artifact of store.iterateArtifacts({
     kind: 'flow',
-    files: ['FLOW.md', 'logs.txt'],
+    files: ['FLOW.md', 'logs.jsonl', 'logs.txt'],
   })) {
     const flowMd = artifact.files.find((f) => f.relativePath === 'FLOW.md')?.content
     if (!flowMd) continue
     // Dispatched sandbox jobs already record an authoritative bot-attributed flow_runs row via markJobCompleted.
     if (/^-\s+\*\*Job ID:\*\*\s*\S+/m.test(flowMd)) continue
+    const logsJsonl = artifact.files.find((f) => f.relativePath === 'logs.jsonl')?.content ?? null
     const logsTxt = artifact.files.find((f) => f.relativePath === 'logs.txt')?.content ?? null
     const wsRecord = wsByKey.get(artifact.workspaceKey)
     const remoteBySlug = remotesByWorkspaceKey.get(artifact.workspaceKey)
@@ -157,6 +160,7 @@ export async function backfillLocalFlowRuns(
         repoSlug: artifact.repoSlug,
         slug: artifact.slug,
         flowMd,
+        logsJsonl,
         logsTxt,
         workspaceId: wsRecord?.id ?? null,
         gitRemoteId: remoteBySlug?.get(artifact.repoSlug) ?? null,

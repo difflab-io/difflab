@@ -8,8 +8,8 @@ import { createE2EContext, type E2ETestContext } from '../common/test-harness.js
 let activeCtx: E2ETestContext | null = null
 
 // Tests -----------------------------------------------------------------------
-describe('given difflab-web in local mode with a scaffolded flow run on disk', () => {
-  it('when fetching Flows SSR page, then it renders FLOW.md and logs.txt', async () => {
+describe('given difflab-web in local mode with structured logs.jsonl and legacy logs.txt flows', () => {
+  it('when fetching Flows SSR pages, then structured logs.jsonl and legacy logs.txt both render cleanly', async () => {
     // Arrange
     const ctx = await createE2EContext('web', 'ui-flows', 'local-flows-ssr')
     activeCtx = ctx
@@ -21,32 +21,63 @@ describe('given difflab-web in local mode with a scaffolded flow run on disk', (
     })
     await db.close()
 
-    const flowDir = join(
+    const flowsRoot = join(
       ctx.difflabHome,
       'workspaces',
       'FLW1',
       'github.com--difflab-io--difflab',
       'flows',
-      '261205-autospec',
     )
-    await mkdir(flowDir, { recursive: true })
+    const jsonlFlowDir = join(flowsRoot, '261228-autospec-jsonl')
+    await mkdir(jsonlFlowDir, { recursive: true })
     await writeFile(
-      join(flowDir, 'FLOW.md'),
-      '# Flow run: autospec\n\n- **Status:** completed\n\n- [x] 1. prepare-branch\n',
+      join(jsonlFlowDir, 'FLOW.md'),
+      '# Flow run: autospec\n\n- **Status:** completed\n\n- [x] 1. implement\n',
       'utf8',
     )
-    await writeFile(join(flowDir, 'logs.txt'), '[261205 14:00:00]: Step 1 complete\n', 'utf8')
+    await writeFile(
+      join(jsonlFlowDir, 'logs.jsonl'),
+      `${JSON.stringify({
+        ts: '2026-12-28T19:00:00.000Z',
+        msg: 'Step 1 structured JSONL complete',
+        level: 'info',
+        event: 'step.completed',
+        phase: 'implement',
+      })}\n`,
+      'utf8',
+    )
+
+    const legacyFlowDir = join(flowsRoot, '261205-autospec-legacy')
+    await mkdir(legacyFlowDir, { recursive: true })
+    await writeFile(
+      join(legacyFlowDir, 'FLOW.md'),
+      '# Flow run: legacy-autospec\n\n- **Status:** completed\n\n- [x] 1. prepare-branch\n',
+      'utf8',
+    )
+    await writeFile(
+      join(legacyFlowDir, 'logs.txt'),
+      '[261205 14:00:00]: Step 1 legacy complete\n',
+      'utf8',
+    )
 
     const server = await ctx.startApiServer({ mode: 'local' })
 
     // Act
-    const res = await fetch(`${server.serverUrl}/sid/FLW1/flows`)
-    const html = await res.text()
+    const jsonlRes = await fetch(`${server.serverUrl}/sid/FLW1/flows/261228-autospec-jsonl`)
+    const jsonlHtml = await jsonlRes.text()
+    const legacyRes = await fetch(`${server.serverUrl}/sid/FLW1/flows/261205-autospec-legacy`)
+    const legacyHtml = await legacyRes.text()
 
     // Assert
-    expect(res.status).toBe(200)
-    expect(html).toContain('Flow run: autospec')
-    expect(html).toContain('Step 1 complete')
+    expect(jsonlRes.status).toBe(200)
+    expect(jsonlHtml).toContain('Flow run: autospec')
+    expect(jsonlHtml).toContain('relativePath:"logs.jsonl"')
+    expect(jsonlHtml).toContain('Step 1 structured JSONL complete')
+
+    expect(legacyRes.status).toBe(200)
+    expect(legacyHtml).toContain('Flow run: legacy-autospec')
+    expect(legacyHtml).toContain('relativePath:"logs.txt"')
+    expect(legacyHtml).toContain('Step 1 legacy complete')
   })
 })
 

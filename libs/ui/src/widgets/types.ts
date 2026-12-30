@@ -1,6 +1,12 @@
 import type { Snippet } from 'svelte'
+import type { LogEntryLevel, ParsedDisplayLogEntry } from 'utils/logs'
 
 // Types -----------------------------------------------------------------------
+/** Supported severity levels for structured JSONL log entries rendered by `LogsWidget`. */
+export type { LogEntryLevel }
+
+/** One parsed row rendered inside `LogsWidget` (structured JSONL or legacy plain-text fallback). */
+export type ParsedLogWidgetEntry = ParsedDisplayLogEntry
 /** Registered widget descriptor rendered in `WidgetMenu` and `WidgetContent`. */
 export type WidgetRegistration = {
   readonly id: string

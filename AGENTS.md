@@ -21,6 +21,7 @@
 - Keep `libs/ui` limited to generic, domain-agnostic UI primitives; place app-specific shell, widgets, and domain views inside `apps/difflab-web/src/lib/components`.
 - Keep CLI command handlers (`src/commands/*.ts`) thin by delegating domain workflows (such as auth, sync, and workspace operations) to dedicated service modules with injected dependencies.
 - Place composable SvelteKit server `Handle` hooks under `apps/difflab-web/src/lib/server/hooks/<domain>.ts` exporting `<domain>Hook` (for example `loggingHook` and `authHook`) and compose them via `sequence(...)` in `src/hooks.server.ts`; place Hono `/api/*` middleware under `apps/difflab-web/src/lib/server/api/middleware/<domain>.ts` exporting `<domain>Middleware`.
+- [Proposed] Structure version-to-version CLI store migrations under `apps/difflab-cli/src/migrations/` using a shared `defineStoreMigration` registry instead of adding ad-hoc migration blocks directly inside `src/commands/migrate.ts`.
 - Split SvelteKit server loaders under `apps/difflab-web/src/lib/server/` by domain (such as `workspace/`, `artifacts/`, and `auth/`) rather than combining unrelated loaders in one module.
 - Place backend API services under `apps/difflab-web/src/lib/server/api/services/` (sliced by domain alongside `defineDTO` contracts and routes, keeping DTO modules split by domain such as `sandboxes.ts` and `flows.ts`), and colocate frontend `presenter.svelte.ts`, `view-models/` (split by entity using `defineViewModel` from `utils/view-model`), and feature types directly under `apps/difflab-web/src/lib/components/<feature>/`.
 - [Proposed] Split `libs/difflab-config` schemas by configuration domain (repo manifest, server/env, credentials, and dedicated sandbox/runner config) instead of growing one monolithic `config.ts`.
@@ -81,6 +82,7 @@
 - [Proposed] Use sourced brand SVGs for agent and harness icons and brand-colored dots for models; avoid generic fallback glyphs when a brand SVG is available.
 - Use `lucide-svelte` (matching `@cloudvoyant/helical-svelte`) for standard UI icons rather than hand-written inline `<svg>` markup, and extract custom brand or domain SVGs into dedicated icon components.
 - Prefer `@cloudvoyant/helical-svelte` layout and navigation primitives (including nested `<SidebarProvider>` + `<Sidebar side="right" collapsible="offcanvas">` for right detail panels, plus `Col`, `Row`, `VStack`, `HStack`) and composable UI primitives in `libs/ui` (`InboxLayout`, `InboxList`, `InboxListToolbar`, `InboxListItem`, `InboxDetail`, `InboxContentToolbar`, `WidgetMenu`, `WidgetContent`, `WidgetService`) rather than introducing custom wrapper primitives or monolithic feature wrappers; compose feature-specific components under `apps/difflab-web/src/lib/components/<feature>/`.
+- [Proposed] Keep generic Svelte widgets in `libs/ui` thin and presentation-only by moving parsing and formatting helpers into `libs/utils` and composing multi-part widgets into small subcomponents backed by `@cloudvoyant/helical-svelte` primitives (`Badge`, `HStack`, `VStack`, `Scroll`).
 
 ## Testing
 
@@ -98,7 +100,7 @@
 - Organize tests in BDD/Gherkin style with nested `given`/`when`/`then` (`describe`/`it`) clauses and shared `beforeAll` setup so coverage reads like a specification from the client's perspective; flip `given`/`when` when it yields a terser, denser tree.
 - Never group multiple distinct acts or behaviors into one monolithic test; keep each `it` focused on one clear outcome with small assertions.
 - Name tests after user or domain behavior rather than internal helper names or chains of endpoints.
-- [Proposed] Prefer outside-in testing (`e2e` > `integration` > `unit`) over verbose AI-generated unit tests.
+- Prefer outside-in E2E and integration tests (`e2e` > `integration`) in BDD/Gherkin style; avoid stepping below integration into unit tests unless isolated algorithmic complexity cannot be verified cleanly at higher layers.
 - [Proposed] Prefer human-verifiable test outputs for end-to-end and integration tests, such as snapshots, test logs, or JSON request/response outputs.
 
 ## Verification

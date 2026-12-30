@@ -1,5 +1,5 @@
-import { cp, mkdir, readdir, readlink } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { cp, mkdir, readdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { createDifflabClient, DifflabApiError, type DifflabClient } from 'difflab-client-ts'
 import {
   loadDifflabConfig,
@@ -11,7 +11,8 @@ import { DifflabDb } from 'difflab-db'
 import { lstatOrNull } from 'utils/fsx'
 import { canonicalGitUrl, discoverGitRepository, repositorySlug } from 'utils/gitx'
 import { DifflabError } from '../errors.js'
-import { ensureWorkspaceStoreMigrated, repointLegacyRepoSymlink } from '../workspaces/repo-store.js'
+import { runStoreMigrations, STORE_MIGRATIONS } from '../migrations/index.js'
+import { repointLegacyRepoSymlink } from '../workspaces/repo-store.js'
 
 // Types -----------------------------------------------------------------------
 /** Options for `runDifflabMigrate`. */
@@ -20,6 +21,8 @@ export type MigrateCommandOptions = {
   cwd?: string
   check?: boolean
   push?: boolean
+  logs?: boolean
+  removeLegacy?: boolean
   workspaceMap?: string[]
   client?: DifflabClient
   clientVersion?: string
@@ -27,9 +30,8 @@ export type MigrateCommandOptions = {
 }
 
 // API -------------------------------------------------------------------------
-/** Diagnose or apply global `$DIFFLAB_HOME`, repo-local `difflab.yaml`, and local-to-cloud `--push` migrations. */
+/** Diagnose or apply versioned local `$DIFFLAB_HOME` migrations and local-to-cloud `--push` imports. */
 export async function runDifflabMigrate(options: MigrateCommandOptions): Promise<void> {
-  const { write } = options
   const config = loadDifflabConfig({ home: options.home })
   const cwd = options.cwd ?? process.cwd()
 
@@ -38,102 +40,14 @@ export async function runDifflabMigrate(options: MigrateCommandOptions): Promise
     return
   }
 
-  const findings: string[] = []
-  const legacyStoreStat = await lstatOrNull(config.paths.legacyProjects)
-  const workspacesStoreStat = await lstatOrNull(config.paths.workspaces)
-  const needsStoreMove =
-    Boolean(
-      legacyStoreStat && !legacyStoreStat.isSymbolicLink() && legacyStoreStat.isDirectory(),
-    ) && !workspacesStoreStat
-  if (needsStoreMove) {
-    findings.push(`Global store: ${config.paths.legacyProjects} -> ${config.paths.workspaces}`)
-  }
-  if (config.remote?.deprecatedWorkspaceEnv) {
-    findings.push('Environment: DIFFLAB_WORKSPACE is deprecated; switch to DIFFLAB_ORG')
-  }
-
-  let gitRoot: string | null = null
-  let gitOrigin: string | null = null
-  try {
-    const git = discoverGitRepository(cwd)
-    gitRoot = git.root
-    gitOrigin = git.originUrl
-  } catch {
-    gitRoot = null
-  }
-
-  const repoCfg = gitRoot ? await readRepoConfig(gitRoot, { autoMigrate: false }) : null
-  if (repoCfg?.legacyProjectSchema) {
-    findings.push(`Repo manifest: ${join(gitRoot!, 'difflab.yaml')} uses legacy schemaVersion 1`)
-  }
-
-  let legacySymlinkNeedsRepoint = false
-  let legacyTarget: string | null = null
-  let newTarget: string | null = null
-  if (gitRoot && gitOrigin && repoCfg) {
-    const slug = repositorySlug(canonicalGitUrl(gitOrigin))
-    legacyTarget = join(config.paths.legacyProjects, repoCfg.workspace.id, slug)
-    newTarget = join(config.paths.workspaces, repoCfg.workspace.id, slug)
-    const linkPath = join(gitRoot, '.difflab')
-    const linkStat = await lstatOrNull(linkPath)
-    if (linkStat?.isSymbolicLink()) {
-      const target = resolve(gitRoot, await readlink(linkPath))
-      if (target === resolve(legacyTarget)) {
-        legacySymlinkNeedsRepoint = true
-        findings.push(`Repo symlink: ${linkPath} points to legacy projects/ path`)
-      }
-    }
-  }
-
-  if (options.check) {
-    if (findings.length === 0) {
-      write('No pending Difflab taxonomy migrations detected.')
-      return
-    }
-    write('Pending Difflab taxonomy migrations:')
-    for (const item of findings) write(`  - ${item}`)
-    return
-  }
-
-  let appliedCount = 0
-  if (await ensureWorkspaceStoreMigrated(config.paths)) {
-    appliedCount += 1
-    write(
-      `Migrated global store ${config.paths.legacyProjects} -> ${config.paths.workspaces} (kept relative compatibility symlink).`,
-    )
-  }
-
-  if (await lstatOrNull(config.paths.database)) {
-    const applied = await DifflabDb.migrate({ dialect: 'sqlite', path: config.paths.database })
-    if (applied.length > 0) {
-      appliedCount += 1
-      write(`Applied local SQLite migrations: ${applied.join(', ')}`)
-    }
-  }
-
-  if (gitRoot && repoCfg?.legacyProjectSchema) {
-    await writeRepoConfig({ schemaVersion: 2, workspace: { id: repoCfg.workspace.id } }, gitRoot, {
-      overwrite: true,
-    })
-    appliedCount += 1
-    write(
-      `Upgraded ${join(gitRoot, 'difflab.yaml')} to schemaVersion 2 (workspace: ${repoCfg.workspace.id}).`,
-    )
-  }
-
-  if (gitRoot && legacySymlinkNeedsRepoint && legacyTarget && newTarget) {
-    if (await repointLegacyRepoSymlink(gitRoot, legacyTarget, newTarget)) {
-      appliedCount += 1
-      write(`Repointed ${join(gitRoot, '.difflab')} -> ${newTarget}`)
-    }
-  }
-
-  if (config.remote?.deprecatedWorkspaceEnv) {
-    write('Note: DIFFLAB_WORKSPACE is deprecated; update your environment to DIFFLAB_ORG.')
-  }
-  if (appliedCount === 0) {
-    write('Difflab taxonomy is already up to date.')
-  }
+  await runStoreMigrations(STORE_MIGRATIONS, {
+    config,
+    cwd,
+    check: options.check,
+    removeLegacy: options.removeLegacy,
+    onlyIds: options.logs ? ['logs'] : undefined,
+    write: options.write,
+  })
 }
 
 // Helpers ---------------------------------------------------------------------

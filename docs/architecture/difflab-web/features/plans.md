@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Plans feature displays Difflab specification and implementation plans (`PLAN.md` plus supporting notes and `logs.txt`) across `/[owner]/plans`, `/[owner]/[workspace]/plans`, and `/[owner]/plans/[slug]`. It composes `@difflab/ui` inbox, file viewer, and right-hand widget dock primitives around shared artifact view models.
+The Plans feature displays Difflab specification and implementation plans (`PLAN.md` plus supporting notes and `logs.jsonl` with legacy `logs.txt` fallback) across `/[owner]/plans`, `/[owner]/[workspace]/plans`, and `/[owner]/plans/[slug]`. It composes `@difflab/ui` inbox, file viewer, and right-hand widget dock primitives around shared artifact view models.
 
 ## Design
 
@@ -47,4 +47,4 @@ Runs inside `AppShell flush={true}` with `@difflab/ui` `InboxLayout` so list, do
 
 ### Maintainer Notes
 
-- Primary file resolution prioritizes `PLAN.md` over nested supporting files and detects sibling `logs.txt` / `logs.jsonl` for the `Logs` widget.
+- Primary file resolution prioritizes `PLAN.md` over nested supporting files and prioritizes sibling `logs.jsonl` over legacy `logs.txt` for the `Logs` widget.

@@ -42,10 +42,11 @@ export const flowFrontmatterSchema = baseArtifactFrontmatterSchema.extend({
 /** Validated YAML frontmatter shape for `FLOW.md` artifacts. */
 export type FlowFrontmatter = z.infer<typeof flowFrontmatterSchema>
 
-/** Raw contents of a single flow run artifact directory (`FLOW.md` plus optional `logs.txt`). */
+/** Raw contents of a single flow run artifact directory (`FLOW.md` plus optional `logs.jsonl` / `logs.txt`). */
 export type FlowArtifactInput = {
   slug: string
   flowMd: string
+  logsJsonl?: string | null
   logsTxt?: string | null
   fallbackDateIso?: string
 }
@@ -117,7 +118,7 @@ export function parseFlowArtifact(
     rawStatus,
     fm,
     body,
-    logsTxt: input.logsTxt,
+    logsContent: input.logsJsonl ?? input.logsTxt,
     fallbackDateIso: input.fallbackDateIso,
   })
   const compatibilityNotes = resolveFlowCompatibilityNotes(fm, body)
@@ -201,7 +202,7 @@ function resolveFlowTiming(input: {
   rawStatus: string
   fm: FlowFrontmatter | null
   body: string
-  logsTxt?: string | null
+  logsContent?: string | null
   fallbackDateIso?: string
 }): {
   startedAt: string
@@ -213,7 +214,7 @@ function resolveFlowTiming(input: {
     input.fm?.started ?? cleanOptionalValue(extractBodyMetadataField(input.body, 'Started'))
   const endedRaw =
     input.fm?.ended ?? cleanOptionalValue(extractBodyMetadataField(input.body, 'Ended'))
-  const logTimestamps = parseLogTimestamps(input.logsTxt ?? '')
+  const logTimestamps = parseLogTimestamps(input.logsContent ?? '')
   const explicitStarted = parseIsoOrNull(startedRaw)
   const explicitEnded = parseIsoOrNull(endedRaw)
   const fallbackIso =

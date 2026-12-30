@@ -95,7 +95,7 @@ export class LocalStore {
 
   /**
    * Stream detailed artifact records across one or all workspaces under `workspacesRoot`.
-   * Pass `files` to read only specific relative filenames (for example `['FLOW.md', 'logs.txt']`).
+   * Pass `files` to read only specific relative filenames (for example `['FLOW.md', 'logs.jsonl', 'logs.txt']`).
    */
   async *iterateArtifacts(
     filter: LocalArtifactIterateFilter = {},

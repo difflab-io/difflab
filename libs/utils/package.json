@@ -32,6 +32,7 @@
     "./datex": "./src/datex.ts",
     "./dto": "./src/dto.ts",
     "./format": "./src/format.ts",
+    "./logs": "./src/logs.ts",
     "./model": "./src/model.ts",
     "./semver": "./src/semver.ts",
     "./fsx": "./src/fsx.ts",

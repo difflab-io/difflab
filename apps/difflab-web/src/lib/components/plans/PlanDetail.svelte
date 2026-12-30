@@ -29,13 +29,17 @@
   const viewer = new FileViewerService()
   const isNavigating = $derived(Boolean(navigating.to))
 
+  function isProgressLogPath(path: string): boolean {
+    return /(^|\/)logs?\.jsonl?$/i.test(path) || /(^|\/)logs?\.txt$/i.test(path)
+  }
+
   function findLogFile(list: ReadonlyArray<UiArtifactFile>): UiArtifactFile | null {
     return (
-      list.find(
-        (file) =>
-          /(^|\/)logs?\.txt$/i.test(file.relativePath) ||
-          /(^|\/)logs?\.jsonl?$/i.test(file.relativePath),
-      ) ?? null
+      list.find((file) => /(^|\/)logs\.jsonl$/i.test(file.relativePath)) ??
+      list.find((file) => /(^|\/)log\.jsonl?$/i.test(file.relativePath)) ??
+      list.find((file) => /(^|\/)logs\.txt$/i.test(file.relativePath)) ??
+      list.find((file) => /(^|\/)log\.txt$/i.test(file.relativePath)) ??
+      null
     )
   }
 
@@ -48,7 +52,8 @@
       list.find(
         (file) =>
           !file.relativePath.startsWith('revisions/') &&
-          file.relativePath !== logFile?.relativePath,
+          file.relativePath !== logFile?.relativePath &&
+          !isProgressLogPath(file.relativePath),
       ) ??
       list[0] ??
       null

@@ -480,12 +480,12 @@ describe('given multiple local global workspaces outside any Git repository', ()
     ].join('\n')
     const logContent = '[261221 12:00:00]: Batch created\n'
 
-    it('when syncing from laptop 1 and downloading onto laptop 2, then BATCH.md and logs.txt appear in the remote bucket and round-trip with identical contents', async () => {
+    it('when syncing from laptop 1 and downloading onto laptop 2, then BATCH.md and logs.jsonl appear in the remote bucket and round-trip with identical contents', async () => {
       // Arrange
       const batchDir1 = join(alphaRepo1, 'batches', '261221-batch-sync')
       await mkdir(batchDir1, { recursive: true })
       await writeFile(join(batchDir1, 'BATCH.md'), batchContent, 'utf8')
-      await writeFile(join(batchDir1, 'logs.txt'), logContent, 'utf8')
+      await writeFile(join(batchDir1, 'logs.jsonl'), logContent, 'utf8')
 
       const remoteUserPrefix = join(
         s3StoreDir,
@@ -549,13 +549,13 @@ describe('given multiple local global workspaces outside any Git repository', ()
       expect(uploadRes.exitCode).toBe(0)
       expect((JSON.parse(uploadRes.stdout) as { uploaded: number }).uploaded).toBe(2)
       expect(remoteAfterUpload).toContain('BATCH.md')
-      expect(remoteAfterUpload).toContain('logs.txt')
+      expect(remoteAfterUpload).toContain('logs.jsonl')
       expect(downloadRes.exitCode).toBe(0)
       expect((JSON.parse(downloadRes.stdout) as { downloaded: number }).downloaded).toBe(2)
 
       const freshBatchDir = join(laptop2RepoDir, 'batches', '261221-batch-sync')
       expect(await readFile(join(freshBatchDir, 'BATCH.md'), 'utf8')).toBe(batchContent)
-      expect(await readFile(join(freshBatchDir, 'logs.txt'), 'utf8')).toBe(logContent)
+      expect(await readFile(join(freshBatchDir, 'logs.jsonl'), 'utf8')).toBe(logContent)
     })
   })
 

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Flows feature displays workflow execution artifacts (`FLOW.md`, linked step outputs, and `logs.txt`) across `/[owner]/flows`, `/[owner]/[workspace]/flows`, and `/[owner]/flows/[slug]`. It mirrors the three-pane inbox layout used by Plans, prioritizing `FLOW.md` and exposing both `Logs` and `Files` widgets.
+The Flows feature displays workflow execution artifacts (`FLOW.md`, linked step outputs, and `logs.jsonl` with legacy `logs.txt` fallback) across `/[owner]/flows`, `/[owner]/[workspace]/flows`, and `/[owner]/flows/[slug]`. It mirrors the three-pane inbox layout used by Plans, prioritizing `FLOW.md` and exposing both `Logs` and `Files` widgets.
 
 ## Design
 
@@ -39,7 +39,7 @@ Exported from `src/lib/components/flows/index.ts`:
 
 ### State and Data Flow
 
-Server loaders return flow `UiArtifactItem[]` entries and `UiArtifactFile[]` payloads (eager or streamed Promise). `FlowDetail` resolves primary `FLOW.md` and sibling `logs.txt` / `logs.jsonl` files for `FileViewer` and `LogsWidget`.
+Server loaders return flow `UiArtifactItem[]` entries and `UiArtifactFile[]` payloads (eager or streamed Promise). `FlowDetail` resolves primary `FLOW.md` and prioritizes sibling `logs.jsonl` over legacy `logs.txt` for `FileViewer` and `LogsWidget`.
 
 ### Styling and Responsiveness
 

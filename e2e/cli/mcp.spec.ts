@@ -180,28 +180,129 @@ describe('given a difflab mcp serve session on an uninitialized workspace', () =
     expect(JSON.stringify(traversal)).toContain('traversal')
   })
 
-  it('log_append should append single-line timestamped entries to workspace/logs.txt and reject multiline messages', async () => {
-    // Arrange
-    const ctx = await openContext('mcp-uninitialized--log-append')
-    const mcp = await connectMcp(ctx)
-    const logPath = join(await realpath(ctx.workspaceDir), 'logs.txt')
+  describe('when calling log_append over MCP stdio', () => {
+    it('then an artifact directory and legacy trailing /logs.txt or /logs.jsonl normalize cleanly into UTC logs.jsonl', async () => {
+      // Arrange
+      const ctx = await openContext('mcp-uninitialized--log-append')
+      const mcp = await connectMcp(ctx)
+      const artifactDir = await realpath(ctx.workspaceDir)
+      const logPath = join(artifactDir, 'logs.jsonl')
 
-    // Act
-    const valid = await mcp.callTool('log_append', {
-      path: logPath,
-      message: 'Phase 3 MCP stdio verification complete',
-    })
-    const multiline = await mcp.callTool('log_append', {
-      path: logPath,
-      message: 'line one\nline two',
+      // Act
+      const validDirCall = await mcp.callTool('log_append', {
+        path: artifactDir,
+        message: 'Phase 3 MCP stdio verification complete',
+        level: 'info',
+        event: 'phase.completed',
+        phase: 'phase-3',
+      })
+      const legacyNormalizedCall = await mcp.callTool('log_append', {
+        path: join(artifactDir, 'logs.txt'),
+        message: 'Legacy caller normalized to logs.jsonl',
+        level: 'warn',
+      })
+      const explicitJsonlCall = await mcp.callTool('log_append', {
+        path: logPath,
+        message: 'Explicit jsonl caller preserved',
+      })
+
+      // Assert
+      expect(validDirCall.isError).toBeUndefined()
+      expect(legacyNormalizedCall.isError).toBeUndefined()
+      expect(explicitJsonlCall.isError).toBeUndefined()
+      expect(await Bun.file(join(artifactDir, 'logs.txt')).exists()).toBe(false)
+      const lines = (await readFile(logPath, 'utf8')).trimEnd().split('\n')
+      expect(lines).toHaveLength(3)
+      const first = JSON.parse(lines[0] ?? '{}') as {
+        ts: string
+        msg: string
+        level?: string
+        event?: string
+        phase?: string
+      }
+      expect(first.ts).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+      expect(first.msg).toBe('Phase 3 MCP stdio verification complete')
+      expect(first.level).toBe('info')
+      expect(first.event).toBe('phase.completed')
+      expect(first.phase).toBe('phase-3')
+
+      const second = JSON.parse(lines[1] ?? '{}') as { ts: string; msg: string; level?: string }
+      expect(second.ts).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+      expect(second.msg).toBe('Legacy caller normalized to logs.jsonl')
+      expect(second.level).toBe('warn')
+
+      const third = JSON.parse(lines[2] ?? '{}') as { ts: string; msg: string }
+      expect(third.msg).toBe('Explicit jsonl caller preserved')
     })
 
-    // Assert
-    expect(valid.isError).toBeUndefined()
-    expect(multiline.isError).toBe(true)
-    expect(await readFile(logPath, 'utf8')).toMatch(
-      /^\[\d{6} \d{2}:\d{2}:\d{2}\]: Phase 3 MCP stdio verification complete\n$/,
-    )
+    it('then concurrent log_append calls preserve every JSONL line intact', async () => {
+      // Arrange
+      const ctx = await openContext('mcp-uninitialized--log-append-concurrent')
+      const mcp = await connectMcp(ctx)
+      const artifactDir = await realpath(ctx.workspaceDir)
+      const logPath = join(artifactDir, 'logs.jsonl')
+
+      // Act
+      const responses = await Promise.all(
+        Array.from({ length: 12 }, (_, index) =>
+          mcp.callTool('log_append', {
+            path: artifactDir,
+            message: `Concurrent step ${index}`,
+            level: 'info',
+            phase: `step-${index}`,
+          }),
+        ),
+      )
+
+      // Assert
+      for (const res of responses) expect(res.isError).toBeUndefined()
+      const lines = (await readFile(logPath, 'utf8')).trimEnd().split('\n')
+      expect(lines).toHaveLength(12)
+      const parsed = lines.map((line) => JSON.parse(line) as { ts: string; msg: string })
+      expect(new Set(parsed.map((item) => item.msg))).toEqual(
+        new Set(Array.from({ length: 12 }, (_, index) => `Concurrent step ${index}`)),
+      )
+    })
+
+    it('then unsafe paths, symlinks, non-directories, line separators, oversized messages, and bad metadata are rejected without writing', async () => {
+      // Arrange
+      const ctx = await openContext('mcp-uninitialized--log-append-safety')
+      const mcp = await connectMcp(ctx)
+      const root = await realpath(ctx.workspaceDir)
+      const nestedDir = join(root, 'nested')
+      const otherFile = join(root, 'other.txt')
+      const dirNamedLog = join(root, 'dir-with-log-dir')
+      await mkdir(nestedDir)
+      await mkdir(join(dirNamedLog, 'logs.jsonl'), { recursive: true })
+      await writeFile(otherFile, 'unrelated\n')
+      await symlink(root, join(root, 'linked'))
+      await symlink(join(nestedDir, 'outside.jsonl'), join(root, 'logs.jsonl'))
+
+      // Act
+      const rejections = await Promise.all([
+        mcp.callTool('log_append', { path: 'plans/demo', message: 'relative' }),
+        mcp.callTool('log_append', { path: `${root}/nested/..`, message: 'traversal' }),
+        mcp.callTool('log_append', { path: join(root, 'linked'), message: 'symlinked dir' }),
+        mcp.callTool('log_append', {
+          path: join(root, 'linked', 'logs.jsonl'),
+          message: 'symlinked ancestor',
+        }),
+        mcp.callTool('log_append', { path: root, message: 'symlinked logs.jsonl' }),
+        mcp.callTool('log_append', { path: join(root, 'missing-dir'), message: 'missing dir' }),
+        mcp.callTool('log_append', { path: otherFile, message: 'regular file not dir' }),
+        mcp.callTool('log_append', { path: dirNamedLog, message: 'directory named logs.jsonl' }),
+        mcp.callTool('log_append', { path: nestedDir, message: 'line one\nline two' }),
+        mcp.callTool('log_append', { path: nestedDir, message: 'line one\u2028line two' }),
+        mcp.callTool('log_append', { path: nestedDir, message: 'x'.repeat(2049) }),
+        mcp.callTool('log_append', { path: nestedDir, message: 'ok', event: 'bad\nevent' }),
+        mcp.callTool('log_append', { path: nestedDir, message: 'ok', phase: '   ' }),
+      ])
+
+      // Assert
+      for (const res of rejections) expect(res.isError).toBe(true)
+      expect(await Bun.file(join(nestedDir, 'logs.jsonl')).exists()).toBe(false)
+      expect(await Bun.file(join(nestedDir, 'outside.jsonl')).exists()).toBe(false)
+    })
   })
 })
 

@@ -216,7 +216,6 @@ describe('given a local-only user upgrading from published difflab CLI v0.17.0',
         'github.com--acme--hello-difflab',
         'plans',
         '261204-hello-workspace',
-        'logs.txt',
       ),
       message: 'Completed hello-workspace plan via current difflab MCP',
     })
@@ -228,7 +227,6 @@ describe('given a local-only user upgrading from published difflab CLI v0.17.0',
         'github.com--acme--hello-difflab',
         'flows',
         '261204-hello-workspace-flow',
-        'logs.txt',
       ),
       message: 'Completed hello-workspace flow via current difflab MCP',
     })
@@ -297,7 +295,7 @@ describe('given a local-only user upgrading from published difflab CLI v0.17.0',
     ).toContain('Hello Difflab Workspace (post-migration)')
     expect(
       await readFile(
-        join(repoDir, '.difflab', 'plans', '261204-hello-workspace', 'logs.txt'),
+        join(repoDir, '.difflab', 'plans', '261204-hello-workspace', 'logs.jsonl'),
         'utf8',
       ),
     ).toContain('current difflab MCP')

@@ -193,7 +193,7 @@ describe('given Mode 2: local-only Difflab server (SQLite + WebSocket runner hub
     expect((await readFile(marker1, 'utf8')).trim()).toBe('JOB1_OK')
     expect((await readFile(marker2, 'utf8')).trim()).toBe('JOB2_OK')
 
-    // Verify FLOW.md + logs.txt were recorded into the local workspace store and served by the artifacts API
+    // Verify FLOW.md + logs.jsonl were recorded into the local workspace store and served by the artifacts API
     const flowArtifacts = await fetchJson<{
       artifacts: Array<{
         slug: string
@@ -224,9 +224,9 @@ describe('given Mode 2: local-only Difflab server (SQLite + WebSocket runner hub
     expect(job1Detail.artifact.files.find((f) => f.relativePath === 'FLOW.md')?.content).toContain(
       '- **Status:** completed',
     )
-    expect(job1Detail.artifact.files.find((f) => f.relativePath === 'logs.txt')?.content).toContain(
-      'JOB1_OUTPUT',
-    )
+    expect(
+      job1Detail.artifact.files.find((f) => f.relativePath === 'logs.jsonl')?.content,
+    ).toContain('JOB1_OUTPUT')
 
     // Verify proper bot attribution recorded on both flow_dispatch_jobs and flow_runs / metrics
     const job1Full = await fetchJson<{
@@ -1190,7 +1190,7 @@ describeRealHerdr(
       await ctx?.cleanup()
     })
 
-    it('when dispatching a flow to a real Herdr runner, then Herdr creates a nested linked worktree with .difflab symlinked and records FLOW.md + logs.txt', async () => {
+    it('when dispatching a flow to a real Herdr runner, then Herdr creates a nested linked worktree with .difflab symlinked and records FLOW.md + logs.jsonl', async () => {
       const dispatched = await fetchJson<{ job: { id: string } }>(
         `${server.serverUrl}/api/sandboxes/dispatch`,
         {
@@ -1260,7 +1260,7 @@ describeRealHerdr(
       }>(
         `${server.serverUrl}/api/workspaces/DIFFLAB/artifacts/flow/${encodeURIComponent(TEST_REPO_SLUG)}/${encodeURIComponent(recorded?.slug ?? '')}`,
       )
-      expect(detail.artifact.files.find((f) => f.relativePath === 'logs.txt')?.content).toContain(
+      expect(detail.artifact.files.find((f) => f.relativePath === 'logs.jsonl')?.content).toContain(
         'HERDR_WORKTREE_E2E_OK',
       )
     }, 35_000)

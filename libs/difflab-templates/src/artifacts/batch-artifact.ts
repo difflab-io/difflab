@@ -44,10 +44,11 @@ export type BatchMode = z.infer<typeof batchModeSchema>
 /** Validated YAML frontmatter shape for `BATCH.md` artifacts. */
 export type BatchFrontmatter = z.infer<typeof batchFrontmatterSchema>
 
-/** Raw contents of a Difflab `BATCH.md` artifact and optional sibling `logs.txt`. */
+/** Raw contents of a Difflab `BATCH.md` artifact and optional sibling `logs.jsonl` / `logs.txt`. */
 export type BatchArtifactInput = {
   slug?: string
   batchMd: string
+  logsJsonl?: string | null
   logsTxt?: string | null
   fallbackDateIso?: string
 }
@@ -91,7 +92,7 @@ export function parseBatchArtifact(
   const wavesTotal = [...wavesSection.matchAll(WAVE_HEADING_PATTERN)].length
   const counts = countWaveItems(wavesSection)
 
-  const progressLog = parseProgressLog(input.logsTxt ?? '')
+  const progressLog = parseProgressLog(input.logsJsonl ?? input.logsTxt ?? '')
   const slugIso = input.slug ? parseSlugDateIso(input.slug) : null
 
   return {
