@@ -145,7 +145,7 @@ export class AuthService {
   constructor(options: AuthServiceOptions = {}) {
     this.home = options.home
     this.env = options.env ?? process.env
-    this.logger = options.logger ?? createAppLogger('difflab-cli.auth')
+    this.logger = options.logger ?? createAppLogger(['difflab', 'cli', 'auth'])
     this.openBrowser = options.openBrowser ?? openUrlInBrowser
   }
 

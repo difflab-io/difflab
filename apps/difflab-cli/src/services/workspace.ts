@@ -54,7 +54,7 @@ export class WorkspaceService {
     this.client = options.client
     this.stateRoot = options.stateRoot
     this.workspacesRoot = options.workspacesRoot
-    this.logger = options.logger ?? createAppLogger('difflab-cli.workspace')
+    this.logger = options.logger ?? createAppLogger(['difflab', 'cli', 'workspace'])
   }
 
   /** Create a `WorkspaceService` instance with explicit options. */

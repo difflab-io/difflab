@@ -27,7 +27,8 @@ By default, workspace-backed CLI commands (`workspace list`, `init`, and MCP `wo
 | `DIFFLAB_API_TOKEN` | unset | Bearer token sent in `Authorization: Bearer <token>` when calling an authenticated `/api/*` server. |
 | `DIFFLAB_ORG` | unset | Organization identifier/handle (`1..64` characters) sent in `x-difflab-org` when calling an authenticated `/api/*` server. (`DIFFLAB_WORKSPACE` remains a deprecated fallback until `DIFF-333`.) |
 | `DIFFLAB_MODE` | `cloud` if `DATABASE_URL` is set, else `local` | Set `DIFFLAB_MODE=local` without `DIFFLAB_API_URL` for direct offline `local.sqlite` access in the CLI. |
-| `DIFFLAB_LOG` | `warning` (`cli`), `info` (`web`) | LogTape level threshold (`debug`, `info`, `warn`, `warning`, `error`, or `fatal`) written to `stderr` so `stdout` stays clean for CLI and MCP output. |
+| `DIFFLAB_LOG` | `warning` (`cli`), `info` (`web`) | LogTape level threshold (`trace`, `debug`, `info`, `warn`, `warning`, `error`, or `fatal`) written to `stderr` so `stdout` stays clean for CLI and MCP output. |
+| `DIFFLAB_LOG_FORMAT` | `text` (`cli`), `jsonl` (`web`) | Log serialization format (`text` or `jsonl`). Container images default to `jsonl` with GCP Cloud Logging `severity` and `request_id` (`x-request-id`) correlation fields. |
 
 ### Web Server (`apps/difflab-web` and `difflab server up`)
 
@@ -42,12 +43,13 @@ Running `difflab server up` launches the embedded `difflab-web` server on `127.0
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `SESSION_SECRET` | unset | Generic OpenID Connect configuration required when `DIFFLAB_AUTH_PROVIDER=oidc`. |
 | `DIFFLAB_MIN_CLIENT_VERSION` | `0.1.0` | Minimum CLI semver accepted on `/api/*`; older clients receive `426 Upgrade Required`. |
 | `DIFFLAB_LATEST_CLIENT_VERSION` | `0.1.0` | Advertised in `x-difflab-latest-client-version` so remote CLIs print a non-blocking update notice on `stderr`. |
-| `HOST` | `127.0.0.1` | Interface address bound by `difflab server up` or `adapter-node`. |
-| `PORT` | `0` (`local`) or `8787` (`cloud`) | TCP port bound by `difflab server up` or `adapter-node`. |
-| `DIFFLAB_STORAGE_PROVIDER` | `none` | Object storage backend for remote sync: `none`, `s3` (self-hosted S3/MinIO/R2), or `gcs` (SaaS). |
+| `HOST` | `127.0.0.1` (`local`), `0.0.0.0` (container) | Interface address bound by `difflab server up` or `apps/difflab-web/build/server.js`. |
+| `PORT` | `0` (`local`) or `8787` (`cloud`) | TCP port bound by `difflab server up` or `apps/difflab-web/build/server.js`. |
+| `SHUTDOWN_TIMEOUT` | `30` | Standard `@sveltejs/adapter-node` graceful drain wait in seconds on `SIGTERM`/`SIGINT` before closing active sockets and emitting `sveltekit:shutdown`. |
+| `DIFFLAB_STORAGE_PROVIDER` | `none` | Object storage backend for remote sync: `none`, `s3` (self-hosted S3/VersityGW/R2), or `gcs` (SaaS). |
 | `DIFFLAB_STORAGE_BUCKET` | unset | Object storage bucket name (required when `DIFFLAB_STORAGE_PROVIDER` is `s3` or `gcs`). |
 | `DIFFLAB_STORAGE_REGION` | `us-east-1` | Region for S3 SigV4 signing (optional for `gcs`). |
-| `DIFFLAB_STORAGE_ENDPOINT` | unset | Custom object storage endpoint URL (MinIO, RustFS, R2, or local emulator). |
+| `DIFFLAB_STORAGE_ENDPOINT` | unset | Custom object storage endpoint URL (Apache-2.0 VersityGW, R2, or local emulator). |
 | `DIFFLAB_STORAGE_ACCESS_KEY_ID` | unset | Storage credential identifier: S3 access key ID (required for `s3`) or GCS service account email (optional, falls back to ADC). |
 | `DIFFLAB_STORAGE_SECRET_ACCESS_KEY` | unset | Storage credential secret: S3 secret access key (required for `s3`) or GCS service account private key (optional, falls back to ADC). |
 | `DIFFLAB_STORAGE_FORCE_PATH_STYLE` | `true` when endpoint set | Force path-style S3 URLs (`true` or `false`). |

@@ -57,8 +57,8 @@ describe('given environment configuration', () => {
         DIFFLAB_STORAGE_PROVIDER: 's3',
         DIFFLAB_STORAGE_BUCKET: 'difflab-dev',
         DIFFLAB_STORAGE_ENDPOINT: 'http://127.0.0.1:9000',
-        DIFFLAB_STORAGE_ACCESS_KEY_ID: 'minioadmin',
-        DIFFLAB_STORAGE_SECRET_ACCESS_KEY: 'minioadmin',
+        DIFFLAB_STORAGE_ACCESS_KEY_ID: 'difflab-dev-access',
+        DIFFLAB_STORAGE_SECRET_ACCESS_KEY: 'difflab-dev-secret-key',
       }
 
       // Act
@@ -71,8 +71,8 @@ describe('given environment configuration', () => {
           bucket: 'difflab-dev',
           region: 'us-east-1',
           endpoint: 'http://127.0.0.1:9000',
-          accessKeyId: 'minioadmin',
-          secretAccessKey: 'minioadmin',
+          accessKeyId: 'difflab-dev-access',
+          secretAccessKey: 'difflab-dev-secret-key',
           forcePathStyle: true,
         },
       })

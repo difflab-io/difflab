@@ -27,7 +27,7 @@ export class OrganizationService {
   private readonly logger: ILogLayer
 
   constructor(options: OrganizationServiceOptions = {}) {
-    this.logger = options.logger ?? createAppLogger(['web', 'api', 'organizations'])
+    this.logger = options.logger ?? createAppLogger(['difflab', 'web', 'api', 'organizations'])
   }
 
   async list(session: AuthenticatedSession): Promise<ApiOrganization[]> {

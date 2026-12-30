@@ -87,17 +87,17 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
   fi
   docker compose -f "$compose_file" "${compose_up_args[@]}"
 
-  echo "Waiting for Docker Compose Difflab server at ${url}/api/health..."
+  echo "Waiting for Docker Compose Difflab server at ${url}/api/readyz..."
   ready=false
   for _ in $(seq 1 60); do
-    if curl -fsS "${url}/api/health" >/dev/null 2>&1; then
+    if curl -fsS "${url}/api/readyz" >/dev/null 2>&1; then
       ready=true
       break
     fi
     sleep 1
   done
   if [[ "$ready" != "true" ]]; then
-    echo "Timed out waiting for ${url}/api/health" >&2
+    echo "Timed out waiting for ${url}/api/readyz" >&2
     exit 1
   fi
 

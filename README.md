@@ -51,6 +51,16 @@ difflab init MYAPP
 
 `difflab init` writes `difflab.yaml` and creates a local `.difflab` link to the project store. You can track `difflab.yaml` in Git. Do not commit the `.difflab` link or files in the project store. If the project already exists, run only `difflab init MYAPP` in the repository.
 
+## Self-host with Docker Compose or Kubernetes
+
+Run `difflab-web` locally with PostgreSQL 16 and Apache-2.0 VersityGW object storage using the repository's `docker-compose.yml`:
+
+```bash
+docker compose up --build
+```
+
+The web container runs as non-root user `10001:10001`, defaults to JSONL wide-event logs (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) with `x-request-id` correlation, exposes Kubernetes liveness (`GET /api/healthz`) and schema-checked readiness (`GET /api/readyz`) probes, and drains cleanly on `SIGTERM`. See [the deployment architecture guide](docs/architecture/deployment.md) and [the environment reference](docs/environment.md) for Kubernetes container configuration details.
+
 ## Use the skills
 
 Ask your agent in chat. These phrases are skill requests, not `difflab` shell commands:

@@ -17,7 +17,7 @@
 
 - Zero dependency on heavyweight GCP SDK bundles; uses standard `fetch` against Compute Engine REST v1 with GCE metadata server tokens or `GCP_ACCESS_TOKEN`.
 - Constant-time HMAC-SHA256 verification on every webhook request via `createSandboxProviderHandler` from `libs/difflab-sandbox`.
-- Minimal `@logtape/logtape` library logging via `createLibLogger('gce-sandbox-provider')`.
+- Minimal `@logtape/logtape` library logging via `createLibLogger(['difflab', 'gce-sandbox-provider'])`.
 
 ## Design
 

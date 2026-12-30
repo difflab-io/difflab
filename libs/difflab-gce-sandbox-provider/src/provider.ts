@@ -9,7 +9,7 @@ import { GceComputeClient, type GceComputeClientOptions } from './client.js'
 import { GceProviderConfigError } from './errors.js'
 
 // Constants -------------------------------------------------------------------
-const logger = createLibLogger('gce-sandbox-provider')
+const logger = createLibLogger(['difflab', 'gce-sandbox-provider'])
 
 // Types -----------------------------------------------------------------------
 /** Configuration options for `gceSandboxProvider`. */

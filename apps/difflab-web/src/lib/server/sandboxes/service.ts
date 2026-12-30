@@ -89,7 +89,7 @@ export class SandboxService {
     this.injectedProvider = options.provider
     this.sshCaPrivateKeyPem = options.sshCaPrivateKeyPem
     this.certTtlMinutes = options.certTtlMinutes ?? 30
-    this.logger = options.logger ?? createAppLogger(['web', 'api', 'sandboxes'])
+    this.logger = options.logger ?? createAppLogger(['difflab', 'web', 'api', 'sandboxes'])
   }
 
   async getOrgSandboxSummary(

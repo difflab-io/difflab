@@ -70,7 +70,7 @@ export class WebhookService {
     this.env = options.env ?? process.env
     this.encryptionKey = options.encryptionKey ?? resolveWebhookEncryptionKey(this.env)
     this.publicBaseUrl = options.publicBaseUrl
-    this.logger = options.logger ?? createAppLogger(['web', 'api', 'webhooks'])
+    this.logger = options.logger ?? createAppLogger(['difflab', 'web', 'api', 'webhooks'])
     this.adapters = {
       github: githubWebhookAdapter,
       linear: linearWebhookAdapter,

@@ -1,15 +1,25 @@
 import { building } from '$app/environment'
 import type { Handle, ServerInit } from '@sveltejs/kit'
-import { svelteKitHandler } from 'better-auth/svelte-kit'
-import { annotateWideEvent, runWithWideEvent } from 'utils/logx'
-import { DifflabWebAuthError } from './errors.js'
-import { ensureWebStartupReady, getWebRuntime, webLogger } from '$lib/server/runtime.js'
+import { sequence } from '@sveltejs/kit/hooks'
+import { authHook } from '$lib/server/hooks/auth.js'
+import { loggingHook } from '$lib/server/hooks/logging.js'
+import {
+  beginWebShutdown,
+  ensureWebStartupReady,
+  getWebRuntime,
+  isWebShuttingDown,
+  webLogger,
+} from '$lib/server/runtime.js'
+
+// Constants -------------------------------------------------------------------
+let shutdownHooksRegistered = false
 
 // API -------------------------------------------------------------------------
 export const init: ServerInit = async () => {
   if (building) return
   try {
     await ensureWebStartupReady()
+    registerShutdownHooks()
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     webLogger.withMetadata({ error: message }).error('difflab-web.startup.failed')
@@ -17,51 +27,34 @@ export const init: ServerInit = async () => {
   }
 }
 
-export const handle: Handle = async ({ event, resolve }) => {
-  const runtime = getWebRuntime()
-  event.locals.mode = runtime.config.mode
-  event.locals.authProvider = runtime.config.authProvider
-  event.locals.session = null
+export const handle: Handle = sequence(loggingHook, authHook)
 
-  const isHonoApiPath =
-    event.url.pathname.startsWith('/api/') && !event.url.pathname.startsWith('/api/auth/')
+// Helpers ---------------------------------------------------------------------
+function registerShutdownHooks(): void {
+  if (shutdownHooksRegistered) return
+  shutdownHooksRegistered = true
 
-  return await runWithWideEvent(
-    webLogger,
-    'difflab-web.request',
-    {
-      method: event.request.method,
-      path: event.url.pathname,
-      mode: runtime.config.mode,
-      auth_provider: runtime.config.authProvider,
-    },
-    async () => {
-      if (!isHonoApiPath) {
-        try {
-          event.locals.session = await runtime.authProvider.resolveRequest(event.request)
-        } catch (error) {
-          if (error instanceof DifflabWebAuthError) {
-            annotateWideEvent({ status: error.status, error: error.message })
-            return Response.json({ error: error.message }, { status: error.status })
-          }
-          throw error
-        }
-      }
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (isWebShuttingDown()) return
+    beginWebShutdown()
+    webLogger.withMetadata({ signal }).info('difflab-web.shutdown.started')
+  }
 
-      const response =
-        !isHonoApiPath && runtime.authProvider.betterAuth
-          ? await svelteKitHandler({
-              event,
-              resolve,
-              auth: runtime.authProvider.betterAuth,
-              building,
-            })
-          : await resolve(event)
-      annotateWideEvent({
-        status: response.status,
-        ...(isHonoApiPath ? {} : { authenticated: event.locals.session !== null }),
+  process.on('SIGTERM', () => onSignal('SIGTERM'))
+  process.on('SIGINT', () => onSignal('SIGINT'))
+  process.on('sveltekit:shutdown' as NodeJS.Signals, (reason: string) => {
+    void getWebRuntime()
+      .close()
+      .catch((error) => {
+        const message = error instanceof Error ? error.message : String(error)
+        webLogger
+          .withMetadata({ signal: reason, error: message })
+          .error('difflab-web.shutdown.close_failed')
       })
-      return response
-    },
-  )
+      .finally(() => {
+        webLogger
+          .withMetadata({ signal: reason, timed_out: false })
+          .info('difflab-web.shutdown.completed')
+      })
+  })
 }

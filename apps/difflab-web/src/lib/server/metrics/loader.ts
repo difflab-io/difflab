@@ -4,7 +4,7 @@ import type { AuthenticatedSession } from '../auth/index.js'
 import { MetricsService, type MetricsApiPayload } from '../api/services/metrics/index.js'
 
 // Constants -------------------------------------------------------------------
-const logger = createAppLogger(['web', 'metrics'])
+const logger = createAppLogger(['difflab', 'web', 'metrics'])
 
 // Types -----------------------------------------------------------------------
 /** Normalized query parameters shared by org- and workspace-scoped metrics layouts. */

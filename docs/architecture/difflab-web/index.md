@@ -10,7 +10,7 @@
 
 - Render organization- and workspace-scoped views for Plans, Reviews, Flows, Metrics, Webhooks, Sandboxes, Workspace Settings, and Profile across local and cloud modes.
 - Keep route pages thin by delegating data loading to domain server modules (`src/lib/server/`) and client state/transformations to colocated feature presenters and view-model modules (`src/lib/components/<feature>/`).
-- Expose a versioned OpenAPI-documented `/api/*` JSON surface shared with `apps/difflab-cli` via `libs/difflab-client-ts`.
+- Expose a versioned OpenAPI-documented `/api/*` JSON surface shared with `apps/difflab-cli` via `libs/difflab-client-ts`, plus unauthenticated Kubernetes liveness (`/api/healthz`) and readiness (`/api/readyz`) probes.
 
 ### Non-Functional
 
@@ -69,6 +69,10 @@ Every feature owns a component folder under `src/lib/components/<feature>/` with
 ### Public API Documentation Rule
 
 Each web feature maintains a `ui-component-architecture` document under `docs/architecture/difflab-web/features/<feature>.md` covering public components, exported view models, and presenter public APIs only.
+
+### Container Runtime and Probes
+
+`src/hooks.server.ts` configures JSONL wide-event logging (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) via `src/lib/server/runtime.ts`, validates cloud configuration and database schema readiness (`ensureWebStartupReady()`) inside `ServerInit` before `@sveltejs/adapter-node` binds a port, composes `loggingHook` (`x-request-id` correlation) and `authHook` from `src/lib/server/hooks/` via `sequence(...)`, and closes the database pool on `sveltekit:shutdown`. `src/server.ts` wraps `@sveltejs/adapter-node`'s `build/index.js` only to attach the legacy WebSocket runner hub. See [deployment architecture](../deployment.md) for the full Kubernetes container and Docker Compose contract.
 
 ## References
 

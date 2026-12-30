@@ -121,7 +121,7 @@ dir = "{{ config_root }}"
 run = 'bunx --bun --no-install svelte-kit sync && bunx --no-install svelte-check --tsconfig ./tsconfig.json'
 
 [tasks."compose:up"]
-description = "Start the local self-hosted Docker Compose stack (Postgres, MinIO, Dex OIDC, difflab-web)"
+description = "Start the local self-hosted Docker Compose stack (Postgres, Apache-2.0 VersityGW, Dex OIDC, difflab-web)"
 dir = "{{ config_root }}"
 run = "docker compose up --build --force-recreate"
 

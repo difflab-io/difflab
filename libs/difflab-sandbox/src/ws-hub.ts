@@ -14,7 +14,7 @@ import { z } from 'zod'
 /** WebSocket upgrade path served by `SandboxRunnerWsHub`. */
 export const SANDBOX_RUNNER_WS_PATH = '/api/sandboxes/runners/ws'
 
-const logger = createLibLogger('sandbox')
+const logger = createLibLogger(['difflab', 'sandbox'])
 const PING_INTERVAL_MS = 15_000
 const DEFAULT_QUEUE_POLL_INTERVAL_MS = 2_000
 
