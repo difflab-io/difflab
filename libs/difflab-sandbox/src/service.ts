@@ -53,7 +53,7 @@ import { DIFFLAB_FLOWS_SESSION } from './workstation.js'
 
 // Constants -------------------------------------------------------------------
 const execFileAsync = promisify(execFile)
-const logger = createLibLogger('sandbox')
+const logger = createLibLogger(['difflab', 'sandbox'])
 
 /** Dedicated session name used when running Difflab flows in local or remote sandboxes. */
 export const LOCAL_HERDR_SANDBOX_SESSION = DIFFLAB_FLOWS_SESSION

@@ -19,7 +19,7 @@ import {
 import { buildMuxAttachCommand, normalizeMuxWindow } from '../workstation.js'
 
 // Constants -------------------------------------------------------------------
-const logger = createLibLogger('sandbox')
+const logger = createLibLogger(['difflab', 'sandbox'])
 
 // API -------------------------------------------------------------------------
 /** `tmux` multiplexer adapter factory with Git worktree isolation and `<repo>/<label>` windows inside `difflab-flows`. */

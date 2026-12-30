@@ -422,6 +422,7 @@ export function buildCleanEnv(overrides: Record<string, string | undefined>): No
   delete base.DIFFLAB_WORKSPACE
   delete base.DIFFLAB_AUTH_PROVIDER
   delete base.DIFFLAB_LOG
+  delete base.DIFFLAB_LOG_FORMAT
   delete base.DIFFLAB_MIN_CLIENT_VERSION
   delete base.DIFFLAB_LATEST_CLIENT_VERSION
   delete base.OIDC_ISSUER_URL

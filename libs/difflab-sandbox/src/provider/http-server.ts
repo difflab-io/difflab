@@ -8,7 +8,7 @@ import {
 } from './contract.js'
 
 // Constants -------------------------------------------------------------------
-const logger = createLibLogger('sandbox')
+const logger = createLibLogger(['difflab', 'sandbox'])
 
 // Types -----------------------------------------------------------------------
 /** Options for `createSandboxProviderHandler`. */

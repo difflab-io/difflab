@@ -33,7 +33,7 @@ export class ArtifactService {
   private readonly logger: ILogLayer
 
   constructor(options: ArtifactServiceOptions = {}) {
-    this.logger = options.logger ?? createAppLogger(['web', 'api', 'artifacts'])
+    this.logger = options.logger ?? createAppLogger(['difflab', 'web', 'api', 'artifacts'])
   }
 
   async list(

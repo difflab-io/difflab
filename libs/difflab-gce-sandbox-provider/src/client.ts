@@ -2,7 +2,7 @@ import { createLibLogger } from 'utils/logx'
 import { GceComputeApiError } from './errors.js'
 
 // Constants -------------------------------------------------------------------
-const logger = createLibLogger('gce-sandbox-provider')
+const logger = createLibLogger(['difflab', 'gce-sandbox-provider'])
 const DEFAULT_COMPUTE_BASE_URL = 'https://compute.googleapis.com/compute/v1'
 const DEFAULT_METADATA_TOKEN_URL =
   'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token'

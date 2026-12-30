@@ -130,7 +130,7 @@ export class ArtifactSyncService {
   constructor(options: ArtifactSyncServiceOptions) {
     this.client = options.client
     this.workspaces = options.workspaces
-    this.logger = options.logger ?? createAppLogger('difflab-cli.sync')
+    this.logger = options.logger ?? createAppLogger(['difflab', 'cli', 'sync'])
   }
 
   /** Create an `ArtifactSyncService` instance with explicit options. */

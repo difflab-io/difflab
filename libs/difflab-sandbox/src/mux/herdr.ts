@@ -19,7 +19,7 @@ import {
 import { buildMuxAttachCommand, normalizeMuxWindow } from '../workstation.js'
 
 // Constants -------------------------------------------------------------------
-const logger = createLibLogger('sandbox')
+const logger = createLibLogger(['difflab', 'sandbox'])
 
 // Types -----------------------------------------------------------------------
 type HerdrWorkspaceRecord = {

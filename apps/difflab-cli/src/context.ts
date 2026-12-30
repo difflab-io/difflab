@@ -85,7 +85,7 @@ export type DifflabContext = {
 export function createCliContext(options: CliContextOptions = {}): CliContext {
   const env = options.env ?? process.env
   const config = loadDifflabConfig({ home: options.home, env })
-  const logger = options.logger ?? createAppLogger('difflab-cli')
+  const logger = options.logger ?? createAppLogger(['difflab', 'cli'])
   const auth = AuthService.withOptions({
     home: options.home,
     env,
