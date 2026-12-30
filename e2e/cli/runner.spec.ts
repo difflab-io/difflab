@@ -63,6 +63,7 @@ describe('given Mode 2: local-only Difflab server (SQLite + WebSocket runner hub
   let server: RunningApiServer
   let localDaemon: SpawnedDaemon | null = null
   let daemonHome = ''
+  let repoDir = ''
   let localTmuxSession = ''
   let githubIntegrationId = ''
   let githubSecret = ''
@@ -75,7 +76,7 @@ describe('given Mode 2: local-only Difflab server (SQLite + WebSocket runner hub
 
     ctx = await createE2EContext('cli', 'runner', 'mode-local')
     daemonHome = ctx.difflabHome
-    const repoDir = await createGitRepository(ctx.workspaceDir, {
+    repoDir = await createGitRepository(ctx.workspaceDir, {
       subpath: 'difflab-e2e',
       originUrl: TEST_REPO_URL,
     })
@@ -605,6 +606,13 @@ describe('given Mode 2: local-only Difflab server (SQLite + WebSocket runner hub
 
     const crashHome = join(ctx.rootDir, 'crash-daemon-home')
     await mkdir(crashHome, { recursive: true })
+    await writeRunnerConfigYaml(crashHome, {
+      mux: 'tmux',
+      session: localTmuxSession,
+      projectsDir: ctx.workspaceDir,
+      worktreesDir: join(ctx.rootDir, 'crash-worktrees'),
+      repos: { DIFFLAB: repoDir },
+    })
     const crashDaemon = spawnRunnerDaemon({
       apiUrl: server.serverUrl,
       difflabHome: crashHome,

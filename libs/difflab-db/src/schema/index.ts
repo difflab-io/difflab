@@ -1,6 +1,7 @@
 import type { ArtifactRow } from './artifact.js'
 import type { BotPrincipal, UserExternalIdentity } from './attribution.js'
 import type { AgentCatalogRow, HarnessCatalogRow, ModelPricingCatalogRow } from './catalog.js'
+import type { ExecutionJob, ExecutionRunner, ExecutionSandbox } from './execution.js'
 import type { GitRemote } from './git-remote.js'
 import type { LocalProfile } from './local-profile.js'
 import type { FlowRun, FlowRunModelUsage, MetricsRollup } from './metrics.js'
@@ -46,6 +47,9 @@ export type CloudDatabase = {
   bot_principals: BotPrincipal
   user_external_identities: UserExternalIdentity
   metrics_rollups: MetricsRollup
+  execution_runners: ExecutionRunner
+  execution_sandboxes: ExecutionSandbox
+  execution_jobs: ExecutionJob
 }
 
 /** Complete Kysely table map across shared and cloud-only tables. */
@@ -265,6 +269,7 @@ export {
   webhookIntegrationSchema,
   webhookIntegrationStatusSchema,
   webhookProviderSchema,
+  webhookSuppressedReasonSchema,
   WebhookTriggerRuleModel,
   webhookTriggerRuleSchema,
   type WebhookDelivery,
@@ -273,8 +278,34 @@ export {
   type WebhookIntegrationMode,
   type WebhookIntegrationStatus,
   type WebhookProvider,
+  type WebhookSuppressedReason,
   type WebhookTriggerRule,
 } from './webhook.js'
+export {
+  executionEnvironmentSchema,
+  ExecutionJobModel,
+  executionJobSchema,
+  executionJobStatusSchema,
+  executionMuxBackendSchema,
+  ExecutionRunnerModel,
+  executionRunnerSchema,
+  executionRunnerStatusSchema,
+  ExecutionSandboxModel,
+  executionSandboxSchema,
+  executionSandboxStatusSchema,
+  executionTargetEnvironmentSchema,
+  sandboxRuntimeKindSchema,
+  type ExecutionEnvironment,
+  type ExecutionJob,
+  type ExecutionJobStatus,
+  type ExecutionMuxBackend,
+  type ExecutionRunner,
+  type ExecutionRunnerStatus,
+  type ExecutionSandbox,
+  type ExecutionSandboxStatus,
+  type ExecutionTargetEnvironment,
+  type SandboxRuntimeKind,
+} from './execution.js'
 export {
   WorkspaceModel,
   workspaceSchema,

@@ -16,7 +16,7 @@ import {
   type MuxLaunchWindowResult,
   type MuxWindowInfo,
 } from '../core/mux.js'
-import { buildMuxAttachCommand, normalizeMuxWindow } from '../workstation.js'
+import { buildMuxAttachCommand, normalizeMuxWindow } from '../core/mux.js'
 
 // Constants -------------------------------------------------------------------
 const logger = createLibLogger(['difflab', 'sandbox'])

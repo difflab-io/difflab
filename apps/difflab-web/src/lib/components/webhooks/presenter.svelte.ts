@@ -26,6 +26,7 @@ export class WebhooksPresenter {
   refreshing = $state(false)
   creating = $state(false)
   testingId = $state<string | null>(null)
+  replayingId = $state<string | null>(null)
   createdSecret = $state<CreatedWebhookSecret | null>(null)
   error = $state<string | null>(null)
 
@@ -64,8 +65,8 @@ export class WebhooksPresenter {
     }
   }
 
-  /** Create a new GitHub or Linear webhook integration and surface its one-time signing secret. */
-  async createWebhook(provider: 'github' | 'linear'): Promise<void> {
+  /** Create a new GitHub, Linear, or Standard Webhooks integration and surface its one-time signing secret. */
+  async createWebhook(provider: 'github' | 'linear' | 'standard'): Promise<void> {
     this.creating = true
     this.error = null
     this.createdSecret = null
@@ -107,6 +108,25 @@ export class WebhooksPresenter {
       this.error = error instanceof Error ? error.message : String(error)
     } finally {
       this.testingId = null
+    }
+  }
+
+  /** Manually replay a failed, ignored, or retry-pending delivery with a fresh idempotency key. */
+  async replayDelivery(deliveryId: string): Promise<void> {
+    this.replayingId = deliveryId
+    this.error = null
+    try {
+      const res = await fetch(`/api/webhooks/deliveries/${encodeURIComponent(deliveryId)}/replay`, {
+        method: 'POST',
+      })
+      if (!res.ok) {
+        throw new Error(await readApiErrorMessage(res, `Replay failed (HTTP ${res.status})`))
+      }
+      await this.refresh()
+    } catch (error) {
+      this.error = error instanceof Error ? error.message : String(error)
+    } finally {
+      this.replayingId = null
     }
   }
 }

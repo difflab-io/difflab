@@ -7,8 +7,11 @@ export type WebhookDeliveryViewModel = {
   readonly id: string
   readonly eventType: string
   readonly status: string
+  readonly suppressedReason: string | null
+  readonly retryCount: number
   readonly externalRef: string | null
   readonly detailLabel: string
+  readonly canReplay: boolean
 }
 
 /** Presentation view model for a GitHub/Linear webhook listener card row. */
@@ -42,10 +45,18 @@ export const webhookIntegrationViewModel = defineViewModel<
         id: delivery.id,
         eventType: delivery.eventType,
         status: delivery.status,
+        suppressedReason: delivery.suppressedReason ?? null,
+        retryCount: delivery.retryCount ?? 0,
         externalRef: delivery.externalRef,
         detailLabel: delivery.dispatchJobId
           ? `job: ${delivery.dispatchJobId}`
-          : delivery.deliveryKey,
+          : delivery.suppressedReason
+            ? `suppressed: ${delivery.suppressedReason}`
+            : delivery.deliveryKey,
+        canReplay:
+          delivery.status === 'failed' ||
+          delivery.status === 'ignored' ||
+          delivery.status === 'retry_pending',
       })),
     }
   },

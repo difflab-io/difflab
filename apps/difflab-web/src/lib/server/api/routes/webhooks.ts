@@ -10,6 +10,7 @@ import {
   deleteWebhookRuleResponseSchema,
   listWebhookDeliveriesResponseSchema,
   listWebhookIntegrationsResponseSchema,
+  replayWebhookDeliveryResponseSchema,
   testWebhookPingResponseSchema,
   webhookDeliveryDTO,
   webhookIngestResponseSchema,
@@ -53,6 +54,7 @@ export function createWebhookRoutes(
         {
           outcome: result.outcome,
           ...(result.duplicate ? { duplicate: true } : {}),
+          ...(result.suppressedReason ? { suppressedReason: result.suppressedReason } : {}),
           deliveryId: result.deliveryId,
           dispatchJobIds: result.dispatchJobIds,
         },
@@ -89,6 +91,7 @@ export function createWebhookRoutes(
         {
           outcome: result.outcome,
           ...(result.duplicate ? { duplicate: true } : {}),
+          ...(result.suppressedReason ? { suppressedReason: result.suppressedReason } : {}),
           deliveryId: result.deliveryId,
           dispatchJobIds: result.dispatchJobIds,
         },
@@ -120,6 +123,7 @@ export function createWebhookRoutes(
         {
           outcome: result.outcome,
           ...(result.duplicate ? { duplicate: true } : {}),
+          ...(result.suppressedReason ? { suppressedReason: result.suppressedReason } : {}),
           deliveryId: result.deliveryId,
           dispatchJobIds: result.dispatchJobIds,
         },
@@ -156,6 +160,7 @@ export function createWebhookRoutes(
         {
           outcome: result.outcome,
           ...(result.duplicate ? { duplicate: true } : {}),
+          ...(result.suppressedReason ? { suppressedReason: result.suppressedReason } : {}),
           deliveryId: result.deliveryId,
           dispatchJobIds: result.dispatchJobIds,
         },
@@ -163,6 +168,79 @@ export function createWebhookRoutes(
       )
     },
   )
+
+  router.post(
+    '/standard/:integrationId',
+    describeRoute({
+      operationId: 'ingestStandardIntegrationWebhook',
+      summary:
+        'Receive and verify a generic Standard Webhooks (standardwebhooks) delivery for a specific integration',
+      responses: {
+        200: jsonDoc('Ping verified or duplicate delivery', webhookIngestResponseSchema),
+        202: jsonDoc(
+          'Event dispatched, queued for outbox retry, or ignored',
+          webhookIngestResponseSchema,
+        ),
+        401: jsonDoc('Invalid Standard Webhooks signature or timestamp', apiErrorResponseSchema),
+      },
+    }),
+    async (c) => {
+      const rawBody = Buffer.from(await c.req.arrayBuffer())
+      const result = await webhookService.ingestWebhook(
+        'standard',
+        rawBody,
+        c.req.raw.headers,
+        c.req.param('integrationId') ?? '',
+      )
+      annotateWideEvent({
+        webhook_provider: 'standard',
+        webhook_outcome: result.outcome,
+        webhook_delivery_id: result.deliveryId,
+        webhook_suppressed_reason: result.suppressedReason ?? null,
+      })
+      return c.json(
+        {
+          outcome: result.outcome,
+          ...(result.duplicate ? { duplicate: true } : {}),
+          ...(result.suppressedReason ? { suppressedReason: result.suppressedReason } : {}),
+          deliveryId: result.deliveryId,
+          dispatchJobIds: result.dispatchJobIds,
+        },
+        result.statusCode,
+      )
+    },
+  )
+
+  const deliveries = new Hono<ApiEnv>()
+  deliveries.use('*', createRequireAuthMiddleware(authService))
+  deliveries.post(
+    '/:id/replay',
+    describeRoute({
+      operationId: 'replayWebhookDelivery',
+      summary:
+        'Org-admin manual replay of a stored webhook delivery using its redacted payload summary and a fresh idempotency key',
+      responses: {
+        202: jsonDoc('Replayed delivery outcome', replayWebhookDeliveryResponseSchema),
+        401: jsonDoc('Unauthorized', apiErrorResponseSchema),
+        403: jsonDoc('Forbidden (requires org admin or owner)', apiErrorResponseSchema),
+        404: jsonDoc('Delivery not found', apiErrorResponseSchema),
+      },
+    }),
+    async (c) => {
+      const session = authService.requireSession(c)
+      const replayed = await webhookService.replayDelivery(session, c.req.param('id') ?? '')
+      return c.json(
+        {
+          delivery: webhookDeliveryDTO.toDTO(replayed.delivery),
+          outcome: replayed.outcome,
+          dispatchJobIds: replayed.dispatchJobIds,
+          replayIdempotencyKey: replayed.replayIdempotencyKey,
+        },
+        202,
+      )
+    },
+  )
+  router.route('/deliveries', deliveries)
 
   const integrations = new Hono<ApiEnv>()
   integrations.use('*', createRequireAuthMiddleware(authService))

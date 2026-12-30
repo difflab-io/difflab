@@ -6,8 +6,16 @@ import { isoTimestampSchema, organizationIdSchema } from './common.js'
 /** Supported user-selectable terminal multiplexer backends. */
 export const muxBackendSchema = z.enum(['herdr', 'tmux'])
 
-/** Supported declarative sandbox provider kinds (including local workstations). */
-export const sandboxProviderKindSchema = z.enum(['local', 'gce', 'ssh-pool', 'webhook', 'script'])
+/** Supported sandbox provider/runtime kinds (local workstations, Kubernetes drivers, and legacy row compatibility). */
+export const sandboxProviderKindSchema = z.enum([
+  'local',
+  'k8s-job',
+  'agent-sandbox',
+  'gce',
+  'ssh-pool',
+  'webhook',
+  'script',
+])
 
 /** Lifecycle status of a provisioned or bound remote sandbox host. */
 export const sandboxStatusSchema = z.enum([

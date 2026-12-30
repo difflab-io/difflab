@@ -14,7 +14,7 @@ import {
   type MuxLaunchWindowResult,
   type MuxWindowInfo,
 } from '../core/mux.js'
-import { DIFFLAB_FLOWS_SESSION, normalizeMuxWindow } from '../workstation.js'
+import { DIFFLAB_FLOWS_SESSION, normalizeMuxWindow } from '../core/mux.js'
 import { herdrMuxAdapter } from './herdr.js'
 import { tmuxMuxAdapter } from './tmux.js'
 

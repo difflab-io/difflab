@@ -6,6 +6,11 @@ import { CompactEncrypt, compactDecrypt } from 'jose'
 const FALLBACK_DEV_ENCRYPTION_KEY = 'difflab-local-dev-webhook-encryption-key'
 const TEXT_ENCODER = new TextEncoder()
 const TEXT_DECODER = new TextDecoder()
+const MAX_SUMMARY_PROMPT_CHARS = 500
+
+/** Hidden origin marker placed in Difflab-authored comments/PR bodies to stop bot echo loops. */
+export const BOT_ORIGIN_MARKER = 'X-Difflab-Bot-Origin'
+const BOT_ORIGIN_HTML_MARKER = '<!-- difflab-bot-origin -->'
 
 // Types -----------------------------------------------------------------------
 /** Error thrown when an inbound webhook fails cryptographic signature or replay verification (HTTP 401). */
@@ -16,7 +21,7 @@ export class WebhookUnauthorizedError extends Error {
   }
 }
 
-/** External author identity extracted from a GitHub or Linear webhook payload for attribution. */
+/** External author identity extracted from a GitHub, Linear, or Standard webhook payload for attribution. */
 export type NormalizedWebhookAuthor = {
   readonly provider: WebhookProvider
   readonly externalUserId: string | null
@@ -24,7 +29,7 @@ export type NormalizedWebhookAuthor = {
   readonly verifiedEmail: string | null
 }
 
-/** Normalized event parsed from a verified GitHub or Linear webhook delivery. */
+/** Normalized event parsed from a verified GitHub, Linear, or Standard webhook delivery. */
 export type NormalizedWebhookEvent = {
   readonly provider: WebhookProvider
   readonly deliveryKey: string
@@ -32,6 +37,9 @@ export type NormalizedWebhookEvent = {
   readonly isPing: boolean
   readonly externalAccountId: string | null
   readonly externalRef: string | null
+  readonly actorRef?: string | null
+  readonly isBotActor?: boolean
+  readonly hasOriginMarker?: boolean
   readonly externalAuthor?: NormalizedWebhookAuthor | null
   readonly repoSlug: string | null
   readonly repoUrl: string | null
@@ -46,6 +54,20 @@ export type NormalizedWebhookEvent = {
   }
 }
 
+/** Bounded, secret-stripped metadata stored in `webhook_deliveries.payload_summary_json` for UI audit and replay. */
+export type RedactedWebhookPayloadSummary = {
+  readonly provider: WebhookProvider
+  readonly eventType: string
+  readonly externalRef: string | null
+  readonly actorRef: string | null
+  readonly repoSlug: string | null
+  readonly repoUrl: string | null
+  readonly branchName: string | null
+  readonly prompt: string | null
+  readonly attributes: NormalizedWebhookEvent['attributes']
+  readonly externalAuthor: NormalizedWebhookAuthor | null
+}
+
 /** Declarative rule filter criteria stored in `webhook_trigger_rules.filter_json`. */
 export type WebhookRuleFilter = {
   readonly repo?: string
@@ -55,7 +77,7 @@ export type WebhookRuleFilter = {
   readonly stateName?: string
 }
 
-/** Pluggable inbound webhook provider contract (`github`, `linear`, and future providers). */
+/** Pluggable inbound webhook provider contract (`github`, `linear`, `standard`, and future providers). */
 export interface WebhookAdapter {
   readonly provider: WebhookProvider
   readonly signatureHeader: string
@@ -96,10 +118,53 @@ export function resolveWebhookEncryptionKey(env: NodeJS.ProcessEnv = process.env
   )
 }
 
+/** Detect Difflab's hidden bot-origin marker in payload text or request headers. */
+export function detectBotOriginMarker(
+  texts: readonly (string | null | undefined)[],
+  headers?: Headers,
+): boolean {
+  if (headers?.get('x-difflab-bot-origin')?.trim()) {
+    return true
+  }
+  for (const text of texts) {
+    if (!text) continue
+    if (text.includes(BOT_ORIGIN_MARKER) || text.includes(BOT_ORIGIN_HTML_MARKER)) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Build a redacted, bounded summary safe to persist in `webhook_deliveries.payload_summary_json`. */
+export function buildRedactedPayloadSummary(
+  event: NormalizedWebhookEvent,
+): RedactedWebhookPayloadSummary {
+  return {
+    provider: event.provider,
+    eventType: event.eventType,
+    externalRef: event.externalRef,
+    actorRef: event.actorRef ?? null,
+    repoSlug: event.repoSlug,
+    repoUrl: event.repoUrl ? redactUrlCredentials(event.repoUrl) : null,
+    branchName: event.branchName ?? null,
+    prompt: event.prompt
+      ? redactSensitiveText(event.prompt).slice(0, MAX_SUMMARY_PROMPT_CHARS)
+      : null,
+    attributes: {
+      ...(event.attributes.repo ? { repo: event.attributes.repo } : {}),
+      ...(typeof event.attributes.draft === 'boolean' ? { draft: event.attributes.draft } : {}),
+      ...(event.attributes.reviewState ? { reviewState: event.attributes.reviewState } : {}),
+      ...(event.attributes.labels ? { labels: event.attributes.labels.slice(0, 20) } : {}),
+      ...(event.attributes.stateName ? { stateName: event.attributes.stateName } : {}),
+    },
+    externalAuthor: event.externalAuthor ?? null,
+  }
+}
+
 /** Return true if a normalized webhook event satisfies an optional JSON trigger rule filter. */
 export function matchesWebhookRuleFilter(
   filterJson: string | null,
-  event: NormalizedWebhookEvent,
+  event: Pick<NormalizedWebhookEvent, 'attributes' | 'repoSlug'>,
 ): boolean {
   if (!filterJson?.trim()) return true
   let filter: WebhookRuleFilter
@@ -138,4 +203,24 @@ export function matchesWebhookRuleFilter(
 // Helpers ---------------------------------------------------------------------
 function deriveEncryptionKey(rawKey: string): Uint8Array {
   return new Uint8Array(createHash('sha256').update(rawKey, 'utf8').digest())
+}
+
+function redactUrlCredentials(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.username || parsed.password) {
+      parsed.username = ''
+      parsed.password = ''
+    }
+    return parsed.toString()
+  } catch {
+    return rawUrl
+  }
+}
+
+function redactSensitiveText(text: string): string {
+  return text
+    .replace(/\b(ghp|gho|ghu|ghs|ghr|glpat|sk|whsec|lin_api)_[A-Za-z0-9_-]{8,}\b/g, '[REDACTED]')
+    .replace(/\bBearer\s+[A-Za-z0-9._-]{12,}\b/gi, 'Bearer [REDACTED]')
+    .replace(/\b(token|secret|password|api[_-]?key)\s*[:=]\s*\S+/gi, '$1=[REDACTED]')
 }

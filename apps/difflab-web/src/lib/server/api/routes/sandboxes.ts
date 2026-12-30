@@ -2,9 +2,10 @@ import { Hono } from 'hono'
 import { describeRoute, validator } from 'hono-openapi'
 import { annotateWideEvent } from 'utils/logx'
 import { SandboxRunnerService } from '../../sandboxes/runner-service.js'
-import { SandboxService } from '../../sandboxes/service.js'
 import { apiErrorResponseSchema } from '../dtos/error.js'
 import {
+  cancelDispatchJobRequestSchema,
+  cancelDispatchJobResponseSchema,
   claimNextJobResponseSchema,
   completeJobRequestSchema,
   dispatchFlowRequestSchema,
@@ -18,17 +19,14 @@ import {
   startJobRequestSchema,
 } from '../dtos/flows.js'
 import {
-  acquireSandboxRequestSchema,
-  acquireSandboxResponseSchema,
   deleteRunnerResponseSchema,
-  endSandboxSessionResponseSchema,
   heartbeatRunnerRequestSchema,
   listRunnersResponseSchema,
-  listSandboxSessionsResponseSchema,
   mintRunnerTokenRequestSchema,
   mintRunnerTokenResponseSchema,
   registerRunnerRequestSchema,
   registerRunnerResponseSchema,
+  releaseSandboxRequestSchema,
   releaseSandboxResponseSchema,
   runnerStateResponseSchema,
   sandboxesOverviewDTO,
@@ -36,8 +34,6 @@ import {
   sandboxPolicyDTO,
   sandboxPolicyResponseSchema,
   sandboxRunnerDTO,
-  sandboxSessionDTO,
-  sandboxStatusResponseSchema,
   updateSandboxPolicyRequestSchema,
   upsertWorkstationConfigRequestSchema,
   workstationConfigDTO,
@@ -49,9 +45,8 @@ import type { ApiEnv } from '../types.js'
 import { jsonDoc } from './docs.js'
 
 // API -------------------------------------------------------------------------
-/** Create the `/api/sandboxes` route group (overview, policy, dispatch, runners, and SSH acquire). */
+/** Create the `/api/sandboxes` route group (overview, policy, dispatch, K8s sandboxes, and HTTP/SSE runners). */
 export function createSandboxRoutes(
-  sandboxService = new SandboxService(),
   authService = new AuthService(),
   runnerService = new SandboxRunnerService(),
 ): Hono<ApiEnv> {
@@ -64,7 +59,7 @@ export function createSandboxRoutes(
     describeRoute({
       operationId: 'getSandboxesOverview',
       summary:
-        'Load org-level online developer workstations, remote sandboxes, nested running flows, unassigned jobs, and policy',
+        'Load org-level online developer workstations, remote Kubernetes sandboxes, nested running flows, unassigned jobs, and policy',
       responses: {
         200: jsonDoc('Sandboxes overview', sandboxesOverviewResponseSchema),
         401: jsonDoc('Unauthorized', apiErrorResponseSchema),
@@ -111,14 +106,14 @@ export function createSandboxRoutes(
     '/dispatch',
     describeRoute({
       operationId: 'dispatchFlowJob',
-      summary: 'Enqueue a flow job with local-first routing and optional remote sandbox fallback',
+      summary: 'Enqueue a flow job with local-first routing and Kubernetes sandbox fallback',
       responses: {
         202: jsonDoc('Dispatched flow job and routing decision', dispatchFlowResponseSchema),
         400: jsonDoc('Invalid request payload', apiErrorResponseSchema),
         401: jsonDoc('Unauthorized', apiErrorResponseSchema),
         403: jsonDoc('Forbidden', apiErrorResponseSchema),
         404: jsonDoc('Organization or workspace not found', apiErrorResponseSchema),
-        503: jsonDoc('Remote sandbox provider unavailable', apiErrorResponseSchema),
+        503: jsonDoc('Kubernetes sandbox runtime unavailable', apiErrorResponseSchema),
       },
     }),
     validator('json', dispatchFlowRequestSchema, handleValidationFailure),
@@ -161,10 +156,35 @@ export function createSandboxRoutes(
   )
 
   router.post(
+    '/dispatch/:jobId/cancel',
+    describeRoute({
+      operationId: 'cancelDispatchJob',
+      summary: 'Cancel a queued, claimed, or running dispatch job and release its K8s sandbox',
+      responses: {
+        200: jsonDoc('Cancel result', cancelDispatchJobResponseSchema),
+        401: jsonDoc('Unauthorized', apiErrorResponseSchema),
+        403: jsonDoc('Forbidden', apiErrorResponseSchema),
+        404: jsonDoc('Dispatch job not found', apiErrorResponseSchema),
+      },
+    }),
+    validator('json', cancelDispatchJobRequestSchema, handleValidationFailure),
+    async (c) => {
+      const session = authService.requireSession(c)
+      const body = c.req.valid('json')
+      const res = await runnerService.cancelJob(session, c.req.param('jobId') ?? '', body.reason)
+      return c.json({
+        job: flowDispatchJobDTO.toDTO(res.job),
+        canceled: res.canceled,
+      })
+    },
+  )
+
+  router.post(
     '/dispatch/:jobId/retry',
     describeRoute({
       operationId: 'retryDispatchJob',
-      summary: 'Requeue an interrupted or failed dispatch job (optionally onto a remote sandbox)',
+      summary:
+        'Requeue an interrupted or failed dispatch job (optionally onto a remote K8s sandbox)',
       responses: {
         200: jsonDoc('Requeued dispatch job', dispatchJobResponseSchema),
         400: jsonDoc('Job is not retryable', apiErrorResponseSchema),
@@ -186,7 +206,7 @@ export function createSandboxRoutes(
     '/runners',
     describeRoute({
       operationId: 'listSandboxRunners',
-      summary: 'List local and remote sandbox runners registered under an organization',
+      summary: 'List local and remote sandbox runners registered for the active organization',
       responses: {
         200: jsonDoc('Sandbox runners', listRunnersResponseSchema),
         401: jsonDoc('Unauthorized', apiErrorResponseSchema),
@@ -201,14 +221,19 @@ export function createSandboxRoutes(
     },
   )
 
+  router.get('/runners/stream', async (c) => {
+    const session = authService.requireSession(c)
+    const runnerId = c.req.query('runnerId') || null
+    return await runnerService.createRunnerSseStream(session, runnerId, c.req.raw.signal)
+  })
+
   router.delete(
     '/runners/:runnerId',
     describeRoute({
       operationId: 'deleteSandboxRunner',
-      summary: 'Dismiss and delete an idle or offline sandbox runner registration',
+      summary: 'Remove a sandbox runner registration',
       responses: {
         200: jsonDoc('Deleted runner', deleteRunnerResponseSchema),
-        400: jsonDoc('Runner currently executing active flows', apiErrorResponseSchema),
         401: jsonDoc('Unauthorized', apiErrorResponseSchema),
         403: jsonDoc('Forbidden', apiErrorResponseSchema),
         404: jsonDoc('Runner not found', apiErrorResponseSchema),
@@ -225,7 +250,7 @@ export function createSandboxRoutes(
     '/runners/token',
     describeRoute({
       operationId: 'mintSandboxRunnerToken',
-      summary: 'Mint a scoped sandbox_runner JWT restricted strictly to /api/sandboxes/runners/*',
+      summary: 'Mint a scoped sandbox_runner JWT for outbound runner authentication',
       responses: {
         200: jsonDoc('Scoped runner token', mintRunnerTokenResponseSchema),
         400: jsonDoc('Invalid request', apiErrorResponseSchema),
@@ -246,10 +271,10 @@ export function createSandboxRoutes(
     '/runners/register',
     describeRoute({
       operationId: 'registerSandboxRunner',
-      summary: 'HTTP fallback runner registration for proxy-restricted environments',
+      summary: 'Register or refresh a local host or remote K8s runner daemon over HTTP',
       responses: {
-        200: jsonDoc('Registered runner', registerRunnerResponseSchema),
-        400: jsonDoc('Invalid payload', apiErrorResponseSchema),
+        200: jsonDoc('Registered runner and lease intervals', registerRunnerResponseSchema),
+        400: jsonDoc('Invalid request', apiErrorResponseSchema),
         401: jsonDoc('Unauthorized', apiErrorResponseSchema),
         403: jsonDoc('Forbidden', apiErrorResponseSchema),
       },
@@ -264,7 +289,6 @@ export function createSandboxRoutes(
         heartbeatIntervalMs: registered.heartbeatIntervalMs,
         presenceLeaseTtlMs: registered.presenceLeaseTtlMs,
         jobLeaseTtlMs: registered.jobLeaseTtlMs,
-        maxSocketLifetimeMs: registered.maxSocketLifetimeMs,
       })
     },
   )
@@ -273,9 +297,9 @@ export function createSandboxRoutes(
     '/runners/:runnerId/heartbeat',
     describeRoute({
       operationId: 'heartbeatSandboxRunner',
-      summary: 'HTTP fallback runner presence heartbeat',
+      summary: 'Refresh runner presence and active job count',
       responses: {
-        200: jsonDoc('Updated runner', runnerStateResponseSchema),
+        200: jsonDoc('Updated runner state', runnerStateResponseSchema),
         401: jsonDoc('Unauthorized', apiErrorResponseSchema),
         403: jsonDoc('Forbidden', apiErrorResponseSchema),
         404: jsonDoc('Runner not found', apiErrorResponseSchema),
@@ -298,9 +322,9 @@ export function createSandboxRoutes(
     '/runners/:runnerId/claim',
     describeRoute({
       operationId: 'claimSandboxRunnerJob',
-      summary: 'HTTP fallback atomic job claim for proxy-restricted or serverless environments',
+      summary: 'Atomically claim the next eligible queued job for a runner',
       responses: {
-        200: jsonDoc('Claimed job or empty poll result', claimNextJobResponseSchema),
+        200: jsonDoc('Claimed job or empty poll', claimNextJobResponseSchema),
         401: jsonDoc('Unauthorized', apiErrorResponseSchema),
         403: jsonDoc('Forbidden', apiErrorResponseSchema),
         404: jsonDoc('Runner not found', apiErrorResponseSchema),
@@ -313,16 +337,14 @@ export function createSandboxRoutes(
         return c.json({
           job: null,
           leaseToken: null,
-          leaseExpiresAt: null,
-          nextPollMs: 3_000,
+          nextPollMs: 15_000,
         })
       }
       return c.json({
         job: flowDispatchJobDTO.toDTO(claimed.job),
         leaseToken: claimed.leaseToken,
-        leaseExpiresAt: claimed.leaseExpiresAt,
         ...(claimed.syncToken ? { syncToken: claimed.syncToken } : {}),
-        nextPollMs: 1_000,
+        nextPollMs: 15_000,
       })
     },
   )
@@ -331,7 +353,7 @@ export function createSandboxRoutes(
     '/runners/:runnerId/disconnect',
     describeRoute({
       operationId: 'disconnectSandboxRunner',
-      summary: 'HTTP fallback clean runner disconnect',
+      summary: 'Mark a runner offline cleanly on graceful shutdown',
       responses: {
         200: jsonDoc('Disconnected runner', runnerStateResponseSchema),
         401: jsonDoc('Unauthorized', apiErrorResponseSchema),
@@ -349,13 +371,13 @@ export function createSandboxRoutes(
   router.post(
     '/runners/jobs/:jobId/start',
     describeRoute({
-      operationId: 'startRunnerJob',
-      summary: 'HTTP fallback job start notification',
+      operationId: 'markRunnerJobStarted',
+      summary: 'Mark a claimed dispatch job started under its lease token',
       responses: {
-        200: jsonDoc('Running job', dispatchJobResponseSchema),
+        200: jsonDoc('Started dispatch job', dispatchJobResponseSchema),
         401: jsonDoc('Unauthorized', apiErrorResponseSchema),
         403: jsonDoc('Forbidden', apiErrorResponseSchema),
-        409: jsonDoc('Stale lease token', apiErrorResponseSchema),
+        409: jsonDoc('Stale lease token (job fenced)', apiErrorResponseSchema),
       },
     }),
     validator('json', startJobRequestSchema, handleValidationFailure),
@@ -371,12 +393,12 @@ export function createSandboxRoutes(
     '/runners/jobs/:jobId/heartbeat',
     describeRoute({
       operationId: 'heartbeatRunnerJob',
-      summary: 'HTTP fallback job lease renewal',
+      summary: 'Renew a running job lease token and report phase progress',
       responses: {
         200: jsonDoc('Renewed job lease', heartbeatJobResponseSchema),
         401: jsonDoc('Unauthorized', apiErrorResponseSchema),
         403: jsonDoc('Forbidden', apiErrorResponseSchema),
-        409: jsonDoc('Stale lease token', apiErrorResponseSchema),
+        409: jsonDoc('Stale lease token (job fenced)', apiErrorResponseSchema),
       },
     }),
     validator('json', heartbeatJobRequestSchema, handleValidationFailure),
@@ -392,12 +414,12 @@ export function createSandboxRoutes(
     '/runners/jobs/:jobId/complete',
     describeRoute({
       operationId: 'completeRunnerJob',
-      summary: 'HTTP fallback job completion notification',
+      summary: 'Mark a running dispatch job completed and record flow metrics',
       responses: {
-        200: jsonDoc('Completed job', dispatchJobResponseSchema),
+        200: jsonDoc('Completed dispatch job', dispatchJobResponseSchema),
         401: jsonDoc('Unauthorized', apiErrorResponseSchema),
         403: jsonDoc('Forbidden', apiErrorResponseSchema),
-        409: jsonDoc('Stale lease token', apiErrorResponseSchema),
+        409: jsonDoc('Stale lease token (job fenced)', apiErrorResponseSchema),
       },
     }),
     validator('json', completeJobRequestSchema, handleValidationFailure),
@@ -413,12 +435,12 @@ export function createSandboxRoutes(
     '/runners/jobs/:jobId/fail',
     describeRoute({
       operationId: 'failRunnerJob',
-      summary: 'HTTP fallback job failure notification',
+      summary: 'Mark a running dispatch job failed with error message and optional log tail',
       responses: {
-        200: jsonDoc('Failed job', dispatchJobResponseSchema),
+        200: jsonDoc('Failed dispatch job', dispatchJobResponseSchema),
         401: jsonDoc('Unauthorized', apiErrorResponseSchema),
         403: jsonDoc('Forbidden', apiErrorResponseSchema),
-        409: jsonDoc('Stale lease token', apiErrorResponseSchema),
+        409: jsonDoc('Stale lease token (job fenced)', apiErrorResponseSchema),
       },
     }),
     validator('json', failJobRequestSchema, handleValidationFailure),
@@ -431,117 +453,28 @@ export function createSandboxRoutes(
   )
 
   router.post(
-    '/acquire',
-    describeRoute({
-      operationId: 'acquireSandbox',
-      summary: 'Acquire or reuse a persistent user sandbox and sign a short-lived SSH User CA cert',
-      responses: {
-        200: jsonDoc('Sandbox connection handle', acquireSandboxResponseSchema),
-        400: jsonDoc('Invalid request or public key', apiErrorResponseSchema),
-        401: jsonDoc('Unauthorized', apiErrorResponseSchema),
-        403: jsonDoc('Forbidden', apiErrorResponseSchema),
-        404: jsonDoc('Organization or workspace not found', apiErrorResponseSchema),
-        503: jsonDoc('Sandbox provider unavailable', apiErrorResponseSchema),
-        426: jsonDoc('Upgrade required', apiErrorResponseSchema),
-      },
-    }),
-    validator('json', acquireSandboxRequestSchema, handleValidationFailure),
-    async (c) => {
-      const session = authService.requireSession(c)
-      const body = c.req.valid('json')
-      annotateWideEvent({
-        organization_slug: body.orgSlug,
-        workspace_key: body.workspaceKey,
-        mux_backend: body.muxBackend,
-      })
-      const handle = await sandboxService.acquire(session, body)
-      annotateWideEvent({
-        sandbox_id: handle.sandboxId,
-        sandbox_status: handle.status,
-      })
-      return c.json(handle)
-    },
-  )
-
-  router.get(
-    '/:id/status',
-    describeRoute({
-      operationId: 'getSandboxStatus',
-      summary: 'Inspect the live status of a provisioned sandbox',
-      responses: {
-        200: jsonDoc('Sandbox status', sandboxStatusResponseSchema),
-        401: jsonDoc('Unauthorized', apiErrorResponseSchema),
-        403: jsonDoc('Forbidden', apiErrorResponseSchema),
-        404: jsonDoc('Sandbox not found', apiErrorResponseSchema),
-        503: jsonDoc('Sandbox provider unavailable', apiErrorResponseSchema),
-      },
-    }),
-    async (c) => {
-      const session = authService.requireSession(c)
-      const status = await sandboxService.getStatus(session, c.req.param('id') ?? '')
-      return c.json(status)
-    },
-  )
-
-  router.post(
     '/:id/release',
     describeRoute({
       operationId: 'releaseSandbox',
-      summary: 'Release or stop a provisioned sandbox',
+      summary: 'Release or hibernate a provisioned remote Kubernetes sandbox',
       responses: {
         200: jsonDoc('Release confirmation', releaseSandboxResponseSchema),
         401: jsonDoc('Unauthorized', apiErrorResponseSchema),
         403: jsonDoc('Forbidden', apiErrorResponseSchema),
         404: jsonDoc('Sandbox not found', apiErrorResponseSchema),
-        503: jsonDoc('Sandbox provider unavailable', apiErrorResponseSchema),
+        503: jsonDoc('Kubernetes sandbox runtime unavailable', apiErrorResponseSchema),
       },
     }),
+    validator('json', releaseSandboxRequestSchema, handleValidationFailure),
     async (c) => {
       const session = authService.requireSession(c)
-      const result = await sandboxService.release(session, c.req.param('id') ?? '')
+      const body = c.req.valid('json')
+      const orgSlug = c.req.query('orgSlug') || undefined
+      const result = await runnerService.releaseSandbox(session, c.req.param('id') ?? '', {
+        orgSlug,
+        hibernate: body.hibernate,
+      })
       return c.json(result)
-    },
-  )
-
-  router.get(
-    '/:id/sessions',
-    describeRoute({
-      operationId: 'listSandboxSessions',
-      summary: 'List active and ended mux sessions for a sandbox (owner or org admin)',
-      responses: {
-        200: jsonDoc('Sandbox sessions', listSandboxSessionsResponseSchema),
-        401: jsonDoc('Unauthorized', apiErrorResponseSchema),
-        403: jsonDoc('Forbidden', apiErrorResponseSchema),
-        404: jsonDoc('Sandbox not found', apiErrorResponseSchema),
-      },
-    }),
-    async (c) => {
-      const session = authService.requireSession(c)
-      const sessions = await sandboxService.listSessions(session, c.req.param('id') ?? '')
-      return c.json({ sessions: sessions.map(sandboxSessionDTO.toDTO) })
-    },
-  )
-
-  router.post(
-    '/:id/sessions/:sessionId/end',
-    describeRoute({
-      operationId: 'endSandboxSession',
-      summary: 'Mark an active sandbox mux session ended (owner or org admin)',
-      responses: {
-        200: jsonDoc('Ended sandbox session', endSandboxSessionResponseSchema),
-        401: jsonDoc('Unauthorized', apiErrorResponseSchema),
-        403: jsonDoc('Forbidden', apiErrorResponseSchema),
-        404: jsonDoc('Sandbox or session not found', apiErrorResponseSchema),
-      },
-    }),
-    async (c) => {
-      const session = authService.requireSession(c)
-      const ended = await sandboxService.endSession(
-        session,
-        c.req.param('id') ?? '',
-        c.req.param('sessionId') ?? '',
-      )
-      return c.json({ session: sandboxSessionDTO.toDTO(ended) })
     },
   )
 
@@ -559,10 +492,7 @@ export function createSandboxRoutes(
     }),
     async (c) => {
       const session = authService.requireSession(c)
-      const config = await sandboxService.getWorkstationConfig(
-        session,
-        c.req.param('orgSlug') ?? '',
-      )
+      const config = await runnerService.getWorkstationConfig(session, c.req.param('orgSlug') ?? '')
       return c.json({ config: config ? workstationConfigDTO.toDTO(config) : null })
     },
   )
@@ -585,7 +515,7 @@ export function createSandboxRoutes(
     async (c) => {
       const session = authService.requireSession(c)
       const body = c.req.valid('json')
-      const config = await sandboxService.upsertWorkstationConfig(
+      const config = await runnerService.upsertWorkstationConfig(
         session,
         c.req.param('orgSlug') ?? '',
         body,

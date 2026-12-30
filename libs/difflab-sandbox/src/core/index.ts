@@ -1,8 +1,12 @@
 // API -------------------------------------------------------------------------
 export {
+  buildMuxAttachCommand,
   defaultMuxCommandRunner,
   defineMuxAdapter,
+  DIFFLAB_FLOWS_SESSION,
   normalizeMuxSession,
+  normalizeMuxWindow,
+  sanitizeMuxSessionName,
   shellQuote,
   type MuxAdapter,
   type MuxAdapterDefinition,
@@ -15,16 +19,16 @@ export {
   type MuxWindowInfo,
 } from './mux.js'
 export {
-  defineSandboxProvider,
-  providerAcquireInputSchema,
-  providerAcquireResultSchema,
-  providerReleaseInputSchema,
-  SANDBOX_PROVIDER_SIGNATURE_HEADER,
-  signSandboxProviderPayload,
-  verifySandboxProviderSignature,
-  type ProviderAcquireInput,
-  type ProviderAcquireResult,
-  type SandboxProvider,
-  type SandboxProviderDefinition,
-  type SandboxProviderFactory,
-} from './provider.js'
+  defineSandboxRuntime,
+  defineWakeBus,
+  type AcquireSandboxRequest,
+  type ExecutionEnvironment,
+  type K8sSandboxRuntimeKind,
+  type SandboxHandle,
+  type SandboxLifecycleStatus,
+  type SandboxRuntime,
+  type SandboxRuntimeKind,
+  type SandboxStatusInfo,
+  type TargetEnvironment,
+  type WakeBus,
+} from './types.js'

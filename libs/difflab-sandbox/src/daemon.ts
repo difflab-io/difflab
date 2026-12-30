@@ -25,7 +25,6 @@ import {
 import type { MuxBackend } from 'difflab-db'
 import { canonicalGitUrl, repositorySlug } from 'utils/gitx'
 import { createLibLogger } from 'utils/logx'
-import WebSocket from 'ws'
 import { SandboxDaemonError } from './errors.js'
 import {
   HarnessOrchestrator,
@@ -39,21 +38,20 @@ import {
   type MuxLaunchWindowResult,
 } from './mux/adapter.js'
 import { buildFlowPrompt } from './service.js'
-import { DIFFLAB_FLOWS_SESSION, normalizeMuxWindow, sanitizeMuxSessionName } from './workstation.js'
 
 // Constants -------------------------------------------------------------------
 const logger = createLibLogger(['difflab', 'sandbox'])
+const DIFFLAB_FLOWS_SESSION = 'difflab-flows'
 const RUNNER_PID_FILE = 'runner.json'
 const RUNNER_STATE_FILE = 'runner-state.json'
 const DEFAULT_CLAIM_TIMEOUT_MS = 15_000
 const EXIT_POLL_MS = 250
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000
 const DEFAULT_JOB_LEASE_TTL_MS = 300_000
-const DEFAULT_MAX_SOCKET_LIFETIME_MS = 300_000
-const RECONNECT_PROACTIVE_MARGIN_MS = 15_000
+const SSE_FALLBACK_POLL_MS = 15_000
 
 // Types -----------------------------------------------------------------------
-/** Minimal dispatch job payload consumed by `SandboxRunnerDaemon` from `/ws` or `/claim`. */
+/** Minimal dispatch job payload consumed by `SandboxRunnerDaemon` from `/claim`. */
 export type DaemonDispatchJob = {
   readonly id: string
   readonly flowRunId?: string | null
@@ -81,7 +79,6 @@ export type RunnerRegistrationInfo = {
   readonly heartbeatIntervalMs: number
   readonly presenceLeaseTtlMs: number
   readonly jobLeaseTtlMs: number
-  readonly maxSocketLifetimeMs: number
 }
 
 /** Background PID state written to `$DIFFLAB_HOME/runner.json` for `up -d` / `down` / `status`. */
@@ -104,7 +101,7 @@ export type RunnerRuntimeState = {
   readonly runnerKey: string
   readonly displayName: string
   readonly environment: 'local' | 'remote'
-  readonly transport: 'ws' | 'http'
+  readonly transport: 'http' | 'sse'
   readonly status: 'starting' | 'online' | 'draining' | 'stopped'
   readonly maxConcurrency: number
   readonly activeJobs: Array<{
@@ -131,7 +128,6 @@ export type RunnerRuntimeState = {
 /** Configuration options for `SandboxRunnerDaemon`. */
 export type SandboxRunnerDaemonOptions = {
   readonly apiUrl: string
-  readonly wsUrl?: string
   readonly token?: string
   readonly orgSlug?: string
   readonly home?: string
@@ -150,7 +146,7 @@ export type SandboxRunnerDaemonOptions = {
   readonly once?: boolean
   readonly claimTimeoutMs?: number
   readonly exitOnJobFailure?: boolean
-  readonly transport?: 'auto' | 'ws' | 'http'
+  readonly transport?: 'auto' | 'http' | 'sse'
   readonly userConfig?: UserConfig
   readonly muxAdapter?: MuxAdapter
   readonly cliBin?: string
@@ -165,7 +161,7 @@ export type SandboxRunnerDaemonResult = {
   readonly jobsProcessed: number
   readonly jobsFailed: number
   readonly jobsFenced: number
-  readonly transport: 'ws' | 'http'
+  readonly transport: 'http' | 'sse'
   readonly reason: 'shutdown' | 'once_complete' | 'claim_timeout' | 'job_failed'
 }
 
@@ -205,7 +201,6 @@ export class SandboxRunnerDaemon {
   private readonly env: NodeJS.ProcessEnv
   private readonly fetchImpl: typeof fetch
   private readonly apiUrl: string
-  private readonly wsUrl: string
   private readonly homeRoot: string
   private readonly jobsRoot: string
   private readonly environment: 'local' | 'remote'
@@ -223,9 +218,11 @@ export class SandboxRunnerDaemon {
   private readonly mux: MuxAdapter
   private readonly cliBin: string
 
-  private activeTransport: 'ws' | 'http' = 'ws'
+  private activeTransport: 'http' | 'sse' = 'sse'
   private runnerId: string | null = null
-  private ws: WebSocket | null = null
+  private sseAbort: AbortController | null = null
+  private wakeClaimResolve: (() => void) | null = null
+  private wakeClaimPending = false
   private stopping = false
   private stopReason: 'shutdown' | 'once_complete' | 'claim_timeout' | 'job_failed' = 'shutdown'
   private jobsProcessed = 0
@@ -233,7 +230,6 @@ export class SandboxRunnerDaemon {
   private jobsFenced = 0
   private heartbeatIntervalMs = DEFAULT_HEARTBEAT_INTERVAL_MS
   private jobLeaseTtlMs = DEFAULT_JOB_LEASE_TTL_MS
-  private maxSocketLifetimeMs = DEFAULT_MAX_SOCKET_LIFETIME_MS
 
   private readonly activeJobs = new Map<string, ActiveJobTrack>()
   private readonly activeBranchJobs = new Map<string, string>()
@@ -241,10 +237,7 @@ export class SandboxRunnerDaemon {
   private readonly checkoutLocks = new Map<string, Promise<void>>()
   private readonly completedHistory: RunnerRuntimeState['completedJobs'] = []
   private readonly recentOkWindows: Array<{ targetId: string; windowName: string }> = []
-  private resolveRunLoop: (() => void) | null = null
-  private proactiveReconnectTimer: ReturnType<typeof setTimeout> | null = null
   private onceTimeoutTimer: ReturnType<typeof setTimeout> | null = null
-  private statusHeartbeatTimer: ReturnType<typeof setInterval> | null = null
 
   private constructor(options: SandboxRunnerDaemonOptions, loadedUserConfig: UserConfig) {
     this.options = options
@@ -257,7 +250,6 @@ export class SandboxRunnerDaemon {
     this.jobsRoot = join(this.homeRoot, 'runners', 'jobs')
 
     this.apiUrl = options.apiUrl.replace(/\/+$/, '')
-    this.wsUrl = options.wsUrl?.trim() || buildWsUrl(this.apiUrl)
 
     const requestedEnv = options.environment ?? loadedUserConfig.runner.environment
     this.environment = detectRunnerEnvironment(requestedEnv, this.env, options.sandboxId)
@@ -336,19 +328,8 @@ export class SandboxRunnerDaemon {
     process.once('SIGTERM', onSignal)
 
     try {
-      const preferredTransport = this.options.transport ?? 'auto'
-      if (preferredTransport === 'http') {
-        this.activeTransport = 'http'
-        await this.runHttpLoop()
-      } else {
-        this.activeTransport = 'ws'
-        const fallbackToHttp = await this.runWebSocketLoop(preferredTransport === 'auto')
-        if (fallbackToHttp && !this.stopping) {
-          this.activeTransport = 'http'
-          this.emit('transport.fallback', { transport: 'http' })
-          await this.runHttpLoop()
-        }
-      }
+      this.activeTransport = this.options.transport === 'http' ? 'http' : 'sse'
+      await this.runHttpLoop()
     } finally {
       process.off('SIGINT', onSignal)
       process.off('SIGTERM', onSignal)
@@ -387,10 +368,12 @@ export class SandboxRunnerDaemon {
           ? 'claim_timeout'
           : 'shutdown'
 
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.sendWsFrame({ type: 'runner.disconnect', reason: disconnectReason })
-      this.ws.close(1000, disconnectReason)
-    } else if (this.runnerId && this.activeTransport === 'http') {
+    this.sseAbort?.abort()
+    this.sseAbort = null
+    this.wakeClaimResolve?.()
+    this.wakeClaimResolve = null
+
+    if (this.runnerId) {
       await this.httpRequest(
         `/api/sandboxes/runners/${encodeURIComponent(this.runnerId)}/disconnect`,
         {
@@ -399,166 +382,111 @@ export class SandboxRunnerDaemon {
         },
       ).catch(() => undefined)
     }
-
-    this.resolveRunLoop?.()
   }
 
   // Helpers -------------------------------------------------------------------
-  private async runWebSocketLoop(allowHttpFallback: boolean): Promise<boolean> {
-    let attempt = 0
-    while (!this.stopping) {
-      const outcome = await this.connectWebSocketOnce(allowHttpFallback)
-      if (outcome === 'fallback_http') {
-        return true
-      }
-      if (this.stopping) break
-      if (outcome === 'proactive_reconnect') {
-        attempt = 0
-        continue
-      }
-      attempt += 1
-      const delayMs = Math.min(10_000, 300 * 2 ** Math.min(attempt, 5))
-      await sleep(delayMs)
-    }
-    return false
-  }
+  private startSseWakeupLoop(): void {
+    if (this.activeTransport !== 'sse' || !this.runnerId || this.stopping) return
+    const controller = new AbortController()
+    this.sseAbort = controller
 
-  private connectWebSocketOnce(
-    allowHttpFallback: boolean,
-  ): Promise<'closed' | 'proactive_reconnect' | 'fallback_http'> {
-    return new Promise((resolveOutcome) => {
-      const headers = this.buildAuthHeaders()
-      let settled = false
-      let proactive = false
-      const finish = (value: 'closed' | 'proactive_reconnect' | 'fallback_http') => {
-        if (settled) return
-        settled = true
-        this.clearWsOnlyTimers()
-        if (this.ws === socket) this.ws = null
-        resolveOutcome(value)
-      }
-
-      const socket = new WebSocket(this.wsUrl, { headers })
-      this.ws = socket
-
-      socket.on('unexpected-response', (_req, res) => {
-        const status = res.statusCode ?? 0
-        logger.warn('Runner WebSocket upgrade rejected', { status, wsUrl: this.wsUrl })
-        if (
-          allowHttpFallback &&
-          (status === 426 || status === 501 || status === 404 || status === 405 || status === 400)
-        ) {
-          finish('fallback_http')
-          return
+    const run = async () => {
+      let attempt = 0
+      while (!this.stopping && !controller.signal.aborted) {
+        try {
+          const res = await this.fetchImpl(
+            `${this.apiUrl}/api/sandboxes/runners/stream?runnerId=${encodeURIComponent(this.runnerId ?? '')}`,
+            {
+              method: 'GET',
+              headers: {
+                accept: 'text/event-stream',
+                ...this.buildAuthHeaders(),
+              },
+              signal: controller.signal,
+            },
+          )
+          if (!res.ok || !res.body) {
+            if (res.status === 404 || res.status === 405) {
+              this.activeTransport = 'http'
+              return
+            }
+            throw new Error(`SSE stream returned HTTP ${res.status}`)
+          }
+          attempt = 0
+          const reader = res.body.getReader()
+          const decoder = new TextDecoder()
+          let buffer = ''
+          let currentEvent = ''
+          while (!this.stopping && !controller.signal.aborted) {
+            const { value, done } = await reader.read()
+            if (done) break
+            buffer += decoder.decode(value, { stream: true })
+            const lines = buffer.split(/\r?\n/)
+            buffer = lines.pop() ?? ''
+            for (const line of lines) {
+              if (line.startsWith('event:')) {
+                currentEvent = line.slice(6).trim()
+              } else if (line.startsWith('data:')) {
+                const rawData = line.slice(5).trim()
+                if (currentEvent === 'connected' || currentEvent === 'job.assigned') {
+                  this.triggerWakeClaim()
+                } else if (currentEvent === 'job.cancel') {
+                  try {
+                    const parsed = JSON.parse(rawData) as { jobId?: string }
+                    if (parsed.jobId) {
+                      void this.fenceActiveJob(parsed.jobId)
+                    }
+                  } catch {
+                    // Ignore malformed SSE payload.
+                  }
+                }
+              } else if (line === '') {
+                currentEvent = ''
+              }
+            }
+          }
+        } catch {
+          if (this.stopping || controller.signal.aborted) return
+          attempt += 1
+          const delayMs = Math.min(10_000, 300 * 2 ** Math.min(attempt, 5))
+          await sleep(delayMs)
         }
-        finish('closed')
-      })
+      }
+    }
 
-      socket.on('open', () => {
-        this.emit('ws.open', { wsUrl: this.wsUrl })
-        this.sendWsFrame({
-          type: 'runner.register',
-          ...(this.options.orgSlug ? { orgSlug: this.options.orgSlug } : {}),
-          runnerKey: this.runnerKey,
-          displayName: this.displayName,
-          environment: this.environment,
-          sandboxId: this.options.sandboxId ?? null,
-          muxBackend: this.muxBackend,
-          muxSession: this.muxSession,
-          defaultHarness: this.resolveConfiguredHarness(),
-          maxConcurrency: this.maxConcurrency,
-          activeJobIds: [...this.activeJobs.keys()],
-        })
-      })
-
-      socket.on('message', (data) => {
-        void this.handleWsServerFrame(String(data), () => {
-          proactive = true
-          socket.close(1000, 'proactive_reconnect')
-        })
-      })
-
-      socket.on('close', () => {
-        finish(proactive ? 'proactive_reconnect' : 'closed')
-      })
-
-      socket.on('error', (error) => {
-        logger.debug('Runner WebSocket error', { error: error.message })
-        finish('closed')
-      })
-    })
+    void run()
   }
 
-  private async handleWsServerFrame(raw: string, onProactiveReconnect: () => void): Promise<void> {
-    let frame: Record<string, unknown>
-    try {
-      frame = JSON.parse(raw) as Record<string, unknown>
-    } catch {
-      return
+  private triggerWakeClaim(): void {
+    if (this.wakeClaimResolve) {
+      this.wakeClaimResolve()
+    } else {
+      this.wakeClaimPending = true
     }
-    const type = typeof frame.type === 'string' ? frame.type : ''
+  }
 
-    if (type === 'runner.registered') {
-      const reg = frame as unknown as RunnerRegistrationInfo
-      this.runnerId = reg.runner.id
-      this.heartbeatIntervalMs = reg.heartbeatIntervalMs || DEFAULT_HEARTBEAT_INTERVAL_MS
-      this.jobLeaseTtlMs = reg.jobLeaseTtlMs || DEFAULT_JOB_LEASE_TTL_MS
-      this.maxSocketLifetimeMs = reg.maxSocketLifetimeMs || DEFAULT_MAX_SOCKET_LIFETIME_MS
-      await this.persistRuntimeState('online')
-      await writeRunnerPidState(this.homeRoot, {
-        pid: process.pid,
-        runnerId: this.runnerId,
-        runnerKey: this.runnerKey,
-        displayName: this.displayName,
-        environment: this.environment,
-        apiUrl: this.apiUrl,
-        muxBackend: this.muxBackend,
-        muxSession: this.muxSession,
-        maxConcurrency: this.maxConcurrency,
-        startedAt: new Date().toISOString(),
-      })
-      this.emit('runner.registered', { runnerId: this.runnerId, transport: 'ws' })
-
-      this.startWsPresenceTimers(onProactiveReconnect)
-      this.armOnceClaimTimer()
-      return
+  private waitForWakeOrTimeout(ms: number): Promise<void> {
+    if (this.wakeClaimPending) {
+      this.wakeClaimPending = false
+      return Promise.resolve()
     }
-
-    if (type === 'job.assign') {
-      const job = frame.job as DaemonDispatchJob | undefined
-      const leaseToken = typeof frame.leaseToken === 'string' ? frame.leaseToken : ''
-      const syncToken = typeof frame.syncToken === 'string' ? frame.syncToken : undefined
-      if (!job || !leaseToken) return
-      this.disarmOnceClaimTimer()
-      await this.startAssignedJob(job, leaseToken, syncToken)
-      return
-    }
-
-    if (type === 'job.lease_renewed') {
-      const jobId = typeof frame.jobId === 'string' ? frame.jobId : ''
-      const syncToken = typeof frame.syncToken === 'string' ? frame.syncToken : undefined
-      const track = this.activeJobs.get(jobId)
-      if (track && syncToken) {
-        track.syncToken = syncToken
+    return new Promise((resolveWait) => {
+      const timer = setTimeout(() => {
+        if (this.wakeClaimResolve === finish) {
+          this.wakeClaimResolve = null
+        }
+        resolveWait()
+      }, ms)
+      if (typeof timer.unref === 'function') timer.unref()
+      const finish = () => {
+        clearTimeout(timer)
+        if (this.wakeClaimResolve === finish) {
+          this.wakeClaimResolve = null
+        }
+        resolveWait()
       }
-      return
-    }
-
-    if (type === 'job.fenced') {
-      const jobId = typeof frame.jobId === 'string' ? frame.jobId : ''
-      await this.fenceActiveJob(jobId)
-      return
-    }
-
-    if (type === 'error') {
-      logger.warn('Runner received server error frame', {
-        code: frame.code,
-        message: frame.message,
-      })
-      if (!this.runnerId && this.ws?.readyState === WebSocket.OPEN) {
-        this.ws.close(1011, 'registration_error_retry')
-      }
-    }
+      this.wakeClaimResolve = finish
+    })
   }
 
   private async runHttpLoop(): Promise<void> {
@@ -584,7 +512,8 @@ export class SandboxRunnerDaemon {
     this.heartbeatIntervalMs = reg.heartbeatIntervalMs || DEFAULT_HEARTBEAT_INTERVAL_MS
     this.jobLeaseTtlMs = reg.jobLeaseTtlMs || DEFAULT_JOB_LEASE_TTL_MS
     await this.persistRuntimeState('online')
-    this.emit('runner.registered', { runnerId: this.runnerId, transport: 'http' })
+    this.emit('runner.registered', { runnerId: this.runnerId, transport: this.activeTransport })
+    this.startSseWakeupLoop()
 
     const onceDeadline = this.once ? Date.now() + this.claimTimeoutMs : Number.POSITIVE_INFINITY
     let lastHeartbeat = Date.now()
@@ -625,12 +554,25 @@ export class SandboxRunnerDaemon {
             await this.stop('claim_timeout')
             break
           }
-          await sleep(Math.min(payload.nextPollMs ?? 1_500, 1_500))
+          const basePollMs =
+            this.activeTransport === 'sse'
+              ? Math.min(payload.nextPollMs ?? SSE_FALLBACK_POLL_MS, SSE_FALLBACK_POLL_MS)
+              : Math.min(payload.nextPollMs ?? 1_500, 1_500)
+          const remainingOnceMs = this.once
+            ? Math.max(0, onceDeadline - Date.now())
+            : Number.POSITIVE_INFINITY
+          const pollMs = Math.min(basePollMs, remainingOnceMs)
+          await this.waitForWakeOrTimeout(pollMs)
           continue
         }
       }
 
-      await sleep(500)
+      if (this.once && this.countHeldJobs() === 0 && Date.now() >= onceDeadline) {
+        await this.stop('claim_timeout')
+        break
+      }
+      const idleWaitMs = this.once ? Math.min(500, Math.max(0, onceDeadline - Date.now())) : 500
+      await this.waitForWakeOrTimeout(idleWaitMs)
     }
   }
 
@@ -1119,18 +1061,6 @@ export class SandboxRunnerDaemon {
   }
 
   private async reportJobStarted(track: ActiveJobTrack, harnessKind: string): Promise<void> {
-    if (this.activeTransport === 'ws' && this.ws?.readyState === WebSocket.OPEN) {
-      this.sendWsFrame({
-        type: 'job.start',
-        jobId: track.job.id,
-        leaseToken: track.leaseToken,
-        muxBackend: track.launch.backend,
-        muxSession: track.launch.session,
-        muxWindow: track.launch.windowName,
-        harnessKind,
-      })
-      return
-    }
     const res = await this.httpRequest(
       `/api/sandboxes/runners/jobs/${encodeURIComponent(track.job.id)}/start`,
       {
@@ -1151,16 +1081,6 @@ export class SandboxRunnerDaemon {
 
   private async sendJobHeartbeat(track: ActiveJobTrack): Promise<void> {
     if (track.fenced) return
-    if (this.activeTransport === 'ws' && this.ws?.readyState === WebSocket.OPEN) {
-      this.sendWsFrame({
-        type: 'job.heartbeat',
-        jobId: track.job.id,
-        leaseToken: track.leaseToken,
-        ...(track.conversationId ? { conversationId: track.conversationId } : {}),
-        muxWindow: track.launch.windowName,
-      })
-      return
-    }
     const res = await this.httpRequest(
       `/api/sandboxes/runners/jobs/${encodeURIComponent(track.job.id)}/heartbeat`,
       {
@@ -1191,17 +1111,6 @@ export class SandboxRunnerDaemon {
         ? { modelUsage: exitInfo.modelUsage }
         : {}),
     }
-    if (this.activeTransport === 'ws' && this.ws?.readyState === WebSocket.OPEN) {
-      this.sendWsFrame({
-        type: 'job.complete',
-        jobId: track.job.id,
-        leaseToken: track.leaseToken,
-        ...(track.resultFlowPath ? { resultFlowPath: track.resultFlowPath } : {}),
-        ...(conversationId ? { conversationId } : {}),
-        ...usageFields,
-      })
-      return
-    }
     const res = await this.httpRequest(
       `/api/sandboxes/runners/jobs/${encodeURIComponent(track.job.id)}/complete`,
       {
@@ -1224,15 +1133,6 @@ export class SandboxRunnerDaemon {
     leaseToken: string,
     errorMessage: string,
   ): Promise<void> {
-    if (this.activeTransport === 'ws' && this.ws?.readyState === WebSocket.OPEN) {
-      this.sendWsFrame({
-        type: 'job.fail',
-        jobId,
-        leaseToken,
-        errorMessage,
-      })
-      return
-    }
     await this.httpRequest(`/api/sandboxes/runners/jobs/${encodeURIComponent(jobId)}/fail`, {
       method: 'POST',
       body: JSON.stringify({ leaseToken, errorMessage }),
@@ -1240,41 +1140,7 @@ export class SandboxRunnerDaemon {
   }
 
   private sendRunnerStatus(): void {
-    if (this.activeTransport === 'ws' && this.ws?.readyState === WebSocket.OPEN) {
-      this.sendWsFrame({
-        type: 'runner.status',
-        activeJobs: this.countHeldJobs(),
-        activeJobIds: this.listHeldJobIds(),
-        status: this.stopping ? 'draining' : 'online',
-      })
-    }
-  }
-
-  private startWsPresenceTimers(onProactiveReconnect: () => void): void {
-    this.clearWsOnlyTimers()
-    this.statusHeartbeatTimer = setInterval(() => {
-      this.sendRunnerStatus()
-    }, this.heartbeatIntervalMs)
-    if (typeof this.statusHeartbeatTimer.unref === 'function') this.statusHeartbeatTimer.unref()
-
-    const reconnectMs = Math.max(10_000, this.maxSocketLifetimeMs - RECONNECT_PROACTIVE_MARGIN_MS)
-    this.proactiveReconnectTimer = setTimeout(() => {
-      if (!this.stopping) onProactiveReconnect()
-    }, reconnectMs)
-    if (typeof this.proactiveReconnectTimer.unref === 'function') {
-      this.proactiveReconnectTimer.unref()
-    }
-  }
-
-  private armOnceClaimTimer(): void {
-    if (!this.once || this.activeJobs.size > 0 || this.jobsProcessed > 0) return
-    this.disarmOnceClaimTimer()
-    this.onceTimeoutTimer = setTimeout(() => {
-      if (this.activeJobs.size === 0 && this.jobsProcessed === 0) {
-        void this.stop('claim_timeout')
-      }
-    }, this.claimTimeoutMs)
-    if (typeof this.onceTimeoutTimer.unref === 'function') this.onceTimeoutTimer.unref()
+    // Presence updates are sent over periodic HTTP heartbeats in `runHttpLoop`.
   }
 
   private disarmOnceClaimTimer(): void {
@@ -1284,19 +1150,9 @@ export class SandboxRunnerDaemon {
     }
   }
 
-  private clearWsOnlyTimers(): void {
-    if (this.statusHeartbeatTimer) {
-      clearInterval(this.statusHeartbeatTimer)
-      this.statusHeartbeatTimer = null
-    }
-    if (this.proactiveReconnectTimer) {
-      clearTimeout(this.proactiveReconnectTimer)
-      this.proactiveReconnectTimer = null
-    }
-  }
-
   private clearTimers(): void {
-    this.clearWsOnlyTimers()
+    this.sseAbort?.abort()
+    this.sseAbort = null
     this.disarmOnceClaimTimer()
     for (const queue of this.queuedBranchJobs.values()) {
       for (const entry of queue) {
@@ -1315,16 +1171,6 @@ export class SandboxRunnerDaemon {
       queued += queue.length
     }
     return this.activeJobs.size + queued
-  }
-
-  private listHeldJobIds(): string[] {
-    const ids = [...this.activeJobs.keys()]
-    for (const queue of this.queuedBranchJobs.values()) {
-      for (const entry of queue) {
-        ids.push(entry.job.id)
-      }
-    }
-    return ids
   }
 
   private isJobQueuedOnBranch(jobId: string): boolean {
@@ -1376,14 +1222,6 @@ export class SandboxRunnerDaemon {
   }
 
   private async sendQueuedJobHeartbeat(entry: QueuedBranchJob): Promise<void> {
-    if (this.activeTransport === 'ws' && this.ws?.readyState === WebSocket.OPEN) {
-      this.sendWsFrame({
-        type: 'job.heartbeat',
-        jobId: entry.job.id,
-        leaseToken: entry.leaseToken,
-      })
-      return
-    }
     await this.httpRequest(
       `/api/sandboxes/runners/jobs/${encodeURIComponent(entry.job.id)}/heartbeat`,
       {
@@ -1618,12 +1456,6 @@ export class SandboxRunnerDaemon {
     return preferred
   }
 
-  private sendWsFrame(payload: Record<string, unknown>): void {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(payload))
-    }
-  }
-
   private buildAuthHeaders(): Record<string, string> {
     const headers: Record<string, string> = {}
     const token =
@@ -1801,12 +1633,23 @@ function detectRunnerEnvironment(
   return 'local'
 }
 
-function buildWsUrl(apiUrl: string): string {
-  const parsed = new URL(apiUrl)
-  parsed.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:'
-  parsed.pathname = '/api/sandboxes/runners/ws'
-  parsed.search = ''
-  return parsed.toString()
+function sanitizeMuxSessionName(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+  return cleaned || DIFFLAB_FLOWS_SESSION
+}
+
+function normalizeMuxWindow(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replaceAll(/[^a-zA-Z0-9._:/-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+  return cleaned || 'flow'
 }
 
 function buildRunnerKey(

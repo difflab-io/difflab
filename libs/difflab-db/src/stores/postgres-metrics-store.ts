@@ -255,6 +255,11 @@ export class PostgresMetricsStore implements MetricsStore {
             tokensCached: merged.tokensCached,
             costUsdMicros: merged.costUsdMicros,
             metricsJson: merged.metricsJson,
+            environment: merged.environment,
+            runtimeKind: merged.runtimeKind,
+            currentPhase: merged.currentPhase,
+            logTail: merged.logTail,
+            dispatchJobId: merged.dispatchJobId,
             startedAt: merged.startedAt,
             endedAt: merged.endedAt,
             syncedAt: merged.syncedAt,
@@ -969,6 +974,11 @@ function hasMeaningfulFlowRunChange(existing: FlowRun, next: FlowRun): boolean {
     existing.tokensCached !== next.tokensCached ||
     existing.costUsdMicros !== next.costUsdMicros ||
     existing.metricsJson !== next.metricsJson ||
+    existing.environment !== next.environment ||
+    existing.runtimeKind !== next.runtimeKind ||
+    existing.currentPhase !== next.currentPhase ||
+    existing.logTail !== next.logTail ||
+    existing.dispatchJobId !== next.dispatchJobId ||
     existing.startedAt !== next.startedAt ||
     existing.endedAt !== next.endedAt
   )

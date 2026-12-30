@@ -68,10 +68,12 @@
       integrations={presenter.webhooks}
       creating={presenter.creating}
       testingId={presenter.testingId}
+      replayingId={presenter.replayingId}
       createdSecret={presenter.createdSecret}
       errorMsg={presenter.error}
       onCreate={(provider) => presenter.createWebhook(provider)}
       onTestPing={(integrationId) => presenter.sendTestPing(integrationId)}
+      onReplay={(deliveryId) => presenter.replayDelivery(deliveryId)}
     />
   </div>
 </AppShell>

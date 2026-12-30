@@ -25,6 +25,12 @@ import {
   type SandboxSession,
   type WorkstationConfig,
 } from 'difflab-db'
+import {
+  createK8sSandboxRuntimeFromEnv,
+  SandboxRuntimeError,
+  sanitizeMuxSessionName,
+  type SandboxRuntime,
+} from 'difflab-sandbox'
 import { createAppLogger, type ILogLayer } from 'utils/logx'
 import { serializeMiseTools, validateMiseToolsToml } from 'utils/misex'
 import {
@@ -34,31 +40,34 @@ import {
   type AuthenticatedSession,
 } from '../auth/index.js'
 import { getWebRuntime } from '../runtime.js'
-import {
-  createSandboxProviderFromEnv,
-  SandboxProviderUnavailableError,
-  type SandboxProvider,
-} from 'difflab-sandbox/provider'
-import { DbDispatchQueueProvider, type DispatchQueueProvider } from './queue.js'
-import { SandboxForbiddenError } from './service.js'
-import { buildSandboxInstanceName, mergeWorkstationMiseToml } from 'difflab-sandbox/workstation'
+import { getSandboxEventsBroker, type SandboxEventsBroker } from './events.js'
 
 // Constants -------------------------------------------------------------------
-const RUNNER_WS_HUB_SYMBOL = Symbol.for('difflab.sandboxRunnerWsHub')
 const DEFAULT_FLOWS_SESSION = 'difflab-flows'
 
 // Types -----------------------------------------------------------------------
+/** Error thrown when a caller is not authorized to access an organization's sandbox resources. */
+export class SandboxForbiddenError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'SandboxForbiddenError'
+  }
+}
+
+/** Error thrown when a Kubernetes sandbox runtime is unavailable or fails to provision. */
+export class SandboxBackendUnavailableError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'SandboxBackendUnavailableError'
+  }
+}
+
 /** Error thrown when a runner acts on a job with a stale or mismatched lease token (HTTP 409). */
 export class JobLeaseConflictError extends Error {
   constructor(message = 'Job lease expired or was reassigned to another runner') {
     super(message)
     this.name = 'JobLeaseConflictError'
   }
-}
-
-/** Optional live WebSocket wake hook implemented by `SandboxRunnerWsHub`. */
-export type RunnerWsNotifier = {
-  notifyNewJob(job: FlowDispatchJob): void
 }
 
 /** Routing explanation returned alongside a newly enqueued flow dispatch job. */
@@ -96,6 +105,9 @@ export type DispatchFlowInput = {
   readonly externalAuthorRef?: string | null
   readonly executionTarget?: DispatchExecutionTarget
   readonly muxBackend?: MuxBackend | null
+  readonly idempotencyKey?: string | null
+  readonly dedupeKey?: string | null
+  readonly requestId?: string | null
 }
 
 /** Result returned by `SandboxRunnerService.dispatch`. */
@@ -118,6 +130,8 @@ export type ActiveMachineOverview = {
   readonly status: string
   readonly runnerId: string | null
   readonly sandboxId: string | null
+  readonly environment?: 'local' | 'remote' | null
+  readonly runtimeKind?: 'host' | 'k8s-job' | 'agent-sandbox' | null
   readonly providerKind: string | null
   readonly muxBackend: MuxBackend | null
   readonly muxSession: string | null
@@ -160,51 +174,33 @@ export const DEFAULT_PROVIDER_STATUS_TIMEOUT_MS = 3_000
 /** Injectable dependencies for `SandboxRunnerService`. */
 export type SandboxRunnerServiceOptions = {
   readonly db?: DifflabDb
-  readonly queue?: DispatchQueueProvider
-  readonly provider?: SandboxProvider | null
-  readonly notifier?: RunnerWsNotifier | null
+  readonly runtime?: SandboxRuntime | null
+  readonly eventsBroker?: SandboxEventsBroker
   readonly jwtSecret?: string
   readonly apiUrl?: string
-  readonly wsUrl?: string
   readonly staleOfflineRunnerTtlMs?: number
   readonly providerStatusTimeoutMs?: number
   readonly logger?: ILogLayer
 }
 
 // API -------------------------------------------------------------------------
-/** Register the global in-process `RunnerWsNotifier` shared between `server.ts` and SvelteKit routes. */
-export function registerGlobalRunnerWsNotifier(notifier: RunnerWsNotifier | null): void {
-  const host = globalThis as Record<PropertyKey, unknown>
-  host[RUNNER_WS_HUB_SYMBOL] = notifier
-}
-
-/** Read the currently registered global `RunnerWsNotifier`, if any. */
-export function getGlobalRunnerWsNotifier(): RunnerWsNotifier | null {
-  const host = globalThis as Record<PropertyKey, unknown>
-  return (host[RUNNER_WS_HUB_SYMBOL] as RunnerWsNotifier | null | undefined) ?? null
-}
-
-/** Control-plane service coordinating local-first dispatch, runner presence, leases, and org overview. */
+/** Control-plane service coordinating local-first dispatch, Kubernetes sandboxes, SSE wakeups, and org overview. */
 export class SandboxRunnerService {
   private readonly injectedDb?: DifflabDb
-  private readonly injectedQueue?: DispatchQueueProvider
-  private readonly injectedProvider?: SandboxProvider | null
-  private readonly injectedNotifier?: RunnerWsNotifier | null
+  private readonly injectedRuntime?: SandboxRuntime | null
+  private readonly eventsBroker?: SandboxEventsBroker
   private readonly injectedJwtSecret?: string
   private readonly apiUrl?: string
-  private readonly wsUrl?: string
   private readonly staleOfflineRunnerTtlMs: number
   private readonly providerStatusTimeoutMs: number
   private readonly logger: ILogLayer
 
   constructor(options: SandboxRunnerServiceOptions = {}) {
     this.injectedDb = options.db
-    this.injectedQueue = options.queue
-    this.injectedProvider = options.provider
-    this.injectedNotifier = options.notifier
+    this.injectedRuntime = options.runtime
+    this.eventsBroker = options.eventsBroker
     this.injectedJwtSecret = options.jwtSecret
     this.apiUrl = options.apiUrl
-    this.wsUrl = options.wsUrl
     this.staleOfflineRunnerTtlMs =
       options.staleOfflineRunnerTtlMs ?? DEFAULT_STALE_OFFLINE_RUNNER_TTL_MS
     this.providerStatusTimeoutMs =
@@ -213,17 +209,16 @@ export class SandboxRunnerService {
       options.logger ?? createAppLogger(['difflab', 'web', 'api', 'sandboxes', 'runners'])
   }
 
-  /** Enqueue a flow job using local-first routing with automatic remote fallback when configured. */
+  /** Enqueue a flow job using local-first routing with automatic Kubernetes sandbox fallback when configured. */
   async dispatch(
     session: AuthenticatedSession,
     input: DispatchFlowInput,
   ): Promise<DispatchFlowResult> {
     const db = await this.getDb()
-    const queue = this.getQueue(db)
     const org = await this.resolveTargetOrganization(db, session, input.orgSlug)
     const nowIso = new Date().toISOString()
 
-    await queue.sweepExpiredLeases(nowIso, { organizationId: org.id })
+    await db.sandboxRunners.sweepExpiredLeases(nowIso, { organizationId: org.id })
 
     const executionTarget: DispatchExecutionTarget = input.executionTarget ?? 'auto'
     const targetUserId = input.targetUserId?.trim() || session.userId || 'local'
@@ -257,7 +252,7 @@ export class SandboxRunnerService {
       requestedByUserId,
     )
 
-    const job = await queue.enqueue({
+    const job = await db.sandboxRunners.enqueueJob({
       organizationId: org.id,
       workspaceId: workspace?.id ?? null,
       workspaceKey: input.workspaceKey.trim().toUpperCase(),
@@ -284,7 +279,8 @@ export class SandboxRunnerService {
       nowIso,
     })
 
-    this.getNotifier()?.notifyNewJob(job)
+    await this.notifyJobWake(job, 'job.assigned', 'job_queued')
+    await this.publishFlowEvent(job, 'flow.status')
 
     this.logger
       .withMetadata({
@@ -318,21 +314,49 @@ export class SandboxRunnerService {
     return job
   }
 
+  /** Cancel a queued, claimed, or running dispatch job, wake its runner to stop, and release any K8s sandbox. */
+  async cancelJob(
+    session: AuthenticatedSession,
+    jobId: string,
+    reason?: string,
+  ): Promise<{ readonly job: FlowDispatchJob; readonly canceled: boolean }> {
+    const db = await this.getDb()
+    const existing = await this.getJob(session, jobId)
+    const result = await db.sandboxRunners.cancelJob(existing.id, existing.organizationId, reason)
+    if (!result.job) {
+      throw new WorkspaceNotFoundError(`Dispatch job not found: ${jobId}`)
+    }
+    if (result.canceled) {
+      if (existing.targetSandboxId) {
+        const sandbox = await db.sandboxes
+          .getSandboxById(existing.targetSandboxId)
+          .catch(() => null)
+        const runtime = this.resolveOptionalRuntime()
+        if (sandbox?.externalId && runtime) {
+          await runtime.release(sandbox.externalId).catch(() => undefined)
+          await db.sandboxes.updateSandboxStatus(sandbox.id, 'terminated').catch(() => undefined)
+        }
+      }
+      await this.notifyJobWake(result.job, 'job.cancel', reason?.trim() || 'canceled')
+      await this.publishFlowEvent(result.job, 'flow.status')
+    }
+    return { job: result.job, canceled: result.canceled }
+  }
+
   /** Requeue an interrupted or failed dispatch job (optionally moving it to remote). */
   async retryJob(
     session: AuthenticatedSession,
     jobId: string,
-    options: { assignedTarget?: DispatchAssignedTarget } = {},
+    options: { assignedTarget?: DispatchAssignedTarget; orgSlug?: string } = {},
   ): Promise<FlowDispatchJob> {
     const db = await this.getDb()
-    const queue = this.getQueue(db)
     const existing = await this.getJob(session, jobId)
     if (existing.status !== 'interrupted' && existing.status !== 'failed') {
       throw new WorkspaceValidationError(
         `Only interrupted or failed jobs can be retried (current status: ${existing.status})`,
       )
     }
-    const retried = await queue.retryJob(existing.id, existing.organizationId, {
+    const retried = await db.sandboxRunners.retryJob(existing.id, existing.organizationId, {
       assignedTarget: options.assignedTarget,
     })
     if (!retried) {
@@ -344,7 +368,7 @@ export class SandboxRunnerService {
         retried.organizationId,
         new Date().toISOString(),
       )
-      if (!onlineRemote && this.resolveOptionalProvider()) {
+      if (!onlineRemote && this.resolveOptionalRuntime()) {
         const org = await this.resolveOrgSummaryById(db, retried.organizationId)
         const policy = await db.sandboxRunners.getPolicy(org.id)
         const workstation =
@@ -363,7 +387,8 @@ export class SandboxRunnerService {
         })
       }
     }
-    this.getNotifier()?.notifyNewJob(retried)
+    await this.notifyJobWake(retried, 'job.assigned', 'job_retried')
+    await this.publishFlowEvent(retried, 'flow.status')
     return retried
   }
 
@@ -480,19 +505,48 @@ export class SandboxRunnerService {
     return updated
   }
 
+  /** Open an SSE stream pushing `job.assigned` and `job.cancel` wakeups to an authenticated runner. */
+  async createRunnerSseStream(
+    session: AuthenticatedSession,
+    runnerId?: string | null,
+    signal?: AbortSignal,
+  ): Promise<Response> {
+    const db = await this.getDb()
+    if (runnerId?.trim()) {
+      const runner = await this.requireOwnedRunner(db, session, runnerId.trim())
+      return await this.getEventsBroker().createRunnerSseResponse({
+        organizationId: runner.organizationId,
+        environment: runner.environment,
+        userId: runner.environment === 'local' ? (runner.userId ?? session.userId) : null,
+        runnerId: runner.id,
+        signal,
+      })
+    }
+    const org = await this.resolveTargetOrganization(db, session)
+    const environment: 'local' | 'remote' = session.runnerScope ? 'remote' : 'local'
+    return await this.getEventsBroker().createRunnerSseResponse({
+      organizationId: org.id,
+      environment,
+      userId: environment === 'local' ? (session.userId ?? 'local') : null,
+      runnerId: null,
+      signal,
+    })
+  }
+
   /** Atomically claim the next eligible job for `runnerId` (issuing per-job `syncToken` for remote runners). */
   async claimNextJob(
     session: AuthenticatedSession,
     runnerId: string,
   ): Promise<RunnerClaimResult | null> {
     const db = await this.getDb()
-    const queue = this.getQueue(db)
     const runner = await this.requireOwnedRunner(db, session, runnerId)
     const nowIso = new Date().toISOString()
 
-    await queue.sweepExpiredLeases(nowIso, { organizationId: runner.organizationId })
-    const claimed = await queue.claimNext({ runnerId: runner.id, nowIso })
+    await db.sandboxRunners.sweepExpiredLeases(nowIso, { organizationId: runner.organizationId })
+    const claimed = await db.sandboxRunners.claimNextJob({ runnerId: runner.id, nowIso })
     if (!claimed) return null
+
+    await this.publishFlowEvent(claimed.job, 'flow.status')
 
     let syncToken: string | undefined
     if (runner.environment === 'remote') {
@@ -529,9 +583,8 @@ export class SandboxRunnerService {
     },
   ): Promise<FlowDispatchJob> {
     const db = await this.getDb()
-    const queue = this.getQueue(db)
     const existing = await this.requireJobRunnerAccess(db, session, jobId)
-    const updated = await queue.markStarted({
+    const updated = await db.sandboxRunners.markJobStarted({
       jobId: existing.id,
       leaseToken: input.leaseToken,
       muxBackend: input.muxBackend,
@@ -544,6 +597,7 @@ export class SandboxRunnerService {
     if (!updated) {
       throw new JobLeaseConflictError()
     }
+    await this.publishFlowEvent(updated, 'flow.status')
     return updated
   }
 
@@ -555,12 +609,12 @@ export class SandboxRunnerService {
       readonly leaseToken: string
       readonly conversationId?: string | null
       readonly muxWindow?: string | null
+      readonly currentPhase?: string | null
     },
   ): Promise<{ leaseExpiresAt: string; syncToken?: string }> {
     const db = await this.getDb()
-    const queue = this.getQueue(db)
     const existing = await this.requireJobRunnerAccess(db, session, jobId)
-    const renewed = await queue.renewLease({
+    const renewed = await db.sandboxRunners.renewJobLease({
       jobId: existing.id,
       leaseToken: input.leaseToken,
       conversationId: input.conversationId,
@@ -568,6 +622,20 @@ export class SandboxRunnerService {
     })
     if (!renewed) {
       throw new JobLeaseConflictError()
+    }
+    if (input.currentPhase?.trim()) {
+      await this.getEventsBroker().publish({
+        topic: 'flows',
+        organizationId: existing.organizationId,
+        event: 'flow.phase',
+        data: {
+          jobId: existing.id,
+          flowRunId: existing.flowRunId,
+          workspaceKey: existing.workspaceKey,
+          flowName: existing.flowName,
+          currentPhase: input.currentPhase.trim(),
+        },
+      })
     }
     let syncToken: string | undefined
     if (existing.assignedTarget === 'remote') {
@@ -609,9 +677,8 @@ export class SandboxRunnerService {
     },
   ): Promise<FlowDispatchJob> {
     const db = await this.getDb()
-    const queue = this.getQueue(db)
     const existing = await this.requireJobRunnerAccess(db, session, jobId)
-    const completed = await queue.markCompleted({
+    const completed = await db.sandboxRunners.markJobCompleted({
       jobId: existing.id,
       leaseToken: input.leaseToken,
       resultFlowPath: input.resultFlowPath,
@@ -627,6 +694,7 @@ export class SandboxRunnerService {
       costUsdMicros: input.costUsdMicros,
       modelUsage: input.modelUsage,
     })
+    await this.publishFlowEvent(completed, 'flow.completed')
     return completed
   }
 
@@ -637,12 +705,12 @@ export class SandboxRunnerService {
     input: {
       readonly leaseToken: string
       readonly errorMessage: string
+      readonly logTail?: string | null
     },
   ): Promise<FlowDispatchJob> {
     const db = await this.getDb()
-    const queue = this.getQueue(db)
     const existing = await this.requireJobRunnerAccess(db, session, jobId)
-    const failed = await queue.markFailed({
+    const failed = await db.sandboxRunners.markJobFailed({
       jobId: existing.id,
       leaseToken: input.leaseToken,
       errorMessage: input.errorMessage,
@@ -651,6 +719,7 @@ export class SandboxRunnerService {
       throw new JobLeaseConflictError()
     }
     await this.recordDispatchedFlowRunMetric(db, failed, 'failed')
+    await this.publishFlowEvent(failed, 'flow.completed', { logTail: input.logTail ?? null })
     return failed
   }
 
@@ -916,20 +985,82 @@ export class SandboxRunnerService {
       throw new SandboxForbiddenError('Sandbox runner tokens cannot list organization runners')
     }
     const db = await this.getDb()
-    const queue = this.getQueue(db)
     const org = await this.resolveTargetOrganization(db, session, orgSlug)
     const nowIso = new Date().toISOString()
-    await queue.sweepExpiredLeases(nowIso, { organizationId: org.id })
+    await db.sandboxRunners.sweepExpiredLeases(nowIso, { organizationId: org.id })
     return await db.sandboxRunners.listRunners(org.id, { nowIso })
+  }
+
+  /** Release or hibernate a provisioned Kubernetes sandbox. */
+  async releaseSandbox(
+    session: AuthenticatedSession,
+    sandboxId: string,
+    options: { readonly orgSlug?: string; readonly hibernate?: boolean } = {},
+  ): Promise<{ readonly ok: true }> {
+    const db = await this.getDb()
+    const sandbox = await db.sandboxes.getSandboxById(sandboxId)
+    if (!sandbox) {
+      throw new WorkspaceNotFoundError(`Sandbox not found: ${sandboxId}`)
+    }
+    await this.assertOrgAccess(db, session, sandbox.organizationId)
+    const runtime = this.resolveOptionalRuntime()
+    if (sandbox.externalId && runtime) {
+      await runtime.release(sandbox.externalId, { hibernate: options.hibernate })
+    }
+    const nextStatus = options.hibernate ? 'stopped' : 'terminated'
+    await db.sandboxes.updateSandboxStatus(sandbox.id, nextStatus)
+    await this.getEventsBroker().publish({
+      topic: 'sandboxes',
+      organizationId: sandbox.organizationId,
+      event: 'sandbox.status',
+      data: { sandboxId: sandbox.id, status: nextStatus },
+    })
+    return { ok: true }
+  }
+
+  /** Fetch an organization workstation `mise.toml` and optional `fnox.toml` config. */
+  async getWorkstationConfig(
+    session: AuthenticatedSession,
+    orgSlug: string,
+  ): Promise<WorkstationConfig | null> {
+    const db = await this.getDb()
+    const org = await this.resolveTargetOrganization(db, session, orgSlug)
+    if (org.id === 'local') return null
+    return await db.sandboxes.getWorkstationConfig(org.id)
+  }
+
+  /** Save an organization workstation `mise.toml` and optional `fnox.toml` config. */
+  async upsertWorkstationConfig(
+    session: AuthenticatedSession,
+    orgSlug: string,
+    input: { readonly miseToml: string; readonly fnoxToml?: string | null },
+  ): Promise<WorkstationConfig> {
+    const validated = validateMiseToolsToml(input.miseToml)
+    if (!validated.valid) {
+      throw new WorkspaceValidationError(validated.error)
+    }
+    const db = await this.getDb()
+    const org = await this.resolveTargetOrganization(db, session, orgSlug, { requireAdmin: true })
+    return await db.sandboxes.upsertWorkstationConfig({
+      organizationId: org.id,
+      miseToml: serializeMiseTools(validated.tools),
+      fnoxToml: input.fnoxToml ?? null,
+      updatedByUserId: session.userId,
+    })
+  }
+
+  /** Sweep expired runner leases across the database (invoked periodically in `server.ts`). */
+  async sweepBackgroundOnce(nowIso = new Date().toISOString()): Promise<void> {
+    const db = await this.getDb()
+    await db.sandboxRunners.sweepExpiredLeases(nowIso)
   }
 
   /** Build the machine-grouped org overview powering `/<owner>/sandboxes` (`Active` and `Sandbox Config`). */
   async getOverview(session: AuthenticatedSession, orgSlug?: string): Promise<SandboxesOverview> {
     const db = await this.getDb()
-    const queue = this.getQueue(db)
     const org = await this.resolveTargetOrganization(db, session, orgSlug)
     const nowIso = new Date().toISOString()
-    await queue.sweepExpiredLeases(nowIso, { organizationId: org.id })
+    await db.sandboxRunners.sweepExpiredLeases(nowIso, { organizationId: org.id })
 
     const [runners, activeJobs, sandboxes, sessions, existingPolicy, workstation] =
       await Promise.all([
@@ -1047,21 +1178,55 @@ export class SandboxRunnerService {
     return this.injectedDb ?? (await getWebRuntime().getDb())
   }
 
-  private getQueue(db: DifflabDb): DispatchQueueProvider {
-    return this.injectedQueue ?? new DbDispatchQueueProvider(db)
-  }
-
-  private getNotifier(): RunnerWsNotifier | null {
-    return this.injectedNotifier !== undefined ? this.injectedNotifier : getGlobalRunnerWsNotifier()
+  private getEventsBroker(): SandboxEventsBroker {
+    return this.eventsBroker ?? getSandboxEventsBroker()
   }
 
   private resolveJwtSecret(): string {
     return this.injectedJwtSecret ?? resolveRunnerJwtSecret()
   }
 
-  private resolveOptionalProvider(): SandboxProvider | null {
-    if (this.injectedProvider !== undefined) return this.injectedProvider
-    return createSandboxProviderFromEnv()
+  private resolveOptionalRuntime(): SandboxRuntime | null {
+    if (this.injectedRuntime !== undefined) return this.injectedRuntime
+    return createK8sSandboxRuntimeFromEnv()
+  }
+
+  private async notifyJobWake(
+    job: FlowDispatchJob,
+    eventKind: 'job.assigned' | 'job.cancel',
+    reason: string,
+  ): Promise<void> {
+    await this.getEventsBroker().publishRunnerWake({
+      eventKind,
+      organizationId: job.organizationId,
+      targetEnvironment: job.assignedTarget,
+      targetUserId: job.assignedTarget === 'local' ? job.targetUserId : null,
+      jobId: job.id,
+      reason,
+    })
+  }
+
+  private async publishFlowEvent(
+    job: FlowDispatchJob,
+    event: 'flow.status' | 'flow.completed',
+    extra: Record<string, unknown> = {},
+  ): Promise<void> {
+    await this.getEventsBroker().publish({
+      topic: 'flows',
+      organizationId: job.organizationId,
+      event,
+      data: {
+        jobId: job.id,
+        flowRunId: job.flowRunId,
+        workspaceKey: job.workspaceKey,
+        flowName: job.flowName,
+        status: job.status,
+        assignedTarget: job.assignedTarget,
+        runnerId: job.runnerId,
+        errorMessage: job.errorMessage,
+        ...extra,
+      },
+    })
   }
 
   private async resolveDispatchRoute(args: {
@@ -1144,7 +1309,7 @@ export class SandboxRunnerService {
         routedSandboxId: onlineRemote.sandboxId,
       }
     }
-    if (this.resolveOptionalProvider()) {
+    if (this.resolveOptionalRuntime()) {
       const woken = await this.prepareRemoteCompute({
         db: args.db,
         org: args.org,
@@ -1248,15 +1413,13 @@ export class SandboxRunnerService {
     if (onlineRemote) {
       return { runnerId: onlineRemote.id, sandboxId: onlineRemote.sandboxId }
     }
-    const provider = this.resolveOptionalProvider()
-    if (!provider) {
-      throw new SandboxProviderUnavailableError(
-        'No online remote runner and no DIFFLAB_SANDBOX_PROVIDER configured',
+    const runtime = this.resolveOptionalRuntime()
+    if (!runtime) {
+      throw new SandboxBackendUnavailableError(
+        'No online remote runner and no Kubernetes SANDBOX_RUNTIME configured',
       )
     }
-    const instanceName = buildSandboxInstanceName(args.org.slug, args.userId)
-    const miseToml = args.workstation?.miseToml ?? args.policy?.miseToml ?? ''
-    const mergedMiseToml = mergeWorkstationMiseToml(miseToml, instanceName)
+    const instanceName = `difflab-${sanitizeMuxSessionName(args.org.slug).slice(0, 18)}-${sanitizeMuxSessionName(args.userId).slice(0, 12)}`
     const existingSandbox =
       args.org.id !== 'local'
         ? await args.db.sandboxes.findOrgSandbox(args.org.id).catch(() => null)
@@ -1271,26 +1434,20 @@ export class SandboxRunnerService {
       this.resolveJwtSecret(),
     )
     const apiUrl = this.apiUrl ?? process.env.DIFFLAB_PUBLIC_URL ?? process.env.DIFFLAB_API_URL
-    const wsUrl =
-      this.wsUrl ??
-      process.env.DIFFLAB_RUNNER_WS_URL ??
-      (apiUrl
-        ? `${apiUrl.replace(/^http/, 'ws').replace(/\/+$/, '')}/api/sandboxes/runners/ws`
-        : undefined)
 
-    const acquired = await provider.acquire({
-      orgId: args.org.id,
-      orgSlug: args.org.slug,
-      workspaceKey: args.workspaceKey,
-      userId: args.userId,
-      instanceName,
-      mergedMiseToml,
-      fnoxToml: args.workstation?.fnoxToml ?? args.policy?.fnoxToml ?? null,
-      muxBackend: args.muxBackend,
-      muxSession: DEFAULT_FLOWS_SESSION,
-      runnerToken: runnerToken.token,
-      apiUrl,
-      wsUrl,
+    const handle = await runtime.acquire({
+      sandboxId,
+      organizationId: args.org.id,
+      workspaceId: null,
+      namespace: process.env.SANDBOX_NAMESPACE?.trim() || undefined,
+      runtimeClass: process.env.SANDBOX_RUNTIME_CLASS?.trim() || undefined,
+      templateName: process.env.SANDBOX_TEMPLATE_NAME?.trim() || undefined,
+      env: {
+        DIFFLAB_RUNNER_ENVIRONMENT: 'remote',
+        DIFFLAB_SANDBOX_ID: sandboxId,
+        DIFFLAB_RUNNER_TOKEN: runnerToken.token,
+        ...(apiUrl ? { DIFFLAB_API_URL: apiUrl } : {}),
+      },
     })
 
     if (args.org.id !== 'local') {
@@ -1299,14 +1456,14 @@ export class SandboxRunnerService {
           id: sandboxId,
           organizationId: args.org.id,
           userId: null,
-          providerKind: provider.kind,
-          externalId: acquired.externalId,
-          instanceName: acquired.instanceName,
-          status: acquired.status,
-          sshHost: acquired.sshHost ?? null,
-          sshPort: acquired.sshPort ?? 22,
-          sshUser: acquired.sshUser ?? 'openbase',
-          hostPublicKey: acquired.hostPublicKey ?? null,
+          providerKind: handle.runtimeKind,
+          externalId: handle.externalRef,
+          instanceName,
+          status: handle.status === 'hibernated' ? 'stopped' : handle.status,
+          sshHost: null,
+          sshPort: 22,
+          sshUser: 'difflab',
+          hostPublicKey: null,
           miseConfigSha256: args.workstation?.sha256 ?? args.policy?.sha256 ?? null,
         })
         .catch(() => null)
@@ -1451,11 +1608,11 @@ export class SandboxRunnerService {
     jobsByRunnerId: ReadonlyMap<string, FlowDispatchJob[]>,
   ): Promise<Sandbox[]> {
     if (sandboxes.length === 0) return []
-    const provider = this.resolveOptionalProvider()
+    const runtime = this.resolveOptionalRuntime()
     const remoteRunners = runners.filter((r) => r.environment === 'remote')
     return await Promise.all(
       sandboxes.map((sandbox) =>
-        this.reconcileSingleSandbox(db, sandbox, remoteRunners, jobsByRunnerId, provider),
+        this.reconcileSingleSandbox(db, sandbox, remoteRunners, jobsByRunnerId, runtime),
       ),
     )
   }
@@ -1465,7 +1622,7 @@ export class SandboxRunnerService {
     sandbox: Sandbox,
     remoteRunners: readonly SandboxRunner[],
     jobsByRunnerId: ReadonlyMap<string, FlowDispatchJob[]>,
-    provider: SandboxProvider | null,
+    runtime: SandboxRuntime | null,
   ): Promise<Sandbox> {
     const matchingRunner = findMatchingRemoteRunner(sandbox, remoteRunners)
     const runningFlows = matchingRunner ? (jobsByRunnerId.get(matchingRunner.id) ?? []) : []
@@ -1483,7 +1640,7 @@ export class SandboxRunnerService {
     }
 
     if (
-      !provider ||
+      !runtime ||
       !sandbox.externalId ||
       runningFlows.length > 0 ||
       matchingRunner?.status === 'online' ||
@@ -1494,12 +1651,12 @@ export class SandboxRunnerService {
     }
 
     try {
-      const liveStatus = await probeProviderStatusWithTimeout(
-        provider,
+      const liveStatus = await probeRuntimeStatusWithTimeout(
+        runtime,
         sandbox.externalId,
         this.providerStatusTimeoutMs,
       )
-      if (liveStatus === 'stopped') {
+      if (liveStatus === 'hibernated') {
         return (
           (await db.sandboxes.updateSandboxStatus(sandbox.id, 'stopped').catch(() => null)) ?? {
             ...sandbox,
@@ -1507,7 +1664,7 @@ export class SandboxRunnerService {
           }
         )
       }
-      if (liveStatus === 'missing') {
+      if (liveStatus === 'terminated') {
         return (
           (await db.sandboxes.updateSandboxStatus(sandbox.id, 'terminated').catch(() => null)) ?? {
             ...sandbox,
@@ -1523,7 +1680,7 @@ export class SandboxRunnerService {
           external_id: sandbox.externalId,
           error: error instanceof Error ? error.message : String(error),
         })
-        .warn('Failed to reconcile live sandbox status with provider; keeping cached status')
+        .warn('Failed to reconcile live Kubernetes sandbox status; keeping cached status')
       return sandbox
     }
   }
@@ -1575,6 +1732,8 @@ function buildConnectedWorkstationsOverview(
       status: runner.status,
       runnerId: runner.id,
       sandboxId: null,
+      environment: 'local',
+      runtimeKind: 'host',
       providerKind: 'local',
       muxBackend: runner.muxBackend,
       muxSession: runner.muxSession,
@@ -1617,6 +1776,11 @@ function buildActiveSandboxesOverview(
       status: sandbox.status,
       runnerId: matchingRunner?.id ?? null,
       sandboxId: sandbox.id,
+      environment: 'remote',
+      runtimeKind:
+        sandbox.providerKind === 'agent-sandbox' || sandbox.providerKind === 'k8s-job'
+          ? sandbox.providerKind
+          : 'k8s-job',
       providerKind: sandbox.providerKind,
       muxBackend: matchingRunner?.muxBackend ?? activeSession?.muxBackend ?? 'herdr',
       muxSession:
@@ -1641,7 +1805,9 @@ function buildActiveSandboxesOverview(
       status: orphanRemote.status === 'online' ? 'ready' : orphanRemote.status,
       runnerId: orphanRemote.id,
       sandboxId: orphanRemote.sandboxId,
-      providerKind: 'webhook',
+      environment: 'remote',
+      runtimeKind: 'k8s-job',
+      providerKind: 'kubernetes',
       muxBackend: orphanRemote.muxBackend,
       muxSession: orphanRemote.muxSession,
       defaultHarness: orphanRemote.defaultHarness,
@@ -1680,22 +1846,25 @@ function findMatchingRemoteRunner(
   )
 }
 
-async function probeProviderStatusWithTimeout(
-  provider: SandboxProvider,
-  externalId: string,
+async function probeRuntimeStatusWithTimeout(
+  runtime: SandboxRuntime,
+  externalRef: string,
   timeoutMs: number,
-): Promise<'ready' | 'stopped' | 'missing'> {
+): Promise<'provisioning' | 'ready' | 'hibernated' | 'terminated'> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    return await Promise.race([
-      provider.status(externalId),
+    const info = await Promise.race([
+      runtime.status(externalRef),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
-          reject(new Error(`Sandbox provider status timed out after ${timeoutMs}ms`))
+          reject(
+            new SandboxRuntimeError(`Kubernetes sandbox status timed out after ${timeoutMs}ms`),
+          )
         }, timeoutMs)
         if (typeof timer.unref === 'function') timer.unref()
       }),
     ])
+    return info.status
   } finally {
     if (timer !== undefined) clearTimeout(timer)
   }

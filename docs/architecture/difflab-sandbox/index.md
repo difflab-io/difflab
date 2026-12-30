@@ -2,80 +2,135 @@
 
 ## Overview
 
-`libs/difflab-sandbox` is Difflab's shared sandbox orchestration library. It owns the outbound runner daemon (`SandboxRunnerDaemon`), terminal multiplexer adapters (`HerdrMuxAdapter` and `TmuxMuxAdapter`), coding harness adapters and stream-JSON orchestrator (`HarnessOrchestrator`), workstation bootstrap helpers, and the canonical zero-fork `SandboxProvider` contract plus reusable HMAC HTTP webhook server (`createSandboxProviderHandler`). Cloud-vendor compute SDKs live in separate packages such as `libs/difflab-gce-sandbox-provider`.
+`libs/difflab-sandbox` is Difflab's single sandbox orchestration and execution library. It powers both local developer workstation runs (`host` git worktrees via `herdr` or `tmux`) and Kubernetes remote sandboxes (`kubernetes-sigs/agent-sandbox` and zero-CRD `batch/v1` `k8s-job`) directly inside `difflab-web` and `difflab-cli` without a separate RPC service, custom Docker sandbox driver, WebSocket hub, or remote SSH access.
+
+Explicit non-goals: remote SSH or `sshd` access, custom Docker CLI/socket sandbox drivers (local containerized dev uses `kind` with the real Kubernetes drivers), cloud-specific VM providers (GCE), and real-time character-level log streaming (deferred until OpenBase streaming primitives or `agent-sandbox` `sandboxd` integration).
 
 ## Requirement
 
 ### Functional
 
-- Local developer machines and remote sandboxes run the same outbound `SandboxRunnerDaemon` against `/api/sandboxes/runners/ws` with automatic HTTP fallback on `426`/`501`.
-- Persistent workers execute up to `maxConcurrency` concurrent flows asynchronously inside a dedicated `difflab-flows` mux session, while ephemeral workers (`--once`) run one job synchronously with blocking final sync and clean exit.
-- Coding harness invocation, live stream-JSON formatting, `conversationId` capture, and optional post-run interactive resume (`resume-interactive` vs `exit`) are unified across `agy`, `claude`, `codex`, `opencode`, `pi`, and `cursor`.
-- `difflab-web` and external compute providers share one `SandboxProvider` interface and HMAC-SHA256 webhook contract without importing cloud vendor SDKs into `difflab-web`.
+- Run autonomous flows across two orthogonal execution environments: local developer workstations (`host` worktrees) and Kubernetes sandboxes (`agent-sandbox` and `k8s-job`), with zero cloud-vendor VM lock-in.
+- Deduplicate retried dispatches by `idempotency_key` and prevent overlapping runs on the same target by active `dedupe_key`.
+- Enforce strict user-only local runner isolation so developer laptops claim only jobs targeted at their own `(organization_id, user_id)`, while org-wide or webhook jobs route straight to Kubernetes sandboxes.
+- Guarantee single-runner pickup under concurrent claims, fence stale leases immediately so waking laptops terminate superseded work, and release or hibernate Kubernetes sandboxes on completion or cancellation.
+- Deliver live flow status, phase progress, and runner wakeups across multiple `difflab-web` replicas over HTTP `POST` and Server-Sent Events (SSE) backed by Postgres `LISTEN`/`NOTIFY`, falling back to in-memory fan-out in zero-Docker local SQLite mode.
+- Unify coding harness execution (`agy`, `claude`, `codex`, `opencode`, `pi`, `cursor`), phase-boundary `difflab sync`, token/cost capture, and bounded failure `log_tail` across persistent laptop runners and ephemeral (`--once`) Kubernetes pod runs.
 
 ### Non-Functional
 
-- Library logs use minimal `@logtape/logtape` loggers via `createLibLogger(['difflab', 'sandbox'])` without configuring sinks.
-- Stale leases (`409` or `job.fenced`) terminate the active local process group immediately and skip final sync so a waking machine never overwrites remote progress.
-- Every flow run leaves structured, inspectable local logs (`events.jsonl`, `output.log`, `meta.json`, `exit.json`) pruned by `runner.cleanup`.
+- Kubernetes sandbox pods run non-root with `automountServiceAccountToken: false`, zero inbound ports, zero `sshd`, and stripped control-plane secrets (`DATABASE_URL`, `OIDC_*`, signing keys).
+- `difflab-web` requires only namespace-scoped Kubernetes RBAC restricted to the sandbox namespace (`difflab-sandboxes`), with zero cluster-wide or secret-read permissions.
+- Managed Postgres scale-to-zero (such as Neon) stays intact: `LISTEN` connects lazily only when active SSE subscribers exist and disconnects at zero subscribers, using an optional direct URL (`DATABASE_DIRECT_URL`) when `DATABASE_URL` points at a transaction-mode pooler.
+- Library diagnostics use minimal `@logtape/logtape` loggers (`createLibLogger(['difflab', 'sandbox', ...])`) without configuring sinks, while canonical failure events (`sandbox.acquire_failed`, `sandbox.job_failed`, `sandbox.job_fenced`) emit structured logs and optional webhook alerts.
 
 ## Design
 
 ### Components and Responsibilities
 
 ```mermaid
-flowchart LR
-  CLI["apps/difflab-cli"] --> Service["SandboxService<br/>(src/service.ts)"]
-  Web["apps/difflab-web"] --> ProviderContract["provider/contract + adapters<br/>(webhook, script, ssh-pool)"]
-  Web --> Workstation["workstation.ts<br/>(DIFFLAB_FLOWS_SESSION, mise merge)"]
-  GcePkg["libs/difflab-gce-sandbox-provider"] --> HttpServer["provider/http-server.ts<br/>(createSandboxProviderHandler)"]
-  Service --> Daemon["SandboxRunnerDaemon<br/>(src/daemon.ts)"]
-  Service --> Mux["mux/{herdr,tmux}.ts"]
-  Service --> Harness["harness/orchestrator.ts"]
-  Service --> Bootstrap["bootstrap.ts / docker.ts / ssh.ts"]
-  Daemon --> Mux
-  Daemon --> Harness
+flowchart TD
+  Web["apps/difflab-web\n(API, SSE & Webhooks)"] --> Control["src/control/\nSandboxOrchestrator"]
+  Web --> Drivers["src/drivers/\nk8s.ts + env-filter.ts"]
+  Web --> Wake["src/wake-bus/\nPostgresWakeBus / InMemoryWakeBus"]
+  CLI["apps/difflab-cli\n(difflab sandbox & flow)"] --> Service["src/service.ts\nSandboxService"]
+  Service --> Daemon["src/daemon.ts\nSandboxRunnerDaemon"]
+  Control --> Core["src/core/\nContracts & Types"]
+  Control --> Drivers
+  Control --> Wake
+  Drivers --> Core
+  Daemon --> Mux["src/mux/\nherdr & tmux adapters"]
+  Daemon --> Harness["src/harness/\nHarnessOrchestrator"]
+  Drivers --> K8sAPI["Kubernetes API\n(kind / BYO K8s / GKE)"]
 ```
 
-- `src/errors.ts`: defines `DifflabSandboxError` and typed provider, mux, harness, and daemon error subclasses.
-- `src/workstation.ts`: defines `DIFFLAB_FLOWS_SESSION`, mandatory workstation tool list, opaque `mise.toml` merge, safe session/window normalization, and mux attach builders.
-- `src/provider/`: defines the canonical `SandboxProvider` contract, HMAC signing helpers, `WebhookSandboxProvider`, `ScriptSandboxProvider`, `SshPoolSandboxProvider`, and `createSandboxProviderHandler`.
-- `src/mux/`: defines `MuxAdapter`, `HerdrMuxAdapter` (parent project workspace + nested Git worktrees in `difflab-flows`), and `TmuxMuxAdapter` (Git worktrees under `runner.worktreesDir` + `<repo>/<label>` windows with `remain-on-exit on`).
-- `src/harness/`: defines `CodingHarnessAdapter`, concrete adapters (`agy`, `claude`, `codex`, `opencode`, `pi`, `cursor`), and `HarnessOrchestrator`.
-- `src/daemon.ts`: implements `SandboxRunnerDaemon` for persistent and ephemeral (`--once`) execution over WebSocket with HTTP fallback, lease heartbeats, fencing, drift bootstrap, PID lifecycle, and window/log cleanup.
-- `src/service.ts`: exposes class-based `SandboxService` consumed by thin CLI commands in `apps/difflab-cli`.
+- `src/core/`: defines Vite-style contract factories (`defineSandboxRuntime`, `defineMuxAdapter`, `defineWakeBus`), shared execution types (`ExecutionEnvironment`, `SandboxRuntimeKind`, `SandboxRuntime`, `WakeBus`), and mux session/window normalization helpers.
+- `src/drivers/`: implements Kubernetes-only compute drivers (`createAgentSandboxRuntime` for `agents.x-k8s.io/v1alpha1` `Sandbox`/`SandboxClaim` with gVisor or Kata, `createK8sJobSandboxRuntime` for zero-CRD `batch/v1` `Job`, and `createK8sSandboxRuntimeFromEnv`) plus `filterSandboxContainerEnv` secret stripping.
+- `src/wake-bus/`: implements `PostgresWakeBus` (lazy `LISTEN`/`NOTIFY` with optional direct URL and auto-reconnect) and `InMemoryWakeBus` (single-process local SQLite mode and unit tests).
+- `src/control/`: implements `SandboxOrchestrator` (`createSandboxOrchestrator`) coordinating Postgres `idempotency_key`/`dedupe_key` enqueueing, `FOR UPDATE SKIP LOCKED` claims, `lease_token` fencing, K8s acquire/release, atomic `flow_runs`/Metrics updates, and `WakeBus` SSE publishing.
+- `src/auth.ts` and `src/alerts.ts`: sign/verify scoped HS256 runner JWTs (`difflab-sandbox-runner`) and emit canonical failure events with optional `DIFFLAB_ALERT_WEBHOOK_URL` notifications.
+- `src/daemon.ts`, `src/mux/`, `src/harness/`, and `src/service.ts`: implement the outbound HTTP/SSE `SandboxRunnerDaemon`, `herdr`/`tmux` worktree adapters, `HarnessOrchestrator`, and thin CLI `SandboxService`.
 
 ### Data and Control Flow
 
-1. `SandboxRunnerDaemon.start()` connects to `/api/sandboxes/runners/ws` (or falls back to HTTP `/register` + `/claim` on `426`/`501`) and registers capacity, mux backend, and environment (`local` or `remote`).
-2. On `job.assign`, the daemon resolves the target repository under `runner.projectsDir`, prepares `$DIFFLAB_HOME/runners/jobs/<jobId>/`, and launches `difflab sandbox run-harness` inside a new `difflab-flows` Herdr worktree tab or Tmux `<repo>/<label>` window.
-3. `HarnessOrchestrator` streams JSON events to `events.jsonl` and formatted human output to `output.log`, captures `conversationId` into `meta.json`, runs a blocking final `difflab sync`, writes `exit.json`, and either hands off to interactive resume (persistent mode) or exits (ephemeral mode).
-4. The daemon watches `exit.json`, reports `job.complete` or `job.fail`, applies `runner.cleanup` (`ok:` / `fail:` labels and retention limits), and releases the slot.
+```mermaid
+sequenceDiagram
+  participant Web as "difflab-web (Replica A)"
+  participant PG as "Postgres (Neon / BYO / kind)"
+  participant K8s as "K8s API (agent-sandbox / k8s-job)"
+  participant Runner as "Runner (Laptop host or K8s pod)"
+  participant WebB as "difflab-web (Replica B)"
+
+  Web->>PG: Enqueue job (idempotency_key + active dedupe_key)
+  alt Local user runner online
+    Web->>PG: NOTIFY difflab_sandbox_wake (job.assigned)
+    PG-->>WebB: LISTEN fan-out to runner SSE stream
+    WebB-->>Runner: SSE job.assigned
+  else Remote Kubernetes fallback
+    Web->>K8s: Create SandboxClaim / Sandbox or batch/v1 Job
+    K8s-->>Runner: Start isolated pod (--once, non-root, zero SSH)
+  end
+  Runner->>Web: POST /claim (FOR UPDATE SKIP LOCKED)
+  Runner->>Web: POST /heartbeat (lease_token + current_phase)
+  Web->>PG: Update job + flow_runs + NOTIFY difflab_web_events
+  PG-->>WebB: LISTEN fan-out to browser SSE streams
+  Runner->>Web: HTTPS difflab sync (FLOW.md + logs.jsonl)
+  Runner->>Web: POST /complete (exit status, usage, bounded log_tail)
+  Web->>K8s: Hibernate (agent-sandbox) or release (k8s-job)
+  Web->>PG: Commit flow_runs & Metrics + NOTIFY flow.completed
+```
 
 ### Interfaces and Contracts
 
 ```ts
-export const DIFFLAB_FLOWS_SESSION = 'difflab-flows'
-export interface SandboxProvider {
-  readonly kind: SandboxProviderKind
-  acquire(input: ProviderAcquireInput): Promise<ProviderAcquireResult>
-  status(externalId: string): Promise<'ready' | 'stopped' | 'missing'>
-  release(externalId: string): Promise<void>
+export type ExecutionEnvironment = 'local' | 'remote'
+export type SandboxRuntimeKind = 'host' | 'k8s-job' | 'agent-sandbox'
+export type K8sSandboxRuntimeKind = Exclude<SandboxRuntimeKind, 'host'>
+
+export interface SandboxRuntime {
+  kind(): K8sSandboxRuntimeKind
+  acquire(req: AcquireSandboxRequest): Promise<SandboxHandle>
+  status(externalRef: string): Promise<SandboxStatusInfo>
+  release(externalRef: string, options?: { readonly hibernate?: boolean }): Promise<void>
 }
-export function createSandboxProviderHandler(options: {
-  readonly provider: SandboxProvider
-  readonly signingSecret: string
-}): (request: Request) => Promise<Response>
+
+export interface WakeBus {
+  publish(channel: string, payload: Uint8Array): Promise<void>
+  subscribe(channel: string, handler: (payload: Uint8Array) => void): Promise<() => Promise<void>>
+  close(): Promise<void>
+}
 ```
+
+Package entry points:
+
+- `difflab-sandbox`: unified public API (drivers, orchestrator, WakeBus, runner daemon, mux/harness, auth, alerts, errors).
+- `difflab-sandbox/core`: pure contracts and `define*` helpers.
+- `difflab-sandbox/drivers`: Kubernetes runtime drivers and env secret filter.
+- `difflab-sandbox/control`: `SandboxOrchestrator` and `boundLogTail`.
+- `difflab-sandbox/wake-bus`: `PostgresWakeBus`, `InMemoryWakeBus`, and payload codecs.
+- `difflab-sandbox/errors`: `DifflabSandboxError` hierarchy (`SandboxRuntimeError`, `SandboxAuthError`, `SandboxLeaseConflictError`, `SandboxMuxError`, `SandboxHarnessError`, `SandboxDaemonError`).
 
 ## Implementation
 
-### Unified Persistent and Ephemeral Runner Loop
+### Three-Environment Wiring Matrix
 
-Both persistent workstations (`difflab sandbox up`) and ephemeral jobs (`difflab sandbox up --once`) execute the exact same registration, lease heartbeat, harness launch, and fencing code paths. Ephemeral mode simply caps concurrency to `1`, overrides `postRun` to `'exit'`, waits for at most `claimTimeoutMs`, completes one job synchronously, disconnects cleanly, and exits.
+| Dimension | 1. Local Only (Workstation) | 2. Local Kubernetes (`kind`) | 3. Hosted GKE & Enterprise BYO K8s |
+| --- | --- | --- | --- |
+| Primary test repo | `difflab-io/difflab` | `difflab-io/difflab` | `cloudvoyant/difflab-io` / customer cluster |
+| Server & DB | `difflab server up` (`local.sqlite`) or remote `difflab-web` | `difflab-web` + local Postgres + VersityGW | `difflab-web` + Neon/BYO Postgres + GCS/S3 |
+| `SandboxRuntime` | `null` (`host` worktrees only) | `k8s-job` or `agent-sandbox` via `KUBECONFIG` | `agent-sandbox` (gVisor/Kata) or `k8s-job` via in-cluster `ServiceAccount` |
+| `WakeBus` | `InMemoryWakeBus` | `PostgresWakeBus` (`LISTEN`/`NOTIFY`) | `PostgresWakeBus` (`DATABASE_DIRECT_URL ?? DIRECT_URL ?? DATABASE_URL`, lazy `LISTEN`) |
+| Runner mode | Persistent `difflab sandbox up` (`host`, `herdr`/`tmux`) | Ephemeral `--once` pod runner | Ephemeral `--once` pod runner |
+
+### Operational Invariants
+
+- **Lazy `LISTEN` and BYO Postgres:** `PostgresWakeBus` resolves its single `LISTEN` connection via `DATABASE_DIRECT_URL ?? DIRECT_URL ?? DATABASE_URL` (working zero-config with OpenBase `neon.Database.Link()`, which injects `DATABASE_URL` and `DIRECT_URL`), connects only while active SSE subscribers exist, closes at `0` subscribers so idle Neon computes auto-suspend, and auto-reconnects with backoff on compute suspend/resize. Because `NOTIFY` is ephemeral, runners keep a 15-second fallback claim poll and browsers re-fetch DB state on SSE reconnect.
+- **Official `agent-sandbox` SDK seam:** `kubernetes-sigs/agent-sandbox` provides `clients/typescript/agentic-sandbox-client` (Apache-2.0) in-repo but not yet on public npm. `src/drivers/k8s.ts` keeps `@kubernetes/client-node` behind `SandboxRuntime` so Difflab can adopt `agentic-sandbox-client` (`SandboxClaim` + `sandboxd` / `sandbox-router`) without changing callers.
+- **Unified persistent and ephemeral runner loop:** Both laptop `difflab sandbox up` and K8s `--once` pods run the same `SandboxRunnerDaemon` HTTP/SSE loop. Ephemeral `--once` caps concurrency to `1`, sets `postRun: 'exit'`, waits up to `claimTimeoutMs`, completes one job with blocking final sync, and exits cleanly.
 
 ## References
 
-- ADR 0008: [../../../adr/0008-sandbox-runner-daemon/ADR.md](../../../adr/0008-sandbox-runner-daemon/ADR.md)
-- GCE compute provider: [../difflab-gce-sandbox-provider/index.md](../difflab-gce-sandbox-provider/index.md)
+- ADR 0009 (In-process Kubernetes sandbox orchestration): [../../../adr/0009-sandbox-connectrpc-service-and-persistence-split/ADR.md](../../../adr/0009-sandbox-connectrpc-service-and-persistence-split/ADR.md)
+- ADR 0010 (Inbound webhooks and dispatch): [../../../adr/0010-inbound-webhooks-and-event-dispatch/ADR.md](../../../adr/0010-inbound-webhooks-and-event-dispatch/ADR.md)
+- Upstream Kubernetes Agent Sandbox: [kubernetes-sigs/agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox)
 - CLI consumer: [../difflab-cli/index.md](../difflab-cli/index.md)

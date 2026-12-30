@@ -41,8 +41,8 @@
 
   {#if sandboxes.length === 0}
     <p class="text-sm text-muted-foreground">
-      No remote sandboxes are active right now. Dispatch a remote flow or attach via CLI to wake one
-      on demand:
+      No remote sandboxes are active right now. Dispatch a remote flow via CLI to provision one on
+      demand:
     </p>
     <pre
       class={sandboxesStyles.codeBox}>difflab flow go autoreview --dispatch --target remote --org {owner} --workspace DIFFLAB</pre>
@@ -59,7 +59,10 @@
                 >
               {/key}
               <Badge variant="outline" class="font-mono">{machine.capacityLabel}</Badge>
-              {#if machine.providerKind}
+              <Badge variant="outline" class="font-mono">{machine.environment}</Badge>
+              {#if machine.runtimeKind}
+                <Badge variant="outline" class="font-mono">{machine.runtimeKind}</Badge>
+              {:else if machine.providerKind}
                 <Badge variant="outline" class="font-mono">{machine.providerKind}</Badge>
               {/if}
               {#if machine.muxBackend}
@@ -67,7 +70,7 @@
               {/if}
             </div>
             <span class="font-mono text-xs text-muted-foreground">
-              difflab sandbox attach --org {owner}
+              zero-SSH · phase-boundary sync
             </span>
           </div>
 
