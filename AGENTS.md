@@ -4,6 +4,7 @@
 
 - Use the app's task runner. Run project tasks through its `mise.toml`; see the root `mise.toml` for workspace tasks.
 - Use Premise to scaffold and manage this monorepo. See `premise.yaml` for project templates and providers.
+- Structure version-to-version CLI store migrations under `apps/difflab-cli/src/migrations/` using a shared `defineStoreMigration` registry instead of adding ad-hoc migration blocks directly inside `src/commands/migrate.ts`.
 
 ## Organization
 
@@ -21,7 +22,6 @@
 - Keep `libs/ui` limited to generic, domain-agnostic UI primitives; place app-specific shell, widgets, and domain views inside `apps/difflab-web/src/lib/components`.
 - Keep CLI command handlers (`src/commands/*.ts`) thin by delegating domain workflows (such as auth, sync, and workspace operations) to dedicated service modules with injected dependencies.
 - Place composable SvelteKit server `Handle` hooks under `apps/difflab-web/src/lib/server/hooks/<domain>.ts` exporting `<domain>Hook` (for example `loggingHook` and `authHook`) and compose them via `sequence(...)` in `src/hooks.server.ts`; place Hono `/api/*` middleware under `apps/difflab-web/src/lib/server/api/middleware/<domain>.ts` exporting `<domain>Middleware`.
-- Structure version-to-version CLI store migrations under `apps/difflab-cli/src/migrations/` using a shared `defineStoreMigration` registry instead of adding ad-hoc migration blocks directly inside `src/commands/migrate.ts`.
 - Split SvelteKit server loaders under `apps/difflab-web/src/lib/server/` by domain (such as `workspace/`, `artifacts/`, and `auth/`) rather than combining unrelated loaders in one module.
 - Place backend API services under `apps/difflab-web/src/lib/server/api/services/` (sliced by domain alongside `defineDTO` contracts and routes, keeping DTO modules split by domain such as `sandboxes.ts` and `flows.ts`), and colocate frontend `presenter.svelte.ts`, `view-models/` (split by entity using `defineViewModel` from `utils/view-model`), and feature types directly under `apps/difflab-web/src/lib/components/<feature>/`.
 - [Proposed] Split `libs/difflab-config` schemas by configuration domain (repo manifest, server/env, credentials, and dedicated sandbox/runner config) instead of growing one monolithic `config.ts`.
