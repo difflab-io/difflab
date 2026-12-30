@@ -51,6 +51,7 @@ describe('when starting difflab-web', () => {
       '0015_metrics_catalogs',
       '0017_sandbox_runners_and_dispatch_queue',
       '0019_dispatch_job_branch',
+      '0021_flow_runs_runtime_columns',
     ])
   })
 
@@ -204,6 +205,8 @@ describe('when running difflab-db migrate on PostgreSQL', () => {
       '0018_sandbox_runners_rls',
       '0019_dispatch_job_branch',
       '0020_user_oidc_identities',
+      '0021_flow_runs_runtime_columns',
+      '0022_sandbox_connectrpc',
     ])
   })
 })

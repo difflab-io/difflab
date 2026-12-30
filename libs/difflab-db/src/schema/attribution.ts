@@ -16,7 +16,13 @@ export const botPrincipalKindSchema = z.enum(['system_bot', 'managed_agent', 'cu
 export const botPrincipalStatusSchema = z.enum(['active', 'disabled'])
 
 /** External forge or issue tracker provider supported for identity linking. */
-export const externalIdentityProviderSchema = z.enum(['github', 'gitlab', 'linear', 'jira'])
+export const externalIdentityProviderSchema = z.enum([
+  'github',
+  'gitlab',
+  'linear',
+  'jira',
+  'standard',
+])
 
 /** Evidence-based human contribution band produced by `difflab-attribution`. */
 export const humanContributionSchema = z.enum([

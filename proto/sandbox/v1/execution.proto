@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package sandbox.v1;
+
+import "sandbox/v1/common.proto";
+
+// ExecutionService manages job submission, inspection, and cancellation.
+service ExecutionService {
+  // Enqueue a sandbox execution job with idempotency_key and active dedupe_key guards.
+  rpc DispatchJob(DispatchJobRequest) returns (DispatchJobResponse);
+  // Inspect the current state of an execution job.
+  rpc GetJob(GetJobRequest) returns (GetJobResponse);
+  // Request cancellation of a queued, leased, or running job.
+  rpc CancelJob(CancelJobRequest) returns (CancelJobResponse);
+}
+
+message DispatchJobRequest {
+  string organization_id = 1;
+  string workspace_id = 2;
+  string workspace_key = 3;
+  string flow_run_id = 4;
+  string parent_flow_run_id = 5;
+  // Empty string means org-wide/webhook job that MUST bypass local runners.
+  string target_user_id = 6;
+  string requested_by_user_id = 7;
+  // Required idempotency key unique per organization.
+  string idempotency_key = 8;
+  // Optional active-run deduplication key (e.g. workspace:external_ref:flow_name).
+  string dedupe_key = 9;
+  JobKind job_kind = 10;
+  string flow_name = 11;
+  string prompt = 12;
+  string command = 13;
+  string repo_url = 14;
+  string repo_slug = 15;
+  string branch_name = 16;
+  string source_kind = 17;
+  string external_ref = 18;
+  TargetEnvironment target_environment = 19;
+  // Short-lived per-job sync JWT scoped strictly to artifact upload.
+  string sync_token = 20;
+  // HTTPS callback endpoint for standardwebhooks state and completion notifications.
+  string callback_url = 21;
+  string metadata_json = 22;
+  // Optional preferred runtime image override for remote sandboxes.
+  string image = 23;
+  // Optional explicit local grace window before spilling auto jobs to remote.
+  int32 local_grace_ms = 24;
+  int32 max_attempts = 25;
+}
+
+message DispatchJobResponse {
+  ExecutionJob job = 1;
+  bool deduplicated = 2;
+  string dedupe_reason = 3;
+}
+
+message GetJobRequest {
+  string organization_id = 1;
+  string job_id = 2;
+}
+
+message GetJobResponse {
+  ExecutionJob job = 1;
+}
+
+message CancelJobRequest {
+  string organization_id = 1;
+  string job_id = 2;
+  string reason = 3;
+}
+
+message CancelJobResponse {
+  ExecutionJob job = 1;
+  bool canceled = 2;
+}

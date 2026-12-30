@@ -9,6 +9,7 @@ DIFFLAB_HOME = "{{config_root}}/.tmp/difflab-home"
 
 [tools]
 bun = "1.4.2"
+buf = "1.75.0"
 
 [monorepo]
 config_roots = ["apps/*", "libs/*", "e2e/cli", "e2e/web", "e2e/migrations"]

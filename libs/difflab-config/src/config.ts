@@ -186,6 +186,26 @@ export const difflabEnvSchema = z.object({
     .pipe(portNumberSchema.optional()),
   DIFFLAB_LOG_FORMAT: optionalText.pipe(z.enum(['text', 'jsonl']).optional()),
   DIFFLAB_ENCRYPTION_KEY: optionalText,
+  DIFFLAB_PUBLIC_URL: optionalText.pipe(z.url('DIFFLAB_PUBLIC_URL must be a valid URL').optional()),
+  DIFFLAB_ALERT_WEBHOOK_URL: optionalText.pipe(
+    z.url('DIFFLAB_ALERT_WEBHOOK_URL must be a valid URL').optional(),
+  ),
+  DIFFLAB_SANDBOX_BACKEND: optionalText.pipe(z.enum(['connectrpc', 'legacy']).optional()),
+  SANDBOX_API_URL: optionalText.pipe(z.url('SANDBOX_API_URL must be a valid URL').optional()),
+  SANDBOX_RUNTIME: optionalText.pipe(z.enum(['agent-sandbox', 'k8s-job', 'docker']).optional()),
+  SANDBOX_NAMESPACE: optionalText,
+  SANDBOX_RUNTIME_CLASS: optionalText,
+  SANDBOX_SERVICE_JWT_SECRET: optionalText,
+  SANDBOX_CALLBACK_SIGNING_SECRET: optionalText,
+  DIFFLAB_WEBHOOK_RETENTION_DAYS: optionalText
+    .transform((value) => (value === undefined ? undefined : Number(value)))
+    .pipe(
+      z
+        .number()
+        .int('DIFFLAB_WEBHOOK_RETENTION_DAYS must be an integer >= 1')
+        .min(1, 'DIFFLAB_WEBHOOK_RETENTION_DAYS must be >= 1')
+        .optional(),
+    ),
   GITHUB_WEBHOOK_SECRET: optionalText,
   LINEAR_WEBHOOK_SECRET: optionalText,
   DIFFLAB_RUNNER_TOKEN: optionalText,

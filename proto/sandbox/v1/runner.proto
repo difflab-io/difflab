@@ -1,0 +1,136 @@
+syntax = "proto3";
+
+package sandbox.v1;
+
+import "sandbox/v1/common.proto";
+
+// RunnerService manages outbound local and remote runner sessions and job leases.
+service RunnerService {
+  // List runners registered under an organization.
+  rpc ListRunners(ListRunnersRequest) returns (ListRunnersResponse);
+  // Revoke a runner registration so it can no longer claim jobs.
+  rpc RevokeRunner(RevokeRunnerRequest) returns (RevokeRunnerResponse);
+  // Register or refresh a local or remote outbound runner.
+  rpc RegisterRunner(RegisterRunnerRequest) returns (RegisterRunnerResponse);
+  // Server-streaming wakeups notifying a runner of eligible queued jobs or cancellations.
+  rpc WatchAssignments(WatchAssignmentsRequest) returns (stream WatchAssignmentsResponse);
+  // Atomically claim the next eligible job via Postgres FOR UPDATE SKIP LOCKED.
+  rpc ClaimJob(ClaimJobRequest) returns (ClaimJobResponse);
+  // Renew a job lease and report current phase; returns fenced=true on split-brain stale lease.
+  rpc HeartbeatJob(HeartbeatJobRequest) returns (HeartbeatJobResponse);
+  // Report terminal job outcome, exit code, usage, and bounded failure log_tail.
+  rpc CompleteJob(CompleteJobRequest) returns (CompleteJobResponse);
+}
+
+message ListRunnersRequest {
+  string organization_id = 1;
+  bool include_offline = 2;
+}
+
+message ListRunnersResponse {
+  repeated RunnerInfo runners = 1;
+}
+
+message RevokeRunnerRequest {
+  string organization_id = 1;
+  string runner_id = 2;
+}
+
+message RevokeRunnerResponse {
+  RunnerInfo runner = 1;
+  bool revoked = 2;
+}
+
+message RegisterRunnerRequest {
+  string organization_id = 1;
+  // Required when environment is LOCAL; empty for REMOTE sandboxes.
+  string user_id = 2;
+  string sandbox_id = 3;
+  string runner_key = 4;
+  string display_name = 5;
+  ExecutionEnvironment environment = 6;
+  SandboxRuntimeKind runtime_kind = 7;
+  string mux_backend = 8;
+  int32 max_concurrency = 9;
+}
+
+message RegisterRunnerResponse {
+  RunnerInfo runner = 1;
+  int32 heartbeat_interval_ms = 2;
+  int32 presence_lease_ms = 3;
+  int32 job_lease_ms = 4;
+}
+
+message WatchAssignmentsRequest {
+  string organization_id = 1;
+  string runner_id = 2;
+  // Optional active job IDs so the server can push CancelJob or fence notices immediately.
+  repeated string active_job_ids = 3;
+}
+
+message WatchAssignmentsResponse {
+  // Event kind: "job_available", "job_canceled", "job_fenced", or "ping".
+  string event_kind = 1;
+  string job_id = 2;
+  string reason = 3;
+  string timestamp = 4;
+}
+
+message ClaimJobRequest {
+  string organization_id = 1;
+  string runner_id = 2;
+  // Optional explicit job_id when a single-use remote sandbox (--once) targets one job.
+  string target_job_id = 3;
+}
+
+message ClaimJobResponse {
+  bool claimed = 1;
+  ExecutionJob job = 2;
+  string lease_token = 3;
+  string lease_expires_at = 4;
+  // Short-lived per-job sync JWT delivered only to the winning runner.
+  string sync_token = 5;
+}
+
+message HeartbeatJobRequest {
+  string organization_id = 1;
+  string runner_id = 2;
+  string job_id = 3;
+  string lease_token = 4;
+  // Optional phase label (e.g. "planning", "implementing", "verifying").
+  string current_phase = 5;
+  // Transition from LEASED to RUNNING once execution actually starts.
+  bool mark_running = 6;
+}
+
+message HeartbeatJobResponse {
+  bool ok = 1;
+  // True when lease_token no longer matches the active lease ("job.fenced").
+  bool fenced = 2;
+  // True when CancelJob was requested for this job.
+  bool cancel_requested = 3;
+  string lease_expires_at = 4;
+  string message = 5;
+}
+
+message CompleteJobRequest {
+  string organization_id = 1;
+  string runner_id = 2;
+  string job_id = 3;
+  string lease_token = 4;
+  // Terminal status: COMPLETED, FAILED, CANCELED, or INTERRUPTED.
+  JobStatus status = 5;
+  int32 exit_code = 6;
+  bool has_exit_code = 7;
+  string error_message = 8;
+  // Bounded failure log tail (last ~100 lines) for non-zero exits or timeouts.
+  string log_tail = 9;
+  JobUsage usage = 10;
+  string result_flow_path = 11;
+}
+
+message CompleteJobResponse {
+  bool ok = 1;
+  bool fenced = 2;
+  ExecutionJob job = 3;
+}

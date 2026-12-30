@@ -1,0 +1,52 @@
+{
+  "name": "sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Zero-SSH SandboxRuntime drivers (agent-sandbox, k8s-job, docker), WakeBus, ConnectRPC sandbox.v1 SDK, and outbound ConnectRPC runner",
+  "type": "module",
+  "sideEffects": false,
+  "packageManager": "bun@1.4.2",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./gen": "./src/proto.ts",
+    "./client": "./src/client.ts",
+    "./drivers/docker": "./src/drivers/docker.ts",
+    "./drivers/k8s": "./src/drivers/k8s.ts",
+    "./wake-bus": "./src/wake-bus.ts",
+    "./runner": "./src/runner/index.ts",
+    "./auth": "./src/auth.ts",
+    "./alerts": "./src/alerts.ts"
+  },
+  "scripts": {
+    "build": "echo 'Source-only library: no build required'",
+    "clean": "rm -rf dist coverage",
+    "codegen": "cd ../.. && buf lint && buf generate",
+    "test": "bun test",
+    "lint": "tsc --noEmit",
+    "lint:fix": "bun run format && bun run lint",
+    "format": "prettier --ignore-path ../../.prettierignore --write .",
+    "format:check": "prettier --ignore-path ../../.prettierignore --check ."
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.17.0",
+    "@connectrpc/connect": "^2.4.2",
+    "@connectrpc/connect-node": "^2.4.2",
+    "@kubernetes/client-node": "^2.0.3",
+    "jose": "^6.2.18",
+    "pg": "^8.16.0",
+    "standardwebhooks": "^1.4.2",
+    "utils": "workspace:*",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.2",
+    "@types/node": "26.6.6",
+    "@types/pg": "^8.15.6",
+    "prettier": "3.9.8",
+    "typescript": "7.0.2"
+  }
+}

@@ -13,6 +13,7 @@ export default tseslint.config(
       '**/build/**',
       '**/coverage/**',
       '**/routeTree.gen.ts',
+      '**/src/gen/**',
     ],
   },
   eslint.configs.recommended,

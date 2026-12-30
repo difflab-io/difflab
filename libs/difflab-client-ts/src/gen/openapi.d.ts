@@ -7756,6 +7756,16 @@ export interface operations {
                             costUsdMicros: number | null;
                             /** @default null */
                             metricsJson: string | null;
+                            /** @default null */
+                            environment: ("local" | "remote") | null;
+                            /** @default null */
+                            runtimeKind: ("host" | "docker" | "k8s-job" | "agent-sandbox") | null;
+                            /** @default null */
+                            currentPhase: string | null;
+                            /** @default null */
+                            logTail: string | null;
+                            /** @default null */
+                            dispatchJobId: string | null;
                             startedAt: string;
                             /** @default null */
                             endedAt: string | null;
@@ -7970,6 +7980,16 @@ export interface operations {
                             costUsdMicros: number | null;
                             /** @default null */
                             metricsJson: string | null;
+                            /** @default null */
+                            environment: ("local" | "remote") | null;
+                            /** @default null */
+                            runtimeKind: ("host" | "docker" | "k8s-job" | "agent-sandbox") | null;
+                            /** @default null */
+                            currentPhase: string | null;
+                            /** @default null */
+                            logTail: string | null;
+                            /** @default null */
+                            dispatchJobId: string | null;
                             startedAt: string;
                             /** @default null */
                             endedAt: string | null;

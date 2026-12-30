@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package sandbox.v1;
+
+import "sandbox/v1/common.proto";
+
+// SandboxService manages remote sandbox lifecycle with zero SSH.
+// Live StreamSandboxLogs is intentionally omitted until OpenBase defines event-driven streaming primitives.
+service SandboxService {
+  // List sandboxes belonging to an organization.
+  rpc ListSandboxes(ListSandboxesRequest) returns (ListSandboxesResponse);
+  // Acquire or resume an isolated remote sandbox instance.
+  rpc AcquireSandbox(AcquireSandboxRequest) returns (AcquireSandboxResponse);
+  // Release or hibernate an isolated remote sandbox instance.
+  rpc ReleaseSandbox(ReleaseSandboxRequest) returns (ReleaseSandboxResponse);
+}
+
+message ListSandboxesRequest {
+  string organization_id = 1;
+  string workspace_id = 2;
+  bool include_terminated = 3;
+}
+
+message ListSandboxesResponse {
+  repeated SandboxInstance sandboxes = 1;
+}
+
+message AcquireSandboxRequest {
+  string organization_id = 1;
+  string workspace_id = 2;
+  string job_id = 3;
+  string image = 4;
+  string runtime_class = 5;
+  map<string, string> env = 6;
+  repeated string command = 7;
+}
+
+message AcquireSandboxResponse {
+  SandboxInstance sandbox = 1;
+}
+
+message ReleaseSandboxRequest {
+  string organization_id = 1;
+  string sandbox_id = 2;
+  bool hibernate = 3;
+}
+
+message ReleaseSandboxResponse {
+  SandboxInstance sandbox = 1;
+  bool released = 2;
+}

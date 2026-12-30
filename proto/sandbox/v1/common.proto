@@ -1,0 +1,168 @@
+syntax = "proto3";
+
+package sandbox.v1;
+
+// Execution environment where a runner or sandbox operates.
+enum ExecutionEnvironment {
+  EXECUTION_ENVIRONMENT_UNSPECIFIED = 0;
+  EXECUTION_ENVIRONMENT_LOCAL = 1;
+  EXECUTION_ENVIRONMENT_REMOTE = 2;
+}
+
+// Isolation runtime driver used to execute jobs.
+// Local runners support HOST and DOCKER.
+// Remote difflab-sandbox-api supports DOCKER, K8S_JOB, and AGENT_SANDBOX.
+enum SandboxRuntimeKind {
+  SANDBOX_RUNTIME_KIND_UNSPECIFIED = 0;
+  SANDBOX_RUNTIME_KIND_HOST = 1;
+  SANDBOX_RUNTIME_KIND_DOCKER = 2;
+  SANDBOX_RUNTIME_KIND_K8S_JOB = 3;
+  SANDBOX_RUNTIME_KIND_AGENT_SANDBOX = 4;
+}
+
+// Requested placement target for a dispatched job.
+enum TargetEnvironment {
+  TARGET_ENVIRONMENT_UNSPECIFIED = 0;
+  TARGET_ENVIRONMENT_AUTO = 1;
+  TARGET_ENVIRONMENT_LOCAL = 2;
+  TARGET_ENVIRONMENT_REMOTE = 3;
+}
+
+// Kind of workload executed inside a sandbox or runner.
+enum JobKind {
+  JOB_KIND_UNSPECIFIED = 0;
+  JOB_KIND_SANDBOX_FLOW = 1;
+  JOB_KIND_CI_JOB = 2;
+}
+
+// Lifecycle status of an execution job.
+enum JobStatus {
+  JOB_STATUS_UNSPECIFIED = 0;
+  JOB_STATUS_QUEUED = 1;
+  JOB_STATUS_LEASED = 2;
+  JOB_STATUS_RUNNING = 3;
+  JOB_STATUS_COMPLETED = 4;
+  JOB_STATUS_FAILED = 5;
+  JOB_STATUS_CANCELED = 6;
+  JOB_STATUS_INTERRUPTED = 7;
+}
+
+// Lifecycle status of a provisioned sandbox instance.
+enum SandboxStatus {
+  SANDBOX_STATUS_UNSPECIFIED = 0;
+  SANDBOX_STATUS_PROVISIONING = 1;
+  SANDBOX_STATUS_READY = 2;
+  SANDBOX_STATUS_HIBERNATED = 3;
+  SANDBOX_STATUS_TERMINATED = 4;
+}
+
+// Presence status of a registered runner.
+enum RunnerStatus {
+  RUNNER_STATUS_UNSPECIFIED = 0;
+  RUNNER_STATUS_ONLINE = 1;
+  RUNNER_STATUS_DRAINING = 2;
+  RUNNER_STATUS_OFFLINE = 3;
+  RUNNER_STATUS_REVOKED = 4;
+}
+
+// Delivery state of outbound standardwebhooks callbacks for a job.
+enum CallbackStatus {
+  CALLBACK_STATUS_UNSPECIFIED = 0;
+  CALLBACK_STATUS_PENDING = 1;
+  CALLBACK_STATUS_DELIVERED = 2;
+  CALLBACK_STATUS_FAILED = 3;
+}
+
+// Token, duration, and cost metrics reported on job completion.
+message JobUsage {
+  int64 duration_ms = 1;
+  int64 tokens_input = 2;
+  int64 tokens_output = 3;
+  int64 tokens_cached = 4;
+  int64 cost_usd_micros = 5;
+  string model_usage_json = 6;
+}
+
+// Durable execution job tracked by difflab-sandbox-api.
+message ExecutionJob {
+  string id = 1;
+  string organization_id = 2;
+  string workspace_id = 3;
+  string workspace_key = 4;
+  string flow_run_id = 5;
+  string parent_flow_run_id = 6;
+  string target_user_id = 7;
+  string requested_by_user_id = 8;
+  string idempotency_key = 9;
+  string dedupe_key = 10;
+  JobKind job_kind = 11;
+  string flow_name = 12;
+  string prompt = 13;
+  string command = 14;
+  string repo_url = 15;
+  string repo_slug = 16;
+  string branch_name = 17;
+  string source_kind = 18;
+  string external_ref = 19;
+  TargetEnvironment target_environment = 20;
+  ExecutionEnvironment assigned_environment = 21;
+  SandboxRuntimeKind runtime_kind = 22;
+  string runner_id = 23;
+  string sandbox_id = 24;
+  string sandbox_external_ref = 25;
+  JobStatus status = 26;
+  string current_phase = 27;
+  int32 attempt_count = 28;
+  int32 max_attempts = 29;
+  int32 exit_code = 30;
+  bool has_exit_code = 31;
+  string error_message = 32;
+  string log_tail = 33;
+  string callback_url = 34;
+  CallbackStatus callback_status = 35;
+  int32 callback_attempts = 36;
+  string callback_last_error = 37;
+  string request_id = 38;
+  string metadata_json = 39;
+  JobUsage usage = 40;
+  string created_at = 41;
+  string started_at = 42;
+  string completed_at = 43;
+  string updated_at = 44;
+}
+
+// Provisioned sandbox instance managed by difflab-sandbox-api.
+message SandboxInstance {
+  string id = 1;
+  string organization_id = 2;
+  string workspace_id = 3;
+  ExecutionEnvironment environment = 4;
+  SandboxRuntimeKind runtime_kind = 5;
+  string external_ref = 6;
+  string runtime_class = 7;
+  SandboxStatus status = 8;
+  string image = 9;
+  string created_at = 10;
+  string updated_at = 11;
+  string last_active_at = 12;
+}
+
+// Registered local or remote outbound runner.
+message RunnerInfo {
+  string id = 1;
+  string organization_id = 2;
+  string user_id = 3;
+  string sandbox_id = 4;
+  string runner_key = 5;
+  string display_name = 6;
+  ExecutionEnvironment environment = 7;
+  SandboxRuntimeKind runtime_kind = 8;
+  string mux_backend = 9;
+  int32 max_concurrency = 10;
+  int32 active_jobs = 11;
+  RunnerStatus status = 12;
+  string last_heartbeat_at = 13;
+  string presence_expires_at = 14;
+  string created_at = 15;
+  string updated_at = 16;
+}

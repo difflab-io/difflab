@@ -20,6 +20,8 @@ import { migration0017SandboxRunnersAndDispatchQueue } from '../migrations/0017_
 import { migration0018SandboxRunnersRls } from '../migrations/0018_sandbox_runners_rls.js'
 import { migration0019DispatchJobBranch } from '../migrations/0019_dispatch_job_branch.js'
 import { migration0020UserOidcIdentities } from '../migrations/0020_user_oidc_identities.js'
+import { migration0021FlowRunsRuntimeColumns } from '../migrations/0021_flow_runs_runtime_columns.js'
+import { migration0022SandboxConnectrpc } from '../migrations/0022_sandbox_connectrpc.js'
 import { DifflabDb, type DatabaseConfig } from './db.js'
 import { DifflabDbError } from './errors.js'
 import type { CoreDatabase, DifflabDatabase } from './schema/index.js'
@@ -143,6 +145,8 @@ function getAllMigrations(): readonly TaggedMigration[] {
     migration0018SandboxRunnersRls,
     migration0019DispatchJobBranch,
     migration0020UserOidcIdentities,
+    migration0021FlowRunsRuntimeColumns,
+    migration0022SandboxConnectrpc,
   ]
 }
 

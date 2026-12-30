@@ -1,0 +1,90 @@
+[tools]
+bun = "1.4.2"
+node = "24"
+buf = "1.75.0"
+
+[tasks.install]
+description = "Install workspace Bun dependencies"
+depends = ["//:install"]
+run = 'echo "Workspace dependencies installed by //:install"'
+
+[tasks.codegen]
+description = "Lint and generate TypeScript ConnectRPC contracts from proto/sandbox/v1/*.proto"
+depends = ["install"]
+dir = "{{ config_root }}/../.."
+run = "buf lint && buf generate"
+
+[tasks."codegen:check"]
+description = "Verify generated sandbox.v1 TypeScript files match proto/sandbox/v1/*.proto"
+depends = ["install"]
+dir = "{{ config_root }}/../.."
+run = '''
+set -eu
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT
+cp -R libs/sandbox/src/gen "$tmpdir/gen"
+buf lint && buf generate
+diff -ru "$tmpdir/gen" libs/sandbox/src/gen
+'''
+
+[tasks.build]
+description = "Build the library"
+depends = ["install"]
+run = "bun run build"
+
+[tasks.clean]
+description = "Remove build artifacts"
+run = "bun run clean"
+
+[tasks.test]
+description = "Run the Bun test suite"
+depends = ["install"]
+run = "bun run test"
+
+[tasks.lint]
+description = "Lint and type-check libs/sandbox"
+depends = ["install", "codegen:check"]
+dir = "{{ config_root }}/.."
+run = [
+  "bunx --no-install eslint --config ../eslint.config.js \"$MISE_PROJECT_ROOT\" --no-warn-ignored",
+  "mise run -C \"$MISE_PROJECT_ROOT\" typecheck",
+]
+
+[tasks."lint:fix"]
+description = "Format and lint libs/sandbox"
+depends = ["install", "format"]
+dir = "{{ config_root }}/.."
+run = [
+  "bunx --no-install eslint --config ../eslint.config.js \"$MISE_PROJECT_ROOT\" --fix --no-warn-ignored",
+  "mise run -C \"$MISE_PROJECT_ROOT\" lint",
+]
+
+[tasks.format]
+description = "Format project files"
+depends = ["install"]
+dir = "{{ config_root }}/.."
+run = "bunx --no-install prettier --ignore-path ../.prettierignore --write \"$MISE_PROJECT_ROOT\""
+
+[tasks."format:check"]
+description = "Check project formatting"
+depends = ["install"]
+dir = "{{ config_root }}/.."
+run = "bunx --no-install prettier --ignore-path ../.prettierignore --check \"$MISE_PROJECT_ROOT\""
+
+[tasks.typecheck]
+description = "Run project-specific type checks"
+hide = true
+dir = "{{ config_root }}"
+run = "bunx --no-install tsc --noEmit"
+
+[tasks.env-pull]
+description = "Pull external environment configuration"
+run = 'echo "env-pull: nothing to pull"'
+
+[tasks."publish:rc"]
+description = "Skip internal release candidate publication"
+run = 'echo "publish:rc: package is internal; nothing to publish"'
+
+[tasks.publish]
+description = "Skip internal stable publication"
+run = 'echo "publish: package is internal; nothing to publish"'

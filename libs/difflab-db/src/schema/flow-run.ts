@@ -58,6 +58,11 @@ export const flowRunSchema = z.strictObject({
   tokensCached: z.number().int().nonnegative().nullable().default(null),
   costUsdMicros: z.number().int().nonnegative().nullable().default(null),
   metricsJson: z.string().nullable().default(null),
+  environment: z.enum(['local', 'remote']).nullable().default(null),
+  runtimeKind: z.enum(['host', 'docker', 'k8s-job', 'agent-sandbox']).nullable().default(null),
+  currentPhase: z.string().min(1).nullable().default(null),
+  logTail: z.string().nullable().default(null),
+  dispatchJobId: z.string().min(1).nullable().default(null),
   startedAt: isoTimestampSchema,
   endedAt: isoTimestampSchema.nullable().default(null),
   syncedAt: isoTimestampSchema.nullable().default(null),
@@ -109,6 +114,11 @@ export type FlowRunInput = {
   costUsdMicros?: number | null
   modelUsage?: FlowRunModelUsageInput[]
   metricsJson?: Record<string, unknown> | null
+  environment?: 'local' | 'remote' | null
+  runtimeKind?: 'host' | 'docker' | 'k8s-job' | 'agent-sandbox' | null
+  currentPhase?: string | null
+  logTail?: string | null
+  dispatchJobId?: string | null
   startedAt: string
   endedAt?: string | null
 }
@@ -174,6 +184,11 @@ export const FlowRunModel = defineModel({
         tokensCached: run.tokensCached ?? usageTotals?.tokensCached ?? null,
         costUsdMicros: run.costUsdMicros ?? usageTotals?.costUsdMicros ?? null,
         metricsJson: run.metricsJson ? JSON.stringify(run.metricsJson) : null,
+        environment: run.environment ?? null,
+        runtimeKind: run.runtimeKind ?? null,
+        currentPhase: run.currentPhase ?? null,
+        logTail: run.logTail ?? null,
+        dispatchJobId: run.dispatchJobId ?? null,
         startedAt: run.startedAt,
         endedAt: run.endedAt ?? null,
         syncedAt,
