@@ -24,6 +24,7 @@ describe('ProgressLogArtifact', () => {
         rawTimestamp: '261215 09:00:00',
         message: 'Phase 1 started',
         lineNumber: 1,
+        format: 'legacy',
       })
       expect(doc.data.durationMs).toBe(750_000)
       expect(doc.data.skippedLines).toBe(2)

@@ -319,9 +319,14 @@ export function createProgram(
   program
     .command('migrate')
     .description(
-      'Inspect or apply local Difflab taxonomy migrations and push local workspaces to a remote org',
+      'Inspect or apply local Difflab taxonomy migrations, optional progress-log JSONL conversion (--logs), and remote workspace push (--push)',
     )
     .option('--check', 'Report pending migrations without modifying disk')
+    .option('--logs', 'Convert legacy logs.txt files to sibling UTC logs.jsonl files (opt-in)')
+    .option(
+      '--remove-legacy',
+      'With --logs, remove legacy logs.txt files after verifying converted logs.jsonl',
+    )
     .option(
       '--push',
       'Idempotently import local SQLite workspaces into the signed-in remote organization',
@@ -332,19 +337,29 @@ export function createProgram(
       (value: string, all: string[]) => [...all, value],
       [],
     )
-    .action(async (flags: { check?: boolean; push?: boolean; map: string[] }) => {
-      const { runDifflabMigrate } = await import('./commands/migrate.js')
-      await runDifflabMigrate({
-        home: options.home,
-        cwd: options.cwd,
-        check: flags.check,
-        push: flags.push,
-        workspaceMap: flags.map,
-        client: options.client,
-        clientVersion: version,
-        write,
-      })
-    })
+    .action(
+      async (flags: {
+        check?: boolean
+        logs?: boolean
+        removeLegacy?: boolean
+        push?: boolean
+        map: string[]
+      }) => {
+        const { runDifflabMigrate } = await import('./commands/migrate.js')
+        await runDifflabMigrate({
+          home: options.home,
+          cwd: options.cwd,
+          check: flags.check,
+          logs: flags.logs,
+          removeLegacy: flags.removeLegacy,
+          push: flags.push,
+          workspaceMap: flags.map,
+          client: options.client,
+          clientVersion: version,
+          write,
+        })
+      },
+    )
 
   const project = program
     .command('project')
@@ -603,9 +618,8 @@ export function createProgram(
           child.unref()
           // Wait briefly for runner.json registration to appear.
           const deadline = Date.now() + 5_000
-          let pidState = null
           while (Date.now() < deadline) {
-            pidState = await readRunnerPidState(paths.root)
+            const pidState = await readRunnerPidState(paths.root)
             if (pidState && pidState.pid === child.pid) break
             await new Promise((r) => setTimeout(r, 80))
           }

@@ -66,6 +66,37 @@ describe('parseFlowArtifact', () => {
       expect(doc.data.implementChecked).toBe(true)
       expect(doc.data.durationMs).toBe(930_000)
     })
+
+    it('when logsJsonl is provided alongside logsTxt, then logsJsonl UTC timestamps take precedence', () => {
+      // Arrange
+      const logsJsonl = [
+        JSON.stringify({
+          ts: '2026-12-19T14:00:00.000Z',
+          msg: 'Step 1 started',
+          level: 'info',
+          phase: 'plan',
+        }),
+        JSON.stringify({
+          ts: '2026-12-19T14:25:00.000Z',
+          msg: 'Step 2 complete',
+          level: 'info',
+          phase: 'implement',
+        }),
+      ].join('\n')
+
+      // Act
+      const doc = FlowArtifact.parse({
+        slug: '261219-custom-slug',
+        flowMd,
+        logsJsonl,
+        logsTxt,
+      })
+
+      // Assert
+      expect(doc.data.startedAt).toBe('2026-12-19T14:00:00.000Z')
+      expect(doc.data.endedAt).toBe('2026-12-19T14:25:00.000Z')
+      expect(doc.data.durationMs).toBe(1_500_000)
+    })
   })
 
   describe('given a frontmatter-backed imported FLOW.md with YAML compatibility_notes list', () => {

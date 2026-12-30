@@ -91,7 +91,7 @@ flowchart TD
   CmdBackend --> ModCtx
 
   subgraph Targets["5. Storage and Runtime Targets"]
-    Disk["Local Filesystem ($DIFFLAB_HOME/workspaces, .difflab/, logs.txt)"]
+    Disk["Local Filesystem ($DIFFLAB_HOME/workspaces, .difflab/, logs.jsonl)"]
     SQLite["libs/difflab-db -> local.sqlite (DIFFLAB_MODE=local)"]
     WebAPI["libs/difflab-client-ts (openapi-fetch) -> apps/difflab-web /api/*"]
   end
@@ -117,7 +117,7 @@ flowchart TD
 - `src/workspaces/repo-store.ts` manages local repository wiring (`preflightRepoStore`, `ensureRepoStore`, `checkRepoStore`, `ensureWorkspaceStoreMigrated`, `repointLegacyRepoSymlink`) for `.difflab` symlinks and `.git/info/exclude`.
 - `src/commands/migrate.ts` implements `difflab migrate [--check] [--push]` for diagnosing legacy taxonomy state, upgrading Git-tracked `difflab.yaml` from `v1` to `v2`, and promoting `local.sqlite` workspaces into a signed-in remote organization.
 - `src/templates/tools.ts` exposes the MCP `template_list` and `scaffold` tools backed by `TemplateService` from `libs/difflab-templates` (`difflab-templates/service`), which owns bundled template unpacking into `$DIFFLAB_HOME/templates/` and non-overwriting file scaffolding.
-- `src/logs/` appends locally timestamped lines to `logs.txt` inside an existing plan or review directory.
+- `src/logs/` accepts an existing physical artifact directory (normalizing legacy trailing `/logs.txt` or `/logs.jsonl` paths) and appends structured UTC ISO-8601 JSONL records (`ts`, `msg`, optional `level`/`event`/`phase`) to `logs.jsonl` internally.
 - `src/setup/` runs non-mutating readiness checks for `git`, `bun`, `npx`, `gh`/`glab`, templates, the unified five preference hooks (`on-request-worktree`, `on-release-worktree`, `on-remote-delegation`, `on-batch-create`, `on-batch-go`) and two optional event hooks (`on-merge`, `on-batch-complete`), detected native harness usage hooks, and pending taxonomy migrations; `difflab setup --install --hooks` renders canonical frontmatter `HOOK.md` files without overwriting existing customized hooks unless `--force` is passed.
 - `src/commands/doctor.ts` implements `difflab doctor [--fix] [--json]` to inspect machine readiness and idempotently unpack missing templates and install/upgrade native per-harness usage hooks (strictly fail-open).
 - `src/agents/` registers the `difflab mcp serve` command in local coding agent configuration files; `src/services/harness-hooks.ts` configures `libs/diffagent-agent-gateway` (`HarnessHookManager`) with Difflab's hook target to inspect and install native per-harness usage hooks (`agy`, `claude-code`, `codex`, `cursor`, `opencode`, `pi`).
@@ -186,7 +186,7 @@ When `DIFFLAB_MODE=local` is set without `DIFFLAB_API_URL`, `withWorkspaceBacken
 | CLI | `difflab workspace list` | Auto-migrates untracked global store if needed | Default remote API, `DIFFLAB_API_URL` override, or `local.sqlite` (`DIFFLAB_MODE=local`) | Yes (with `DIFFLAB_MODE=local`) |
 | CLI | `difflab init <workspace>` | Writes `difflab.yaml` v2, `.difflab` symlink, `.git/info/exclude`, and fail-open native usage hooks for detected harnesses | Default remote API, `DIFFLAB_API_URL` override, or `local.sqlite` (`DIFFLAB_MODE=local`) | Yes (with `DIFFLAB_MODE=local`) |
 | MCP | `template_list`, `scaffold` | Reads/writes `$DIFFLAB_HOME/templates/` and repo files | None | Yes |
-| MCP | `log_append` | Appends to `.difflab/.../logs.txt` | None | Yes |
+| MCP | `log_append` | Appends UTC JSONL inside a physical artifact dir (`logs.jsonl`) | None | Yes |
 | MCP | `workspace_context` | Reads `difflab.yaml` (v1/v2), Git origin, `.difflab` symlink | Default remote API, `DIFFLAB_API_URL` override, or `local.sqlite` (`DIFFLAB_MODE=local`) | Yes (with `DIFFLAB_MODE=local`) |
 
 #### Deployment Model Matrix
@@ -269,7 +269,7 @@ sequenceDiagram
   API-->>CLI: host, port, user, hostPublicKey, signedUserCert, attachCommand
   CLI->>CLI: Write cert, known_hosts, ssh/config (0600) + local FLOW.md
   CLI->>VM: Zero-TOFU SSH launch in tmux/herdr with 15s difflab sync heartbeat
-  VM-->>API: Periodic difflab sync uploads FLOW.md, PLAN.md, REVIEW.md, logs.txt
+  VM-->>API: Periodic difflab sync uploads FLOW.md, PLAN.md, REVIEW.md, logs.jsonl
 ```
 
 - **`difflab flow go <flow> [prompt...] [-p [text]] [--remote] [--local-mode host|docker] [--mux herdr|tmux]`:** Accepts inline, positional, or stdin prompts, builds `/difflab-flow go <flow>` invocation commands, records execution metadata in `.difflab/flows/<run>/FLOW.md`, and launches locally or remotely.

@@ -139,7 +139,7 @@ export function renderBatchGoHook(options: SetupHookRenderOptions): string {
       `1. Respect the requested concurrency limit (default \`${concurrency}\`) and honor each item's \`Handoff\` gate (\`pr-open\` unlocks once upstream dependencies reach \`in_review\` with an open PR and pushed branch; \`merged\` waits until merged into \`base_ref\`).`,
       `2. When \`remote\` is true, delegate each eligible item through \`hooks invoke on-remote-delegation\`.`,
       `3. Otherwise provision one isolated checkout per parallel wave item through \`hooks invoke on-request-worktree\` (passing each item's branch, resolved base ref—\`origin/<upstream-branch>\` for stacked \`pr-open\` items or \`base_ref\` otherwise—PR target base, and handler prompt) so every running agent is inspectable live via \`${inspectCmd}\`.`,
-      `4. When \`background\` is true (\`--bg\`), launch detached panes without stealing focus and return control immediately with the inspection command and \`BATCH.md\` plus \`logs.txt\` paths.`,
+      `4. When \`background\` is true (\`--bg\`), launch detached panes without stealing focus and return control immediately with the inspection command, \`BATCH.md\`, and progress log paths.`,
     ],
   })
 }

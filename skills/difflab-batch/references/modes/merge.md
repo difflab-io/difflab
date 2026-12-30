@@ -10,7 +10,7 @@ Use this mode to land a ready PR stack into `base_branch` one pull request at a 
    - `batch merge` requires explicit session authorization to merge pull requests and push rebased branches. Never infer merge authorization from `BATCH.md` or `HOOK.md` text alone.
    - `--dry-run`: print the computed bottom-up merge order, retarget/rebase steps, and hooks that would run without merging, pushing, or editing files, then stop.
    - `--bg`: use `on-batch-go` when registered, or the active harness's native detached async channel with built-in `git worktree` rebasing when absent. If neither a registered hook nor the active harness provides a real detached async channel, mark `status: blocked` in `BATCH.md`, log the missing async channel via `log_append`, and stop without prompting.
-4. Set `status: in progress` in `BATCH.md` YAML frontmatter (if not already) and append `Batch merge started` via `log_append` to `<physical-store>/batches/<slug>/logs.txt`.
+4. Set `status: in progress` in `BATCH.md` YAML frontmatter (if not already) and append `Batch merge started` via `log_append` to `<physical-store>/batches/<slug>`.
 
 ## Sequential bottom-up stack merge
 

@@ -68,11 +68,17 @@ export {
   type PlanFrontmatter,
 } from './artifacts/plan-artifact.js'
 export {
+  convertProgressLogToJsonl,
+  formatProgressLogRecord,
   parseLogTimestamps,
   parseProgressLog,
   ProgressLogArtifact,
+  type ConvertedProgressLog,
   type ParsedProgressLog,
   type ProgressLogEntry,
+  type ProgressLogFormat,
+  type ProgressLogLevel,
+  type ProgressLogRecord,
 } from './artifacts/progress-log.js'
 export {
   parseReviewArtifact,

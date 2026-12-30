@@ -6,7 +6,7 @@
 4. Draft any requested strategic documents (ADR via [difflab-adr](../../../difflab-adr/SKILL.md), `software-architecture-design`, `ui-component-architecture`, or `product-requirements-document`) inside the resolved `artifacts_dir`, or keep strategic notes inline when the user chooses minimal planning.
 5. Decompose the objective into ordered PR-sized work items grouped into waves according to `../modes/<mode>.md`. Verify every item ID is unique, every `Depends on` reference resolves, and the dependency graph has zero cycles.
 6. Scaffold `.difflab/batches/YYMMDD-<slug>/BATCH.md` using MCP `scaffold({name:"batch-plan", cwd:<absolute-root>, path:".difflab/batches/YYMMDD-<slug>", filename:"BATCH.md"})` (or `difflab templates scaffold batch-plan .difflab/batches/YYMMDD-<slug> BATCH.md --cwd <absolute-root>`). Fill all template sections and frontmatter while leaving every wave checkbox unchecked (`status: draft`).
-7. Append `Batch created: <mode> (<N> items across <W> waves)` via MCP `log_append` to `<physical-store>/batches/YYMMDD-<slug>/logs.txt`.
+7. Append `Batch created: <mode> (<N> items across <W> waves)` via MCP `log_append` to `<physical-store>/batches/YYMMDD-<slug>`.
 8. Present the wave breakdown (and any target tracker mapping when configured) to the user. Only when a tracker target is configured and explicitly approved (or when `on-batch-create` targets local files inside an authorized session), execute tracker sync and write back resulting `tracker_project`, ticket keys, and branch names into `BATCH.md`.
 9. Do not execute wave items during `batch new`. Report the exact `BATCH.md` path, any created strategic document paths, and any synced tracker artifacts.
 

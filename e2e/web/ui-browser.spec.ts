@@ -87,7 +87,32 @@ describe('given a local Difflab server with a workspace, two repositories, and d
       '# Revision 1\n\nInitial draft.\n',
       'utf8',
     )
-    await writeFile(join(planDir, 'logs.txt'), '2026-12-06T12:00:00Z [info] plan seeded\n', 'utf8')
+    await writeFile(
+      join(planDir, 'logs.jsonl'),
+      [
+        JSON.stringify({
+          ts: '2026-12-06T12:00:00.000Z',
+          msg: 'plan seeded',
+          level: 'info',
+          event: 'plan.seeded',
+          phase: 'phase-1',
+        }),
+        JSON.stringify({
+          ts: '2026-12-06T12:05:30.000Z',
+          msg: 'retrying verification check',
+          level: 'warn',
+          phase: 'phase-1',
+        }),
+        JSON.stringify({
+          ts: '2026-12-06T12:08:00.000Z',
+          msg: 'verification passed',
+          level: 'info',
+          event: 'phase.completed',
+          phase: 'phase-1',
+        }),
+      ].join('\n') + '\n',
+      'utf8',
+    )
 
     // Seed an older YYMMDD plan with a strictly newer mtime to verify YYMMDD-first sorting
     const olderPlanDir = join(
@@ -105,8 +130,15 @@ describe('given a local Difflab server with a workspace, two repositories, and d
       '# Older Synced Plan\n\n- **Status:** draft\n\nOlder plan body.\n',
       'utf8',
     )
+    const olderLogFile = join(olderPlanDir, 'logs.txt')
+    await writeFile(
+      olderLogFile,
+      '[261110 09:00:00]: Legacy phase 1 started\n2026-11-10T09:05:00Z [info] Legacy plan seeded\n',
+      'utf8',
+    )
     const newerMtime = new Date(Date.now() + 60_000)
     await utimes(olderPlanFile, newerMtime, newerMtime)
+    await utimes(olderLogFile, newerMtime, newerMtime)
     await utimes(olderPlanDir, newerMtime, newerMtime)
 
     const server = await ctx.startApiServer({ mode: 'local' })
@@ -261,9 +293,24 @@ describe('given a local Difflab server with a workspace, two repositories, and d
       await expectVisible(page.getByText('Initial draft.'))
 
       await page.getByTestId('widget-trigger-logs').click()
-      await expectVisible(page.getByTestId('logs-widget'))
-      await expectVisible(page.getByText('plan seeded'))
+      const logsWidget = page.getByTestId('logs-widget')
+      await expectVisible(logsWidget)
+      expect(await logsWidget.getAttribute('data-log-source-format')).toBe('jsonl')
+      await expectVisible(logsWidget.locator('[data-log-format="jsonl"]').first())
+      await expectVisible(logsWidget.locator('[data-log-phase="phase-1"]').first())
+      await expectVisible(logsWidget.getByText('plan seeded'))
       await page.screenshot({ path: join(ctx.rootDir, 'plans-widgets.png') })
+
+      // Switch to Older Synced Plan to verify legacy logs.txt plain-text fallback
+      const inboxRows = page.locator('[data-slot="inbox"] aside a')
+      await inboxRows.nth(1).click()
+      await page.waitForURL(/\/plans\/261110-older-plan/)
+      const legacyLogsWidget = page.getByTestId('logs-widget')
+      await expectVisible(legacyLogsWidget)
+      expect(await legacyLogsWidget.getAttribute('data-log-source-format')).toBe('plain')
+      await expectVisible(legacyLogsWidget.locator('[data-log-format="plain"]').first())
+      await expectVisible(legacyLogsWidget.getByText('Legacy phase 1 started'))
+      await page.screenshot({ path: join(ctx.rootDir, 'plans-widgets-legacy.png') })
 
       await page.getByTestId('close-widget-sidebar').click()
       expect(await page.getByTestId('widget-sidebar').getAttribute('aria-hidden')).toBe('true')

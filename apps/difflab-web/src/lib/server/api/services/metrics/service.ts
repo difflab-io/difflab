@@ -337,6 +337,7 @@ export class MetricsService {
       const remote = wsRecord?.gitRemotes.find((r) => r.slug === record.repoSlug)
 
       let flowMd = `# Flow run: ${record.title || record.slug}\n- **Status:** ${record.status}\n`
+      let logsJsonl: string | null = null
       let logsTxt: string | null = null
 
       if (storage) {
@@ -353,17 +354,31 @@ export class MetricsService {
           const content = await storage.getObjectText(key).catch(() => null)
           if (content) flowMd = content
         }
-        const logsFile = record.files.find((f) => f.relativePath === 'logs.txt')
-        if (logsFile) {
+        const logsJsonlFile = record.files.find((f) => f.relativePath === 'logs.jsonl')
+        if (logsJsonlFile) {
           const key = remoteStore.buildKey({
             owner,
             workspaceKey: record.workspaceKey,
             repoSlug: record.repoSlug,
             kind: record.kind,
             slug: record.slug,
-            relativePath: logsFile.relativePath,
+            relativePath: logsJsonlFile.relativePath,
           })
-          logsTxt = await storage.getObjectText(key).catch(() => null)
+          logsJsonl = await storage.getObjectText(key).catch(() => null)
+        }
+        if (!logsJsonl) {
+          const logsFile = record.files.find((f) => f.relativePath === 'logs.txt')
+          if (logsFile) {
+            const key = remoteStore.buildKey({
+              owner,
+              workspaceKey: record.workspaceKey,
+              repoSlug: record.repoSlug,
+              kind: record.kind,
+              slug: record.slug,
+              relativePath: logsFile.relativePath,
+            })
+            logsTxt = await storage.getObjectText(key).catch(() => null)
+          }
         }
       }
 
@@ -376,6 +391,7 @@ export class MetricsService {
           repoSlug: record.repoSlug,
           slug: record.slug,
           flowMd,
+          logsJsonl,
           logsTxt,
           workspaceId: record.workspaceId,
           gitRemoteId: remote?.id ?? null,

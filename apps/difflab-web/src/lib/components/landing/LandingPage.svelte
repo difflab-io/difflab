@@ -159,7 +159,7 @@
           <div class="mt-2 flex items-center gap-2 text-[11px]">
             <span class="rounded border border-border px-2 py-0.5">PLAN.md</span>
             <span class="rounded border border-border px-2 py-0.5">revisions/</span>
-            <span class="rounded border border-border px-2 py-0.5">logs.txt</span>
+            <span class="rounded border border-border px-2 py-0.5">logs.jsonl</span>
           </div>
         </div>
       </div>
