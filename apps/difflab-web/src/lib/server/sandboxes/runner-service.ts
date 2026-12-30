@@ -39,6 +39,11 @@ import {
   SandboxProviderUnavailableError,
   type SandboxProvider,
 } from 'difflab-sandbox/provider'
+import {
+  resolveSandboxBackendMode,
+  SandboxApiBackendClient,
+  type ConnectExecutionJobView,
+} from '../sandbox/index.js'
 import { DbDispatchQueueProvider, type DispatchQueueProvider } from './queue.js'
 import { SandboxForbiddenError } from './service.js'
 import { buildSandboxInstanceName, mergeWorkstationMiseToml } from 'difflab-sandbox/workstation'
@@ -96,6 +101,10 @@ export type DispatchFlowInput = {
   readonly externalAuthorRef?: string | null
   readonly executionTarget?: DispatchExecutionTarget
   readonly muxBackend?: MuxBackend | null
+  readonly idempotencyKey?: string | null
+  readonly dedupeKey?: string | null
+  readonly requestId?: string | null
+  readonly jobKind?: 'sandbox_flow' | 'ci_job'
 }
 
 /** Result returned by `SandboxRunnerService.dispatch`. */
@@ -118,6 +127,8 @@ export type ActiveMachineOverview = {
   readonly status: string
   readonly runnerId: string | null
   readonly sandboxId: string | null
+  readonly environment?: 'local' | 'remote' | null
+  readonly runtimeKind?: 'host' | 'docker' | 'k8s-job' | 'agent-sandbox' | null
   readonly providerKind: string | null
   readonly muxBackend: MuxBackend | null
   readonly muxSession: string | null
@@ -168,6 +179,8 @@ export type SandboxRunnerServiceOptions = {
   readonly wsUrl?: string
   readonly staleOfflineRunnerTtlMs?: number
   readonly providerStatusTimeoutMs?: number
+  readonly connectClient?: SandboxApiBackendClient
+  readonly env?: NodeJS.ProcessEnv
   readonly logger?: ILogLayer
 }
 
@@ -195,6 +208,8 @@ export class SandboxRunnerService {
   private readonly wsUrl?: string
   private readonly staleOfflineRunnerTtlMs: number
   private readonly providerStatusTimeoutMs: number
+  private readonly injectedConnectClient?: SandboxApiBackendClient
+  private readonly env: NodeJS.ProcessEnv
   private readonly logger: ILogLayer
 
   constructor(options: SandboxRunnerServiceOptions = {}) {
@@ -209,6 +224,8 @@ export class SandboxRunnerService {
       options.staleOfflineRunnerTtlMs ?? DEFAULT_STALE_OFFLINE_RUNNER_TTL_MS
     this.providerStatusTimeoutMs =
       options.providerStatusTimeoutMs ?? DEFAULT_PROVIDER_STATUS_TIMEOUT_MS
+    this.injectedConnectClient = options.connectClient
+    this.env = options.env ?? process.env
     this.logger =
       options.logger ?? createAppLogger(['difflab', 'web', 'api', 'sandboxes', 'runners'])
   }
@@ -219,8 +236,13 @@ export class SandboxRunnerService {
     input: DispatchFlowInput,
   ): Promise<DispatchFlowResult> {
     const db = await this.getDb()
-    const queue = this.getQueue(db)
     const org = await this.resolveTargetOrganization(db, session, input.orgSlug)
+
+    if (resolveSandboxBackendMode(this.env) === 'connectrpc' && db.dialect === 'postgres') {
+      return await this.dispatchViaConnectRpc(db, org, session, input)
+    }
+
+    const queue = this.getQueue(db)
     const nowIso = new Date().toISOString()
 
     await queue.sweepExpiredLeases(nowIso, { organizationId: org.id })
@@ -310,12 +332,37 @@ export class SandboxRunnerService {
   /** Inspect a single dispatch job by ID (with organization access check). */
   async getJob(session: AuthenticatedSession, jobId: string): Promise<FlowDispatchJob> {
     const db = await this.getDb()
+    if (resolveSandboxBackendMode(this.env) === 'connectrpc') {
+      const org = await this.resolveTargetOrganization(db, session)
+      try {
+        const rpcJob = await this.getConnectClient().getJob(org.id, jobId)
+        return mapConnectJobToDispatchJob(rpcJob)
+      } catch {
+        // Fall through to legacy table lookup if job was created before switch.
+      }
+    }
     const job = await db.sandboxRunners.getJobById(jobId)
     if (!job) {
       throw new WorkspaceNotFoundError(`Dispatch job not found: ${jobId}`)
     }
     await this.assertOrgAccess(db, session, job.organizationId)
     return job
+  }
+
+  /** Cancel an in-flight or queued execution job (ConnectRPC mode or legacy queue). */
+  async cancelJob(
+    session: AuthenticatedSession,
+    jobId: string,
+    reason?: string,
+  ): Promise<{ readonly job: FlowDispatchJob; readonly canceled: boolean }> {
+    const db = await this.getDb()
+    const org = await this.resolveTargetOrganization(db, session)
+    if (resolveSandboxBackendMode(this.env) === 'connectrpc') {
+      const res = await this.getConnectClient().cancelJob(org.id, jobId, reason)
+      return { job: mapConnectJobToDispatchJob(res.job), canceled: res.canceled }
+    }
+    const existing = await this.getJob(session, jobId)
+    return { job: existing, canceled: false }
   }
 
   /** Requeue an interrupted or failed dispatch job (optionally moving it to remote). */
@@ -894,6 +941,20 @@ export class SandboxRunnerService {
     const org = await this.resolveTargetOrganization(db, session, input.orgSlug, {
       requireAdmin: true,
     })
+    if (resolveSandboxBackendMode(this.env) === 'connectrpc') {
+      const signed = await this.getConnectClient().mintConnectRunnerToken({
+        organizationId: org.id,
+        environment: input.sandboxId === 'local' ? 'local' : 'remote',
+        userId: input.sandboxId === 'local' ? session.userId : null,
+        sandboxId: input.sandboxId,
+        ttlSeconds: input.ttlSeconds,
+      })
+      return {
+        token: signed.token,
+        expiresAt: signed.expiresAt,
+        sandboxId: input.sandboxId,
+      }
+    }
     const signed = await signSandboxRunnerToken(
       {
         organizationId: org.id,
@@ -926,8 +987,13 @@ export class SandboxRunnerService {
   /** Build the machine-grouped org overview powering `/<owner>/sandboxes` (`Active` and `Sandbox Config`). */
   async getOverview(session: AuthenticatedSession, orgSlug?: string): Promise<SandboxesOverview> {
     const db = await this.getDb()
-    const queue = this.getQueue(db)
     const org = await this.resolveTargetOrganization(db, session, orgSlug)
+
+    if (resolveSandboxBackendMode(this.env) === 'connectrpc' && db.dialect === 'postgres') {
+      return await this.getConnectRpcOverview(db, org)
+    }
+
+    const queue = this.getQueue(db)
     const nowIso = new Date().toISOString()
     await queue.sweepExpiredLeases(nowIso, { organizationId: org.id })
 
@@ -1550,6 +1616,284 @@ export class SandboxRunnerService {
       throw new SandboxForbiddenError('Cannot update another developer local job')
     }
     return job
+  }
+
+  private getConnectClient(): SandboxApiBackendClient {
+    return this.injectedConnectClient ?? new SandboxApiBackendClient({ env: this.env })
+  }
+
+  private async dispatchViaConnectRpc(
+    db: DifflabDb,
+    org: { id: string; slug: string },
+    session: AuthenticatedSession,
+    input: DispatchFlowInput,
+  ): Promise<DispatchFlowResult> {
+    const workspace = await this.findWorkspace(db, org.id, input.workspaceKey, session.userId)
+    const defaultRemote = workspace?.gitRemotes[0] ?? null
+    const resolvedRepoUrl = input.repoUrl?.trim() || defaultRemote?.remoteUrl || null
+    const resolvedRepoSlug = input.repoSlug?.trim() || defaultRemote?.slug || null
+    const targetUserId =
+      input.targetUserId !== undefined ? input.targetUserId?.trim() || null : session.userId
+    const executionTarget: DispatchExecutionTarget = input.executionTarget ?? 'auto'
+    const flowRunId = randomUUID()
+    const idempotencyKey = input.idempotencyKey?.trim() || randomUUID()
+
+    const syncToken = (
+      await signJobSyncToken(
+        {
+          organizationId: org.id,
+          userId: targetUserId ?? session.userId ?? `bot_${org.id}`,
+          workspaceKey: input.workspaceKey.trim().toUpperCase(),
+          jobId: flowRunId,
+          ttlSeconds: 3_600,
+        },
+        this.resolveJwtSecret(),
+      )
+    ).token
+
+    const publicBase = (
+      this.apiUrl ??
+      this.env.DIFFLAB_PUBLIC_URL ??
+      this.env.ORIGIN ??
+      `http://127.0.0.1:${this.env.PORT ?? '8787'}`
+    ).replace(/\/+$/, '')
+    const callbackUrl = `${publicBase}/api/integrations/sandbox/callback`
+
+    const res = await this.getConnectClient().dispatchJob({
+      organizationId: org.id,
+      workspaceId: workspace?.id ?? null,
+      workspaceKey: input.workspaceKey.trim().toUpperCase(),
+      flowRunId,
+      parentFlowRunId: input.parentFlowRunId ?? null,
+      targetUserId,
+      requestedByUserId: session.userId ?? null,
+      idempotencyKey,
+      dedupeKey: input.dedupeKey ?? null,
+      jobKind: input.jobKind ?? 'sandbox_flow',
+      flowName: input.flowName.trim(),
+      prompt: input.prompt ?? null,
+      command: input.command ?? null,
+      repoUrl: resolvedRepoUrl,
+      repoSlug: resolvedRepoSlug,
+      branchName: input.branchName?.trim() || null,
+      sourceKind: input.sourceKind ?? 'web',
+      externalRef: input.externalRef ?? null,
+      targetEnvironment: executionTarget,
+      syncToken,
+      callbackUrl,
+      requestId: input.requestId ?? null,
+    })
+
+    const mapped = mapConnectJobToDispatchJob(res.job)
+    const assignedTarget: DispatchAssignedTarget =
+      res.job.assignedEnvironment === 'local' ? 'local' : 'remote'
+    return {
+      job: mapped,
+      routing: {
+        target: assignedTarget,
+        reason:
+          executionTarget === 'remote'
+            ? 'forced_remote'
+            : executionTarget === 'local'
+              ? 'forced_local'
+              : assignedTarget === 'local'
+                ? 'local_online'
+                : 'local_offline',
+        ...(res.job.runnerId ? { runnerId: res.job.runnerId } : {}),
+        ...(res.job.sandboxId ? { sandboxId: res.job.sandboxId } : {}),
+      },
+    }
+  }
+
+  private async getConnectRpcOverview(
+    db: DifflabDb,
+    org: { id: string; slug: string },
+  ): Promise<SandboxesOverview> {
+    const client = this.getConnectClient()
+    const [rpcRunners, rpcSandboxes, activeExecJobs, existingPolicy, workstation] =
+      await Promise.all([
+        client.listRunners(org.id, { includeOffline: true }).catch(() => []),
+        client.listSandboxes(org.id, { includeTerminated: false }).catch(() => []),
+        db.execution.listActiveJobs(org.id, 100).catch(() => []),
+        db.sandboxRunners.getPolicy(org.id),
+        org.id !== 'local'
+          ? db.sandboxes.getWorkstationConfig(org.id).catch(() => null)
+          : Promise.resolve(null),
+      ])
+
+    const policy: SandboxPolicy =
+      existingPolicy ??
+      (await db.sandboxRunners.upsertPolicy({
+        organizationId: org.id,
+        miseToml: workstation?.miseToml ?? '',
+        fnoxToml: workstation?.fnoxToml ?? null,
+        harnessConfigJson: workstation?.harnessConfigJson ?? null,
+      }))
+
+    const mappedJobs = activeExecJobs.map((job) =>
+      mapConnectJobToDispatchJob({
+        ...job,
+        assignedEnvironment: job.assignedEnvironment,
+        runtimeKind: job.runtimeKind,
+      }),
+    )
+    const jobsByRunnerId = new Map<string, FlowDispatchJob[]>()
+    const unassignedJobs: FlowDispatchJob[] = []
+    for (const job of mappedJobs) {
+      if (job.runnerId && (job.status === 'claimed' || job.status === 'running')) {
+        const list = jobsByRunnerId.get(job.runnerId) ?? []
+        list.push(job)
+        jobsByRunnerId.set(job.runnerId, list)
+      } else if (job.status === 'queued' || job.status === 'interrupted') {
+        unassignedJobs.push(job)
+      }
+    }
+
+    const connectedWorkstations: ActiveMachineOverview[] = rpcRunners
+      .filter((r) => r.environment === 'local')
+      .map((r) => ({
+        kind: 'workstation',
+        id: r.id,
+        displayName: r.displayName,
+        ownerLabel: r.userId,
+        status: r.status,
+        runnerId: r.id,
+        sandboxId: null,
+        environment: 'local',
+        runtimeKind: r.runtimeKind,
+        providerKind: r.runtimeKind,
+        muxBackend: r.muxBackend === 'herdr' || r.muxBackend === 'tmux' ? r.muxBackend : null,
+        muxSession: 'difflab-flows',
+        defaultHarness: null,
+        activeJobs: r.activeJobs,
+        maxConcurrency: r.maxConcurrency,
+        lastHeartbeatAt: r.lastHeartbeatAt,
+        runningFlows: jobsByRunnerId.get(r.id) ?? [],
+      }))
+
+    const remoteRunnersBySandbox = new Map(
+      rpcRunners
+        .filter((r) => r.environment === 'remote' && r.sandboxId)
+        .map((r) => [r.sandboxId!, r]),
+    )
+    const activeSandboxes: ActiveMachineOverview[] = rpcSandboxes.map((sb) => {
+      const matchedRunner = remoteRunnersBySandbox.get(sb.id) ?? null
+      return {
+        kind: 'sandbox',
+        id: sb.id,
+        displayName: sb.externalRef,
+        ownerLabel: null,
+        status: sb.status,
+        runnerId: matchedRunner?.id ?? null,
+        sandboxId: sb.id,
+        environment: sb.environment,
+        runtimeKind: sb.runtimeKind,
+        providerKind: sb.runtimeKind,
+        muxBackend: null,
+        muxSession: null,
+        defaultHarness: null,
+        activeJobs: matchedRunner?.activeJobs ?? 0,
+        maxConcurrency: matchedRunner?.maxConcurrency ?? 1,
+        lastHeartbeatAt: matchedRunner?.lastHeartbeatAt ?? sb.lastActiveAt,
+        runningFlows: matchedRunner ? (jobsByRunnerId.get(matchedRunner.id) ?? []) : [],
+      }
+    })
+
+    for (const r of rpcRunners.filter((item) => item.environment === 'remote')) {
+      if (r.sandboxId && activeSandboxes.some((s) => s.sandboxId === r.sandboxId)) continue
+      activeSandboxes.push({
+        kind: 'sandbox',
+        id: r.id,
+        displayName: r.displayName,
+        ownerLabel: null,
+        status: r.status,
+        runnerId: r.id,
+        sandboxId: r.sandboxId,
+        environment: 'remote',
+        runtimeKind: r.runtimeKind,
+        providerKind: r.runtimeKind,
+        muxBackend: r.muxBackend === 'herdr' || r.muxBackend === 'tmux' ? r.muxBackend : null,
+        muxSession: null,
+        defaultHarness: null,
+        activeJobs: r.activeJobs,
+        maxConcurrency: r.maxConcurrency,
+        lastHeartbeatAt: r.lastHeartbeatAt,
+        runningFlows: jobsByRunnerId.get(r.id) ?? [],
+      })
+    }
+
+    return {
+      organizationId: org.id,
+      organizationSlug: org.slug,
+      connectedWorkstations,
+      activeSandboxes,
+      unassignedJobs,
+      activeJobs: mappedJobs,
+      policy,
+      workstation,
+    }
+  }
+}
+
+function mapConnectJobToDispatchJob(job: ConnectExecutionJobView): FlowDispatchJob {
+  const statusMap: Record<ConnectExecutionJobView['status'], FlowDispatchJob['status']> = {
+    queued: 'queued',
+    leased: 'claimed',
+    running: 'running',
+    completed: 'completed',
+    failed: 'failed',
+    canceled: 'canceled',
+    interrupted: 'interrupted',
+  }
+  return {
+    id: job.id,
+    organizationId: job.organizationId,
+    workspaceId: job.workspaceId,
+    workspaceKey: job.workspaceKey,
+    targetUserId: job.targetUserId ?? 'remote',
+    requestedByUserId: job.requestedByUserId ?? 'system',
+    flowRunId: job.flowRunId,
+    parentFlowRunId: job.parentFlowRunId,
+    executorType: 'bot',
+    executorId: `bot_${job.organizationId}`,
+    attributedUserId: job.targetUserId,
+    externalAuthorRef: null,
+    repoUrl: job.repoUrl,
+    repoSlug: job.repoSlug,
+    branchName: job.branchName,
+    flowName: job.flowName,
+    prompt: job.prompt,
+    command: job.command,
+    sourceKind:
+      job.sourceKind === 'web' ||
+      job.sourceKind === 'cli' ||
+      job.sourceKind === 'webhook' ||
+      job.sourceKind === 'ticket'
+        ? job.sourceKind
+        : 'web',
+    externalRef: job.externalRef,
+    executionTarget: job.assignedEnvironment === 'local' ? 'local' : 'remote',
+    assignedTarget: job.assignedEnvironment === 'local' ? 'local' : 'remote',
+    targetSandboxId: job.sandboxId,
+    workstationConfigSha256: null,
+    runnerId: job.runnerId,
+    sandboxSessionId: null,
+    muxBackend: null,
+    muxSession: null,
+    muxWindow: null,
+    harnessKind: job.runtimeKind,
+    conversationId: job.currentPhase,
+    status: statusMap[job.status],
+    leaseToken: null,
+    leaseExpiresAt: null,
+    attemptCount: 1,
+    maxAttempts: 3,
+    errorMessage: job.errorMessage,
+    resultFlowPath: null,
+    createdAt: job.createdAt,
+    startedAt: job.startedAt,
+    completedAt: job.completedAt,
+    updatedAt: job.updatedAt,
   }
 }
 

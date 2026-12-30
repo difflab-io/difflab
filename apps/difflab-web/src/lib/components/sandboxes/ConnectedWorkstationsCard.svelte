@@ -54,6 +54,10 @@
                 >
               {/key}
               <Badge variant="outline" class="font-mono">{machine.capacityLabel}</Badge>
+              <Badge variant="outline" class="font-mono">{machine.environment}</Badge>
+              {#if machine.runtimeKind}
+                <Badge variant="outline" class="font-mono">{machine.runtimeKind}</Badge>
+              {/if}
               {#if machine.muxBackend}
                 <Badge variant="outline" class="font-mono">{machine.muxBackend}</Badge>
               {/if}

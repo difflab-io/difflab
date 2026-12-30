@@ -5,6 +5,8 @@ import { SandboxRunnerService } from '../../sandboxes/runner-service.js'
 import { SandboxService } from '../../sandboxes/service.js'
 import { apiErrorResponseSchema } from '../dtos/error.js'
 import {
+  cancelDispatchJobRequestSchema,
+  cancelDispatchJobResponseSchema,
   claimNextJobResponseSchema,
   completeJobRequestSchema,
   dispatchFlowRequestSchema,
@@ -157,6 +159,30 @@ export function createSandboxRoutes(
       const session = authService.requireSession(c)
       const job = await runnerService.getJob(session, c.req.param('jobId') ?? '')
       return c.json({ job: flowDispatchJobDTO.toDTO(job) })
+    },
+  )
+
+  router.post(
+    '/dispatch/:jobId/cancel',
+    describeRoute({
+      operationId: 'cancelDispatchJob',
+      summary: 'Cancel a queued, leased, or running execution job',
+      responses: {
+        200: jsonDoc('Cancel result', cancelDispatchJobResponseSchema),
+        401: jsonDoc('Unauthorized', apiErrorResponseSchema),
+        403: jsonDoc('Forbidden', apiErrorResponseSchema),
+        404: jsonDoc('Dispatch job not found', apiErrorResponseSchema),
+      },
+    }),
+    validator('json', cancelDispatchJobRequestSchema, handleValidationFailure),
+    async (c) => {
+      const session = authService.requireSession(c)
+      const body = c.req.valid('json')
+      const res = await runnerService.cancelJob(session, c.req.param('jobId') ?? '', body.reason)
+      return c.json({
+        job: flowDispatchJobDTO.toDTO(res.job),
+        canceled: res.canceled,
+      })
     },
   )
 

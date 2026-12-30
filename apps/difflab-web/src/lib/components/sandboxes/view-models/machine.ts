@@ -31,6 +31,8 @@ export type ActiveMachineViewModel = {
   readonly statusTone: MachineStatusTone
   readonly capacityLabel: string
   readonly runnerId: string | null
+  readonly environment: 'local' | 'remote'
+  readonly runtimeKind: string | null
   readonly providerKind: string | null
   readonly muxBackend: string | null
   readonly defaultHarness: string | null
@@ -65,6 +67,9 @@ export const activeMachineViewModel = defineViewModel<ApiActiveMachine, ActiveMa
       statusTone: resolveMachineTone(machine.kind, machine.status),
       capacityLabel: `${machine.activeJobs}/${machine.maxConcurrency}`,
       runnerId: machine.runnerId,
+      environment: machine.environment ?? (machine.kind === 'workstation' ? 'local' : 'remote'),
+      runtimeKind:
+        machine.runtimeKind ?? (machine.providerKind === 'local' ? 'host' : machine.providerKind),
       providerKind: machine.providerKind,
       muxBackend: machine.muxBackend,
       defaultHarness: machine.defaultHarness,

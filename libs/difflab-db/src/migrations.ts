@@ -22,6 +22,7 @@ import { migration0019DispatchJobBranch } from '../migrations/0019_dispatch_job_
 import { migration0020UserOidcIdentities } from '../migrations/0020_user_oidc_identities.js'
 import { migration0021FlowRunsRuntimeColumns } from '../migrations/0021_flow_runs_runtime_columns.js'
 import { migration0022SandboxConnectrpc } from '../migrations/0022_sandbox_connectrpc.js'
+import { migration0023WebhooksOutbox } from '../migrations/0023_webhooks_outbox.js'
 import { DifflabDb, type DatabaseConfig } from './db.js'
 import { DifflabDbError } from './errors.js'
 import type { CoreDatabase, DifflabDatabase } from './schema/index.js'
@@ -147,6 +148,7 @@ function getAllMigrations(): readonly TaggedMigration[] {
     migration0020UserOidcIdentities,
     migration0021FlowRunsRuntimeColumns,
     migration0022SandboxConnectrpc,
+    migration0023WebhooksOutbox,
   ]
 }
 

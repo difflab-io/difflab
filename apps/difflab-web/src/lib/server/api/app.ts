@@ -7,7 +7,9 @@ import {
   createVersionMiddleware,
   loggingMiddleware,
 } from './middleware/index.js'
+import { createEventsRoutes } from './routes/events.js'
 import { createHealthRoutes, createProbeRoutes } from './routes/health.js'
+import { createIntegrationRoutes } from './routes/integrations.js'
 import { createMetricsRoutes } from './routes/metrics.js'
 import { createNamespaceRoutes } from './routes/namespaces.js'
 import { createOrganizationRoutes } from './routes/organizations.js'
@@ -66,6 +68,9 @@ export function createApiApp(): Hono<ApiEnv> {
   app.route('/organizations', createOrganizationRoutes(organizationService, authService))
   app.route('/workspaces', createWorkspaceRoutes(workspaceService, authService))
   app.route('/projects', createProjectRoutes(projectService, authService))
+  app.route('/integrations', createIntegrationRoutes())
+  app.route('/flows', createEventsRoutes('flows', authService))
+  app.route('/sandboxes', createEventsRoutes('sandboxes', authService))
   app.route('/sandboxes', createSandboxRoutes(sandboxService, authService, runnerService))
   app.route('/webhooks', createWebhookRoutes(webhookService, authService))
   app.route('/metrics', createMetricsRoutes(metricsService, authService))

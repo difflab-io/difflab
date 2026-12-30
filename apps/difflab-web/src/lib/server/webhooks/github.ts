@@ -1,12 +1,18 @@
 import { createHash } from 'node:crypto'
 import { sign as signGithubWebhook, verify as verifyGithubWebhook } from '@octokit/webhooks-methods'
-import { defineWebhookAdapter, type NormalizedWebhookEvent } from './adapter.js'
+import type { User as OctokitUser } from '@octokit/webhooks-types'
+import {
+  defineWebhookAdapter,
+  detectBotOriginMarker,
+  type NormalizedWebhookEvent,
+} from './adapter.js'
 
 // Types -----------------------------------------------------------------------
-type GithubActor = {
+type GithubActor = Partial<Pick<OctokitUser, 'id' | 'login' | 'type' | 'email'>> & {
   id?: number | string
   login?: string
-  email?: string
+  type?: string
+  email?: string | null
 }
 
 type GithubWebhookPayload = {
@@ -22,6 +28,7 @@ type GithubWebhookPayload = {
   pull_request?: {
     number?: number
     title?: string
+    body?: string | null
     draft?: boolean
     html_url?: string
     head?: { ref?: string }
@@ -30,18 +37,19 @@ type GithubWebhookPayload = {
   }
   review?: {
     state?: string
-    body?: string
+    body?: string | null
     user?: GithubActor
   }
   issue?: {
     number?: number
     title?: string
+    body?: string | null
     html_url?: string
     user?: GithubActor
     labels?: Array<{ name?: string }>
   }
   comment?: {
-    body?: string
+    body?: string | null
     html_url?: string
     user?: GithubActor
   }
@@ -84,6 +92,20 @@ export const githubWebhookAdapter = defineWebhookAdapter({
 
     const fullName = payload.repository?.full_name?.trim() || null
     const externalRef = resolveGithubExternalRef(fullName, payload)
+    const sender = payload.sender
+    const author = extractGithubAuthor(payload)
+    const senderLogin = sender?.login?.trim() || author?.externalHandle || null
+    const isBotActor =
+      sender?.type === 'Bot' || Boolean(senderLogin && senderLogin.toLowerCase().endsWith('[bot]'))
+    const hasOriginMarker = detectBotOriginMarker(
+      [
+        payload.comment?.body,
+        payload.review?.body,
+        payload.pull_request?.body,
+        payload.issue?.body,
+      ],
+      headers,
+    )
 
     return {
       provider: 'github',
@@ -93,7 +115,10 @@ export const githubWebhookAdapter = defineWebhookAdapter({
       externalAccountId:
         payload.installation?.id !== undefined ? String(payload.installation.id) : null,
       externalRef,
-      externalAuthor: extractGithubAuthor(payload),
+      actorRef: senderLogin ? `github:${senderLogin}` : null,
+      isBotActor,
+      hasOriginMarker,
+      externalAuthor: author,
       repoSlug: fullName ? `github.com--${fullName.replace('/', '--')}` : null,
       repoUrl: payload.repository?.clone_url ?? payload.repository?.html_url ?? null,
       branchName: payload.pull_request?.head?.ref?.trim() || null,

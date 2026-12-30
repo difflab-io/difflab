@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'bun:test'
-import { decryptWebhookSecret, encryptWebhookSecret } from './adapter.js'
+import { signSandboxCallbackHeaders } from 'sandbox'
+import {
+  BOT_ORIGIN_MARKER,
+  buildRedactedPayloadSummary,
+  decryptWebhookSecret,
+  detectBotOriginMarker,
+  encryptWebhookSecret,
+} from './adapter.js'
 import { githubWebhookAdapter } from './github.js'
 import { linearWebhookAdapter } from './linear.js'
+import { standardWebhookAdapter } from './standard.js'
 
 // Tests -----------------------------------------------------------------------
 describe('given OSS-backed webhook secret encryption and provider adapters', () => {
@@ -23,6 +31,69 @@ describe('given OSS-backed webhook secret encryption and provider adapters', () 
 
       expect(await githubWebhookAdapter.verifySignature(body, validHeaders, 'gh-secret')).toBe(true)
       expect(await githubWebhookAdapter.verifySignature(body, badHeaders, 'gh-secret')).toBe(false)
+    })
+
+    it('then detects bot actors and origin markers and redacts secrets in payload summaries', () => {
+      const body = Buffer.from(
+        JSON.stringify({
+          action: 'created',
+          sender: { id: 1, login: 'difflab[bot]', type: 'Bot' },
+          repository: {
+            full_name: 'difflab-io/difflab',
+            clone_url: 'https://user:ghp_secret123456@github.com/difflab-io/difflab.git',
+          },
+          issue: { number: 42 },
+          comment: {
+            body: `Automated note ${BOT_ORIGIN_MARKER} token=ghp_abcdef1234567890`,
+          },
+        }),
+        'utf8',
+      )
+      const event = githubWebhookAdapter.parseEvent(
+        body,
+        new Headers({ 'x-github-event': 'issue_comment', 'x-github-delivery': 'del-1' }),
+      )
+      expect(event.isBotActor).toBe(true)
+      expect(event.hasOriginMarker).toBe(true)
+      expect(
+        detectBotOriginMarker(['clean text'], new Headers({ 'x-difflab-bot-origin': '1' })),
+      ).toBe(true)
+
+      const summary = buildRedactedPayloadSummary(event)
+      expect(summary.repoUrl).not.toContain('ghp_secret123456')
+      expect(summary.prompt).not.toContain('ghp_abcdef1234567890')
+    })
+  })
+
+  describe('when verifying Standard Webhooks via standardwebhooks', () => {
+    it('then verifies signed headers and rejects tampered payloads', async () => {
+      const body = Buffer.from(
+        JSON.stringify({
+          type: 'pr.opened',
+          externalRef: 'acme/repo#7',
+          prompt: 'Review PR #7',
+          actor: { id: 'u1', handle: 'alice', type: 'user' },
+        }),
+        'utf8',
+      )
+      const signed = signSandboxCallbackHeaders(body, 'std-webhook-secret')
+      const headers = new Headers(signed)
+      expect(
+        await standardWebhookAdapter.verifySignature(body, headers, 'std-webhook-secret'),
+      ).toBe(true)
+      expect(
+        await standardWebhookAdapter.verifySignature(
+          Buffer.from('{"tampered":true}'),
+          headers,
+          'std-webhook-secret',
+        ),
+      ).toBe(false)
+
+      const parsed = standardWebhookAdapter.parseEvent(body, headers)
+      expect(parsed.provider).toBe('standard')
+      expect(parsed.eventType).toBe('standard.pr.opened')
+      expect(parsed.externalRef).toBe('acme/repo#7')
+      expect(parsed.isBotActor).toBe(false)
     })
   })
 

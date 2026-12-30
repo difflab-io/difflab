@@ -269,6 +269,7 @@ export {
   webhookIntegrationSchema,
   webhookIntegrationStatusSchema,
   webhookProviderSchema,
+  webhookSuppressedReasonSchema,
   WebhookTriggerRuleModel,
   webhookTriggerRuleSchema,
   type WebhookDelivery,
@@ -277,6 +278,7 @@ export {
   type WebhookIntegrationMode,
   type WebhookIntegrationStatus,
   type WebhookProvider,
+  type WebhookSuppressedReason,
   type WebhookTriggerRule,
 } from './webhook.js'
 export {

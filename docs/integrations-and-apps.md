@@ -92,7 +92,15 @@ printf '%s' "$GITHUB_WEBHOOK_SECRET" | gcloud secrets versions add difflab-dev-g
   --project=cloudvoyant-openbase --data-file=-
 ```
 
-## 4. Verify end-to-end against `difflab-io/difflab-e2e`
+## 4. Generic Standard Webhooks, Bot-Echo Suppression, Outbox Retries & Replay (ADR 0010)
+
+In addition to GitHub (`/api/webhooks/github/:id`, verified via `@octokit/webhooks-methods`) and Linear (`/api/webhooks/linear/:id`, verified via `@linear/sdk/webhooks`), Difflab accepts generic Standard Webhooks deliveries on `POST /api/webhooks/standard/:id` verified on raw request bytes via `standardwebhooks` (`MIT`).
+
+- **Bot-echo loop suppression:** Inbound deliveries authored by `Bot` accounts, handles matching org `bot_principals`, payloads containing `X-Difflab-Bot-Origin` / `<!-- difflab-bot-origin -->`, active overlapping runs, or events inside a rule's `cooldown_seconds` window are recorded as `ignored` with an explicit `suppressed_reason` (`bot_actor`, `origin_marker`, `active_run`, or `cooldown`).
+- **Postgres transactional outbox:** When `difflab-sandbox-api` is briefly unreachable, verified deliveries are stored as `retry_pending` (returning `202 Accepted` immediately) and retried every 15 seconds under a Postgres advisory lock with the original `delivery_key` as `idempotency_key` (max 5 attempts, zero cloud queues).
+- **Redaction, retention & replay:** Only secret-stripped `payload_summary_json` metadata is persisted; an advisory-locked daily cleanup deletes rows older than `DIFFLAB_WEBHOOK_RETENTION_DAYS` (default `30`). Org admins can manually replay failed, ignored, or retry-pending deliveries via `POST /api/webhooks/deliveries/:id/replay` (or the **Replay** button in `/<org>/webhooks`) with a fresh idempotency key (`<delivery_key>:replay:<epochMs>`).
+
+## 5. Verify end-to-end against `difflab-io/difflab-e2e`
 
 1. Install `difflab-dev` on `difflab-io/difflab-e2e` and link `Difflab Dev` to your Linear workspace.
 2. Open `/<org>/sandboxes` in Difflab Web to confirm `mise.toml` and `fnox.toml`, and ensure `difflab-dev-openrouter` is populated in GCP Secret Manager so sandbox VMs receive `OPENROUTER_API_KEY`.

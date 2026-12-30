@@ -56,6 +56,9 @@ export const dispatchFlowRequestSchema = z.strictObject({
   parentFlowRunId: z.string().trim().min(1).nullable().optional(),
   executionTarget: dispatchExecutionTargetSchema.optional(),
   muxBackend: muxBackendSchema.nullable().optional(),
+  idempotencyKey: z.string().trim().min(1).nullable().optional(),
+  dedupeKey: z.string().trim().min(1).nullable().optional(),
+  jobKind: z.enum(['sandbox_flow', 'ci_job']).optional(),
 })
 
 /** Response schema for `POST /api/sandboxes/dispatch`. */
@@ -80,6 +83,17 @@ export const dispatchFlowResponseSchema = z.strictObject({
 /** Response schema for `GET /api/sandboxes/dispatch/:jobId` and `POST /api/sandboxes/dispatch/:jobId/retry`. */
 export const dispatchJobResponseSchema = z.strictObject({
   job: flowDispatchJobDtoSchema,
+})
+
+/** Request schema for `POST /api/sandboxes/dispatch/:jobId/cancel`. */
+export const cancelDispatchJobRequestSchema = z.strictObject({
+  reason: z.string().trim().min(1).optional(),
+})
+
+/** Response schema for `POST /api/sandboxes/dispatch/:jobId/cancel`. */
+export const cancelDispatchJobResponseSchema = z.strictObject({
+  job: flowDispatchJobDtoSchema,
+  canceled: z.boolean(),
 })
 
 /** Request schema for `POST /api/sandboxes/dispatch/:jobId/retry`. */

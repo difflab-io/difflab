@@ -22,8 +22,8 @@ The Sandboxes feature provides the organization-scoped `/[owner]/sandboxes` rout
 
 ### Behavior
 
-- **Default:** Opens the `Active` tab with live runner cards, nested active flows, remote sandboxes, and queued or interrupted jobs.
-- **Interaction:** Users can refresh overview state, dismiss idle offline runners, retry unassigned jobs (local or remote), and edit/save organization sandbox policies under `?tab=config`.
+- **Default:** Opens the `Active` tab with live runner cards showing orthogonal `environment` (`local | remote`) and `runtime_kind` (`host | docker | k8s-job | agent-sandbox`) badges, nested active flows, remote sandboxes, and queued or interrupted jobs.
+- **Interaction:** Users can refresh overview state, receive live status/phase updates over `GET /api/sandboxes/events` SSE (`SandboxesPresenter.connectEvents()`), dismiss idle offline runners, retry unassigned jobs (local or remote), and edit/save organization sandbox policies under `?tab=config`.
 - **Loading, empty, and error:** Validates `mise.toml` `[tools]` syntax client-side before saving and surfaces inline errors on API failures.
 
 ## Implementation

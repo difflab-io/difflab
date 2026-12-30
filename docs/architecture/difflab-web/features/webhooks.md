@@ -22,8 +22,8 @@ The Webhooks feature provides a top-level organization view at `/[owner]/webhook
 
 ### Behavior
 
-- **Default:** Loads configured GitHub and Linear webhook listeners with rule counts and recent deliveries.
-- **Interaction:** Creating a listener surfaces its one-time signing secret and refreshes the list; clicking `Test ping` dispatches a signed verification event and refreshes delivery status.
+- **Default:** Loads configured GitHub, Linear, and Standard Webhooks listeners with rule counts and recent deliveries (including `suppressed_reason` badges and `retry_pending` outbox status).
+- **Interaction:** Creating a listener surfaces its one-time signing secret and refreshes the list; clicking `Test ping` dispatches a signed verification event; org admins can click `Replay` on failed, ignored, or retry-pending deliveries (`POST /api/webhooks/deliveries/:id/replay`).
 - **Loading, empty, and error:** Disables mutation buttons while requests are in flight, renders empty-state guidance when no listeners exist, and displays inline API errors.
 
 ## Implementation
