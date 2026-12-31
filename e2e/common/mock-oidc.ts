@@ -4,6 +4,7 @@ import { extractCookiePair } from 'utils/netx'
 // Constants -------------------------------------------------------------------
 const DEFAULT_IDENTITY: MockOidcIdentity = {
   email: 'tester@example.com',
+  emailVerified: true,
   name: 'Tester',
   sub: 'sub-tester@example.com',
 }
@@ -12,6 +13,7 @@ const DEFAULT_IDENTITY: MockOidcIdentity = {
 /** Identity claims embedded into a mock OIDC ID token. */
 export type MockOidcIdentity = {
   readonly email: string
+  readonly emailVerified?: boolean
   readonly name: string
   readonly sub: string
 }
@@ -50,6 +52,7 @@ export async function startMockOidcServer(
     const identity = (code ? codeIdentities.get(code) : undefined) ?? nextIdentity
     token.payload.sub = identity.sub
     token.payload.email = identity.email
+    token.payload.email_verified = identity.emailVerified ?? true
     token.payload.name = identity.name
     token.payload.aud = audience
   })
@@ -64,6 +67,7 @@ export async function startMockOidcServer(
     userInfoResponse.body = {
       sub: lastIdentity.sub,
       email: lastIdentity.email,
+      email_verified: lastIdentity.emailVerified ?? true,
       name: lastIdentity.name,
     }
   })

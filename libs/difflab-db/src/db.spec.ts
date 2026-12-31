@@ -117,6 +117,7 @@ describe('given database schema setup and upgrade paths', () => {
           'teams',
           'team_members',
           'users',
+          'user_oidc_identities',
           'workspaces',
           'git_remotes',
         ]),

@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { AuthProviderKind, DifflabConfig } from 'difflab-config'
+import { OidcUnverifiedEmailLinkError } from 'difflab-db'
 import { DifflabWebAuthError } from '../../../errors.js'
 import { getWebRuntime } from '../runtime.js'
 import { verifyCliSessionToken } from './cli-jwt.js'
@@ -14,7 +15,6 @@ import {
 
 // Constants -------------------------------------------------------------------
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const RUNNER_RUNTIME_ROUTE_REGEX =
   /^\/api\/sandboxes\/runners\/(?:ws|register|jobs\/[^/]+\/(?:start|heartbeat|complete|fail)|[^/]+\/(?:heartbeat|claim|disconnect))$/i
 const WORKSPACE_SYNC_ROUTE_REGEX = /^\/api\/workspaces\/([^/]+)\/sync(?:\/|$)/i
@@ -23,6 +23,9 @@ const WORKSPACE_SYNC_ROUTE_REGEX = /^\/api\/workspaces\/([^/]+)\/sync(?:\/|$)/i
 /** Authenticated caller identity attached to SvelteKit `event.locals`. */
 export type AuthenticatedSession = {
   readonly userId: string | null
+  readonly oidcIssuer?: string | null
+  readonly oidcSub?: string | null
+  readonly emailVerified?: boolean
   readonly email?: string | null
   readonly name?: string | null
   readonly organizationId: string
@@ -214,14 +217,25 @@ async function enrichOidcSession(
   if (runtime.config.mode !== 'cloud' || !runtime.config.databaseUrl) return session
   const db = await runtime.getDb()
   let userId = session.userId
-  if (session.email) {
-    const user = await db.users.upsertUserByEmail({
-      id: userId && UUID_REGEX.test(userId) ? userId : undefined,
-      email: session.email,
-      displayName: session.name?.trim() || session.email,
-    })
-    userId = user.id
+
+  if (session.oidcIssuer && session.oidcSub) {
+    try {
+      const user = await db.users.resolveOrProvisionOidcUser({
+        oidcIssuer: session.oidcIssuer,
+        oidcSub: session.oidcSub,
+        email: session.email ?? null,
+        emailVerified: session.emailVerified === true,
+        displayName: session.name?.trim() || session.email || null,
+      })
+      userId = user.id
+    } catch (error) {
+      if (error instanceof OidcUnverifiedEmailLinkError) {
+        throw new DifflabWebAuthError(error.message, 403)
+      }
+      throw error
+    }
   }
+
   const requestedOrg = request.headers.get('x-difflab-org')?.trim()
   if (!requestedOrg) {
     return { ...session, userId }
