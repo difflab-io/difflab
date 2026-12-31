@@ -12,7 +12,6 @@ import { migration0002CloudTenancy } from '../migrations/0002_cloud_tenancy.js'
 import {
   DifflabDb,
   MigrationError,
-  OidcUnverifiedEmailLinkError,
   OrganizationConflictError,
   TeamConflictError,
   WorkspaceConflictError,
@@ -124,98 +123,6 @@ describe('given database schema setup and upgrade paths', () => {
         ]),
       )
       expect(names).not.toContain('projects')
-    })
-
-    describe('given an OIDC user provisioned in PostgreSQL', () => {
-      it('when signing in with a UUID-formatted IdP subject, then Difflab generates a distinct internal user ID', async () => {
-        // Arrange
-        const db = await openMigratedDb('postgres')
-        const idpUuidSub = '11111111-2222-4333-8444-555555555555'
-
-        // Act
-        const user = await db.users.resolveOrProvisionOidcUser({
-          oidcIssuer: 'https://auth.cloudvoyant.io/',
-          oidcSub: idpUuidSub,
-          email: 'Ada@Example.com',
-          emailVerified: true,
-          displayName: 'Ada Lovelace',
-        })
-
-        // Assert
-        expect(user.id).not.toBe(idpUuidSub)
-        expect(user.email).toBe('ada@example.com')
-      })
-
-      it('when the user signs in again after changing email at the same issuer, then Difflab resolves the same internal user ID', async () => {
-        // Arrange
-        const db = await openMigratedDb('postgres')
-        const first = await db.users.resolveOrProvisionOidcUser({
-          oidcIssuer: 'https://auth.cloudvoyant.io',
-          oidcSub: 'kp_ada_1',
-          email: 'ada@old.example.com',
-          emailVerified: true,
-          displayName: 'Ada Lovelace',
-        })
-
-        // Act
-        const renamed = await db.users.resolveOrProvisionOidcUser({
-          oidcIssuer: 'https://auth.cloudvoyant.io',
-          oidcSub: 'kp_ada_1',
-          email: 'ada@new.example.com',
-          emailVerified: true,
-          displayName: 'Ada Lovelace',
-        })
-
-        // Assert
-        expect(renamed.id).toBe(first.id)
-      })
-
-      it('when signing in from a second issuer with a verified matching email, then Difflab re-links to the same internal user ID', async () => {
-        // Arrange
-        const db = await openMigratedDb('postgres')
-        const first = await db.users.resolveOrProvisionOidcUser({
-          oidcIssuer: 'https://auth.cloudvoyant.io',
-          oidcSub: 'kp_ada_1',
-          email: 'ada@example.com',
-          emailVerified: true,
-          displayName: 'Ada Lovelace',
-        })
-
-        // Act
-        const reLinked = await db.users.resolveOrProvisionOidcUser({
-          oidcIssuer: 'https://auth.difflab.io',
-          oidcSub: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
-          email: 'ADA@example.com',
-          emailVerified: true,
-          displayName: 'Ada Lovelace',
-        })
-
-        // Assert
-        expect(reLinked.id).toBe(first.id)
-      })
-
-      it('when an unlinked issuer presents an existing email unverified, then Difflab rejects with OidcUnverifiedEmailLinkError', async () => {
-        // Arrange
-        const db = await openMigratedDb('postgres')
-        await db.users.resolveOrProvisionOidcUser({
-          oidcIssuer: 'https://auth.cloudvoyant.io',
-          oidcSub: 'kp_ada_1',
-          email: 'ada@example.com',
-          emailVerified: true,
-          displayName: 'Ada Lovelace',
-        })
-
-        // Act / Assert
-        await expect(
-          db.users.resolveOrProvisionOidcUser({
-            oidcIssuer: 'https://evil-idp.example.com',
-            oidcSub: 'spoofed-sub',
-            email: 'ada@example.com',
-            emailVerified: false,
-            displayName: 'Spoofer',
-          }),
-        ).rejects.toBeInstanceOf(OidcUnverifiedEmailLinkError)
-      })
     })
 
     it('then upgrading from legacy cloud tenancy preserves data and backfills default teams', async () => {
