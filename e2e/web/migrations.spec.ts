@@ -203,6 +203,7 @@ describe('when running difflab-db migrate on PostgreSQL', () => {
       '0017_sandbox_runners_and_dispatch_queue',
       '0018_sandbox_runners_rls',
       '0019_dispatch_job_branch',
+      '0020_user_oidc_identities',
     ])
   })
 })

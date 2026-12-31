@@ -613,6 +613,6 @@ SANDBOX_CALLBACK_SIGNING_SECRET=...
 - Companion OpenBase ADR 0001: `cloudvoyant/openbase:adr/0001-kubernetes-primitives-and-gke-cluster/ADR.md`
 - Companion OpenBase Solution Architecture: `cloudvoyant/openbase:adr/0001-kubernetes-primitives-and-gke-cluster/solution-architecture.md`
 - Companion OpenBase ADR 0002: `cloudvoyant/openbase:adr/0002-unified-component-contracts-branchfrom-links-visibility/ADR.md`
-- Cross-repository architecture summary: [docs/architecture/261224-k8s-refactor/architecture.md](../../docs/architecture/261224-k8s-refactor/architecture.md)
+- System architecture overview: [docs/architecture/index.md](../../docs/architecture/index.md)
 - Related backlog items: [DIFF-325](https://linear.app/cloudvoyant/issue/DIFF-325/split-bunsqlite-adapter-out-of-libsdifflab-db-into-dedicated), [DIFF-423](https://linear.app/cloudvoyant/issue/DIFF-423/unify-embedded-difflab-web-entrypoint-resolution-across-local-and)
 - Prior sandbox runner decision: [ADR 0008](../0008-sandbox-runner-daemon/ADR.md)

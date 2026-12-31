@@ -8,7 +8,7 @@ import type { Organization, OrganizationMember } from './organization.js'
 import type { Sandbox, SandboxSession, WorkstationConfig } from './sandbox.js'
 import type { FlowDispatchJob, SandboxPolicy, SandboxRunner } from './sandbox-runner.js'
 import type { Team, TeamMember } from './team.js'
-import type { User } from './user.js'
+import type { User, UserOidcIdentity } from './user.js'
 import type { WebhookDelivery, WebhookIntegration, WebhookTriggerRule } from './webhook.js'
 import type { Workspace } from './workspace.js'
 
@@ -38,6 +38,7 @@ export type CloudDatabase = {
   teams: Team
   team_members: TeamMember
   users: User
+  user_oidc_identities: UserOidcIdentity
   artifacts: ArtifactRow
   workstation_configs: WorkstationConfig
   sandboxes: Sandbox
@@ -200,7 +201,14 @@ export {
   type TeamMember,
   type TeamRole,
 } from './team.js'
-export { UserModel, userSchema, type User } from './user.js'
+export {
+  UserModel,
+  UserOidcIdentityModel,
+  userOidcIdentitySchema,
+  userSchema,
+  type User,
+  type UserOidcIdentity,
+} from './user.js'
 export {
   muxBackendSchema,
   SandboxModel,
