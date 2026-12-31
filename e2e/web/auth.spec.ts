@@ -1,6 +1,11 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { createDifflabClient, DifflabApiError } from 'difflab-client-ts'
-import { signInWithMockOidc, startMockOidcServer } from '../common/mock-oidc.js'
+import pg from 'pg'
+import {
+  signInWithMockOidc,
+  startMockOidcServer,
+  type MockOidcServer,
+} from '../common/mock-oidc.js'
 import {
   createE2EContext,
   isTcpPortListening,
@@ -314,6 +319,172 @@ describe('when authenticating and scoping project API requests', () => {
         },
       })
       expect(wsRes.status).toBe(200)
+    }, 30_000)
+  })
+
+  describe('given cloud OIDC mode with PostgreSQL and a signed-in user', () => {
+    const uuidSubA = '11111111-2222-4333-8444-555555555555'
+    const uuidSubB = '66666666-7777-4888-8999-aaaaaaaaaaaa'
+    const unverifiedSubB = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff'
+    const sessionSecret = 'e2e-oidc-identity-decoupling-secret-32b'
+
+    let suiteCtx: E2ETestContext
+    let pgConnectionString: string
+    let idpA: MockOidcServer
+    let idpB: MockOidcServer
+    let orgId: string
+    let internalUserId: string
+
+    async function startOidcServer(idp: MockOidcServer) {
+      const port = await reserveFreePort()
+      const origin = `http://127.0.0.1:${port}`
+      return await suiteCtx.startApiServer({
+        mode: 'cloud',
+        port,
+        env: {
+          DATABASE_URL: pgConnectionString,
+          DIFFLAB_AUTH_PROVIDER: 'oidc',
+          OIDC_ISSUER_URL: idp.issuerUrl,
+          OIDC_CLIENT_ID: 'difflab-web',
+          OIDC_CLIENT_SECRET: 'oidc-e2e-secret',
+          SESSION_SECRET: sessionSecret,
+          DIFFLAB_SITE_URL: origin,
+          ORIGIN: origin,
+        },
+      })
+    }
+
+    beforeAll(async () => {
+      suiteCtx = await createE2EContext('web', 'auth', 'cloud-oidc--identity-decoupling')
+      const pgServer = await suiteCtx.startPostgres()
+      pgConnectionString = pgServer.connectionString
+      await suiteCtx.runApiMigrate({ DATABASE_URL: pgConnectionString })
+      idpA = await startMockOidcServer()
+      idpB = await startMockOidcServer()
+
+      const serverA = await startOidcServer(idpA)
+      try {
+        const cookieA = await signInWithMockOidc(serverA.apiUrl, idpA, {
+          email: 'ada@old.example.com',
+          emailVerified: true,
+          name: 'Ada Lovelace',
+          sub: uuidSubA,
+        })
+        const claimRes = await fetch(`${serverA.apiUrl}/api/users/me/personal-account`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie: cookieA },
+          body: JSON.stringify({ handle: 'ada' }),
+        })
+        expect(claimRes.status).toBe(201)
+        const claimBody = (await claimRes.json()) as {
+          organization: { id: string; ownerUserId: string }
+        }
+        orgId = claimBody.organization.id
+        internalUserId = claimBody.organization.ownerUserId
+
+        const createWsRes = await fetch(`${serverA.apiUrl}/api/workspaces`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            cookie: cookieA,
+            'x-difflab-org': orgId,
+          },
+          body: JSON.stringify({ key: 'CORE', name: 'Core Platform', repositoryUrls: [] }),
+        })
+        expect(createWsRes.status).toBe(201)
+      } finally {
+        await serverA.stop()
+      }
+    }, 30_000)
+
+    afterAll(async () => {
+      await idpA?.stop()
+      await idpB?.stop()
+      await suiteCtx?.cleanup()
+    })
+
+    it('when signing in with a UUID-formatted IdP subject, then Difflab assigns a distinct internal user ID', () => {
+      expect(internalUserId).toBeTruthy()
+      expect(internalUserId).not.toBe(uuidSubA)
+    })
+
+    it('when the user changes email at the same IdP, then the user retains access to their existing workspace', async () => {
+      // Arrange
+      const serverA = await startOidcServer(idpA)
+      try {
+        // Act
+        const renamedCookie = await signInWithMockOidc(serverA.apiUrl, idpA, {
+          email: 'ada@new.example.com',
+          emailVerified: true,
+          name: 'Ada Lovelace',
+          sub: uuidSubA,
+        })
+        const wsRes = await fetch(`${serverA.apiUrl}/api/workspaces`, {
+          headers: { cookie: renamedCookie, 'x-difflab-org': orgId },
+        })
+        const wsBody = (await wsRes.json()) as { workspaces: Array<{ key: string }> }
+
+        // Assert
+        expect(wsRes.status).toBe(200)
+        expect(wsBody.workspaces.map((w) => w.key)).toEqual(['CORE'])
+      } finally {
+        await serverA.stop()
+      }
+    }, 30_000)
+
+    it('when Difflab switches to a new OIDC issuer with a verified email, then the user re-links and keeps their workspace', async () => {
+      // Arrange
+      const serverB = await startOidcServer(idpB)
+      try {
+        // Act
+        const cutoverCookie = await signInWithMockOidc(serverB.apiUrl, idpB, {
+          email: 'ADA@OLD.EXAMPLE.COM',
+          emailVerified: true,
+          name: 'Ada Lovelace',
+          sub: uuidSubB,
+        })
+        const wsRes = await fetch(`${serverB.apiUrl}/api/workspaces`, {
+          headers: { cookie: cutoverCookie, 'x-difflab-org': orgId },
+        })
+        const wsBody = (await wsRes.json()) as { workspaces: Array<{ key: string }> }
+
+        // Assert
+        expect(wsRes.status).toBe(200)
+        expect(wsBody.workspaces.map((w) => w.key)).toEqual(['CORE'])
+      } finally {
+        await serverB.stop()
+      }
+    }, 30_000)
+
+    it('when an unlinked login presents an existing email unverified, then the server rejects with 403 without adding a link', async () => {
+      // Arrange
+      const serverB = await startOidcServer(idpB)
+      try {
+        // Act
+        const unverifiedCookie = await signInWithMockOidc(serverB.apiUrl, idpB, {
+          email: 'ada@old.example.com',
+          emailVerified: false,
+          name: 'Spoofer',
+          sub: unverifiedSubB,
+        })
+        const wsRes = await fetch(`${serverB.apiUrl}/api/workspaces`, {
+          headers: { cookie: unverifiedCookie, 'x-difflab-org': orgId },
+        })
+
+        // Assert
+        expect(wsRes.status).toBe(403)
+        const pool = new pg.Pool({ connectionString: pgConnectionString })
+        try {
+          const rows = await pool.query<{ oidc_sub: string }>(
+            'SELECT oidc_sub FROM user_oidc_identities ORDER BY linked_at ASC',
+          )
+          expect(rows.rows.map((r) => r.oidc_sub)).toEqual([uuidSubA, uuidSubB])
+        } finally {
+          await pool.end()
+        }
+      } finally {
+        await serverB.stop()
+      }
     }, 30_000)
   })
 })

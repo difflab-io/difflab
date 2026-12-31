@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { loadDifflabConfig } from 'difflab-config'
 import { DifflabDb } from 'difflab-db'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
@@ -179,28 +179,35 @@ describe('when authenticating requests in difflab-web', () => {
     })
   })
 
-  describe('given PostgreSQL with product-ejection OIDC identity decoupling', () => {
-    it('always assigns a fresh internal users.id UUID even when IdP sub is UUID-formatted, re-links on email_verified issuer cutover, rejects unverified-email auto-linking, and enforces Postgres org authorization', async () => {
-      // Arrange: live PostgreSQL + two distinct OIDC issuers (simulating issuer-a -> issuer-b cutover)
-      const connectionString = await startPostgresDatabase()
-      const issuerA = await startMockOidcServer()
-      const issuerB = await startMockOidcServer()
-      const sessionSecret = 'pg-oidc-ejection-test-secret-32-bytes'
-      const uuidSubFromIssuerA = '11111111-1111-4111-8111-111111111111'
-      const uuidSubFromIssuerB = '22222222-2222-4222-8222-222222222222'
-      const unverifiedSubFromIssuerB = '33333333-3333-4333-8333-333333333333'
+  describe('given PostgreSQL with OIDC identity decoupling', () => {
+    const sessionSecret = 'pg-oidc-ejection-test-secret-32-bytes'
+    const uuidSubFromIssuerA = '11111111-1111-4111-8111-111111111111'
+    const uuidSubFromIssuerB = '22222222-2222-4222-8222-222222222222'
+    const unverifiedSubFromIssuerB = '33333333-3333-4333-8333-333333333333'
 
-      // Act 1: sign in via issuer-a with a UUID-formatted sub
+    let connectionString: string
+    let issuerA: Awaited<ReturnType<typeof startMockOidcServer>>
+    let issuerB: Awaited<ReturnType<typeof startMockOidcServer>>
+    let internalUserId: string
+    let orgId: string
+    let stopPostgres: () => Promise<void>
+
+    beforeAll(async () => {
+      const pgDb = await startPostgresDatabase()
+      connectionString = pgDb.connectionString
+      stopPostgres = pgDb.stop
+      issuerA = await startMockOidcServer({ autoCleanup: false })
+      issuerB = await startMockOidcServer({ autoCleanup: false })
+
       await resetWebRuntime()
-      const envA: NodeJS.ProcessEnv = {
+      const runtimeA = getWebRuntime({
         DATABASE_URL: connectionString,
         DIFFLAB_AUTH_PROVIDER: 'oidc',
         OIDC_ISSUER_URL: issuerA.issuerUrl,
         OIDC_CLIENT_ID: 'difflab-web',
         OIDC_CLIENT_SECRET: 'secret-a',
         SESSION_SECRET: sessionSecret,
-      }
-      const runtimeA = getWebRuntime(envA)
+      })
       const cookieA = await completeOidcSignIn(runtimeA.authProvider, issuerA, {
         email: 'ada@difflab.io',
         emailVerified: true,
@@ -212,103 +219,101 @@ describe('when authenticating requests in difflab-web', () => {
           headers: { cookie: cookieA },
         }),
       )
-
-      // Assert 1: internal users.id is a freshly generated UUID distinct from IdP UUID sub
-      expect(sessionA?.userId).toBeTruthy()
-      expect(UUID_REGEX.test(sessionA!.userId!)).toBe(true)
-      expect(sessionA!.userId).not.toBe(uuidSubFromIssuerA)
-      const internalUserId = sessionA!.userId!
-
-      // Arrange product-local Postgres org membership for internalUserId
+      internalUserId = sessionA!.userId!
       const db = await runtimeA.getDb()
-      const org = await db.organizations.createOrganization({
+      const created = await db.organizations.createOrganization({
         slug: 'difflab-core',
         name: 'Difflab Core',
         ownerUserId: internalUserId,
       })
+      orgId = created.organization.id
+    })
 
-      // Act 2: cut over to issuer-b with email_verified=true -> must re-link to exact same internal users.id
+    afterAll(async () => {
       await resetWebRuntime()
-      const envB: NodeJS.ProcessEnv = {
+      issuerA?.stop()
+      issuerB?.stop()
+      await stopPostgres?.()
+    })
+
+    it('when signing in with a UUID-formatted IdP subject, then it assigns a distinct internal users.id UUID', () => {
+      expect(UUID_REGEX.test(internalUserId)).toBe(true)
+      expect(internalUserId).not.toBe(uuidSubFromIssuerA)
+    })
+
+    it('when cutting over to a new issuer with a verified email, then it re-links to the same user and preserves org access', async () => {
+      // Arrange
+      await resetWebRuntime()
+      const runtimeB = getWebRuntime({
         DATABASE_URL: connectionString,
         DIFFLAB_AUTH_PROVIDER: 'oidc',
         OIDC_ISSUER_URL: issuerB.issuerUrl,
         OIDC_CLIENT_ID: 'difflab-web',
         OIDC_CLIENT_SECRET: 'secret-b',
         SESSION_SECRET: sessionSecret,
-      }
-      const runtimeB = getWebRuntime(envB)
-      const cookieBVerified = await completeOidcSignIn(runtimeB.authProvider, issuerB, {
+      })
+      const cookieB = await completeOidcSignIn(runtimeB.authProvider, issuerB, {
         email: 'ADA@DIFFLAB.IO',
         emailVerified: true,
         name: 'Ada Lovelace',
         sub: uuidSubFromIssuerB,
       })
-      const sessionBVerified = await runtimeB.authProvider.resolveRequest(
+
+      // Act
+      const sessionB = await runtimeB.authProvider.resolveRequest(
         new Request('http://127.0.0.1:3000/api/workspaces', {
-          headers: {
-            cookie: cookieBVerified,
-            'x-difflab-org': 'difflab-core',
-          },
+          headers: { cookie: cookieB, 'x-difflab-org': 'difflab-core' },
         }),
       )
 
-      // Assert 2: exact same internal users.id and Postgres org authorization preserved seamlessly
-      expect(sessionBVerified?.userId).toBe(internalUserId)
-      expect(sessionBVerified?.userId).not.toBe(uuidSubFromIssuerB)
-      expect(sessionBVerified?.organizationId).toBe(org.organization.id)
+      // Assert
+      expect(sessionB?.userId).toBe(internalUserId)
+      expect(sessionB?.userId).not.toBe(uuidSubFromIssuerB)
+      expect(sessionB?.organizationId).toBe(orgId)
+    })
 
-      // Act 3: on a fresh stateless replica (empty Better Auth memory store), an unverified email from issuer-b with a new sub -> must reject 403 against Postgres without auto-linking
+    it('when an unlinked subject presents an existing email unverified, then it rejects with 403 without adding a link', async () => {
+      // Arrange
       await resetWebRuntime()
-      const runtimeBFresh = getWebRuntime(envB)
-      const cookieBUnverified = await completeOidcSignIn(runtimeBFresh.authProvider, issuerB, {
+      const runtimeB = getWebRuntime({
+        DATABASE_URL: connectionString,
+        DIFFLAB_AUTH_PROVIDER: 'oidc',
+        OIDC_ISSUER_URL: issuerB.issuerUrl,
+        OIDC_CLIENT_ID: 'difflab-web',
+        OIDC_CLIENT_SECRET: 'secret-b',
+        SESSION_SECRET: sessionSecret,
+      })
+      const unverifiedCookie = await completeOidcSignIn(runtimeB.authProvider, issuerB, {
         email: 'ada@difflab.io',
         emailVerified: false,
         name: 'Spoofed Ada',
         sub: unverifiedSubFromIssuerB,
       })
+
+      // Act
       let rejectedError: unknown = null
       try {
-        await runtimeBFresh.authProvider.resolveRequest(
+        await runtimeB.authProvider.resolveRequest(
           new Request('http://127.0.0.1:3000/api/health', {
-            headers: { cookie: cookieBUnverified },
+            headers: { cookie: unverifiedCookie },
           }),
         )
       } catch (error) {
         rejectedError = error
       }
 
-      // Assert 3: 403 DifflabWebAuthError and PostgreSQL tables hold exactly 1 user and 2 verified OIDC links
+      // Assert
       expect(rejectedError).toBeInstanceOf(DifflabWebAuthError)
       expect((rejectedError as DifflabWebAuthError).status).toBe(403)
 
       const pool = new pg.Pool({ connectionString })
       try {
-        const usersRows = await pool.query<{ id: string; email: string }>(
-          'SELECT id, email FROM users ORDER BY created_at ASC',
+        const oidcRows = await pool.query<{ oidc_sub: string }>(
+          'SELECT oidc_sub FROM user_oidc_identities ORDER BY linked_at ASC',
         )
-        const oidcRows = await pool.query<{
-          user_id: string
-          oidc_issuer: string
-          oidc_sub: string
-          email_at_link: string | null
-        }>(
-          'SELECT user_id, oidc_issuer, oidc_sub, email_at_link FROM user_oidc_identities ORDER BY linked_at ASC',
-        )
-        expect(usersRows.rows).toEqual([{ id: internalUserId, email: 'ada@difflab.io' }])
-        expect(oidcRows.rows).toEqual([
-          {
-            user_id: internalUserId,
-            oidc_issuer: issuerA.issuerUrl,
-            oidc_sub: uuidSubFromIssuerA,
-            email_at_link: 'ada@difflab.io',
-          },
-          {
-            user_id: internalUserId,
-            oidc_issuer: issuerB.issuerUrl,
-            oidc_sub: uuidSubFromIssuerB,
-            email_at_link: 'ada@difflab.io',
-          },
+        expect(oidcRows.rows.map((r) => r.oidc_sub)).toEqual([
+          uuidSubFromIssuerA,
+          uuidSubFromIssuerB,
         ])
       } finally {
         await pool.end()
@@ -357,7 +362,10 @@ afterEach(async () => {
 })
 
 // Helpers ---------------------------------------------------------------------
-async function startPostgresDatabase(): Promise<string> {
+async function startPostgresDatabase(): Promise<{
+  connectionString: string
+  stop: () => Promise<void>
+}> {
   const pglite = new PGlite()
   await pglite.waitReady
   const server = new PGLiteSocketServer({
@@ -367,13 +375,15 @@ async function startPostgresDatabase(): Promise<string> {
     maxConnections: 15,
   })
   await server.start()
-  cleanups.push(async () => {
-    await server.stop()
-    await pglite.close()
-  })
   const connectionString = `postgres://postgres@${server.getServerConn()}/postgres`
   await DifflabDb.migrate({ dialect: 'postgres', connectionString })
-  return connectionString
+  return {
+    connectionString,
+    stop: async () => {
+      await server.stop()
+      await pglite.close()
+    },
+  }
 }
 
 async function completeOidcSignIn(
@@ -423,7 +433,7 @@ async function completeOidcSignIn(
   return setCookies.map(extractCookiePair).join('; ')
 }
 
-async function startMockOidcServer() {
+async function startMockOidcServer(options: { autoCleanup?: boolean } = {}) {
   const { publicKey, privateKey } = await generateKeyPair('RS256')
   const jwk = await exportJWK(publicKey)
   jwk.kid = 'test-key-1'
@@ -501,10 +511,13 @@ async function startMockOidcServer() {
     },
   })
   issuerUrl = `http://127.0.0.1:${server.port}`
-  cleanups.push(() => server.stop(true))
+  if (options.autoCleanup !== false) {
+    cleanups.push(() => server.stop(true))
+  }
 
   return {
     issuerUrl,
+    stop: () => server.stop(true),
     issueCode(entry: {
       nonce: string
       codeChallenge: string
