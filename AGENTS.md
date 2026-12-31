@@ -96,6 +96,7 @@
 - Keep each test readable with separate Arrange, Act, and Assert steps.
 - Put generic shared test utilities in `src/extensions`.
 - Do not test the structure of static assets or templates, the test apparatus itself, or write regression tests for changes introduced within the same changeset or for alpha projects without users.
+- [Proposed] Avoid adding permanent E2E specs for temporary CI or release bridge hooks slated to move upstream (such as Premise); verify them via direct dry-run commands during PR verification instead.
 - Do not write unit tests for trivial utilities; cover them through outside-in E2E or integration tests instead.
 - Organize tests in BDD/Gherkin style with nested `given`/`when`/`then` (`describe`/`it`) clauses and shared `beforeAll` setup so coverage reads like a specification from the client's perspective; flip `given`/`when` when it yields a terser, denser tree.
 - Never group multiple distinct acts or behaviors into one monolithic test; keep each `it` focused on one clear outcome with small assertions.
