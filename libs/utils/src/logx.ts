@@ -7,6 +7,7 @@ import {
   getConfig,
   getJsonLinesFormatter,
   getLogger as logtapeGetLogger,
+  resetSync,
   type Logger,
   type LogLevel,
   type LogRecord,
@@ -16,54 +17,92 @@ import { LogLayer, type ILogLayer } from 'loglayer'
 
 // Constants -------------------------------------------------------------------
 const LOG_LEVELS: readonly LogLevel[] = ['trace', 'debug', 'info', 'warning', 'error', 'fatal']
+const LOG_FORMATS: readonly LogFormat[] = ['text', 'jsonl']
+const REQUEST_ID_PATTERN = /^[\x21-\x7e]{1,128}$/
+const CLOUD_LOGGING_SEVERITY: Readonly<Record<LogLevel, string>> = {
+  trace: 'DEBUG',
+  debug: 'DEBUG',
+  info: 'INFO',
+  warning: 'WARNING',
+  error: 'ERROR',
+  fatal: 'CRITICAL',
+}
+const baseJsonLinesFormatter = getJsonLinesFormatter({ properties: 'flatten' })
 const wideEventStorage = new AsyncLocalStorage<Record<string, unknown>>()
 
+/** Canonical HTTP header name used to propagate request correlation IDs. */
+export const REQUEST_ID_HEADER = 'x-request-id'
+
 // Types -----------------------------------------------------------------------
-/** Supported Difflab log levels backed by LogTape. */
-export type DifflabLogLevel = LogLevel
-export type { ILogLayer, Logger, LogRecord, Sink }
+/** Supported log serialization formats (`text` for terminals, `jsonl` for containers). */
+export type LogFormat = 'text' | 'jsonl'
+
+/** Header container accepted by `resolveRequestId`. */
+export type RequestHeaderSource = Headers | Record<string, string | string[] | undefined>
+
+export type { ILogLayer, Logger, LogLevel, LogRecord, Sink }
 
 /** Startup configuration for application logging sinks. */
 export type LoggingConfig = {
-  level?: DifflabLogLevel
-  format?: 'text' | 'jsonl'
+  category: string | readonly string[]
+  level?: LogLevel
+  format?: LogFormat
   stderr?: boolean
   sinks?: Record<string, Sink>
 }
 
 // API -------------------------------------------------------------------------
-/** Acquire a minimal `@logtape/logtape` library logger under `['difflab', ...]` without configuring sinks. */
-export function createLibLogger(scope: string | readonly string[]): Logger {
-  const parts = typeof scope === 'string' ? [scope] : scope
-  return logtapeGetLogger(['difflab', ...parts])
+/** Acquire a minimal `@logtape/logtape` library logger without configuring sinks. */
+export function createLibLogger(category: string | readonly string[]): Logger {
+  return logtapeGetLogger(normalizeCategory(category))
 }
 
 /** Create a `LogLayer` application logger backed by `@logtape/logtape` for structured wide events. */
-export function createAppLogger(scope: string | readonly string[]): ILogLayer {
+export function createAppLogger(category: string | readonly string[]): ILogLayer {
   return new LogLayer({
-    transport: new LogTapeTransport({ logger: createLibLogger(scope) }),
+    transport: new LogTapeTransport({ logger: createLibLogger(category) }),
   })
 }
 
-/** Resolve the effective log level threshold from `DIFFLAB_LOG` or `fallback`. */
-export function resolveLogLevel(
-  env: NodeJS.ProcessEnv = process.env,
-  fallback: DifflabLogLevel = 'warning',
-): DifflabLogLevel {
-  const raw = (env.DIFFLAB_LOG ?? '').trim().toLowerCase()
-  if (raw === 'warn') return 'warning'
-  return (LOG_LEVELS as readonly string[]).includes(raw) ? (raw as DifflabLogLevel) : fallback
+/** Parse a raw log level string (accepting `warn` as an alias for `warning`), falling back to `fallback`. */
+export function parseLogLevel(raw: string | undefined, fallback: LogLevel = 'warning'): LogLevel {
+  const normalized = (raw ?? '').trim().toLowerCase()
+  if (normalized === 'warn') return 'warning'
+  return (LOG_LEVELS as readonly string[]).includes(normalized)
+    ? (normalized as LogLevel)
+    : fallback
 }
 
-/** Configure application sinks (`stderr` and any custom sinks) idempotently. */
-export function configureAppLogger(options: LoggingConfig = {}): void {
+/** Parse a raw log serialization format string, falling back to `fallback`. */
+export function parseLogFormat(raw: string | undefined, fallback: LogFormat = 'text'): LogFormat {
+  const normalized = (raw ?? '').trim().toLowerCase()
+  return (LOG_FORMATS as readonly string[]).includes(normalized)
+    ? (normalized as LogFormat)
+    : fallback
+}
+
+/** Extract a safe `x-request-id` correlation value from request headers, or generate a fresh UUID. */
+export function resolveRequestId(headers?: RequestHeaderSource): string {
+  const raw = readHeaderValue(headers, REQUEST_ID_HEADER)?.trim()
+  if (raw && REQUEST_ID_PATTERN.test(raw)) {
+    return raw
+  }
+  return randomUUID()
+}
+
+/** Return the active request's `request_id` from `AsyncLocalStorage`, if inside `runWithWideEvent`. */
+export function getActiveRequestId(): string | undefined {
+  const value = wideEventStorage.getStore()?.request_id
+  return typeof value === 'string' ? value : undefined
+}
+
+/** Configure application sinks (`stderr` and any custom sinks) idempotently for `options.category`. */
+export function configureAppLogger(options: LoggingConfig): void {
   if (getConfig() != null) return
 
-  const level = options.level ?? resolveLogLevel(process.env)
-  const formatter =
-    options.format === 'jsonl'
-      ? getJsonLinesFormatter({ properties: 'flatten' })
-      : defaultTextFormatter
+  const level = options.level ?? 'warning'
+  const format = options.format ?? 'text'
+  const formatter = format === 'jsonl' ? formatCloudJsonLine : defaultTextFormatter
   const sinks: Record<string, Sink> = {}
   const activeSinks: string[] = []
 
@@ -82,11 +121,16 @@ export function configureAppLogger(options: LoggingConfig = {}): void {
   configureSync({
     sinks,
     loggers: [
-      { category: ['difflab'], lowestLevel: level, sinks: activeSinks },
+      { category: normalizeCategory(options.category), lowestLevel: level, sinks: activeSinks },
       { category: ['logtape', 'meta'], lowestLevel: 'warning', sinks: activeSinks },
       { category: [], lowestLevel: 'fatal', sinks: [] },
     ],
   })
+}
+
+/** Reset configured LogTape sinks and loggers (intended for tests). */
+export function resetAppLogger(): void {
+  resetSync()
 }
 
 /** Attach structured fields to the active request's wide-event log record. */
@@ -103,19 +147,62 @@ export async function runWithWideEvent<T>(
   fn: () => Promise<T>,
 ): Promise<T> {
   const requestId =
-    typeof initialFields.request_id === 'string' ? initialFields.request_id : randomUUID()
+    typeof initialFields.request_id === 'string' &&
+    REQUEST_ID_PATTERN.test(initialFields.request_id)
+      ? initialFields.request_id
+      : randomUUID()
   const startedAt = performance.now()
-  const fields: Record<string, unknown> = { request_id: requestId, ...initialFields }
+  const fields: Record<string, unknown> = { ...initialFields, request_id: requestId }
+  let failed = false
 
   return await wideEventStorage.run(fields, async () => {
     try {
       return await fn()
     } catch (error) {
+      failed = true
       fields.error = error instanceof Error ? error.message : String(error)
       throw error
     } finally {
       fields.duration_ms = Math.round((performance.now() - startedAt) * 100) / 100
-      logger.withMetadata(fields).info(eventName)
+      if (failed) {
+        logger.withMetadata(fields).error(eventName)
+      } else {
+        logger.withMetadata(fields).info(eventName)
+      }
     }
   })
+}
+
+// Helpers ---------------------------------------------------------------------
+function normalizeCategory(category: string | readonly string[]): string[] {
+  return typeof category === 'string' ? [category] : [...category]
+}
+
+function formatCloudJsonLine(record: LogRecord): string {
+  const line = baseJsonLinesFormatter(record)
+  const severity = CLOUD_LOGGING_SEVERITY[record.level] ?? 'DEFAULT'
+  if (
+    line.startsWith('{') &&
+    !Object.prototype.hasOwnProperty.call(record.properties, 'severity')
+  ) {
+    return `{"severity":${JSON.stringify(severity)},${line.slice(1)}`
+  }
+  return line
+}
+
+function readHeaderValue(
+  headers: RequestHeaderSource | undefined,
+  headerName: string,
+): string | undefined {
+  if (!headers) return undefined
+  if (headers instanceof Headers) {
+    return headers.get(headerName) ?? undefined
+  }
+  const target = headerName.toLowerCase()
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() !== target) continue
+    if (Array.isArray(value)) return value[0]
+    return value
+  }
+  return undefined
 }

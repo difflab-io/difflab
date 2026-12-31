@@ -21,7 +21,7 @@ export class ProjectService {
   private readonly logger: ILogLayer
 
   constructor(options: ProjectServiceOptions = {}) {
-    this.logger = options.logger ?? createAppLogger(['web', 'api', 'projects'])
+    this.logger = options.logger ?? createAppLogger(['difflab', 'web', 'api', 'projects'])
   }
 
   async list(session: AuthenticatedSession): Promise<ApiProject[]> {

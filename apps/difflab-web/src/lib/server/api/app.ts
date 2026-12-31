@@ -7,7 +7,7 @@ import {
   createVersionMiddleware,
   loggingMiddleware,
 } from './middleware/index.js'
-import { createHealthRoutes } from './routes/health.js'
+import { createHealthRoutes, createProbeRoutes } from './routes/health.js'
 import { createMetricsRoutes } from './routes/metrics.js'
 import { createNamespaceRoutes } from './routes/namespaces.js'
 import { createOrganizationRoutes } from './routes/organizations.js'
@@ -52,9 +52,13 @@ export function createApiApp(): Hono<ApiEnv> {
   const versionService = new VersionService()
 
   app.use('*', loggingMiddleware)
+  app.onError(createErrorHandler(versionService))
+
+  // Unauthenticated, version-independent Kubernetes liveness and readiness probes.
+  app.route('/', createProbeRoutes())
+
   app.use('*', createVersionMiddleware(versionService))
   app.use('*', createAuthMiddleware(authService))
-  app.onError(createErrorHandler(versionService))
 
   app.route('/health', createHealthRoutes(authService, versionService))
   app.route('/users', createUserRoutes(organizationService, authService))

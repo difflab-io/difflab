@@ -9,26 +9,23 @@
 
 ### Repository layout
 
-- Put reusable filesystem, date/time, network, process, OS, and other generic utilities in `src/extensions` or `libs/utils`. Reserve `*x` module names (`datex`, `fsx`, `gitx`, `logx`, `netx`, `osx`, `pathx`, `processx`, `testx`, `zodx`) strictly for extensions—composite wrapper functions built on top of libraries, runtimes, or CLIs; name plain shared types and contract helpers without the `x` suffix (such as `utils/model`, `utils/dto`, `utils/format`). Keep runtime-agnostic extensions like `zodx` and `datex` free of `node:*` built-ins so browser bundles import them directly without splitting separate `*-shared.ts` files.
-- Put persistence abstractions in `src/stores`. Keep store-specific error classes in the store's module.
+- Follow the repository structure and package boundaries in `docs/architecture/index.md`.
+- Keep `libs/utils` completely product-agnostic with zero references to Difflab or `DIFFLAB_*` environment variables; place app-specific logging and environment configuration in `apps/` or `libs/difflab-config`.
+- Put reusable filesystem, date/time, network, process, OS, and other generic utilities in `src/extensions` or `libs/utils`. Reserve `*x` module names (`datex`, `fsx`, `gitx`, `jsonx`, `logx`, `netx`, `osx`, `pathx`, `processx`, `testx`, `zodx`) strictly for extensions—composite wrapper functions built on top of libraries, runtimes, or CLIs; name plain shared types and contract helpers without the `x` suffix (such as `utils/model`, `utils/dto`, `utils/format`). Keep runtime-agnostic extensions like `zodx`, `jsonx`, and `datex` free of `node:*` built-ins so browser bundles import them directly without splitting separate `*-shared.ts` files.
+- Expose browser-safe `libs/utils` entry points under `src/client/` (`utils/client` and `utils/client/gitx`) as pure re-exports of internal runtime-agnostic modules (also re-exported by `utils/gitx`) so client bundles never import `node:*` built-ins without duplicating modules.
+- Put persistence abstractions in `src/stores` (keeping store-specific error classes in the store's module), DB-backed catalog and table queries in `libs/difflab-db/src/queries/`, and domain orchestration in services.
 - Define application-level exceptions in `src/errors.ts` and module-specific exceptions in their module. Throw standard JavaScript error types (`Error`, `TypeError`, `RangeError`) from generic `libs/utils` modules rather than defining custom exception subclasses there.
-- Put general package-wide types in `src/types.ts` rather than mixing non-database types into database schema modules.
-- Colocate module-scoped types alongside their functions instead of creating separate `types.ts` files.
-- Keep one major model or entity per file.
+- Put general package-wide types in `src/types.ts` rather than mixing non-database types into database schema modules, and colocate module-scoped types alongside their functions instead of creating separate `types.ts` files.
+- Keep one major model or entity per file, and keep package `src/index.ts` entry points limited to re-exports.
 - [Proposed] Keep each adapter implementation in its own file.
 - Keep `libs/ui` limited to generic, domain-agnostic UI primitives; place app-specific shell, widgets, and domain views inside `apps/difflab-web/src/lib/components`.
-- Keep package `src/index.ts` entry points limited to re-exports and put implementation in dedicated modules.
-- Expose browser-safe `libs/utils` entry points under `src/client/` (`utils/client` and `utils/client/gitx`) as pure re-exports of internal runtime-agnostic modules (also re-exported by `utils/gitx`) so client bundles never import `node:*` built-ins without duplicating modules.
 - Keep CLI command handlers (`src/commands/*.ts`) thin by delegating domain workflows (such as auth, sync, and workspace operations) to dedicated service modules with injected dependencies.
+- Place composable SvelteKit server `Handle` hooks under `apps/difflab-web/src/lib/server/hooks/<domain>.ts` exporting `<domain>Hook` (for example `loggingHook` and `authHook`) and compose them via `sequence(...)` in `src/hooks.server.ts`; place Hono `/api/*` middleware under `apps/difflab-web/src/lib/server/api/middleware/<domain>.ts` exporting `<domain>Middleware`.
 - Split SvelteKit server loaders under `apps/difflab-web/src/lib/server/` by domain (such as `workspace/`, `artifacts/`, and `auth/`) rather than combining unrelated loaders in one module.
 - Place backend API services under `apps/difflab-web/src/lib/server/api/services/` (sliced by domain alongside `defineDTO` contracts and routes, keeping DTO modules split by domain such as `sandboxes.ts` and `flows.ts`), and colocate frontend `presenter.svelte.ts`, `view-models/` (split by entity using `defineViewModel` from `utils/view-model`), and feature types directly under `apps/difflab-web/src/lib/components/<feature>/`.
-- Keep separated `localStore` (`difflab-storage/local`) and `remoteStore` (`difflab-storage/remote`, S3/GCS + canonical keys) APIs in `libs/difflab-storage` and pure artifact parsers defined via `defineArtifact` in `libs/difflab-templates`.
-- Keep coding-agent harness-specific code that is not strictly Difflab-specific (such as `defineCodingHarnessAdapter` CLI/stream/resume adapters, native harness hook adapters, usage/transcript parsers, and future delegation or AG-UI adapters) inside the unpublished local library `libs/diffagent-agent-gateway` (kept local for eventual extraction into `diffagent`) with architecture docs under `docs/architecture/diffagent-agent-gateway/index.md`.
-- [Proposed] Keep `libs/difflab-sandbox` focused on sandbox provisioning, secret loading, and coding-agent launch rather than coupling it to Difflab flow orchestration semantics.
 - [Proposed] Split `libs/difflab-config` schemas by configuration domain (repo manifest, server/env, credentials, and dedicated sandbox/runner config) instead of growing one monolithic `config.ts`.
 - [Proposed] Keep reusable sandbox plumbing (such as provider env resolution and transport contracts) in `libs/difflab-sandbox` so `apps/difflab-web/src/lib/server/api/services/` holds only thin API service orchestration.
 - [Proposed] Avoid database/persistence terms like `Record` on non-storage data types in gateway or transport libraries (for example use `ModelUsageData` and `HarnessSessionData`).
-- Keep DB-backed catalog and table queries in `libs/difflab-db/src/queries/`, persistence stores in `src/stores/`, and domain orchestration in services; avoid standalone store helper modules for catalog data that belongs in DB queries or model methods.
 - [Proposed] Store evolving catalog and metadata registries (such as bot principals, harnesses, model pricing tables, and provider icons) in database-seeded tables rather than hardcoded TypeScript arrays.
 - [Proposed] Avoid pass-through CLI command wrappers when `cli.ts` can invoke a service directly or register Commander subcommands from the command module.
 
@@ -36,7 +33,7 @@
 
 - Keep all repository documentation under the top-level `docs/` directory; add an architecture document under `docs/architecture/<package>/index.md` for every new library or application following the `software-architecture-design` template and Difflab writing style.
 - Add a public-API-only feature document under `docs/architecture/difflab-web/features/<feature>.md` (scaffolded from the `ui-component-architecture` Difflab template and indexed in `docs/architecture/difflab-web/index.md`) for every web app feature, documenting its exported components, view models, and presenter APIs.
-- Use `loglayer` (`@loglayer/transport-logtape`) via `configureAppLogger` / `createAppLogger` in `libs/utils/src/logx.ts` for structured wide-event application logging, and minimal `@logtape/logtape` loggers via `createLibLogger` in libraries without configuring sinks. Place structured debug logging at service boundaries and sparingly in complex libraries; never riddle pure functions or small utilities with log statements.
+- Use `loglayer` (`@loglayer/transport-logtape`) via generic `configureAppLogger` / `createAppLogger` in `libs/utils/src/logx.ts` for structured wide-event application logging (with app-specific root categories and `DIFFLAB_LOG*` env resolution in each app), and minimal `@logtape/logtape` loggers via `createLibLogger` in libraries without configuring sinks. Place structured debug logging at service boundaries and sparingly in complex libraries; never riddle pure functions or small utilities with log statements.
 - Prefer provider-agnostic environment variables (such as `DIFFLAB_STORAGE_*` and `OIDC_*`) over provider-prefixed variable sets when multiple backends share the same configuration shape.
 - Name code generation tasks `codegen` and `codegen:check` consistently with `format` and `format:check`.
 - Avoid bespoke CLI scripts for maintenance tasks (such as database migrations) when a `mise` task suffices.
@@ -97,6 +94,7 @@
 - Keep each test readable with separate Arrange, Act, and Assert steps.
 - Put generic shared test utilities in `src/extensions`.
 - Do not test the structure of static assets or templates, the test apparatus itself, or write regression tests for changes introduced within the same changeset or for alpha projects without users.
+- Do not write unit tests for trivial utilities; cover them through outside-in E2E or integration tests instead.
 - Organize tests in BDD/Gherkin style with nested `given`/`when`/`then` (`describe`/`it`) clauses and shared `beforeAll` setup so coverage reads like a specification from the client's perspective; flip `given`/`when` when it yields a terser, denser tree.
 - Never group multiple distinct acts or behaviors into one monolithic test; keep each `it` focused on one clear outcome with small assertions.
 - Name tests after user or domain behavior rather than internal helper names or chains of endpoints.
@@ -107,9 +105,12 @@
 
 - Before claiming end-to-end workflow, runner, sandbox, or web orchestration changes work, run the live opt-in E2E suites against real local infrastructure (`DIFFLAB_E2E_LIVE_LLM=1` in local-only SQLite mode and Docker self-hosted mode with real coding-agent LLM runs) in addition to standard CI checks.
 - Inspect the generated real logs, JSON API snapshots, and Playwright screenshots under `e2e/outputs/` (confirming non-zero LLM token usage, clean status transitions, and zero server or console errors) rather than relying solely on deterministic mocked or shell-only checks.
+- Verify interactive project, workspace, and scope selection in the live web UI via inspected Playwright screenshots proving that switching selectors updates rendered views (`Plans`, `Reviews`, `Flows`, and `Metrics`) accurately with zero browser or server errors.
+- Verify analytics by hydrating and migrating real data from global `~/.difflab` into an isolated local dev store (`mise run store:import`, never mutating `~/.difflab`) and inspecting Playwright screenshots proving `Metrics -> Analytics` and `Metrics -> Data` render real hydrated charts and tables cleanly.
+- Verify both local and Docker-based test flows live (local CLI/runner smoke flow plus Docker Compose self-hosted flow) demonstrating template unpacking, plan and flow scaffolding, artifact syncing, and impact metrics without mutating `~/.difflab`.
 - For changes consumed by `difflab-io`, coordinate with the tandem `difflab-io` deployment to run the live opt-in hosted E2E suite against preview environments before merging and against `dev` after merging.
 
 ### Regression Testing
 
 - At every PR boundary, write a separate baseline regression verification report using `verification-report` (`kind: regression`, saved at `evidence/regression-testing.md`, or `evidence/phase-N-regression.md` when phases map to separate PRs) backed by live inspected artifacts—never CI-only replays.
-- For this repository, minimum live baseline regression coverage is: (1) read-only UI screenshots across every primary tab (`Home`, `Plans`, `Reviews`, `Flows`, `Metrics -> Analytics`, `Metrics -> Data`) rendered against an isolated local store imported from `~/.difflab` via `mise run store:import`, plus (2) a live smoke flow run demonstrating that template unpacking, plan/flow scaffolding, and local impact metrics work cleanly without mutating `~/.difflab`.
+- For this repository, minimum live baseline regression coverage is: (1) read-only UI screenshots across every primary tab (`Home`, `Plans`, `Reviews`, `Flows`, `Metrics -> Analytics`, `Metrics -> Data`) rendered against an isolated local dev store hydrated and migrated from `~/.difflab` via `mise run store:import` (proving real hydrated charts and tables render cleanly without mutating `~/.difflab`), (2) inspected Playwright screenshots proving that switching project, workspace, and scope selectors updates rendered `Plans`, `Reviews`, `Flows`, and `Metrics` views accurately with zero console or page errors, and (3) both a live local smoke flow and a live Docker Compose self-hosted flow demonstrating template unpacking, plan and flow scaffolding, artifact syncing, and impact metrics without mutating `~/.difflab`.

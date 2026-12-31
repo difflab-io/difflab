@@ -15,7 +15,7 @@
 
 ### Non-Functional
 
-- Library logs use minimal `@logtape/logtape` loggers via `createLibLogger('sandbox')` without configuring sinks.
+- Library logs use minimal `@logtape/logtape` loggers via `createLibLogger(['difflab', 'sandbox'])` without configuring sinks.
 - Stale leases (`409` or `job.fenced`) terminate the active local process group immediately and skip final sync so a waking machine never overwrites remote progress.
 - Every flow run leaves structured, inspectable local logs (`events.jsonl`, `output.log`, `meta.json`, `exit.json`) pruned by `runner.cleanup`.
 

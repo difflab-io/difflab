@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "bun@1.4.2",
   "scripts": {
-    "build": "bun --bun vite build && bun build src/server.ts --target bun --outfile build/server.js",
+    "build": "bun --bun vite build && bun build src/server.ts --target bun --external './index.js*' --outfile build/server.js",
     "clean": "rm -rf .svelte-kit .vercel build coverage",
     "codegen": "bun scripts/generate-openapi.ts",
     "test": "bun test",

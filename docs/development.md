@@ -62,7 +62,7 @@ Both `difflab-web` and `difflab-cli` support two local development modes through
 | Mode | Storage & Auth | Web command | CLI command |
 | --- | --- | --- | --- |
 | **Isolated (`local`, default)** | Worktree-scoped `.tmp/difflab-home/local.sqlite` + local filesystem (use `mise run store:import --force` to snapshot `~/.difflab` into it, or `mise run store:reset` to wipe it) | `mise run //apps/difflab-web:dev` | `mise run //apps/difflab-cli:run -- <args>` |
-| **Self-hosted (`compose`)** | Docker Compose PostgreSQL 16 + RustFS S3 + Dex OIDC (`http://localhost:4878`) | `mise run //apps/difflab-web:compose:up` | `mise run //apps/difflab-cli:run -- compose <args>` |
+| **Self-hosted (`compose`)** | Docker Compose PostgreSQL 16 + Apache-2.0 VersityGW S3 + Dex OIDC (`http://localhost:4878`) | `mise run //apps/difflab-web:compose:up` | `mise run //apps/difflab-cli:run -- compose <args>` |
 
 When using `//apps/difflab-cli:run -- compose ...`, the task runs from your current working directory, points `DIFFLAB_API_URL` at `http://localhost:${DIFFLAB_WEB_PORT:-4878}` with the dev Bearer token, and automatically resolves `DIFFLAB_USER_ID` and `DIFFLAB_ORG` from the Compose PostgreSQL container if unset. For example, from any repository with a `difflab.yaml` and `.difflab/` artifacts:
 
@@ -82,4 +82,4 @@ mise run //apps/difflab-web:compose:up
 mise run //apps/difflab-web:compose:down
 ```
 
-The stack starts PostgreSQL (`:5432`), runs database migrations, boots RustFS S3-compatible storage (`:9000`, console `:9001`), boots Dex OIDC (`:5556`, pre-seeded with `alice@example.com` and `bob@example.com`, password `password`), and serves `difflab-web` at `http://localhost:4878` (override with `DIFFLAB_WEB_PORT`). Automated E2E tests (`mise run e2e`) use `PGlite` and an in-process S3 emulator writing to `e2e/outputs/<suite>/<spec>/<slug>/s3-store/`.
+The stack starts PostgreSQL (`:5432`), runs database migrations, boots Apache-2.0 VersityGW S3-compatible storage (`:9000`, `/health`), boots Dex OIDC (`:5556`, pre-seeded with `alice@example.com` and `bob@example.com`, password `password`), and serves `difflab-web` at `http://localhost:4878` (override with `DIFFLAB_WEB_PORT`, exposing `/api/healthz` and `/api/readyz` probes and JSONL wide-event logs). Automated E2E tests (`mise run e2e`) use `PGlite` and an in-process S3 emulator writing to `e2e/outputs/<suite>/<spec>/<slug>/s3-store/`.

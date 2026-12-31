@@ -14,7 +14,7 @@ import type { PresignedUrlResult, RemoteStore } from './remote-store.js'
 const DEFAULT_TTL_SECONDS = 300
 
 // API -------------------------------------------------------------------------
-/** Create an S3-compatible `RemoteStore` supporting AWS S3, MinIO, RustFS, R2, and local emulation. */
+/** Create an S3-compatible `RemoteStore` supporting AWS S3, VersityGW, R2, and local emulation. */
 export function createS3RemoteStore(config: S3StorageConfig): RemoteStore {
   const client = new S3Client({
     region: config.region,

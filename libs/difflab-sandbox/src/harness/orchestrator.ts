@@ -26,7 +26,7 @@ import {
 import { createLibLogger } from 'utils/logx'
 
 // Constants -------------------------------------------------------------------
-const logger = createLibLogger('sandbox')
+const logger = createLibLogger(['difflab', 'sandbox'])
 
 // Types -----------------------------------------------------------------------
 /** Metadata written to `<jobDir>/meta.json` while a harness turn executes. */

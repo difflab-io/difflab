@@ -25,7 +25,7 @@ import { PostgresMetricsStore } from './stores/postgres-metrics-store.js'
 import { SqliteMetricsStore } from './stores/sqlite-metrics-store.js'
 
 // Constants -------------------------------------------------------------------
-const logger = createLibLogger('db')
+const logger = createLibLogger(['difflab', 'db'])
 
 // Types -----------------------------------------------------------------------
 /** Connection target for opening or migrating a SQLite or PostgreSQL Difflab database. */
@@ -136,6 +136,11 @@ export class DifflabDb {
       })
     }
     return await openLocalDatabase(options.stateDir)
+  }
+
+  /** Verify that database connectivity and applied migrations match the expected schema. */
+  async checkSchemaReady(): Promise<void> {
+    await assertSchemaReady(this.kysely, this.dialect)
   }
 
   /** Close the underlying SQLite handle or PostgreSQL connection pool. */

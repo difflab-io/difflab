@@ -45,7 +45,7 @@ export class SyncService {
   private readonly logger: ILogLayer
 
   constructor(options: SyncServiceOptions = {}) {
-    this.logger = options.logger ?? createAppLogger(['web', 'api', 'sync'])
+    this.logger = options.logger ?? createAppLogger(['difflab', 'web', 'api', 'sync'])
   }
 
   async plan(

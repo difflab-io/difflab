@@ -184,6 +184,7 @@ export const difflabEnvSchema = z.object({
   PORT: optionalText
     .transform((value) => (value === undefined ? undefined : Number(value)))
     .pipe(portNumberSchema.optional()),
+  DIFFLAB_LOG_FORMAT: optionalText.pipe(z.enum(['text', 'jsonl']).optional()),
   DIFFLAB_ENCRYPTION_KEY: optionalText,
   GITHUB_WEBHOOK_SECRET: optionalText,
   LINEAR_WEBHOOK_SECRET: optionalText,
@@ -244,7 +245,7 @@ export type AuthProviderKind = 'local' | 'token' | 'oidc'
 /** Object storage backend provider for remote `.difflab/` artifact sync. */
 export type StorageProviderKind = 'none' | 's3' | 'gcs'
 
-/** S3-compatible object storage configuration (self-hosted MinIO, RustFS, R2, or emulator). */
+/** S3-compatible object storage configuration (self-hosted VersityGW, AWS S3, R2, or emulator). */
 export type S3StorageConfig = {
   readonly bucket: string
   readonly region: string

@@ -209,7 +209,8 @@ export class SandboxRunnerService {
       options.staleOfflineRunnerTtlMs ?? DEFAULT_STALE_OFFLINE_RUNNER_TTL_MS
     this.providerStatusTimeoutMs =
       options.providerStatusTimeoutMs ?? DEFAULT_PROVIDER_STATUS_TIMEOUT_MS
-    this.logger = options.logger ?? createAppLogger(['web', 'api', 'sandboxes', 'runners'])
+    this.logger =
+      options.logger ?? createAppLogger(['difflab', 'web', 'api', 'sandboxes', 'runners'])
   }
 
   /** Enqueue a flow job using local-first routing with automatic remote fallback when configured. */

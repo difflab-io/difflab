@@ -17,7 +17,7 @@ export class AuthService {
   private readonly logger: ILogLayer
 
   constructor(options: AuthServiceOptions = {}) {
-    this.logger = options.logger ?? createAppLogger(['web', 'api', 'auth'])
+    this.logger = options.logger ?? createAppLogger(['difflab', 'web', 'api', 'auth'])
   }
 
   async resolveSession(request: Request): Promise<AuthenticatedSession | null> {

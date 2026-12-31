@@ -1,12 +1,11 @@
 import { statSync } from 'node:fs'
 import { loadDifflabConfig, type DifflabConfig } from 'difflab-config'
 import { DifflabDb } from 'difflab-db'
-import { configureAppLogger, createAppLogger, resolveLogLevel } from 'utils/logx'
-import { createAuthProvider, type AuthProvider } from './auth/index.js'
 import { remoteStore, type RemoteStore } from 'difflab-storage/remote'
+import { configureAppLogger, createAppLogger, parseLogFormat, parseLogLevel } from 'utils/logx'
+import { createAuthProvider, type AuthProvider } from './auth/index.js'
 
 // Constants -------------------------------------------------------------------
-const WEB_RUNTIME_SYMBOL = Symbol.for('difflab.webRuntime')
 export const API_VERSION = '0.18.0'
 /** @deprecated Legacy date-based API version from v0.17.0 (removed in DIFF-333). */
 export const LEGACY_API_VERSION = '2026-11-01'
@@ -24,7 +23,7 @@ export const RETIRING_API_VERSIONS: Readonly<
   },
 }
 
-export const webLogger = createAppLogger(['web', 'http'])
+export const webLogger = createAppLogger(['difflab', 'web', 'http'])
 
 // Types -----------------------------------------------------------------------
 /** Singleton runtime services shared across SvelteKit request handlers. */
@@ -35,23 +34,39 @@ export type WebRuntime = {
   readonly latestClientVersion: string
   getDb(): Promise<DifflabDb>
   getStorage(): Promise<RemoteStore | null>
+  isShuttingDown(): boolean
+  beginShutdown(): void
   close(): Promise<void>
 }
 
 // API -------------------------------------------------------------------------
 let loggerConfigured = false
 
+/** Return whether `difflab-web` has entered graceful shutdown draining mode. */
+export function isWebShuttingDown(): boolean {
+  return globalThis.__difflabWebShuttingDown === true
+}
+
+/** Mark the shared process runtime as draining so `/api/readyz` immediately reports `503`. */
+export function beginWebShutdown(): void {
+  globalThis.__difflabWebShuttingDown = true
+}
+
+/** Configure container-first application logging defaults (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`). */
+export function configureWebLogger(env: NodeJS.ProcessEnv = process.env): void {
+  if (loggerConfigured) return
+  configureAppLogger({
+    category: ['difflab'],
+    level: parseLogLevel(env.DIFFLAB_LOG, 'info'),
+    format: parseLogFormat(env.DIFFLAB_LOG_FORMAT, 'jsonl'),
+  })
+  loggerConfigured = true
+}
+
 /** Lazily initialize and return the `WebRuntime` for the current process environment. */
 export function getWebRuntime(env: NodeJS.ProcessEnv = process.env): WebRuntime {
-  if (!loggerConfigured) {
-    configureAppLogger({
-      level: resolveLogLevel(env, 'info'),
-      format: 'jsonl',
-    })
-    loggerConfigured = true
-  }
-  const host = globalThis as Record<PropertyKey, unknown>
-  let cachedRuntime = (host[WEB_RUNTIME_SYMBOL] as WebRuntime | null | undefined) ?? null
+  configureWebLogger(env)
+  let cachedRuntime = globalThis.__difflabWebRuntime ?? null
   if (!cachedRuntime) {
     const config = loadDifflabConfig({ env })
     const authProvider = createAuthProvider(config)
@@ -112,6 +127,12 @@ export function getWebRuntime(env: NodeJS.ProcessEnv = process.env): WebRuntime 
         }
         return storagePromise
       },
+      isShuttingDown(): boolean {
+        return isWebShuttingDown()
+      },
+      beginShutdown(): void {
+        beginWebShutdown()
+      },
       async close(): Promise<void> {
         storagePromise = null
         if (!dbPromise) return
@@ -120,28 +141,36 @@ export function getWebRuntime(env: NodeJS.ProcessEnv = process.env): WebRuntime 
         await db?.close()
       },
     }
-    host[WEB_RUNTIME_SYMBOL] = cachedRuntime
+    globalThis.__difflabWebRuntime = cachedRuntime
   }
   return cachedRuntime
 }
 
-/** Validate startup prerequisites (cloud token and database schema) before serving traffic. */
+/** Validate container-first startup prerequisites (config, auth, database schema, and storage) before serving traffic. */
 export async function ensureWebStartupReady(env: NodeJS.ProcessEnv = process.env): Promise<void> {
   const runtime = getWebRuntime(env)
-  if (
-    runtime.config.mode === 'cloud' &&
-    runtime.config.authProvider === 'token' &&
-    !runtime.config.apiToken
-  ) {
-    throw new Error('DIFFLAB_API_TOKEN must be configured when running difflab-web in cloud mode')
+  if (runtime.config.mode === 'cloud') {
+    if (!runtime.config.databaseUrl) {
+      throw new Error('DATABASE_URL must be configured when running difflab-web in cloud mode')
+    }
+    if (runtime.config.authProvider === 'local') {
+      throw new Error(
+        'DIFFLAB_AUTH_PROVIDER=local is not permitted when running difflab-web in cloud mode',
+      )
+    }
+    if (runtime.config.authProvider === 'token' && !runtime.config.apiToken) {
+      throw new Error('DIFFLAB_API_TOKEN must be configured when running difflab-web in cloud mode')
+    }
   }
-  await runtime.getDb()
+  const db = await runtime.getDb()
+  await db.checkSchemaReady()
+  await runtime.getStorage()
 }
 
 /** Reset cached runtime state (intended for tests). */
 export async function resetWebRuntime(): Promise<void> {
-  const host = globalThis as Record<PropertyKey, unknown>
-  const current = (host[WEB_RUNTIME_SYMBOL] as WebRuntime | null | undefined) ?? null
-  host[WEB_RUNTIME_SYMBOL] = null
+  const current = globalThis.__difflabWebRuntime ?? null
+  globalThis.__difflabWebRuntime = null
+  globalThis.__difflabWebShuttingDown = false
   await current?.close()
 }

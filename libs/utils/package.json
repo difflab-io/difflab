@@ -21,6 +21,10 @@
       "types": "./src/gitx.ts",
       "import": "./src/gitx.ts"
     },
+    "./jsonx": {
+      "types": "./src/jsonx.ts",
+      "import": "./src/jsonx.ts"
+    },
     "./logx": {
       "types": "./src/logx.ts",
       "import": "./src/logx.ts"

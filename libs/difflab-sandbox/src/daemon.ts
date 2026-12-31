@@ -42,7 +42,7 @@ import { buildFlowPrompt } from './service.js'
 import { DIFFLAB_FLOWS_SESSION, normalizeMuxWindow, sanitizeMuxSessionName } from './workstation.js'
 
 // Constants -------------------------------------------------------------------
-const logger = createLibLogger('sandbox')
+const logger = createLibLogger(['difflab', 'sandbox'])
 const RUNNER_PID_FILE = 'runner.json'
 const RUNNER_STATE_FILE = 'runner-state.json'
 const DEFAULT_CLAIM_TIMEOUT_MS = 15_000

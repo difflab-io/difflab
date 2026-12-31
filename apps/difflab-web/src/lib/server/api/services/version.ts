@@ -84,7 +84,7 @@ export class VersionService {
           latestClientVersion: runtime.latestClientVersion,
         }
       })
-    this.logger = options.logger ?? createAppLogger(['web', 'api', 'version'])
+    this.logger = options.logger ?? createAppLogger(['difflab', 'web', 'api', 'version'])
   }
 
   /** Validate incoming version headers and negotiate the effective API version. */

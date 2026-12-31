@@ -29,7 +29,7 @@ export class WorkspaceService {
   private readonly logger: ILogLayer
 
   constructor(options: WorkspaceServiceOptions = {}) {
-    this.logger = options.logger ?? createAppLogger(['web', 'api', 'workspaces'])
+    this.logger = options.logger ?? createAppLogger(['difflab', 'web', 'api', 'workspaces'])
   }
 
   async list(session: AuthenticatedSession): Promise<ApiWorkspace[]> {
