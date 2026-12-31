@@ -1,6 +1,6 @@
 # Remote Flows: Dispatch, Inbound Webhooks, Store Sync, Live Progress, and Attach
 
-- **Status:** proposed
+- **Status:** deprecated (superseded by [ADR 0009](../0009-sandbox-connectrpc-service-and-persistence-split/ADR.md) for sandbox execution, streaming, and zero-SSH boundaries, and [ADR 0010](../0010-inbound-webhooks-and-event-dispatch/ADR.md) for Kubernetes-forward inbound webhooks and event dispatch)
 - **Deciders:** Difflab maintainers
 - **Date:** 2026-12-09
 
