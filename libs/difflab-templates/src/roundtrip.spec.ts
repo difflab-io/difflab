@@ -514,16 +514,13 @@ describe('scaffold -> parse round-trip parity', () => {
 
       // Assert
       expect(batchDoc.data.mode).toBe('plan')
-      expect(batchDoc.data.branch).toBe('docs/tui-arcade-plan')
+      expect(batchDoc.data.branchName).toBe('docs/tui-arcade-plan')
       expect(batchDoc.data.trackerProject).toBe('P-DIFF-93')
+      expect(batchDoc.data.wavesTotal).toBe(3)
       expect(batchDoc.data.itemsTotal).toBe(3)
-      expect(batchDoc.data.items[0]?.wave).toBe(0)
-      expect(batchDoc.data.readyItemIds).toEqual(['plan-and-docs'])
-      expect(batchDoc.downstreamItems('plan-and-docs').map((item) => item.id)).toEqual([
-        'tui-shell',
-        'game-snake',
-      ])
-      expect(batchDoc.hasCycle()).toBe(false)
+      expect(batchDoc.data.itemsCompleted).toBe(0)
+      expect(batchDoc.isComplete()).toBe(false)
+      expect(batchDoc.hasIssue()).toBe(true)
 
       expect(canonicalHook.isCanonical()).toBe(true)
       expect(canonicalHook.isPreference()).toBe(true)

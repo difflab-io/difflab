@@ -1,6 +1,6 @@
 # Batch authoring guide
 
-Read this guide for `batch new` and `batch update`, and invoke [difflab-writing-style](../../difflab-writing-style/SKILL.md). Keep every batch plan auditable by humans and machine-parseable by `BatchArtifact`.
+Read this guide for `batch new` and `batch update`, and invoke [difflab-writing-style](../../difflab-writing-style/SKILL.md). Keep every batch plan auditable by humans, coding agents, and `BatchArtifact` frontmatter and progress rollups.
 
 ## `BATCH.md` structure
 
