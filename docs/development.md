@@ -16,6 +16,7 @@ Root `mise.toml` sets `DIFFLAB_HOME = "{{config_root}}/.tmp/difflab-home"`. Any 
 | Check formatting across workspace | `mise run '//...:format:check'` |
 | Run all unit, integration, and E2E tests | `mise run '//...:test'` |
 | Run only end-to-end suites (`e2e/web` + `e2e/cli`) | `mise run e2e` |
+| Run opt-in Kubernetes `kind` dual-driver E2E (`k8s-job` + `agent-sandbox`) | `DIFFLAB_E2E_KIND=1 mise run e2e:kind` |
 | Run local web dev server (isolated `.tmp/difflab-home`) | `mise run //apps/difflab-web:dev` |
 | Snapshot `~/.difflab` into isolated `.tmp/difflab-home` | `mise run store:import --force` |
 | Reset isolated `.tmp/difflab-home` dev store | `mise run store:reset` |
@@ -82,4 +83,4 @@ mise run //apps/difflab-web:compose:up
 mise run //apps/difflab-web:compose:down
 ```
 
-The stack starts PostgreSQL (`:5432`), runs database migrations, boots Apache-2.0 VersityGW S3-compatible storage (`:9000`, `/health`), boots Dex OIDC (`:5556`, pre-seeded with `alice@example.com` and `bob@example.com`, password `password`), and serves `difflab-web` at `http://localhost:4878` (override with `DIFFLAB_WEB_PORT`, exposing `/api/healthz` and `/api/readyz` probes and JSONL wide-event logs). Automated E2E tests (`mise run e2e`) use `PGlite` and an in-process S3 emulator writing to `e2e/outputs/<suite>/<spec>/<slug>/s3-store/`.
+The stack starts PostgreSQL 16 (`:5432`, or connect a BYO PostgreSQL 15+ database via `DATABASE_URL` and optional `DATABASE_DIRECT_URL` / `DIRECT_URL` for `LISTEN`/`NOTIFY`), runs database migrations, boots Apache-2.0 VersityGW S3-compatible storage (`:9000`, `/health`), boots Dex OIDC (`:5556`, pre-seeded with `alice@example.com` and `bob@example.com`, password `password`), and serves `difflab-web` at `http://localhost:4878` (override with `DIFFLAB_WEB_PORT`, exposing `/api/healthz` and `/api/readyz` probes and JSONL wide-event logs). Automated E2E tests (`mise run e2e`) use `PGlite` and an in-process S3 emulator writing to `e2e/outputs/<suite>/<spec>/<slug>/s3-store/`. For real Kubernetes testing on `kind` across both `k8s-job` and `kubernetes-sigs/agent-sandbox`, run `DIFFLAB_E2E_KIND=1 mise run e2e:kind` (add `DIFFLAB_E2E_LIVE_LLM=1` with `OPENROUTER_API_KEY` to also execute a live LLM flow and inspect Playwright screenshots).

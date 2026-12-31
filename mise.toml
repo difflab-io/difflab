@@ -47,6 +47,11 @@ description = "Run local/cloud sandbox runner daemon, setup, and Sandboxes UI E2
 depends = ["install", "//apps/difflab-web:build"]
 run = "bun test --timeout 60000 e2e/cli/runner.spec.ts e2e/web/runner.spec.ts e2e/cli/setup.spec.ts"
 
+[tasks."e2e:kind"]
+description = "Run opt-in Kubernetes kind E2E suite for k8s-job and agent-sandbox directly against difflab-web (set DIFFLAB_E2E_KIND=1, optional DIFFLAB_E2E_LIVE_LLM=1)"
+depends = ["install"]
+run = "DIFFLAB_E2E_KIND=1 bun test --timeout 1200000 e2e/web/k8s-kind.spec.ts"
+
 [tasks."e2e:list"]
 description = "List all end-to-end spec files"
 run = "find e2e/web e2e/cli e2e/migrations -name '*.spec.ts' | sort"
@@ -130,10 +135,10 @@ if [[ "${usage_docker:-false}" == "true" ]]; then
       echo "Warning: OPENROUTER_API_KEY is not set in your shell; remote-runner pi flows will fail without a provider key." >&2
     fi
     remote_build_args=()
-    if [[ "${usage_build:-false}" == "true" ]] || ! docker image inspect difflab-remote-runner:local >/dev/null 2>&1; then
+    if [[ "${usage_build:-false}" == "true" ]] || ! docker image inspect difflab-sandbox-runner:local >/dev/null 2>&1; then
       remote_build_args+=(--build)
     fi
-    DIFFLAB_RUNNER_TOKEN="$remote_runner_token" docker compose -f "$compose_file" --profile remote-runner up -d "${remote_build_args[@]}" remote-runner
+    SANDBOX_BOOTSTRAP_TOKEN="$remote_runner_token" docker compose -f "$compose_file" --profile sandbox-runner up -d "${remote_build_args[@]}" sandbox-runner
   fi
 
   if [[ "${usage_no_runner:-false}" != "true" ]]; then

@@ -53,13 +53,13 @@ difflab init MYAPP
 
 ## Self-host with Docker Compose or Kubernetes
 
-Run `difflab-web` locally with PostgreSQL 16 and Apache-2.0 VersityGW object storage using the repository's `docker-compose.yml`:
+Run `difflab-web` locally with PostgreSQL 16 (or bring-your-own PostgreSQL 15+ via `DATABASE_URL` and optional `DATABASE_DIRECT_URL` / `DIRECT_URL` for `LISTEN`/`NOTIFY`) and Apache-2.0 VersityGW object storage using the repository's `docker-compose.yml`:
 
 ```bash
 docker compose up --build
 ```
 
-The web container runs as non-root user `10001:10001`, defaults to JSONL wide-event logs (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) with `x-request-id` correlation, exposes Kubernetes liveness (`GET /api/healthz`) and schema-checked readiness (`GET /api/readyz`) probes, and drains cleanly on `SIGTERM`. See [the deployment architecture guide](docs/architecture/deployment.md) and [the environment reference](docs/environment.md) for Kubernetes container configuration details.
+`apps/difflab-web/Dockerfile` builds two multi-arch non-root (`10001:10001`) OCI images: `difflab-web` (web UI, API, and in-process Kubernetes sandbox orchestrator) and `difflab-sandbox-runner` (zero-SSH, zero-exposed-port runner for `k8s-job` and `kubernetes-sigs/agent-sandbox`). `difflab-web` defaults to JSONL wide-event logs (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) with `x-request-id` correlation, exposes Kubernetes liveness (`GET /api/healthz`) and schema-checked readiness (`GET /api/readyz`) probes, drains cleanly on `SIGTERM`, and needs only a namespace-scoped Kubernetes `Role` on `difflab-sandboxes` with zero required Helm charts. Run `DIFFLAB_E2E_KIND=1 mise run e2e:kind` to verify both Kubernetes sandbox drivers end to end on a local `kind` cluster. See [the deployment architecture guide](docs/architecture/deployment.md) and [the environment reference](docs/environment.md) for the full 12-factor Kubernetes contract.
 
 ## Use the skills
 

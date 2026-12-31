@@ -16,8 +16,8 @@ import {
 // Constants -------------------------------------------------------------------
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
 const RUNNER_RUNTIME_ROUTE_REGEX =
-  /^\/api\/sandboxes\/runners\/(?:ws|register|jobs\/[^/]+\/(?:start|heartbeat|complete|fail)|[^/]+\/(?:heartbeat|claim|disconnect))$/i
-const WORKSPACE_SYNC_ROUTE_REGEX = /^\/api\/workspaces\/([^/]+)\/sync(?:\/|$)/i
+  /^\/api\/sandboxes\/runners\/(?:ws|stream|register|jobs\/[^/]+\/(?:start|heartbeat|complete|fail)|[^/]+\/(?:heartbeat|claim|disconnect))$/i
+const WORKSPACE_SYNC_ROUTE_REGEX = /^\/api\/workspaces\/([^/]+)(?:\/sync(?:\/|$)|\/?$)/i
 
 // Types -----------------------------------------------------------------------
 /** Authenticated caller identity attached to SvelteKit `event.locals`. */
@@ -138,11 +138,20 @@ async function resolveScopedJwtSession(
 
   const syncClaims = await verifyJobSyncToken(presented, secret)
   if (syncClaims) {
+    const isListWorkspacesPath =
+      request.method.toUpperCase() === 'GET' && /^\/api\/workspaces\/?$/i.test(pathname)
     const match = WORKSPACE_SYNC_ROUTE_REGEX.exec(pathname)
     const targetWorkspaceKey = match?.[1] ? decodeURIComponent(match[1]).toUpperCase() : ''
-    if (!match || targetWorkspaceKey !== syncClaims.workspaceKey) {
+    const isSyncPath = /^\/api\/workspaces\/[^/]+\/sync(?:\/|$)/i.test(pathname)
+    const isReadWorkspacePath = request.method.toUpperCase() === 'GET' && !isSyncPath
+    if (
+      !isListWorkspacesPath &&
+      (!match ||
+        targetWorkspaceKey !== syncClaims.workspaceKey ||
+        (!isSyncPath && !isReadWorkspacePath))
+    ) {
       throw new DifflabWebAuthError(
-        `Job sync token is restricted strictly to /api/workspaces/${syncClaims.workspaceKey}/sync/*`,
+        `Job sync token is restricted strictly to GET /api/workspaces, GET /api/workspaces/${syncClaims.workspaceKey}, and /api/workspaces/${syncClaims.workspaceKey}/sync/*`,
         403,
       )
     }
