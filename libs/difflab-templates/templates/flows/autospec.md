@@ -38,7 +38,7 @@ Create a plan, implement it, and hand off review and addressing to standalone `a
 - Requires: local
 - Receives: `{{steps.draft-plan.plan_path}}`
 - Produces: `diff_ref`
-- Instructions: Execute the identified plan in foreground without implicit commit, push or PR; return the verified Git diff or commit reference. Follow plan go checkpoint rules.
+- Instructions: Execute the identified plan in foreground without implicit commit, push or PR; return the verified Git diff or commit reference. Follow plan go checkpoint rules, including live `difflab-verify` evidence (`phase-*-evidence.md` and `regression-testing.md` stamped with the committed HEAD SHA). Whenever PR creation or update is authorized, delegate it to the `/pr` skill (`pr draft` / `pr update`) so it scaffolds and fills `~/.difflab/templates/pull-request-description.md` (`Intent`, `Changes`, `Validation` with `Verification` + `Regression Testing` collapsible live excerpts, `Further Work`, `References`) — never instruct or run raw `gh pr create` (including `--draft`, `--fill`, or ad-hoc `--body`).
 
 ### 3. dispatch-autoreview-local
 
@@ -72,4 +72,4 @@ Create a plan, implement it, and hand off review and addressing to standalone `a
 
 ## Contract
 
-Use this as an example when creating a definition, not as a request to execute. Review and address steps are decoupled into separate `autoreview` and `autoaddress` dispatch handoffs with `parent_flow_run_id` so metrics are tracked independently. `--local --remote-review` is contradictory and must be rejected before creating an instance. `--commit` by itself grants no selected step permission to commit; it does not alter plan go's foreground safety. No step provides merge capability.
+Use this as an example when creating a definition, not as a request to execute. Review and address steps are decoupled into separate `autoreview` and `autoaddress` dispatch handoffs with `parent_flow_run_id` so metrics are tracked independently. `--local --remote-review` is contradictory and must be rejected before creating an instance. `--commit` by itself grants no selected step permission to commit; it does not alter plan go's foreground safety. Any authorized PR opened or updated during `autospec` must follow the `pull-request-description` template and `difflab-verify` standards, keeping evidence reports and PR descriptions synced with the latest pushed HEAD SHA. No step provides merge capability.

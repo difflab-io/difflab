@@ -10,17 +10,12 @@ export {
 export {
   BatchArtifact,
   batchFrontmatterSchema,
-  batchHandoffModeSchema,
-  batchItemStatusSchema,
   batchModeSchema,
   parseBatchArtifact,
   type BatchArtifactInput,
   type BatchFrontmatter,
-  type BatchHandoffMode,
-  type BatchItemStatus,
   type BatchMode,
   type ParsedBatchArtifact,
-  type ParsedBatchItem,
 } from './artifacts/batch-artifact.js'
 export {
   BlameArtifact,

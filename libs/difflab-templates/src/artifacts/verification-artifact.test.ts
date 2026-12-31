@@ -81,4 +81,55 @@ describe('VerificationArtifact', () => {
       expect(doc.isPassed()).toBe(false)
     })
   })
+
+  describe('given revision staleness checks against a pushed commit SHA', () => {
+    const buildReport = (revision: string) =>
+      [
+        '---',
+        'title: Phase 1 verification',
+        'verdict: pass',
+        'kind: verification',
+        'target: phase-1',
+        `revision: ${revision}`,
+        'verifier: Gemini Neon',
+        'scope_source: acceptance-criteria',
+        '---',
+        '',
+        '# Verification: Phase 1 verification',
+      ].join('\n')
+
+    it('when report revision matches the full or short HEAD SHA, then isStaleForRevision is false', () => {
+      // Arrange
+      const shortDoc = VerificationArtifact.parse({ reportMd: buildReport('55e2ab0') })
+      const fullDoc = VerificationArtifact.parse({
+        reportMd: buildReport('55e2ab0123456789abcdef0123456789abcdef01'),
+      })
+
+      // Act / Assert
+      expect(shortDoc.isStaleForRevision('55e2ab0123456789abcdef0123456789abcdef01')).toBe(false)
+      expect(fullDoc.isStaleForRevision('55e2ab0')).toBe(false)
+    })
+
+    it('when report revision is from an older commit after rebase or review-address fixes, then isStaleForRevision is true', () => {
+      // Arrange
+      const doc = VerificationArtifact.parse({ reportMd: buildReport('55e2ab0') })
+
+      // Act / Assert
+      expect(doc.isStaleForRevision('99f1cd2123456789abcdef0123456789abcdef01')).toBe(true)
+    })
+
+    it('when report revision is working-tree or missing, then isStaleForRevision is true', () => {
+      // Arrange
+      const workingTreeDoc = VerificationArtifact.parse({ reportMd: buildReport('working-tree') })
+      const missingDoc = VerificationArtifact.parse({
+        reportMd: ['---', 'title: Missing rev', 'verdict: pass', 'kind: verification', '---'].join(
+          '\n',
+        ),
+      })
+
+      // Act / Assert
+      expect(workingTreeDoc.isStaleForRevision('55e2ab0')).toBe(true)
+      expect(missingDoc.isStaleForRevision('55e2ab0')).toBe(true)
+    })
+  })
 })

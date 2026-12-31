@@ -16,6 +16,7 @@ const EVENT_HOOK_NAMES = new Set(['on-merge', 'on-batch-complete'])
 const PREFERENCE_HOOK_NAMES = new Set([
   'on-batch-create',
   'on-batch-go',
+  'on-batch-sync',
   'on-request-worktree',
   'on-release-worktree',
   'on-remote-delegation',

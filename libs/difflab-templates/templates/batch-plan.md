@@ -5,7 +5,7 @@ status: draft
 base_branch: '{{base-branch}}'
 artifacts_dir: '{{artifacts-dir}}'
 tracker_project: '{{tracker-project-or-none}}'
-branch: '{{branch-or-none}}'
+branch: '{{plan-branch}}'
 issue: '{{issue-or-none}}'
 ---
 
@@ -23,25 +23,40 @@ issue: '{{issue-or-none}}'
 
 - Mode: `{{plan | review | refactor | merge}}`
 - Base branch: `{{base-branch}}`
+- Plan branch: `{{plan-branch}}` (dedicated Wave 0 branch/worktree stacked by Wave 1+ PRs and landed first via `batch merge`)
 - Default handoff gate: `pr-open` (stacked PRs targeting upstream PR branch, landed via `batch merge`; override per item with `merged` for cross-repo/release gates or `local-done` when reviewing)
 - Tracker sync target: `{{tracker-project-or-none}}`
 - Orchestration hook: `on-batch-go` (optional; falls back to isolated `git worktree` + subagents when absent)
+- Sync hook: `on-batch-sync` (optional; falls back to `BATCH.md`, `logs.txt`, and native subagent messaging when absent)
 
 ## Dependency Graph
 
 ```mermaid
 flowchart LR
-  W1["Wave 1: {{item-id}}"] --> W2["Wave 2: {{next-item-id}}"]
+  W0["Wave 0: {{plan-item-id}}"] --> W1["Wave 1: {{item-id}}"]
+  W1 --> W2["Wave 2: {{next-item-id}}"]
 ```
 
 ## Waves
+
+### Wave 0: [Strategic plan and ADRs]
+
+- [ ] `{{plan-item-id}}` — [Strategic plan, ADRs, and architecture docs]
+  - Status: `pending`
+  - Handler: `batch new`
+  - Depends on: `none`
+  - Handoff: `pr-open`
+  - Branch: `{{plan-branch}}`
+  - Issue: `{{issue-or-none}}`
+  - PR: `{{pr-url-or-none}}`
+  - Objective: [Author and open the root plan/ADR PR targeting `base_branch` so all implementation waves stack cleanly on top.]
 
 ### Wave 1: [Foundation outcome]
 
 - [ ] `{{item-id}}` — [Item title]
   - Status: `pending`
   - Handler: `flow go autospec`
-  - Depends on: `none`
+  - Depends on: `{{plan-item-id}}`
   - Handoff: `pr-open`
   - Branch: `{{branch-or-none}}`
   - Issue: `{{issue-or-none}}`

@@ -3,9 +3,9 @@ import { createHash, randomBytes } from 'node:crypto'
 import { appendFile, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import { BatchArtifact, type ParsedBatchArtifact } from 'difflab-templates'
 import { readTextOrNull } from 'utils/fsx'
 import { createTempDirectory } from 'utils/testx'
+import { parseBatchForEval, type EvalParsedBatch } from './eval-batch-graph.js'
 
 // Constants -------------------------------------------------------------------
 const execFileAsync = promisify(execFile)
@@ -105,7 +105,7 @@ export type BatchSkillEvalRecording = {
   evalSubdir: string | null
   batchPath: string | null
   batchMarkdown: string | null
-  parsedBatch: ParsedBatchArtifact | null
+  parsedBatch: EvalParsedBatch | null
   logsTxt: string | null
   strategicDocs: Record<string, string>
   itemPlans: Record<string, string>
@@ -162,11 +162,11 @@ async function runReplay(
   const raw = await readFile(recordingPath, 'utf8')
   const stored = JSON.parse(raw) as BatchSkillEvalRecording
   const parsedBatch = stored.batchMarkdown
-    ? BatchArtifact.parse({
+    ? parseBatchForEval({
         slug: extractBatchSlug(stored.batchPath) ?? SEEDED_BATCH_SLUG,
         batchMd: stored.batchMarkdown,
         logsTxt: stored.logsTxt,
-      }).data
+      })
     : null
 
   const hydrated: BatchSkillEvalRecording = {
@@ -271,11 +271,11 @@ async function runLiveOrRecord(input: {
 
     const discovered = await discoverBatchArtifact(checkout)
     const parsedBatch = discovered.batchMarkdown
-      ? BatchArtifact.parse({
+      ? parseBatchForEval({
           slug: discovered.slug ?? SEEDED_BATCH_SLUG,
           batchMd: discovered.batchMarkdown,
           logsTxt: discovered.logsTxt,
-        }).data
+        })
       : null
 
     const strategicDocs = await collectStrategicDocs(checkout, discovered.slug)

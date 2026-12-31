@@ -18,6 +18,7 @@ import { HarnessHookService } from '../services/harness-hooks.js'
 import {
   renderBatchCreateHook,
   renderBatchGoHook,
+  renderBatchSyncHook,
   renderReleaseWorktreeHook,
   renderRemoteDelegationHook,
   renderWorktreeHook,
@@ -31,6 +32,7 @@ const PREFERENCE_HOOKS = [
   'on-remote-delegation',
   'on-batch-create',
   'on-batch-go',
+  'on-batch-sync',
 ] as const
 const OPTIONAL_HOOKS = ['on-merge', 'on-batch-complete'] as const
 const SUPPORTED_MUX_BINARIES = ['herdr', 'tmux'] as const
@@ -344,6 +346,7 @@ export async function runSetupInstall(
       ],
       [join(root, 'hooks', 'on-batch-create', 'HOOK.md'), renderBatchCreateHook()],
       [join(root, 'hooks', 'on-batch-go', 'HOOK.md'), renderBatchGoHook(hookRenderOptions)],
+      [join(root, 'hooks', 'on-batch-sync', 'HOOK.md'), renderBatchSyncHook(hookRenderOptions)],
     ]
     for (const [target, content] of hookFiles) {
       const exists = Boolean(await lstatOrNull(target))

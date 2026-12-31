@@ -437,10 +437,14 @@ describe('scaffold -> parse round-trip parity', () => {
           .replaceAll('{{title}}', 'TUI Arcade Batch')
           .replaceAll("'{{plan | review | refactor | merge}}'", 'plan')
           .replaceAll("'{{base-branch}}'", 'main')
+          .replaceAll("'{{plan-branch}}'", 'docs/tui-arcade-plan')
+          .replaceAll('`{{plan-branch}}`', '`docs/tui-arcade-plan`')
           .replaceAll("'{{artifacts-dir}}'", 'docs/architecture/tui-arcade')
           .replaceAll("'{{tracker-project-or-none}}'", 'P-DIFF-93')
+          .replaceAll('`{{plan-item-id}}`', '`plan-and-docs`')
           .replaceAll('`{{item-id}}`', '`tui-shell`')
           .replaceAll('`{{next-item-id}}`', '`game-snake`')
+          .replace('[Strategic plan, ADRs, and architecture docs]', 'TUI Arcade architecture & ADR')
           .replace('[Item title]', 'Build unified TUI shell')
           .replace('[Item title]', 'Implement Snake game'),
         'utf8',
@@ -480,6 +484,16 @@ describe('scaffold -> parse round-trip parity', () => {
         '- Create the worktree in Herdr.',
       ].join('\n')
 
+      const syncHookMd = [
+        '# on-batch-sync',
+        '',
+        '## Action',
+        '',
+        '- Handler: `herdr+agy`',
+        '- Receives: `batch_slug, direction, item_id, summary`',
+        '- Returns: `notified_targets, sync_actions, channel_kind`',
+      ].join('\n')
+
       // Act
       const batchDoc = BatchArtifact.parse({
         slug: '261221-tui-arcade',
@@ -493,13 +507,20 @@ describe('scaffold -> parse round-trip parity', () => {
         slug: 'on-request-worktree',
         hookMd: legacyHookMd,
       })
+      const syncHook = HookArtifact.parse({
+        slug: 'on-batch-sync',
+        hookMd: syncHookMd,
+      })
 
       // Assert
       expect(batchDoc.data.mode).toBe('plan')
+      expect(batchDoc.data.branchName).toBe('docs/tui-arcade-plan')
       expect(batchDoc.data.trackerProject).toBe('P-DIFF-93')
-      expect(batchDoc.data.itemsTotal).toBe(2)
-      expect(batchDoc.data.readyItemIds).toEqual(['tui-shell'])
-      expect(batchDoc.hasCycle()).toBe(false)
+      expect(batchDoc.data.wavesTotal).toBe(3)
+      expect(batchDoc.data.itemsTotal).toBe(3)
+      expect(batchDoc.data.itemsCompleted).toBe(0)
+      expect(batchDoc.isComplete()).toBe(false)
+      expect(batchDoc.hasIssue()).toBe(true)
 
       expect(canonicalHook.isCanonical()).toBe(true)
       expect(canonicalHook.isPreference()).toBe(true)
@@ -510,6 +531,10 @@ describe('scaffold -> parse round-trip parity', () => {
       expect(legacyHook.data.name).toBe('on-request-worktree')
       expect(legacyHook.data.category).toBe('preference')
       expect(legacyHook.data.handler).toBe('herdr+agy')
+
+      expect(syncHook.isPreference()).toBe(true)
+      expect(syncHook.data.name).toBe('on-batch-sync')
+      expect(syncHook.data.category).toBe('preference')
     })
   })
 })

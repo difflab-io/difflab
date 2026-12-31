@@ -10,7 +10,7 @@ This skill describes agent behavior, not a CLI. Interpret the user's ordinary la
 | Intent | Guidance |
 | --- | --- |
 | New, create, open, or draft a PR/MR | [draft](references/workflows/draft.md); always scaffold and fill the Difflab `pull-request-description` template |
-| Publish or mark ready | [publish](references/workflows/publish.md); ready state only |
+| Publish or mark ready | [publish](references/workflows/publish.md); ready state only after template and evidence freshness gate |
 | Approve | [approve](references/workflows/approve.md) |
 | Reject or request changes | [reject](references/workflows/reject.md) |
 | Comment or submit review feedback | [comment](references/workflows/comment.md) |

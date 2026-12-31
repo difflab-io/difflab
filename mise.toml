@@ -444,7 +444,7 @@ fi
 slug_stamp="$(date -u +%y%m%d-%H%M%S)"
 pr_instruction="commit your changes on this worktree branch (do not push or merge)"
 if [[ "${usage_open_pr:-false}" == "true" ]]; then
-  pr_instruction="commit your changes on this worktree branch, push the branch to origin, and open a draft GitHub pull request with gh pr create --draft --fill"
+  pr_instruction="commit your changes on this worktree branch, push the branch to origin, and open a draft pull request via the /pr skill (pr draft, scaffolding and filling the installed pull-request-description template rather than raw gh pr create --draft)"
 fi
 autospec_prompt="${usage_prompt:-Create a new Tic-Tac-Toe game in this repository in a purely functional TypeScript style (immutable board/state types, pure move/turn/winner/draw transition functions with zero mutation or classes, plus comprehensive Bun unit tests under src/tic-tac-toe/). Run bun test to verify all tests pass, ${pr_instruction}, write a concise plan under .difflab/plans/${slug_stamp}-tic-tac-toe/PLAN.md with '# Plan: Purely functional Tic-Tac-Toe' and '- **Status:** completed', and record the flow summary under .difflab/flows/${slug_stamp}-autospec/FLOW.md with '# Flow run: autospec', '- **Status:** completed', and '- **Job ID:** ' followed by the value of DIFFLAB_JOB_ID from the environment.}"
 
