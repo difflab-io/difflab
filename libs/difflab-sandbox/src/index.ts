@@ -3,12 +3,12 @@ export {
   emitCanonicalFailureEvent,
   type AlertNotificationPayload,
   type CanonicalFailureEvent,
-} from './alerts.js'
+} from './core/alerts.js'
 export {
   signSandboxRunnerToken,
   verifySandboxRunnerToken,
   type VerifiedRunnerClaims,
-} from './auth.js'
+} from './core/auth.js'
 export {
   boundLogTail,
   createSandboxOrchestrator,

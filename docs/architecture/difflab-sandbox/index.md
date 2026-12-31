@@ -43,10 +43,9 @@ flowchart TD
   Drivers --> K8sAPI["Kubernetes API\n(kind / BYO K8s / GKE)"]
 ```
 
-- `src/core/`: defines Vite-style contract factories (`defineSandboxRuntime`, `defineMuxAdapter`, `defineWakeBus`), shared execution types (`ExecutionEnvironment`, `SandboxRuntimeKind`, `SandboxRuntime`, `WakeBus`), mux session/window normalization helpers, and `SandboxOrchestrator` (`createSandboxOrchestrator`) coordinating Postgres `idempotency_key`/`dedupe_key` enqueueing, `FOR UPDATE SKIP LOCKED` claims, `lease_token` fencing, K8s acquire/release, atomic `flow_runs`/Metrics updates, and `WakeBus` SSE publishing.
+- `src/core/`: defines Vite-style contract factories (`defineSandboxRuntime`, `defineMuxAdapter`, `defineWakeBus`), shared execution types (`ExecutionEnvironment`, `SandboxRuntimeKind`, `SandboxRuntime`, `WakeBus`), mux session/window normalization helpers, scoped HS256 runner JWT auth (`auth.ts`), canonical failure alerts (`alerts.ts`), and `SandboxOrchestrator` (`createSandboxOrchestrator`) coordinating Postgres `idempotency_key`/`dedupe_key` enqueueing, `FOR UPDATE SKIP LOCKED` claims, `lease_token` fencing, K8s acquire/release, atomic `flow_runs`/Metrics updates, and `WakeBus` SSE publishing.
 - `src/drivers/`: implements Kubernetes-only compute drivers (`createAgentSandboxRuntime` for `agents.x-k8s.io/v1alpha1` `Sandbox`/`SandboxClaim` with gVisor or Kata, `createK8sJobSandboxRuntime` for zero-CRD `batch/v1` `Job`, and `createK8sSandboxRuntimeFromEnv`) plus `filterSandboxContainerEnv` secret stripping.
 - `src/wake-bus/`: implements `PostgresWakeBus` (lazy `LISTEN`/`NOTIFY` with optional direct URL and auto-reconnect) and `InMemoryWakeBus` (single-process local SQLite mode and unit tests).
-- `src/auth.ts` and `src/alerts.ts`: sign/verify scoped HS256 runner JWTs (`difflab-sandbox-runner`) and emit canonical failure events with optional `DIFFLAB_ALERT_WEBHOOK_URL` notifications.
 - `src/daemon.ts`, `src/mux/`, `src/harness/`, and `src/service.ts`: implement the outbound HTTP/SSE `SandboxRunnerDaemon`, `herdr`/`tmux` worktree adapters, `HarnessOrchestrator`, and thin CLI `SandboxService`.
 
 ### Data and Control Flow
@@ -102,7 +101,7 @@ export interface WakeBus {
 Package entry points:
 
 - `difflab-sandbox`: unified public API (drivers, orchestrator, WakeBus, runner daemon, mux/harness, auth, alerts, errors).
-- `difflab-sandbox/core`: contracts, `define*` helpers, `SandboxOrchestrator`, and `boundLogTail`.
+- `difflab-sandbox/core`: contracts, `define*` helpers, `SandboxOrchestrator`, runner JWT auth, failure alerts, and `boundLogTail`.
 - `difflab-sandbox/drivers`: Kubernetes runtime drivers and env secret filter.
 - `difflab-sandbox/wake-bus`: `PostgresWakeBus`, `InMemoryWakeBus`, and payload codecs.
 - `difflab-sandbox/errors`: `DifflabSandboxError` hierarchy (`SandboxRuntimeError`, `SandboxAuthError`, `SandboxLeaseConflictError`, `SandboxMuxError`, `SandboxHarnessError`, `SandboxDaemonError`).

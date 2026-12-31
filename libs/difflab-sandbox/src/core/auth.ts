@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose'
-import { SandboxAuthError } from './errors.js'
+import { SandboxAuthError } from '../errors.js'
 
 // Constants -------------------------------------------------------------------
 const RUNNER_JWT_ISSUER = 'difflab-sandbox-runner'

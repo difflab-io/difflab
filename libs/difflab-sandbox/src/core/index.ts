@@ -1,5 +1,15 @@
 // API -------------------------------------------------------------------------
 export {
+  emitCanonicalFailureEvent,
+  type AlertNotificationPayload,
+  type CanonicalFailureEvent,
+} from './alerts.js'
+export {
+  signSandboxRunnerToken,
+  verifySandboxRunnerToken,
+  type VerifiedRunnerClaims,
+} from './auth.js'
+export {
   buildMuxAttachCommand,
   defaultMuxCommandRunner,
   defineMuxAdapter,
