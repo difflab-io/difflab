@@ -18,7 +18,7 @@
 - Define application-level exceptions in `src/errors.ts` and module-specific exceptions in their module. Throw standard JavaScript error types (`Error`, `TypeError`, `RangeError`) from generic `libs/utils` modules rather than defining custom exception subclasses there.
 - Put general package-wide types in `src/types.ts` rather than mixing non-database types into database schema modules, and colocate module-scoped types alongside their functions instead of creating separate `types.ts` files.
 - Keep one major model or entity per file, and keep package `src/index.ts` entry points limited to re-exports.
-- [Proposed] Keep each adapter implementation in its own file.
+- [Proposed] Keep each adapter and runtime driver implementation in its own file.
 - Keep `libs/ui` limited to generic, domain-agnostic UI primitives; place app-specific shell, widgets, and domain views inside `apps/difflab-web/src/lib/components`.
 - Keep CLI command handlers (`src/commands/*.ts`) thin by delegating domain workflows (such as auth, sync, and workspace operations) to dedicated service modules with injected dependencies.
 - Place composable SvelteKit server `Handle` hooks under `apps/difflab-web/src/lib/server/hooks/<domain>.ts` exporting `<domain>Hook` (for example `loggingHook` and `authHook`) and compose them via `sequence(...)` in `src/hooks.server.ts`; place Hono `/api/*` middleware under `apps/difflab-web/src/lib/server/api/middleware/<domain>.ts` exporting `<domain>Middleware`.
@@ -102,6 +102,7 @@
 - Name tests after user or domain behavior rather than internal helper names or chains of endpoints.
 - Prefer outside-in E2E and integration tests (`e2e` > `integration`) in BDD/Gherkin style; avoid stepping below integration into unit tests unless isolated algorithmic complexity cannot be verified cleanly at higher layers.
 - [Proposed] Prefer human-verifiable test outputs for end-to-end and integration tests, such as snapshots, test logs, or JSON request/response outputs.
+- [Proposed] Matrix shared E2E specs across target environments (`local`, Compose, `kind`, hosted) through a shared harness in `e2e/common/` instead of duplicating app checks in separate per-environment spec files; keep only runtime-specific cluster assertions in narrow driver blocks.
 
 ## Verification
 
