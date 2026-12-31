@@ -467,7 +467,7 @@ export class SandboxService {
     const session = normalizeMuxSession(`flow-${runSlug}`)
     const flowDir = join(options.cwd, '.difflab', 'flows', runSlug)
     const flowFile = join(flowDir, 'FLOW.md')
-    const logsFile = join(flowDir, 'logs.txt')
+    const logsFile = join(flowDir, 'logs.jsonl')
     await mkdir(flowDir, { recursive: true })
 
     if (options.remote) {
@@ -507,7 +507,12 @@ export class SandboxService {
       )
       await writeFile(
         logsFile,
-        `[${yymmdd}] Remote flow started on ${acquired.handle.instanceName}\n`,
+        `${JSON.stringify({
+          ts: now.toISOString(),
+          msg: `Remote flow started on ${acquired.handle.instanceName}`,
+          level: 'info',
+          event: 'flow.started',
+        })}\n`,
         'utf8',
       )
 
@@ -535,12 +540,12 @@ export class SandboxService {
         `REMOTE_FLOW_DIR="$REMOTE_REPO_DIR/flows/${runSlug}"`,
         'mkdir -p "$REMOTE_FLOW_DIR"',
         `cat <<'FLOWEOF' > "$REMOTE_FLOW_DIR/FLOW.md"\n# Flow run: ${options.flowName}\n\n- **Status:** in progress\n${executionLine}\nFLOWEOF`,
-        `printf '[%s] Remote flow started on %s\\n' ${JSON.stringify(yymmdd)} ${JSON.stringify(acquired.handle.instanceName)} >> "$REMOTE_FLOW_DIR/logs.txt"`,
+        `printf '{"ts":"%s","msg":%s,"level":"info","event":"flow.started"}\\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" ${JSON.stringify(JSON.stringify(`Remote flow started on ${acquired.handle.instanceName}`))} >> "$REMOTE_FLOW_DIR/logs.jsonl"`,
         `sync_vm_logs() { if [[ -s ${JSON.stringify(remoteLogFile)} ]]; then cp ${JSON.stringify(remoteLogFile)} "$REMOTE_FLOW_DIR/vm.log" 2>/dev/null || true; fi; difflab sync >/dev/null 2>&1 || true; }`,
         'sync_vm_logs',
         '(while true; do sleep 15; sync_vm_logs; done) &',
         'SYNC_PID=$!',
-        `on_exit() { rc=$?; kill $SYNC_PID 2>/dev/null || true; if [[ $rc -ne 0 ]]; then sed -i.bak "s/- \\*\\*Status:\\*\\* in progress/- **Status:** failed (exit $rc)/" "$REMOTE_FLOW_DIR/FLOW.md" 2>/dev/null || true; rm -f "$REMOTE_FLOW_DIR/FLOW.md.bak"; printf '[%s] Remote flow failed (exit %s)\\n' ${JSON.stringify(yymmdd)} "$rc" >> "$REMOTE_FLOW_DIR/logs.txt"; tail -n 20 ${JSON.stringify(remoteLogFile)} >> "$REMOTE_FLOW_DIR/logs.txt" 2>/dev/null || true; fi; sync_vm_logs; }`,
+        `on_exit() { rc=$?; kill $SYNC_PID 2>/dev/null || true; if [[ $rc -ne 0 ]]; then sed -i.bak "s/- \\*\\*Status:\\*\\* in progress/- **Status:** failed (exit $rc)/" "$REMOTE_FLOW_DIR/FLOW.md" 2>/dev/null || true; rm -f "$REMOTE_FLOW_DIR/FLOW.md.bak"; printf '{"ts":"%s","msg":"Remote flow failed (exit %s)","level":"error","event":"flow.failed"}\\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$rc" >> "$REMOTE_FLOW_DIR/logs.jsonl"; fi; sync_vm_logs; }`,
         'trap on_exit EXIT',
         ...bootstrapStep,
         options.command,
@@ -586,7 +591,12 @@ export class SandboxService {
     )
     await writeFile(
       logsFile,
-      `[${yymmdd}] Local (${options.localMode}) flow started in ${options.muxBackend} (session ${localSession})\n`,
+      `${JSON.stringify({
+        ts: now.toISOString(),
+        msg: `Local (${options.localMode}) flow started in ${options.muxBackend} (session ${localSession})`,
+        level: 'info',
+        event: 'flow.started',
+      })}\n`,
       'utf8',
     )
 

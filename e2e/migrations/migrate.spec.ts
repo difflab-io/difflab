@@ -1,4 +1,4 @@
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { createGitRepository } from '../common/fixtures.js'
@@ -216,6 +216,151 @@ describe('given local workspaces promoted to a remote organization with a confli
     ).toBe('# Local Beta Plan\n')
     expect(localAfter.stdout).toContain('ALPHA\tAlpha Local')
     expect(localAfter.stdout).toContain('BETA\tBeta Local')
+  })
+})
+
+describe('given a local Difflab store containing legacy logs.txt progress logs', () => {
+  it('when running bare difflab migrate without --logs, then legacy logs.txt files remain untouched', async () => {
+    // Arrange
+    const ctx = await openContext('migrate--logs-optin-default-untouched')
+    const flowDir = join(
+      ctx.difflabHome,
+      'workspaces',
+      'MAIN',
+      'github.com--acme--app',
+      'flows',
+      '261215-autospec',
+    )
+    await mkdir(flowDir, { recursive: true })
+    await writeFile(join(flowDir, 'logs.txt'), '[261215 09:00:00]: Step 1 started\n', 'utf8')
+
+    // Act
+    const result = await ctx.runCli(['migrate'])
+
+    // Assert
+    expect(result.exitCode).toBe(0)
+    expect(await Bun.file(join(flowDir, 'logs.jsonl')).exists()).toBe(false)
+    expect(await Bun.file(join(flowDir, 'logs.txt')).exists()).toBe(true)
+  })
+
+  it('when running difflab migrate --logs --check, then eligible files are reported without modifying disk', async () => {
+    // Arrange
+    const ctx = await openContext('migrate--logs-check-dry-run')
+    const planDir = join(
+      ctx.difflabHome,
+      'workspaces',
+      'MAIN',
+      'github.com--acme--app',
+      'plans',
+      '261215-demo',
+    )
+    await mkdir(planDir, { recursive: true })
+    await writeFile(
+      join(planDir, 'logs.txt'),
+      '[261215 09:00:00]: Phase 1 started\n2026-12-15T09:10:00Z [info] Phase 1 complete\n',
+      'utf8',
+    )
+
+    // Act
+    const result = await ctx.runCli(['migrate', '--logs', '--check'])
+
+    // Assert
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout).toContain('1 eligible')
+    expect(result.stdout).toContain('logs.txt ->')
+    expect(await Bun.file(join(planDir, 'logs.jsonl')).exists()).toBe(false)
+  })
+
+  it('when running difflab migrate --logs, then sibling UTC logs.jsonl preserves mtime, offset timestamps, and fallback lines idempotently', async () => {
+    // Arrange
+    const ctx = await openContext('migrate--logs-apply-idempotent')
+    const flowDir = join(
+      ctx.difflabHome,
+      'workspaces',
+      'MAIN',
+      'github.com--acme--app',
+      'flows',
+      '261215-autospec',
+    )
+    await mkdir(flowDir, { recursive: true })
+    const legacyPath = join(flowDir, 'logs.txt')
+    const jsonlPath = join(flowDir, 'logs.jsonl')
+    await writeFile(
+      legacyPath,
+      [
+        '[261215 09:00:00]: Step 1 started',
+        'raw stdout line',
+        '[260230 12:00:00]: impossible calendar date preserved as legacy line',
+        '2026-12-15T04:15:00-05:00 [warn] Step 1 warning',
+      ].join('\n'),
+      'utf8',
+    )
+    const preservedTime = new Date('2026-12-15T09:16:00.000Z')
+    await utimes(legacyPath, preservedTime, preservedTime)
+
+    // Act
+    const first = await ctx.runCli(['migrate', '--logs'])
+    const second = await ctx.runCli(['migrate', '--logs'])
+
+    // Assert
+    expect(first.exitCode).toBe(0)
+    expect(second.exitCode).toBe(0)
+    expect(first.stdout).toContain('1 converted')
+    expect(second.stdout).toContain('No legacy logs.txt files converted')
+    expect(second.stdout).toContain('1 already have logs.jsonl')
+    expect(await Bun.file(legacyPath).exists()).toBe(true)
+    expect(await Bun.file(jsonlPath).exists()).toBe(true)
+
+    const lines = (await readFile(jsonlPath, 'utf8')).trimEnd().split('\n')
+    expect(lines).toHaveLength(4)
+    const parsed = lines.map(
+      (line) => JSON.parse(line) as { ts: string; msg: string; level?: string; event?: string },
+    )
+    expect(parsed[0]).toEqual({ ts: '2026-12-15T09:00:00.000Z', msg: 'Step 1 started' })
+    expect(parsed[1]).toEqual({
+      ts: '2026-12-15T09:00:00.000Z',
+      msg: 'raw stdout line',
+      event: 'legacy_line',
+    })
+    expect(parsed[2]).toEqual({
+      ts: '2026-12-15T09:00:00.000Z',
+      msg: '[260230 12:00:00]: impossible calendar date preserved as legacy line',
+      event: 'legacy_line',
+    })
+    expect(parsed[3]).toEqual({
+      ts: '2026-12-15T09:15:00.000Z',
+      msg: 'Step 1 warning',
+      level: 'warn',
+    })
+
+    const jsonlStat = await stat(jsonlPath)
+    expect(Math.abs(jsonlStat.mtime.getTime() - preservedTime.getTime())).toBeLessThan(2000)
+  })
+
+  it('when running difflab migrate --logs --remove-legacy, then verified legacy logs.txt is removed after writing logs.jsonl', async () => {
+    // Arrange
+    const ctx = await openContext('migrate--logs-remove-legacy')
+    const flowDir = join(
+      ctx.difflabHome,
+      'workspaces',
+      'MAIN',
+      'github.com--acme--app',
+      'flows',
+      '261215-autospec',
+    )
+    await mkdir(flowDir, { recursive: true })
+    const legacyPath = join(flowDir, 'logs.txt')
+    const jsonlPath = join(flowDir, 'logs.jsonl')
+    await writeFile(legacyPath, '[261215 09:00:00]: Step 1 started\n', 'utf8')
+
+    // Act
+    const result = await ctx.runCli(['migrate', '--logs', '--remove-legacy'])
+
+    // Assert
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout).toContain('1 legacy logs.txt removed')
+    expect(await Bun.file(jsonlPath).exists()).toBe(true)
+    expect(await Bun.file(legacyPath).exists()).toBe(false)
   })
 })
 

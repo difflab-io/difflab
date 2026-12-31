@@ -2,14 +2,14 @@
 
 ## Overview
 
-`libs/difflab-templates` is the single workspace source of truth for Difflab's bundled Markdown/YAML document templates, template unpacking and scaffolding (`TemplateService`), and pure structured artifact parsers (`FLOW.md`, `PLAN.md`, `BATCH.md`, `HOOK.md`, `REVIEW.md`, `BLAME.md`, `ROOTCAUSE.md`, `imported-artifact.md`, `verification-report.md`, and `logs.txt`). Every artifact contract is declared through `defineArtifact`, pairing a pure `parse` function, a Zod `frontmatterSchema` for leading YAML frontmatter, and bound query methods so callers parse once and query typed artifact state without duplicating regex parsers across packages.
+`libs/difflab-templates` is the single workspace source of truth for Difflab's bundled Markdown/YAML document templates, template unpacking and scaffolding (`TemplateService`), and pure structured artifact parsers (`FLOW.md`, `PLAN.md`, `BATCH.md`, `HOOK.md`, `REVIEW.md`, `BLAME.md`, `ROOTCAUSE.md`, `imported-artifact.md`, `verification-report.md`, and `logs.jsonl` / legacy `logs.txt`). Every artifact contract is declared through `defineArtifact`, pairing a pure `parse` function, a Zod `frontmatterSchema` for leading YAML frontmatter, and bound query methods so callers parse once and query typed artifact state without duplicating regex parsers across packages.
 
 ## Requirement
 
 ### Functional
 
 - Callers define new template artifacts declaratively through `defineArtifact({ name, frontmatterSchema?, getMarkdown?, parse, methods? })`.
-- Callers parse `FLOW.md`, `PLAN.md`, `BATCH.md`, `HOOK.md`, `REVIEW.md`, `BLAME.md`, `ROOTCAUSE.md`, `imported-artifact.md`, `verification-report.md`, and `logs.txt` through dedicated typed contracts (`FlowArtifact`, `PlanArtifact`, `BatchArtifact`, `HookArtifact`, `ReviewArtifact`, `BlameArtifact`, `RootCauseArtifact`, `ImportedArtifact`, `VerificationArtifact`, `ProgressLogArtifact`) plus `parseFrontmatter`, `parseArtifactMarkdownMeta`, and shared extraction helpers.
+- Callers parse `FLOW.md`, `PLAN.md`, `BATCH.md`, `HOOK.md`, `REVIEW.md`, `BLAME.md`, `ROOTCAUSE.md`, `imported-artifact.md`, `verification-report.md`, and `logs.jsonl` / legacy `logs.txt` through dedicated typed contracts (`FlowArtifact`, `PlanArtifact`, `BatchArtifact`, `HookArtifact`, `ReviewArtifact`, `BlameArtifact`, `RootCauseArtifact`, `ImportedArtifact`, `VerificationArtifact`, `ProgressLogArtifact`) plus `parseFrontmatter`, `parseArtifactMarkdownMeta`, `formatProgressLogRecord`, `convertProgressLogToJsonl`, and shared extraction helpers.
 - Structured artifact parsers read Zod-validated YAML frontmatter (including explicit `title` and `flow` fields) first and fall back to legacy Markdown-body bullets (`- **Key:** Value` and `## Compatibility notes`) and heading prefixes for historical artifacts.
 - Auditable version-to-version upgrade guides live under `skills/difflab-migrate/references/migrations/` so existing local stores can be upgraded safely without opaque CLI bulk file rewrites.
 - CLI and tooling callers list, inspect, unpack, and scaffold all bundled templates and reference examples through `TemplateService` (`difflab-templates/service`) and `embeddedSource` (`difflab-templates/source`) without overwriting user customizations or following unsafe symlinks.

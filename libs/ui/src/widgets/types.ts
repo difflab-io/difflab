@@ -1,6 +1,28 @@
 import type { Snippet } from 'svelte'
 
 // Types -----------------------------------------------------------------------
+/** Supported severity levels for structured log entries rendered by `LogsWidget`. */
+export type LogWidgetLevel = 'info' | 'warn' | 'error'
+
+/** Overall log format summary badge displayed by `LogsWidget`. */
+export type LogWidgetFormat = 'jsonl' | 'plain' | 'mixed' | 'empty'
+
+/** One presentation-ready log row rendered inside `LogsWidget`. */
+export type LogWidgetEntry =
+  | {
+      readonly kind: 'jsonl'
+      readonly ts: string
+      readonly displayTime: string
+      readonly msg: string
+      readonly level?: LogWidgetLevel
+      readonly event?: string
+      readonly phase?: string
+    }
+  | {
+      readonly kind: 'plain'
+      readonly raw: string
+    }
+
 /** Registered widget descriptor rendered in `WidgetMenu` and `WidgetContent`. */
 export type WidgetRegistration = {
   readonly id: string
@@ -40,7 +62,8 @@ export type FileExplorerWidgetProps = {
 
 /** Props for `LogsWidget`. */
 export type LogsWidgetProps = {
-  readonly content: string | null
+  readonly entries: ReadonlyArray<LogWidgetEntry>
+  readonly format?: LogWidgetFormat
   readonly sourcePath?: string | null
   readonly emptyMessage?: string
 }

@@ -871,7 +871,7 @@ export class SandboxRunnerDaemon {
     const storeSetupLines = buildWorktreeStoreSetupLines(input.repoStoreDir)
 
     // If the job supplies an explicit command (common in scripted flows and E2E tests),
-    // execute it directly and record meta.json / output.log / FLOW.md / logs.txt / exit.json.
+    // execute it directly and record meta.json / output.log / FLOW.md / logs.jsonl / exit.json.
     if (input.job.command?.trim()) {
       const metaPath = join(input.jobDir, 'meta.json')
       const outputPath = join(input.jobDir, 'output.log')
@@ -1925,7 +1925,7 @@ type CommandFlowScriptContext = {
 
 function buildCommandFlowStartLines(input: CommandFlowScriptContext): string[] {
   const flowFile = join(input.flowArtifactDir, 'FLOW.md')
-  const logsFile = join(input.flowArtifactDir, 'logs.txt')
+  const logsFile = join(input.flowArtifactDir, 'logs.jsonl')
   const content = [
     `# Flow run: ${input.flowName}`,
     '',
@@ -1942,13 +1942,16 @@ function buildCommandFlowStartLines(input: CommandFlowScriptContext): string[] {
     '',
     '## Output',
     '',
-    'See `logs.txt`.',
+    'See `logs.jsonl`.',
     '',
   ].join('\n')
+  const startMsgJson = JSON.stringify(
+    `Started dispatched flow ${input.flowName} (job ${input.jobId})`,
+  )
   return [
     `mkdir -p ${shellQuote(input.flowArtifactDir)}`,
     `printf '%s' ${shellQuote(content)} > ${shellQuote(flowFile)}`,
-    `printf '[%s]: Started dispatched flow %s (job %s)\\n' "$(date -u +'%y%m%d %H:%M:%S')" ${shellQuote(input.flowName)} ${shellQuote(input.jobId)} >> ${shellQuote(logsFile)}`,
+    `printf '{"ts":"%s","msg":%s,"level":"info","event":"flow.started"}\\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" ${shellQuote(startMsgJson)} >> ${shellQuote(logsFile)}`,
   ]
 }
 
@@ -1962,7 +1965,7 @@ function buildCommandFlowFinishLines(
   },
 ): string[] {
   const flowFile = join(input.flowArtifactDir, 'FLOW.md')
-  const logsFile = join(input.flowArtifactDir, 'logs.txt')
+  const logsFile = join(input.flowArtifactDir, 'logs.jsonl')
   const syncLogFile = join(syncOptions.jobDir, 'sync.log')
   const headerPrefix = `# Flow run: ${input.flowName}\n\n- **Status:** `
   const middle = [
@@ -1975,12 +1978,13 @@ function buildCommandFlowFinishLines(
     '- **Ended:** ',
   ].join('\n')
   const stepPrefix = '\n\n## Steps\n\n- ['
-  const stepSuffix = `] 1. Execute \`${input.command}\`\n\n## Output\n\nSee \`logs.txt\`.\n`
+  const stepSuffix = `] 1. Execute \`${input.command}\`\n\n## Output\n\nSee \`logs.jsonl\`.\n`
+  const finishMsgPrefix = JSON.stringify(`Finished dispatched flow ${input.flowName}`).slice(0, -1)
   const lines = [
     'FLOW_ENDED_AT="$(date -u +\'%Y-%m-%dT%H:%M:%SZ\')"',
-    'if [ "$RC" -eq 0 ]; then FLOW_STATUS="completed"; FLOW_CHECK="x"; else FLOW_STATUS="failed"; FLOW_CHECK=" "; fi',
-    `if [ -s ${shellQuote(syncOptions.outputPath)} ]; then cat ${shellQuote(syncOptions.outputPath)} >> ${shellQuote(logsFile)}; fi`,
-    `printf '[%s]: Finished dispatched flow %s (exit %d)\\n' "$(date -u +'%y%m%d %H:%M:%S')" ${shellQuote(input.flowName)} "$RC" >> ${shellQuote(logsFile)}`,
+    'if [ "$RC" -eq 0 ]; then FLOW_STATUS="completed"; FLOW_CHECK="x"; FLOW_LEVEL="info"; FLOW_EVENT="flow.completed"; else FLOW_STATUS="failed"; FLOW_CHECK=" "; FLOW_LEVEL="error"; FLOW_EVENT="flow.failed"; fi',
+    `if [ -s ${shellQuote(syncOptions.outputPath)} ]; then while IFS= read -r _dl_line || [ -n "$_dl_line" ]; do _dl_esc=$(printf '%s' "$_dl_line" | tr -d '\\r' | sed 's/\\\\/\\\\\\\\/g; s/"/\\\\"/g; s/\t/\\\\t/g'); printf '{"ts":"%s","msg":"%s","level":"info","event":"flow.output"}\\n' "$FLOW_ENDED_AT" "$_dl_esc" >> ${shellQuote(logsFile)}; done < ${shellQuote(syncOptions.outputPath)}; fi`,
+    `printf '{"ts":"%s","msg":%s (exit %d)","level":"%s","event":"%s"}\\n' "$FLOW_ENDED_AT" ${shellQuote(finishMsgPrefix)} "$RC" "$FLOW_LEVEL" "$FLOW_EVENT" >> ${shellQuote(logsFile)}`,
     `printf '%s%s%s%s%s%s%s' ${shellQuote(headerPrefix)} "$FLOW_STATUS" ${shellQuote(middle)} "$FLOW_ENDED_AT" ${shellQuote(stepPrefix)} "$FLOW_CHECK" ${shellQuote(stepSuffix)} > ${shellQuote(flowFile)}`,
   ]
   if (syncOptions.hasRemoteSync) {

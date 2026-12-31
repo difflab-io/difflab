@@ -8,7 +8,7 @@ compatibility: Requires an initialized Difflab repository (.difflab) and Difflab
 
 Interpret ordinary language such as "plan this project as a batch", "batch review these pull requests", "run the next wave", "sync this worktree back to the batch orchestrator", "publish all ready PRs in this batch", "run this batch in the background", and "merge the ready stack", plus explicit `batch new`, `batch update`, `batch go`, `batch sync`, `batch publish`, `batch merge`, `batch status`, and `batch help` verbs, as batch requests. This skill defines agent behavior, not a `difflab batch` CLI command.
 
-Make sure that you resolve the absolute repository root and initialized physical `.difflab` store (`difflab init`) before acting. Batch plans live at `.difflab/batches/YYMMDD-<slug>/BATCH.md` with sibling `logs.txt` in the physical store. Strategic plan and ADR work for `plan`, `refactor`, and tracked-doc `review` batches lives on its own dedicated Wave 0 branch and worktree recorded in `BATCH.md` frontmatter `branch:`, which all Wave 1+ branches stack on top of and `batch merge` lands first.
+Make sure that you resolve the absolute repository root and initialized physical `.difflab` store (`difflab init`) before acting. Batch plans live at `.difflab/batches/YYMMDD-<slug>/BATCH.md` with progress entries appended to that physical directory via MCP `log_append`. Strategic plan and ADR work for `plan`, `refactor`, and tracked-doc `review` batches lives on its own dedicated Wave 0 branch and worktree recorded in `BATCH.md` frontmatter `branch:`, which all Wave 1+ branches stack on top of and `batch merge` lands first.
 
 Supported initial modes:
 

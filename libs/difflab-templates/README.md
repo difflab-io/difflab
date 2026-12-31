@@ -1,6 +1,6 @@
 # difflab-templates
 
-Shared workspace library owning Difflab's bundled document templates, filesystem scaffolding service, and pure structured artifact parsers (`FLOW.md`, `PLAN.md`, `REVIEW.md`, `BLAME.md`, `ROOTCAUSE.md`, `imported-artifact.md`, and `logs.txt`).
+Shared workspace library owning Difflab's bundled document templates, filesystem scaffolding service, and pure structured artifact parsers (`FLOW.md`, `PLAN.md`, `REVIEW.md`, `BLAME.md`, `ROOTCAUSE.md`, `imported-artifact.md`, and `logs.jsonl` / legacy `logs.txt`).
 
 ## Entry Points
 

@@ -28,10 +28,11 @@ export const planFrontmatterSchema = baseArtifactFrontmatterSchema.pick({
 /** Validated YAML frontmatter shape for `PLAN.md` artifacts. */
 export type PlanFrontmatter = z.infer<typeof planFrontmatterSchema>
 
-/** Raw contents of a Difflab `PLAN.md` artifact and optional sibling `logs.txt`. */
+/** Raw contents of a Difflab `PLAN.md` artifact and optional sibling `logs.jsonl` / `logs.txt`. */
 export type PlanArtifactInput = {
   slug?: string
   planMd: string
+  logsJsonl?: string | null
   logsTxt?: string | null
   fallbackDateIso?: string
 }
@@ -73,7 +74,7 @@ export function parsePlanArtifact(
   const phasesTotal = [...phasesSection.matchAll(PHASE_HEADING_PATTERN)].length
   const counts = countPhaseTasks(phasesSection)
 
-  const progressLog = parseProgressLog(input.logsTxt ?? '')
+  const progressLog = parseProgressLog(input.logsJsonl ?? input.logsTxt ?? '')
   const slugIso = input.slug ? parseSlugDateIso(input.slug) : null
   const startedAt = progressLog.startedAt ?? slugIso ?? input.fallbackDateIso ?? null
   const endedAt = progressLog.endedAt

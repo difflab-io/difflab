@@ -72,7 +72,7 @@ describe('When a user launches a flow', () => {
       expect(res.exitCode).toBe(0)
       flowFile = extractFlowFilePath(res.stdout)
       flowMarkdown = await readFile(flowFile, 'utf8')
-      logsText = await readFile(join(dirname(flowFile), 'logs.txt'), 'utf8')
+      logsText = await readFile(join(dirname(flowFile), 'logs.jsonl'), 'utf8')
     }, 30_000)
 
     afterAll(async () => {
@@ -86,8 +86,10 @@ describe('When a user launches a flow', () => {
       }
     })
 
-    it('creates a progress log entry in logs.txt', () => {
-      expect(logsText).toContain(`Local (host) flow started in ${muxBackend}`)
+    it('creates a UTC JSONL progress log entry in logs.jsonl', () => {
+      const entry = JSON.parse(logsText.trim()) as { ts: string; msg: string; level?: string }
+      expect(entry.ts).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/)
+      expect(entry.msg).toContain(`Local (host) flow started in ${muxBackend}`)
     })
 
     it('executes the flow command to completion', async () => {
@@ -191,7 +193,7 @@ describe('When a user launches a flow', () => {
       }
       flowFile = extractFlowFilePath(res.stdout)
       flowMarkdown = await readFile(flowFile, 'utf8')
-      logsText = await readFile(join(dirname(flowFile), 'logs.txt'), 'utf8')
+      logsText = await readFile(join(dirname(flowFile), 'logs.jsonl'), 'utf8')
     }, 60_000)
 
     afterAll(async () => {
@@ -199,9 +201,10 @@ describe('When a user launches a flow', () => {
       await ctx?.cleanup()
     })
 
-    it('writes FLOW.md and logs.txt directly to the mounted host HOME', () => {
+    it('writes FLOW.md and logs.jsonl directly to the mounted host HOME', () => {
       expect(flowMarkdown).toContain('local (docker')
-      expect(logsText).toContain('Local (docker) flow started')
+      const entry = JSON.parse(logsText.trim()) as { ts: string; msg: string }
+      expect(entry.msg).toContain('Local (docker) flow started')
     })
 
     it('executes the flow command inside the container to completion', async () => {
@@ -246,7 +249,7 @@ describe('When a user launches a flow', () => {
         expect(res.exitCode).toBe(0)
         flowFile = extractFlowFilePath(res.stdout)
         flowMarkdown = await readFile(flowFile, 'utf8')
-        logsText = await readFile(join(dirname(flowFile), 'logs.txt'), 'utf8')
+        logsText = await readFile(join(dirname(flowFile), 'logs.jsonl'), 'utf8')
       }, 120_000)
 
       afterAll(async () => {
@@ -257,8 +260,9 @@ describe('When a user launches a flow', () => {
         expect(flowMarkdown).toContain('- **Execution:** remote (')
       })
 
-      it('creates a remote flow start entry in logs.txt', () => {
-        expect(logsText).toContain('Remote flow started on')
+      it('creates a remote flow start entry in logs.jsonl', () => {
+        const entry = JSON.parse(logsText.trim()) as { ts: string; msg: string }
+        expect(entry.msg).toContain('Remote flow started on')
       })
     })
   }

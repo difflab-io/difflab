@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Flows feature displays workflow execution artifacts (`FLOW.md`, linked step outputs, and `logs.txt`) across `/[owner]/flows`, `/[owner]/[workspace]/flows`, and `/[owner]/flows/[slug]`. It mirrors the three-pane inbox layout used by Plans, prioritizing `FLOW.md` and exposing both `Logs` and `Files` widgets.
+The Flows feature displays workflow execution artifacts (`FLOW.md`, linked step outputs, and `logs.jsonl` with legacy `logs.txt` fallback) across `/[owner]/flows`, `/[owner]/[workspace]/flows`, and `/[owner]/flows/[slug]`. It mirrors the three-pane inbox layout used by Plans, prioritizing `FLOW.md` and exposing both `Logs` and `Files` widgets.
 
 ## Design
 
@@ -32,14 +32,14 @@ Exported from `src/lib/components/flows/index.ts`:
 | Component | Props |
 | :-- | :-- |
 | `FlowListItem` | `{ row: ArtifactInboxRow, selected: boolean, onSelect: () => void }` |
-| `FlowDetail` | `{ selected: UiArtifactItem \| null, files: ReadonlyArray<UiArtifactFile> \| Promise<ReadonlyArray<UiArtifactFile>>, emptyMessage: string }` |
+| `FlowDetail` | `{ detail: ArtifactDetailViewModel, emptyMessage: string, onOpenTab: (path: string) => void, onActivateTab: (path: string) => void, onCloseTab: (path: string) => void }` |
 
-- **View Models:** Reuses `UiArtifactItem`, `UiArtifactFile`, and `ArtifactInboxRow` from `src/lib/components/artifacts/index.ts`.
-- **Presenter / Service:** Uses `@difflab/ui`'s `FileViewerService` to coordinate open tabs and active file state.
+- **View Models:** Reuses `UiArtifactItem`, `UiArtifactFile`, `ArtifactInboxRow`, `ArtifactDetailViewModel`, and `progressLogsViewModel` (`ProgressLogsViewModel`) from `src/lib/components/artifacts/index.ts`.
+- **Presenter / Service:** Flow routes instantiate `ArtifactDetailPresenter` (backed by `@difflab/ui`'s `FileViewerService` and `progressLogsViewModel`) to coordinate open tabs, active file state, and `LogsWidget` entry projection.
 
 ### State and Data Flow
 
-Server loaders return flow `UiArtifactItem[]` entries and `UiArtifactFile[]` payloads (eager or streamed Promise). `FlowDetail` resolves primary `FLOW.md` and sibling `logs.txt` / `logs.jsonl` files for `FileViewer` and `LogsWidget`.
+Server loaders return flow `UiArtifactItem[]` entries and `UiArtifactFile[]` payloads (eager or streamed Promise). Each flow route hydrates `ArtifactDetailPresenter`, which resolves primary `FLOW.md`, prioritizes sibling `logs.jsonl` over legacy `logs.txt`, maps log entries through `progressLogsViewModel`, and passes presentation-ready props into `FlowDetail`, `FileViewer`, and `LogsWidget`.
 
 ### Styling and Responsiveness
 

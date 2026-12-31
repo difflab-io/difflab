@@ -1,8 +1,21 @@
 <script lang="ts">
-  import { FlowDetail } from '$lib/components/index.js'
+  import { ArtifactDetailPresenter, FlowDetail } from '$lib/components/index.js'
   import type { PageData } from './$types.js'
 
   let { data }: { data: PageData } = $props()
+
+  const presenter = new ArtifactDetailPresenter('FLOW.md', () => ({
+    selected: data.selected,
+    files: data.files,
+  }))
+
+  $effect(() => presenter.sync())
 </script>
 
-<FlowDetail selected={data.selected} files={data.files} emptyMessage="No flows yet." />
+<FlowDetail
+  detail={presenter.detail}
+  emptyMessage="No flows yet."
+  onOpenTab={(path) => presenter.openTab(path)}
+  onActivateTab={(path) => presenter.activateTab(path)}
+  onCloseTab={(path) => presenter.closeTab(path)}
+/>

@@ -188,6 +188,66 @@ describe('backfillLocalFlowRuns frontmatter parity', () => {
         compatibilityNotes: ['synthesized timestamps', 'missing token log'],
       })
     })
+
+    it('when a flow directory has logs.jsonl alongside legacy logs.txt, then logs.jsonl UTC timestamps take precedence', async () => {
+      // Arrange
+      const repoDir = join(workspacesDir, 'MAIN', 'github.com--difflab-io--difflab')
+      const flowDir = join(repoDir, 'flows', '261228-autospec-jsonl')
+      await mkdir(flowDir, { recursive: true })
+      await writeFile(
+        join(flowDir, 'FLOW.md'),
+        [
+          '---',
+          "title: 'Flow run: autospec'",
+          'flow: autospec',
+          'status: completed',
+          '---',
+          '',
+          '## Steps',
+          '',
+          '- [x] 1. implement — plan go',
+        ].join('\n'),
+        'utf8',
+      )
+      await writeFile(
+        join(flowDir, 'logs.txt'),
+        ['[261228 10:00:00]: Legacy start', '[261228 10:01:00]: Legacy end'].join('\n'),
+        'utf8',
+      )
+      await writeFile(
+        join(flowDir, 'logs.jsonl'),
+        [
+          JSON.stringify({
+            ts: '2026-12-28T19:00:00.000Z',
+            msg: 'Step 1 started',
+            level: 'info',
+            phase: 'phase-1',
+          }),
+          JSON.stringify({
+            ts: '2026-12-28T19:15:00.000Z',
+            msg: 'Step 1 complete',
+            level: 'info',
+            phase: 'phase-1',
+          }),
+        ].join('\n'),
+        'utf8',
+      )
+
+      // Act
+      const summary = await backfillLocalFlowRuns(db, workspacesDir)
+      const runId = deterministicBackfillFlowRunId(
+        'MAIN',
+        'github.com--difflab-io--difflab',
+        '261228-autospec-jsonl',
+      )
+      const row = await db.metrics.getFlowRunById(LOCAL_ORGANIZATION_ID, runId)
+
+      // Assert
+      expect(summary).toEqual({ scanned: 1, inserted: 1, skipped: 0 })
+      expect(row?.startedAt).toBe('2026-12-28T19:00:00.000Z')
+      expect(row?.endedAt).toBe('2026-12-28T19:15:00.000Z')
+      expect(row?.durationMs).toBe(900_000)
+    })
   })
 })
 
