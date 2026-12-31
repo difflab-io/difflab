@@ -53,13 +53,22 @@ difflab init MYAPP
 
 ## Self-host with Docker Compose or Kubernetes
 
-Run `difflab-web` locally with PostgreSQL 16 (or bring-your-own PostgreSQL 15+ via `DATABASE_URL` and optional `DATABASE_DIRECT_URL` / `DIRECT_URL` for `LISTEN`/`NOTIFY`) and Apache-2.0 VersityGW object storage using the repository's `docker-compose.yml`:
+Pull the official multi-arch (`linux/amd64`, `linux/arm64`) non-root (`10001:10001`) OCI images from GitHub Container Registry:
+
+```bash
+docker pull ghcr.io/difflab-io/difflab-web:latest
+docker pull ghcr.io/difflab-io/difflab-sandbox-runner:latest
+```
+
+Stable releases publish exact SemVer (`<major>.<minor>.<patch>`), floating minor (`<major>.<minor>`), floating major (`<major>`), and `latest` tags; prerelease `[publish-rc]` builds publish `<prerelease>` and `rc` tags without moving `latest` or stable major/minor tags.
+
+To run `difflab-web` locally from source with PostgreSQL 16 (or bring-your-own PostgreSQL 15+ via `DATABASE_URL` and optional `DATABASE_DIRECT_URL` / `DIRECT_URL` for `LISTEN`/`NOTIFY`) and Apache-2.0 VersityGW object storage, use the repository's `docker-compose.yml`:
 
 ```bash
 docker compose up --build
 ```
 
-`apps/difflab-web/Dockerfile` builds two multi-arch non-root (`10001:10001`) OCI images: `difflab-web` (web UI, API, and in-process Kubernetes sandbox orchestrator) and `difflab-sandbox-runner` (zero-SSH, zero-exposed-port runner for `k8s-job` and `kubernetes-sigs/agent-sandbox`). `difflab-web` defaults to JSONL wide-event logs (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) with `x-request-id` correlation, exposes Kubernetes liveness (`GET /api/healthz`) and schema-checked readiness (`GET /api/readyz`) probes, drains cleanly on `SIGTERM`, and needs only a namespace-scoped Kubernetes `Role` on `difflab-sandboxes` with zero required Helm charts. Run `DIFFLAB_E2E_KIND=1 mise run e2e:kind` to verify both Kubernetes sandbox drivers end to end on a local `kind` cluster. See [the deployment architecture guide](docs/architecture/deployment.md) and [the environment reference](docs/environment.md) for the full 12-factor Kubernetes contract.
+`apps/difflab-web/Dockerfile` builds `difflab-web` (web UI, API, and in-process Kubernetes sandbox orchestrator) and `difflab-sandbox-runner` (zero-SSH, zero-exposed-port runner for `k8s-job` and `kubernetes-sigs/agent-sandbox`). `difflab-web` defaults to JSONL wide-event logs (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) with `x-request-id` correlation, exposes Kubernetes liveness (`GET /api/healthz`) and schema-checked readiness (`GET /api/readyz`) probes, drains cleanly on `SIGTERM`, and needs only a namespace-scoped Kubernetes `Role` on `difflab-sandboxes` with zero required Helm charts. Run `DIFFLAB_E2E_KIND=1 mise run e2e:kind` to verify both Kubernetes sandbox drivers end to end on a local `kind` cluster. See [the deployment architecture guide](docs/architecture/deployment.md) and [the environment reference](docs/environment.md) for the full 12-factor Kubernetes contract and GHCR tag policy.
 
 ## Use the skills
 

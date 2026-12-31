@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document defines the 12-factor container deployment contract for Difflab across Kubernetes clusters, self-hosted Docker Compose stacks, and local developer environments. This repository (`difflab-io/difflab`) ships two multi-arch (`linux/amd64`, `linux/arm64`), non-root (`USER 10001:10001`) OCI container images built from `apps/difflab-web/Dockerfile` (`difflab-web` and `difflab-sandbox-runner`), plus a self-hosted Docker Compose stack (`docker-compose.yml` -> `apps/difflab-web/docker-compose.yml`) backed by PostgreSQL 15+ and Apache-2.0 VersityGW. `difflab-web` embeds `libs/difflab-sandbox` directly in-process (Kubernetes `k8s-job` and `agent-sandbox` drivers, outbound HTTP POST + SSE wakeup, and `PostgresWakeBus`), so no separate sandbox API sidecar, SSH daemon, or Helm chart is required. Every container image and runtime dependency uses a permissive license (`Apache-2.0`, `MIT`, `BSD`, `ISC`, or `PostgreSQL`); AGPLv3 MinIO is excluded. Hosted SaaS infrastructure stacks live in `cloudvoyant/difflab-io`.
+This document defines the 12-factor container deployment contract for Difflab across Kubernetes clusters, self-hosted Docker Compose stacks, and local developer environments. This repository (`difflab-io/difflab`) ships two multi-arch (`linux/amd64`, `linux/arm64`), non-root (`USER 10001:10001`) OCI container images built from `apps/difflab-web/Dockerfile` and published to GitHub Container Registry (`ghcr.io/difflab-io/difflab-web` and `ghcr.io/difflab-io/difflab-sandbox-runner`), plus a self-hosted Docker Compose stack (`docker-compose.yml` -> `apps/difflab-web/docker-compose.yml`) backed by PostgreSQL 15+ and Apache-2.0 VersityGW. `difflab-web` embeds `libs/difflab-sandbox` directly in-process (Kubernetes `k8s-job` and `agent-sandbox` drivers, outbound HTTP POST + SSE wakeup, and `PostgresWakeBus`), so no separate sandbox API sidecar, SSH daemon, or Helm chart is required. Every container image and runtime dependency uses a permissive license (`Apache-2.0`, `MIT`, `BSD`, `ISC`, or `PostgreSQL`); AGPLv3 MinIO is excluded. Hosted SaaS infrastructure stacks live in `cloudvoyant/difflab-io`.
 
 ## Requirement
 
@@ -113,10 +113,32 @@ sequenceDiagram
 
 ### Interfaces and Contracts
 
+#### Published GHCR Images and Tag Policy
+
+Official multi-arch (`linux/amd64`, `linux/arm64`) OCI images are published to GitHub Container Registry for every stable release and `[publish-rc]` prerelease build:
+
+```bash
+# Pull the latest stable images
+docker pull ghcr.io/difflab-io/difflab-web:latest
+docker pull ghcr.io/difflab-io/difflab-sandbox-runner:latest
+
+# Or pin to a specific SemVer release (recommended for production Kubernetes)
+docker pull ghcr.io/difflab-io/difflab-web:0.31.0
+docker pull ghcr.io/difflab-io/difflab-sandbox-runner:0.31.0
+```
+
+| Channel | Trigger | Tags Published (per image) | Notes |
+| :-- | :-- | :-- | :-- |
+| Stable (`publish`) | Push to `main` after `publish-release` succeeds (`.github/workflows/on-merge.yml`) | `<major>.<minor>.<patch>`, `<major>.<minor>`, `<major>`, `latest` | Matches Premise `floating_major_tags` semantics (for example `0.31.0`, `0.31`, `0`, `latest`). |
+| Release Candidate (`publish:rc`) | Non-`main` branch push marked `[publish-rc]` after `publish-release` succeeds (`.github/workflows/on-commit.yml`) | `<major>.<minor>.<patch>-<prerelease>`, `rc` | Never moves `latest`, `<major>`, or `<major>.<minor>`. Pull requests never push images. |
+
+Every published manifest includes standard OCI metadata labels (`org.opencontainers.image.source`, `org.opencontainers.image.licenses`, `org.opencontainers.image.version`, `org.opencontainers.image.revision`, and `org.opencontainers.image.created`) and embeds `PREMISE_PACKAGE_VERSION` into `difflab-sandbox-runner`.
+
 #### Kubernetes Container Contract
 
 | Contract | `difflab-web` | `difflab-sandbox-runner` |
 | :-- | :-- | :-- |
+| Published GHCR image | `ghcr.io/difflab-io/difflab-web` (`linux/amd64`, `linux/arm64`) | `ghcr.io/difflab-io/difflab-sandbox-runner` (`linux/amd64`, `linux/arm64`) |
 | Build command | `docker buildx build --platform linux/amd64,linux/arm64 --target web -f apps/difflab-web/Dockerfile .` | `docker buildx build --platform linux/amd64,linux/arm64 --target sandbox-runner -f apps/difflab-web/Dockerfile .` |
 | Image user | Numeric non-root `10001:10001` (`runAsNonRoot: true`) | Numeric non-root `10001:10001` (`runAsNonRoot: true`) |
 | Exposed ports | `8787` (`HOST=0.0.0.0`, `PORT=8787`) | None (strictly zero inbound ports, zero `sshd`) |
@@ -230,9 +252,18 @@ roleRef:
 
 ## Implementation
 
-### Container Build and Self-Hosting
+### Container Build, Publishing, and Self-Hosting
 
-`apps/difflab-web/Dockerfile` builds both `difflab-web` (`--target web`) and `difflab-sandbox-runner` (`--target sandbox-runner`) as non-root (`USER 10001:10001`) OCI images. Both the root `docker-compose.yml` (`include: [apps/difflab-web/docker-compose.yml]`) and `apps/difflab-web/docker-compose.yml` launch PostgreSQL 16, Apache-2.0 VersityGW `v1.12.0` (`posix` backend on `:9000` with `/health`), `s3-init`, one-shot `migrate`, optional `dex` OIDC, `web`, and optional `sandbox-runner` (`--profile sandbox-runner`).
+`apps/difflab-web/Dockerfile` builds both `difflab-web` (`--target web`) and `difflab-sandbox-runner` (`--target sandbox-runner`) as non-root (`USER 10001:10001`) OCI images. Premise lifecycle tasks `[tasks.publish]` and `[tasks."publish:rc"]` in `apps/difflab-web/mise.toml` own tag derivation, SemVer validation, OCI metadata labeling, and multi-arch `docker buildx build --push` execution. Thin `publish-containers` jobs in `.github/workflows/on-merge.yml` (stable) and `.github/workflows/on-commit.yml` (RC, gated on `publish_rc == 'true'` and `push` events) authenticate to GHCR with `GITHUB_TOKEN` (`packages: write`) and invoke those hooks until native Premise OCI publishing lands (`CLO-304`).
+
+Preview exact tag derivation and Buildx commands locally without pushing using Premise's template test mode:
+
+```bash
+PREMISE_TEMPLATE_TEST=1 PREMISE_PUBLISH_VERSION=v0.31.0 mise run //apps/difflab-web:publish
+PREMISE_TEMPLATE_TEST=1 PREMISE_PUBLISH_VERSION=v0.31.1-rc.1 mise run //apps/difflab-web:publish:rc
+```
+
+Both the root `docker-compose.yml` (`include: [apps/difflab-web/docker-compose.yml]`) and `apps/difflab-web/docker-compose.yml` launch PostgreSQL 16, Apache-2.0 VersityGW `v1.12.0` (`posix` backend on `:9000` with `/health`), `s3-init`, one-shot `migrate`, optional `dex` OIDC, `web`, and optional `sandbox-runner` (`--profile sandbox-runner`).
 
 To connect Docker Compose to a bring-your-own PostgreSQL 15+ database (such as Neon, Cloud SQL, or RDS), override `DATABASE_URL` and optionally `DATABASE_DIRECT_URL` (or `DIRECT_URL`, auto-injected by OpenBase Neon Links; falls back to `DATABASE_URL`). Run the Compose stack from the repository root with `docker compose up --build` or via `mise run //apps/difflab-web:compose:up`.
 

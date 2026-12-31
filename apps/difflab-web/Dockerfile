@@ -11,10 +11,12 @@ RUN bun run --cwd apps/difflab-web build
 
 FROM base AS cli-builder
 
+ARG PREMISE_PACKAGE_VERSION=0.1.0
+
 RUN bun build apps/difflab-cli/src/index.ts \
   --outdir /tmp/difflab-cli-dist \
   --target bun \
-  --define 'process.env.PREMISE_PACKAGE_VERSION="0.1.0"'
+  --define "process.env.PREMISE_PACKAGE_VERSION=\"${PREMISE_PACKAGE_VERSION}\""
 
 FROM oven/bun:1.4.2-alpine AS sandbox-runner
 
