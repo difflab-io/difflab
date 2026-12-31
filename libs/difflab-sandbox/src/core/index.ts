@@ -1,8 +1,22 @@
 // API -------------------------------------------------------------------------
 export {
+  emitCanonicalFailureEvent,
+  type AlertNotificationPayload,
+  type CanonicalFailureEvent,
+} from './alerts.js'
+export {
+  signSandboxRunnerToken,
+  verifySandboxRunnerToken,
+  type VerifiedRunnerClaims,
+} from './auth.js'
+export {
+  buildMuxAttachCommand,
   defaultMuxCommandRunner,
   defineMuxAdapter,
+  DIFFLAB_FLOWS_SESSION,
   normalizeMuxSession,
+  normalizeMuxWindow,
+  sanitizeMuxSessionName,
   shellQuote,
   type MuxAdapter,
   type MuxAdapterDefinition,
@@ -15,16 +29,29 @@ export {
   type MuxWindowInfo,
 } from './mux.js'
 export {
-  defineSandboxProvider,
-  providerAcquireInputSchema,
-  providerAcquireResultSchema,
-  providerReleaseInputSchema,
-  SANDBOX_PROVIDER_SIGNATURE_HEADER,
-  signSandboxProviderPayload,
-  verifySandboxProviderSignature,
-  type ProviderAcquireInput,
-  type ProviderAcquireResult,
-  type SandboxProvider,
-  type SandboxProviderDefinition,
-  type SandboxProviderFactory,
-} from './provider.js'
+  boundLogTail,
+  createSandboxOrchestrator,
+  SANDBOX_WAKE_CHANNEL,
+  SandboxOrchestrator,
+  WEB_EVENTS_CHANNEL,
+  type DispatchExecutionJobInput,
+  type JobCompletionModelUsage,
+  type JobCompletionUsage,
+  type RunnerWakeEvent,
+  type SandboxOrchestratorOptions,
+  type SandboxWebEvent,
+} from './orchestrator.js'
+export {
+  defineSandboxRuntime,
+  defineWakeBus,
+  type AcquireSandboxRequest,
+  type ExecutionEnvironment,
+  type K8sSandboxRuntimeKind,
+  type SandboxHandle,
+  type SandboxLifecycleStatus,
+  type SandboxRuntime,
+  type SandboxRuntimeKind,
+  type SandboxStatusInfo,
+  type TargetEnvironment,
+  type WakeBus,
+} from './types.js'

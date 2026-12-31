@@ -4,6 +4,7 @@ import {
   webhookIntegrationModeSchema,
   webhookIntegrationStatusSchema,
   webhookProviderSchema,
+  webhookSuppressedReasonSchema,
   type WebhookDelivery,
   type WebhookIntegration,
   type WebhookTriggerRule,
@@ -40,6 +41,8 @@ export const webhookTriggerRuleDtoSchema = z.strictObject({
   flowName: z.string().min(1),
   executionTarget: dispatchExecutionTargetSchema,
   targetUserId: z.string().nullable(),
+  cooldownSeconds: z.number().int().min(0),
+  allowBotActors: z.boolean(),
   enabled: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -54,7 +57,11 @@ export const webhookDeliveryDtoSchema = z.strictObject({
   deliveryKey: z.string().min(1),
   eventType: z.string().min(1),
   externalRef: z.string().nullable(),
+  actorRef: z.string().nullable(),
   status: webhookDeliveryStatusSchema,
+  suppressedReason: webhookSuppressedReasonSchema.nullable(),
+  retryCount: z.number().int().min(0),
+  nextRetryAt: z.string().nullable(),
   dispatchJobId: z.string().nullable(),
   errorMessage: z.string().nullable(),
   receivedAt: z.string(),
@@ -62,10 +69,26 @@ export const webhookDeliveryDtoSchema = z.strictObject({
 
 /** Response schema for public webhook ingestion endpoints. */
 export const webhookIngestResponseSchema = z.strictObject({
-  outcome: z.enum(['verified_ping', 'dispatched', 'ignored', 'duplicate']),
+  outcome: z.enum([
+    'verified_ping',
+    'dispatched',
+    'retry_pending',
+    'ignored',
+    'duplicate',
+    'failed',
+  ]),
   duplicate: z.boolean().optional(),
+  suppressedReason: webhookSuppressedReasonSchema.nullable().optional(),
   deliveryId: z.string().min(1),
   dispatchJobIds: z.array(z.string()),
+})
+
+/** Response schema for `POST /api/webhooks/deliveries/:id/replay`. */
+export const replayWebhookDeliveryResponseSchema = z.strictObject({
+  delivery: webhookDeliveryDtoSchema,
+  outcome: z.enum(['dispatched', 'retry_pending', 'ignored']),
+  dispatchJobIds: z.array(z.string()),
+  replayIdempotencyKey: z.string().min(1),
 })
 
 /** Request schema for `POST /api/webhooks/integrations`. */
@@ -104,6 +127,8 @@ export const createWebhookTriggerRuleRequestSchema = z.strictObject({
   flowName: z.string().trim().min(1),
   executionTarget: dispatchExecutionTargetSchema.optional(),
   targetUserId: z.string().trim().min(1).nullable().optional(),
+  cooldownSeconds: z.number().int().min(0).max(86_400).optional(),
+  allowBotActors: z.boolean().optional(),
 })
 
 /** Response schema for `POST /api/webhooks/integrations/:id/rules`. */
@@ -180,6 +205,8 @@ export const webhookTriggerRuleDTO = defineDTO<
       flowName: rule.flowName,
       executionTarget: rule.executionTarget,
       targetUserId: rule.targetUserId ?? null,
+      cooldownSeconds: rule.cooldownSeconds ?? 60,
+      allowBotActors: rule.allowBotActors === 1,
       enabled: rule.enabled === 1,
       createdAt: toIsoString(rule.createdAt),
       updatedAt: toIsoString(rule.updatedAt),
@@ -199,7 +226,11 @@ export const webhookDeliveryDTO = defineDTO<WebhookDelivery, typeof webhookDeliv
       deliveryKey: delivery.deliveryKey,
       eventType: delivery.eventType,
       externalRef: delivery.externalRef ?? null,
+      actorRef: delivery.actorRef ?? null,
       status: delivery.status,
+      suppressedReason: delivery.suppressedReason ?? null,
+      retryCount: delivery.retryCount ?? 0,
+      nextRetryAt: delivery.nextRetryAt ? toIsoString(delivery.nextRetryAt) : null,
       dispatchJobId: delivery.dispatchJobId ?? null,
       errorMessage: delivery.errorMessage ?? null,
       receivedAt: toIsoString(delivery.receivedAt),

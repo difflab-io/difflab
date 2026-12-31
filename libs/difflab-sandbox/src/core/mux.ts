@@ -1,10 +1,12 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { MuxBackend } from 'difflab-db'
-import { sanitizeMuxSessionName } from '../workstation.js'
 
 // Constants -------------------------------------------------------------------
 const execFileAsync = promisify(execFile)
+
+/** Dedicated multiplexer session name used for Difflab flow runs. */
+export const DIFFLAB_FLOWS_SESSION = 'difflab-flows'
 
 // Types -----------------------------------------------------------------------
 /** Injectable command executor used by `MuxAdapter` implementations (for tests and custom runtimes). */
@@ -107,6 +109,45 @@ export function defineMuxAdapter<TOptions extends MuxAdapterOptions = MuxAdapter
   }) as MuxAdapterFactory<TOptions>
   Object.defineProperty(factory, 'backend', { value: spec.backend, enumerable: true })
   return factory
+}
+
+/** Normalize a mux session name to safe shell-friendly characters. */
+export function sanitizeMuxSessionName(raw: string): string {
+  const cleaned = raw
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9_-]+/g, '-')
+    .replaceAll(/^-+|-+$/g, '')
+    .slice(0, 48)
+  return cleaned || DIFFLAB_FLOWS_SESSION
+}
+
+/** Normalize a mux window or workspace label (`<flow>-<slug>`, `ok:<label>`, `fail:<label>`, or `<repo>/<label>`). */
+export function normalizeMuxWindow(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replaceAll(/[^a-zA-Z0-9._:/-]+/g, '-')
+    .replaceAll(/^-+|-+$/g, '')
+    .slice(0, 64)
+  return cleaned || 'flow-run'
+}
+
+/** Build the interactive mux attach command executed locally for `backend` and `session`. */
+export function buildMuxAttachCommand(
+  backend: MuxBackend,
+  session: string = DIFFLAB_FLOWS_SESSION,
+  windowTarget?: string,
+): string {
+  const safeSession = sanitizeMuxSessionName(session)
+  if (backend === 'herdr') {
+    if (windowTarget?.trim()) {
+      return `herdr --session ${safeSession} workspace focus ${windowTarget.trim()} && herdr session attach ${safeSession}`
+    }
+    return `herdr session attach ${safeSession}`
+  }
+  if (windowTarget?.trim()) {
+    return `tmux select-window -t ${safeSession}:${windowTarget.trim()} 2>/dev/null || true; tmux new-session -A -s ${safeSession}`
+  }
+  return `tmux new-session -A -s ${safeSession}`
 }
 
 /** Normalize a mux session identifier to safe alphanumeric/hyphen/underscore characters. */

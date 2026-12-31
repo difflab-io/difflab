@@ -27,6 +27,11 @@
       overview: data.overview,
     })
   })
+
+  $effect(() => {
+    if (data.tab !== 'active' || !data.owner) return
+    return presenter.connectEvents()
+  })
 </script>
 
 <svelte:head>

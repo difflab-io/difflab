@@ -1,11 +1,16 @@
 import { createHash } from 'node:crypto'
 import { LINEAR_WEBHOOK_SIGNATURE_HEADER, LinearWebhookClient } from '@linear/sdk/webhooks'
 import { sign as signHmacSha256 } from '@octokit/webhooks-methods'
-import { defineWebhookAdapter, type NormalizedWebhookEvent } from './adapter.js'
+import {
+  defineWebhookAdapter,
+  detectBotOriginMarker,
+  type NormalizedWebhookEvent,
+} from './adapter.js'
 
 // Types -----------------------------------------------------------------------
 type LinearActor = {
   id?: string
+  type?: string
   name?: string
   displayName?: string
   email?: string
@@ -75,6 +80,19 @@ export const linearWebhookAdapter = defineWebhookAdapter({
       explicitBranch ||
       (identifier ? `${isFix ? 'fix' : 'feature'}/${identifier.toLowerCase()}` : null)
 
+    const author = extractLinearAuthor(payload)
+    const actorType = payload.actor?.type?.toLowerCase() ?? ''
+    const actorName = (payload.actor?.displayName ?? payload.actor?.name ?? '').toLowerCase()
+    const isBotActor =
+      actorType === 'application' ||
+      actorType === 'integration' ||
+      actorType === 'bot' ||
+      actorName.includes('difflab')
+    const hasOriginMarker = detectBotOriginMarker(
+      [payload.data?.body, payload.data?.description],
+      headers,
+    )
+
     return {
       provider: 'linear',
       deliveryKey: resolveLinearDeliveryKey(rawBody, headers, payload, action),
@@ -82,7 +100,10 @@ export const linearWebhookAdapter = defineWebhookAdapter({
       isPing,
       externalAccountId: payload.organizationId?.trim() || null,
       externalRef: identifier ?? payload.url ?? null,
-      externalAuthor: extractLinearAuthor(payload),
+      actorRef: author?.externalHandle ? `linear:${author.externalHandle}` : null,
+      isBotActor,
+      hasOriginMarker,
+      externalAuthor: author,
       repoSlug: null,
       repoUrl: null,
       branchName,

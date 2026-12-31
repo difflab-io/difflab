@@ -7,11 +7,27 @@ export class DifflabSandboxError extends Error {
   }
 }
 
-/** Error thrown when a configured `SandboxProvider` cannot reach or provision a sandbox host. */
-export class SandboxProviderUnavailableError extends DifflabSandboxError {
+/** Error thrown when a Kubernetes sandbox runtime driver fails to acquire, inspect, or release a sandbox. */
+export class SandboxRuntimeError extends DifflabSandboxError {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options)
-    this.name = 'SandboxProviderUnavailableError'
+    this.name = 'SandboxRuntimeError'
+  }
+}
+
+/** Error thrown when runner JWT signing or verification fails. */
+export class SandboxAuthError extends DifflabSandboxError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'SandboxAuthError'
+  }
+}
+
+/** Error thrown when a runner submits a stale or mismatched `lease_token` (`job.fenced`). */
+export class SandboxLeaseConflictError extends DifflabSandboxError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'SandboxLeaseConflictError'
   }
 }
 

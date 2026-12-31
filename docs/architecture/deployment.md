@@ -48,7 +48,7 @@ flowchart TD
 ```
 
 - `apps/difflab-web/src/hooks.server.ts` configures container-first JSONL logging (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) and runs `ensureWebStartupReady()` inside SvelteKit's `ServerInit` before `@sveltejs/adapter-node`'s `build/index.js` binds a port, composes `loggingHook` (`x-request-id` + wide events) and `authHook` from `src/lib/server/hooks/` via `sequence(...)`, and hooks `@sveltejs/adapter-node`'s `sveltekit:shutdown` lifecycle to close the database pool cleanly on `SIGTERM`/`SIGINT`.
-- `apps/difflab-web/src/server.ts` stays a thin wrapper around `@sveltejs/adapter-node`'s `build/index.js` that attaches only the legacy `/api/sandboxes/runners/ws` WebSocket upgrade handler until Wave 4 (`DIFF-446`) removes it.
+- `apps/difflab-web/src/server.ts` stays a thin wrapper around `@sveltejs/adapter-node`'s `build/index.js` that runs periodic background lease/outbox/retention sweepers and closes `SandboxEventsBroker` cleanly on `SIGTERM`/`SIGINT`.
 - `apps/difflab-web/src/lib/server/runtime.ts` exposes the strongly typed `globalThis.__difflabWebRuntime` singleton and `globalThis.__difflabWebShuttingDown` flag declared in `apps/difflab-web/src/app.d.ts`.
 - `apps/difflab-web/src/lib/server/api/routes/health.ts` mounts unauthenticated, version-independent `/api/healthz` and `/api/readyz` routes before version and auth middleware while keeping `/api/health` backward-compatible for CLI and UI callers.
 - `apps/difflab-web/Dockerfile` builds a non-root (`USER 10001:10001`) Bun Alpine image with `NODE_ENV=production` and a container `HEALTHCHECK` against `/api/healthz`; `apps/difflab-web` defaults to `DIFFLAB_LOG=info` and `DIFFLAB_LOG_FORMAT=jsonl` in runtime code.
@@ -76,7 +76,7 @@ sequenceDiagram
   Web-->>K8s: 200 { ok: true, status: "ready" } + x-request-id
   K8s->>Web: SIGTERM
   Web->>Web: beginShutdown() -> /api/readyz returns 503 draining
-  Web->>Web: Close WS hub, stop new HTTP accepts, drain in-flight requests
+  Web->>Web: Close SandboxEventsBroker, stop new HTTP accepts, drain in-flight requests
   Web->>PG: Close pg.Pool (runtime.close)
   Web-->>K8s: Log difflab-web.shutdown.completed (JSONL) + exit 0
 ```
@@ -121,6 +121,8 @@ sequenceDiagram
 | :-- | :-- | :-- |
 | `DIFFLAB_MODE` | `cloud` if `DATABASE_URL` is set, else `local` | Selects `cloud` (PostgreSQL, strict auth required) or `local` (SQLite). |
 | `DATABASE_URL` | unset | PostgreSQL connection string (`postgres://...`). Required in `cloud` mode. |
+| `DATABASE_DIRECT_URL` / `DIRECT_URL` | `DATABASE_URL` | Optional direct (non-pooled) PostgreSQL URL for `PostgresWakeBus` `LISTEN`/`NOTIFY` (resolved as `DATABASE_DIRECT_URL ?? DIRECT_URL ?? DATABASE_URL`; works zero-config with OpenBase `neon.Database.Link()`). |
+| `SANDBOX_RUNTIME` | unset | Remote Kubernetes sandbox runtime: `agent-sandbox` (`kubernetes-sigs/agent-sandbox` CRDs) or `k8s-job` (zero-CRD `batch/v1` Jobs). |
 | `DIFFLAB_AUTH_PROVIDER` | `oidc` if `OIDC_ISSUER_URL` set, else `token` in `cloud` | Selects `oidc` or `token` in `cloud` mode (`local` is rejected at startup in `cloud` mode). |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `SESSION_SECRET` | unset | Generic OIDC discovery, PKCE credentials, and session secret required for `DIFFLAB_AUTH_PROVIDER=oidc`. |
 | `DIFFLAB_API_TOKEN` | unset | Bearer token for CLI `/api/*` calls; required when `DIFFLAB_AUTH_PROVIDER=token`. |

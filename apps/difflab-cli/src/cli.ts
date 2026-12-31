@@ -549,13 +549,12 @@ export function createProgram(
   sandbox
     .command('up')
     .description(
-      'Start the outbound Difflab sandbox runner daemon (local workstation or remote sandbox)',
+      'Start the outbound HTTP/SSE Difflab sandbox runner daemon (local host worktree or remote K8s pod)',
     )
     .option('-d, --detach', 'Run the runner daemon in the background')
     .option('--env <mode>', 'Runner environment: auto|local|remote', 'auto')
     .option('--org <slug>', 'Organization slug')
     .option('--url <url>', 'Difflab server API URL')
-    .option('--ws-url <url>', 'Explicit WebSocket runner hub URL')
     .option('--sandbox-id <id>', 'Explicit remote sandbox ID')
     .option('--mux <backend>', 'Mux backend: herdr|tmux')
     .option('--session <name>', 'Dedicated mux session name (default difflab-flows)')
@@ -568,14 +567,13 @@ export function createProgram(
     .option('--once', 'Ephemeral mode: run at most one queued job synchronously and exit', false)
     .option('--claim-timeout-ms <ms>', 'Ephemeral --once claim timeout in milliseconds')
     .option('--exit-on-job-failure', 'Exit with status 1 when a job fails')
-    .option('--transport <mode>', 'Transport mode: auto|ws|http', 'auto')
+    .option('--transport <mode>', 'Transport mode: auto|sse|http', 'auto')
     .action(
       async (flags: {
         detach?: boolean
         env: string
         org?: string
         url?: string
-        wsUrl?: string
         sandboxId?: string
         mux?: string
         session?: string
@@ -595,7 +593,6 @@ export function createProgram(
           const args = [process.argv[1]!, 'sandbox', 'up', '--env', flags.env]
           if (flags.org) args.push('--org', flags.org)
           if (flags.url) args.push('--url', flags.url)
-          if (flags.wsUrl) args.push('--ws-url', flags.wsUrl)
           if (flags.sandboxId) args.push('--sandbox-id', flags.sandboxId)
           if (flags.mux) args.push('--mux', flags.mux)
           if (flags.session) args.push('--session', flags.session)
@@ -634,7 +631,6 @@ export function createProgram(
           flags.env === 'local' || flags.env === 'remote' ? flags.env : 'auto'
         const result = await ctx.sandbox.up({
           apiUrl: flags.url,
-          wsUrl: flags.wsUrl,
           orgSlug: flags.org,
           environment: envMode,
           sandboxId: flags.sandboxId,
@@ -657,7 +653,7 @@ export function createProgram(
             : undefined,
           exitOnJobFailure: flags.exitOnJobFailure,
           transport:
-            flags.transport === 'ws' || flags.transport === 'http' ? flags.transport : 'auto',
+            flags.transport === 'sse' || flags.transport === 'http' ? flags.transport : 'auto',
         })
         write(
           `Sandbox runner exited (reason=${result.reason}, processed=${result.jobsProcessed}, failed=${result.jobsFailed}, transport=${result.transport})`,
@@ -836,82 +832,23 @@ export function createProgram(
     )
 
   sandbox
-    .command('bootstrap')
-    .description('Bootstrap mandatory base tools, org mise.toml, fnox.toml, and starship prompt')
-    .option('--instance-name <name>', 'Workstation instance name rendered in starship prompt')
-    .option('--mise-toml <path>', 'Path to organization mise.toml file')
-    .option('--fnox-toml <path>', 'Path to optional fnox.toml secret references file')
-    .option('--ca-pub <path>', 'Path to OpenSSH User CA public key')
-    .option('--skip-install', 'Write config files without running mise install')
-    .option('--runner-service', 'Write systemd user unit for difflab sandbox up --env remote')
-    .action(
-      async (flags: {
-        instanceName?: string
-        miseToml?: string
-        fnoxToml?: string
-        caPub?: string
-        skipInstall?: boolean
-        runnerService?: boolean
-      }) => {
-        const ctx =
-          options.cliContext ?? createCliContext({ home: options.home, logger: options.logger })
-        const result = await ctx.sandbox.bootstrap({
-          instanceName: flags.instanceName,
-          miseTomlPath: flags.miseToml,
-          fnoxTomlPath: flags.fnoxToml,
-          caPubPath: flags.caPub,
-          skipInstall: flags.skipInstall,
-          runnerService: flags.runnerService,
-        })
-        write(
-          `Bootstrapped workstation ${result.instanceName} (${result.miseConfigPath}, ${result.starshipConfigPath})`,
-        )
-      },
-    )
-
-  sandbox
     .command('attach [session]')
-    .description(
-      'Attach interactively to local difflab-flows (--local) or a remote sandbox mux session',
-    )
-    .option('--local', 'Attach to the local difflab-flows mux session instead of remote SSH')
-    .option('--org <slug>', 'Organization slug')
-    .option('--workspace <key>', 'Workspace key')
+    .description('Attach interactively to the local difflab-flows mux session (zero remote SSH)')
     .option('--mux <backend>', 'Mux backend: herdr|tmux', 'herdr')
-    .option('--url <url>', 'Difflab API URL (defaults to DIFFLAB_API_URL)')
-    .option('--direct-ssh', 'Force direct ssh -t attach instead of local Herdr remote machine')
     .action(
       async (
         session: string | undefined,
         flags: {
-          local?: boolean
-          org?: string
-          workspace?: string
           mux: string
-          url?: string
-          directSsh?: boolean
         },
       ) => {
         const ctx =
-          options.cliContext ??
-          createCliContext({ home: options.home, org: flags.org, logger: options.logger })
-        if (flags.local || (!flags.workspace && !flags.org)) {
-          const attached = await ctx.sandbox.attachLocal({
-            jobOrWindow: session,
-            muxBackend: flags.mux === 'tmux' ? 'tmux' : 'herdr',
-          })
-          write(`Attached locally via ${attached.command}`)
-          return
-        }
-        const { handle } = await ctx.sandbox.attach({
-          apiUrl: flags.url,
-          orgSlug: flags.org,
-          workspaceKey: flags.workspace ?? '',
+          options.cliContext ?? createCliContext({ home: options.home, logger: options.logger })
+        const attached = await ctx.sandbox.attachLocal({
+          jobOrWindow: session,
           muxBackend: flags.mux === 'tmux' ? 'tmux' : 'herdr',
-          flowRunId: session,
-          directSsh: flags.directSsh,
         })
-        write(`Attached to ${handle.instanceName} (${handle.mux.backend}:${handle.mux.session}).`)
+        write(`Attached locally via ${attached.command}`)
       },
     )
 
@@ -934,15 +871,13 @@ export function createProgram(
     .option('--target <target>', 'Dispatch execution target: auto|local|remote', 'auto')
     .option('--branch <name>', 'Target Git branch for a dispatched flow (e.g. feature/diff-123)')
     .option('--parent-flow-run-id <id>', 'Link a dispatched child flow to its parent flow run ID')
-    .option('--remote', 'Launch the flow inside a remote sandbox over SSH', false)
-    .option('--local-mode <mode>', 'Local workstation mode: host|docker', 'host')
+    .option('--remote', 'Dispatch the flow to a remote Kubernetes sandbox via the queue', false)
     .option('--mux <backend>', 'Mux backend: herdr|tmux', 'herdr')
     .option('--agent <agent>', 'Coding agent CLI: auto|agy|opencode|codex|claude|pi|cursor', 'auto')
     .option('--command <cmd>', 'Command to execute inside the flow session (overrides -p/--prompt)')
     .option('--org <slug>', 'Organization slug')
     .option('--workspace <key>', 'Workspace key')
     .option('--url <url>', 'Difflab API URL (defaults to DIFFLAB_API_URL)')
-    .option('--docker-image <image>', 'Docker image for --local-mode docker')
     .action(
       async (
         flowName: string,
@@ -954,14 +889,12 @@ export function createProgram(
           branch?: string
           parentFlowRunId?: string
           remote: boolean
-          localMode: string
           mux: string
           agent: string
           command?: string
           org?: string
           workspace?: string
           url?: string
-          dockerImage?: string
         },
       ) => {
         let resolvedPrompt: string | undefined
@@ -978,7 +911,7 @@ export function createProgram(
           options.cliContext ??
           createCliContext({ home: options.home, org: flags.org, logger: options.logger })
 
-        if (flags.dispatch) {
+        if (flags.dispatch || flags.remote) {
           let workspaceKey = flags.workspace?.trim()
           if (!workspaceKey) {
             try {
@@ -994,8 +927,11 @@ export function createProgram(
               '`difflab flow go --dispatch` requires --workspace <key> or a difflab.yaml in cwd',
             )
           }
-          const executionTarget =
-            flags.target === 'local' || flags.target === 'remote' ? flags.target : 'auto'
+          const executionTarget = flags.remote
+            ? 'remote'
+            : flags.target === 'local' || flags.target === 'remote'
+              ? flags.target
+              : 'auto'
           const queued = await ctx.sandbox.dispatchToQueue({
             flowName,
             workspaceKey,
@@ -1018,13 +954,7 @@ export function createProgram(
           flowName,
           command: flags.command ?? buildFlowCommand(flowName, resolvedPrompt, agent),
           cwd: options.cwd ?? process.cwd(),
-          remote: flags.remote,
-          localMode: flags.localMode === 'docker' ? 'docker' : 'host',
           muxBackend: flags.mux === 'tmux' ? 'tmux' : 'herdr',
-          dockerImage: flags.dockerImage,
-          apiUrl: flags.url,
-          orgSlug: flags.org,
-          workspaceKey: flags.workspace,
         })
         write(`Launched flow ${flowName} (${result.session}) -> ${result.flowFile}`)
       },

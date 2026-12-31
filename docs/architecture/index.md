@@ -101,8 +101,8 @@ In hosted and self-hosted modes, browser sessions authenticate through SvelteKit
 | Mode | Web Runtime | Database | Auth | Provisioning |
 | :-- | :-- | :-- | :-- | :-- |
 | Local (`difflab ui`) | SvelteKit (`adapter-node` / Bun) on `127.0.0.1` | `$DIFFLAB_HOME/local.sqlite` | Loopback bypass | Local CLI (`@difflab/difflab-web@<cliVersion>`) |
-| Hosted (Vercel) | SvelteKit (`adapter-vercel`) | Neon PostgreSQL (`neon.Database`) | Generic OIDC (wired to Kinde in `cloudvoyant/difflab-io`) + Bearer token (CLI) | OpenBase (`vercel.WebApp` + `neon.Database`) |
-| Self-hosted | SvelteKit (`adapter-node`) in container | PostgreSQL | Configured auth or Bearer token | Docker Compose (`ghcr.io/difflab-io/difflab-web`) |
+| Hosted (GKE SaaS) | SvelteKit (`adapter-node` / Bun OCI container) | Neon PostgreSQL (`neon.Database`) | Generic OIDC (wired to Kinde in `cloudvoyant/difflab-io`) + Bearer token (CLI) | OpenBase Kubernetes (`k8s.Service`, `k8s.SandboxPool`, `neon.Database`) |
+| Self-hosted / Local K8s | SvelteKit (`adapter-node`) in OCI container | PostgreSQL 15+ (BYO or bundled dev Postgres) | Configured OIDC or Bearer token | Kubernetes (`kind` / BYO K8s) or Docker Compose (`ghcr.io/difflab-io/difflab-web`) |
 
 #### HTTP Endpoints
 
@@ -126,7 +126,7 @@ In hosted and self-hosted modes, browser sessions authenticate through SvelteKit
 
 ### SvelteKit Adapter and Local Packaging
 
-`apps/difflab-web/svelte.config.js` selects `@sveltejs/adapter-vercel` when `VERCEL` is set and `@sveltejs/adapter-node` otherwise. This keeps one SvelteKit build pipeline for Vercel, Docker self-hosting, and local `difflab ui`. To keep `@difflab/difflab-cli` small and prevent schema skew, `difflab ui` launches the exact matching `@difflab/difflab-web@<cliVersion>` package on demand using the version baked into the CLI build.
+`apps/difflab-web/svelte.config.js` builds exclusively with `@sveltejs/adapter-node` for one consistent container and local `difflab server up` runtime across local SQLite, `kind`, enterprise Kubernetes, and hosted GKE. To keep `@difflab/difflab-cli` small and prevent schema skew, `difflab server up` launches the matching `@difflab/difflab-web@<cliVersion>` build on demand.
 
 ### Header-Negotiated JSON API and Compatibility
 
@@ -139,20 +139,20 @@ flowchart TD
   Upstream["difflab-io/difflab (pinned release)"] -->|"checkout or submodule"| CloudRepo["cloudvoyant/difflab-io repo"]
   Platform["Org Platform Stack (infra/platform)"] -->|"openbase.LookupPlatform"| Shared["infra/shared/main.go"]
   CloudRepo --> Shared
-  Shared --> VProj["vercel.NewProject (web)"]
   Shared --> NProj["neon.NewProject (db)"]
   Shared --> KProj["kinde.NewProject (auth, optional)"]
-  VProj -->|"vercel.LookupProject"| Env["infra/env/main.go (dev, stage, prod, preview-*)"]
-  NProj -->|"neon.LookupProject"| Env
+  NProj -->|"neon.LookupProject"| Env["infra/env/main.go (dev, stage, prod, preview-*)"]
   KProj -->|"kinde.LookupProject"| Env
   Env --> NDB["neon.NewDatabase (copy-on-write branch)"]
   Env --> KApp["kinde.NewOidcApp (optional)"]
-  Env --> VWeb["vercel.NewWebApp (SourceDir: apps/difflab-web)"]
-  NDB -->|"DATABASE_URL secret"| VWeb
-  KApp -->|"OIDC env and secret"| VWeb
+  Env --> KWeb["k8s.NewService (difflab-web OCI container)"]
+  Env --> KPool["k8s.NewSandboxPool (gVisor agent-sandbox)"]
+  NDB -->|"DATABASE_URL + DATABASE_DIRECT_URL"| KWeb
+  KApp -->|"OIDC env and secret"| KWeb
+  KWeb -->|"namespace-scoped K8s API (no SSH)"| KPool
 ```
 
-This repository stays vendor-neutral and ships no cloud infrastructure code. The separate `cloudvoyant/difflab-io` repository runs `pm infra apply --shared` once for `infra/shared` and `pm infra apply --env <env>` per environment (`dev`, `stage`, `prod`, `preview-<slug>`). Database migrations run against `DATABASE_URL` before each deployment through the `migrate` task in `mise.toml`. No GCP compute resources are provisioned.
+This repository stays vendor-neutral and ships no cloud infrastructure code. The separate `cloudvoyant/difflab-io` repository deploys the single `difflab-web` OCI container and gVisor `SandboxPool` onto OpenBase Kubernetes per environment (`dev`, `stage`, `prod`, `preview-<slug>`). Database migrations run against `DATABASE_URL` before each deployment through the `migrate` task in `mise.toml`.
 
 ### Dual-Dialect Storage Boundary
 
@@ -161,7 +161,7 @@ This repository stays vendor-neutral and ships no cloud infrastructure code. The
 ## References
 
 - Authentication architecture (Better Auth stateless OIDC and key restrictions): [./auth/index.md](./auth/index.md)
-- Deployment architecture (Vercel, self-hosted, and local): [./deployment.md](./deployment.md)
+- Deployment architecture (Kubernetes, `kind`, Compose, and local): [./deployment.md](./deployment.md)
 - Dual-dialect database architecture: [./difflab-db/index.md](./difflab-db/index.md)
 - Configuration architecture: [./difflab-config/index.md](./difflab-config/index.md)
 - Environment variables and state layout: [../environment.md](../environment.md)
@@ -172,29 +172,25 @@ This repository stays vendor-neutral and ships no cloud infrastructure code. The
 - Artifact storage adapters architecture: [./difflab-storage/index.md](./difflab-storage/index.md)
 - Client SDK architecture: [./difflab-client-ts/index.md](./difflab-client-ts/index.md)
 - Flow metrics and bot attribution architecture: [./metrics.md](./metrics.md)
+- Sandbox orchestration architecture (`libs/difflab-sandbox`): [./difflab-sandbox/index.md](./difflab-sandbox/index.md)
 - Coding-agent harness gateway architecture (unpublished local module): [./diffagent-agent-gateway/index.md](./diffagent-agent-gateway/index.md)
-- OpenBase Vercel provider architecture: `github.com/cloudvoyant/openbase/docs/architecture/providers/vercel/index.md`
 
 ## Namespaces, Remote Sync, and Read-Only UI (ADR 0003)
 
 `difflab-storage` provides `localStore` (`difflab-storage/local` for local `$DIFFLAB_HOME/workspaces/` reads) and `remoteStore` (`difflab-storage/remote` for `s3` self-hosted and `gcs` SaaS object storage plus canonical UUID-scoped keys), consumed by `difflab-web`'s `ArtifactService` and `SyncService` alongside minimal Helical UI read-only views at `/[owner=owner]/[workspace]/{,plans,flows,reviews}`. See [./difflab-storage/index.md](./difflab-storage/index.md), [./sync/index.md](./sync/index.md), and [ADR 0003](../../adr/0003-namespaces-object-storage-and-sync/ADR.md).
 
-## Workstations, Sandboxes, and Remote Execution (ADR 0004–0005)
+## Sandboxes and Remote Execution (ADR 0009–0010)
 
-Difflab keeps sandbox orchestration infrastructure-agnostic behind a `SandboxProvider` interface in `apps/difflab-web` (`webhook`, `ssh-pool`, and `script` providers) so self-hosted OSS installs and hosted cloud deployments share the same API, CLI, and database contract.
+Difflab orchestrates both local developer workstation runs (`host` git worktrees via `herdr` or `tmux`) and Kubernetes remote sandboxes (`kubernetes-sigs/agent-sandbox` and zero-CRD `k8s-job`) directly in-process inside `apps/difflab-web` through `libs/difflab-sandbox` — with zero remote SSH, zero custom Docker sandbox driver, and live HTTP/SSE status updates fanned out across replicas via `WakeBus` (Postgres `LISTEN`/`NOTIFY` or in-memory in local SQLite mode). See [./difflab-sandbox/index.md](./difflab-sandbox/index.md) and [ADR 0009](../../adr/0009-sandbox-connectrpc-service-and-persistence-split/ADR.md).
 
 ```mermaid
 flowchart LR
-  CLI["difflab flow go --remote"] -->|"POST /api/sandboxes/acquire + Ed25519 pubkey"| Web["difflab-web SandboxService"]
-  Web -->|"merge mise.toml + sign 30m SSH User CA cert (utils/sshx)"| DB["difflab-db (workstations, sandboxes, sessions)"]
-  Web -->|"HMAC-signed acquire / status / release"| Provider["SandboxProvider (webhook / ssh-pool / script)"]
-  Provider -->|"provision or wake VM"| VM["Remote Sandbox VM (herdr / tmux + difflab sync)"]
-  CLI -->|"zero-TOFU SSH cert auth"| VM
-  VM -->|"15s difflab sync heartbeat"| Web
+  CLI["difflab sandbox up (host)"] -->|"HTTP POST + SSE (/api/sandboxes/runners/*)"| Web["difflab-web (+ libs/difflab-sandbox)"]
+  Web -->|"execution & flow_runs + NOTIFY"| DB["difflab-db (PostgreSQL / SQLite)"]
+  Web -->|"K8s API: agent-sandbox / k8s-job (no SSH)"| K8s["Kubernetes (kind / BYO / GKE)"]
 ```
 
-- **Swappable compute mechanics (`SandboxProvider`):** `difflab-web`, the CLI, and `difflab-db` depend only on the 3-method `SandboxProvider` contract (`acquire`, `status`, `release`), selected declaratively via `DIFFLAB_SANDBOX_PROVIDER` (`webhook`, `ssh-pool`, `script`, or a future native backend). Deployments can swap persistent VMs, ephemeral microVMs/containers (Fly, E2B, Modal, Kubernetes), Spot VMs, or bare-metal Tailscale pools without changing Difflab OSS code or schema (see [ADR 0004](../../adr/0004-sandboxes/ADR.md) and [ADR 0005](../../adr/0005-remote-flows/ADR.md)).
-- **Declarative workstation layer:** Organizations store `mise.toml` (and optional `fnox.toml`) in `workstation_configs`; `utils/misex` layers mandatory platform env vars ahead of org tools.
-- **Zero-TOFU SSH transport:** `difflab-web` signs a short-lived (30-minute default) OpenSSH Ed25519 user certificate via pure `node:crypto` (`utils/sshx`) and returns the VM's host key so the CLI connects without interactive host-key prompts or static SSH keys.
-- **Multiplexer choice:** Users select `herdr` or `tmux` per invocation (`--mux`) or via `users.preferred_mux_backend`; remote runs start a background `difflab sync` heartbeat so `FLOW.md`, `PLAN.md`, `REVIEW.md`, and `logs.jsonl` (or legacy `logs.txt`) stay visible in the Web UI.
-- **Hosted implementation boundary:** Cloud-specific GCE VM templates, Cloud Run `sandbox-runner`, and GCP Secret Manager vaults live in the companion `difflab-io` deployment repository (`ADR 0001–0002`).
+- **Two runtimes across three environments:** Local workstations run `host` worktrees (`herdr` or `tmux`) with zero containers; local isolated dev/testing uses `kind`; enterprise K8s and hosted SaaS (`cloudvoyant/difflab-io` on GKE) run the exact same `agent-sandbox` and `k8s-job` drivers from `libs/difflab-sandbox`.
+- **Zero SSH and scoped Kubernetes RBAC:** Remote sandbox pods run non-root under gVisor or Kata with `automountServiceAccountToken: false`, zero inbound ports, and no `sshd`. `difflab-web` holds only namespace-scoped RBAC limited to `difflab-sandboxes`.
+- **Live HTTP/SSE status without WebSockets or Redis:** Runners send standard `POST` heartbeats and phase-boundary `difflab sync` uploads; `difflab-web` updates Postgres and emits `NOTIFY` over `PostgresWakeBus` (using optional `DATABASE_DIRECT_URL` and lazy `LISTEN` for Neon scale-to-zero) to fan out SSE updates to `/api/flows/events`, `/api/sandboxes/events`, and `/api/sandboxes/runners/stream`.
+- **Hosted implementation boundary:** OpenBase Kubernetes deployment stacks (`k8s.NewService`, `k8s.NewSandboxPool`, Neon Postgres, Workload Identity GCS) live in the companion `cloudvoyant/difflab-io` deployment repository.

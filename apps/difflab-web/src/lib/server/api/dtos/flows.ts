@@ -56,6 +56,8 @@ export const dispatchFlowRequestSchema = z.strictObject({
   parentFlowRunId: z.string().trim().min(1).nullable().optional(),
   executionTarget: dispatchExecutionTargetSchema.optional(),
   muxBackend: muxBackendSchema.nullable().optional(),
+  idempotencyKey: z.string().trim().min(1).nullable().optional(),
+  dedupeKey: z.string().trim().min(1).nullable().optional(),
 })
 
 /** Response schema for `POST /api/sandboxes/dispatch`. */
@@ -73,7 +75,6 @@ export const dispatchFlowResponseSchema = z.strictObject({
     ]),
     runnerId: z.string().optional(),
     sandboxId: z.string().optional(),
-    sandboxSessionId: z.string().optional(),
   }),
 })
 
@@ -82,21 +83,31 @@ export const dispatchJobResponseSchema = z.strictObject({
   job: flowDispatchJobDtoSchema,
 })
 
+/** Request schema for `POST /api/sandboxes/dispatch/:jobId/cancel`. */
+export const cancelDispatchJobRequestSchema = z.strictObject({
+  reason: z.string().trim().min(1).optional(),
+})
+
+/** Response schema for `POST /api/sandboxes/dispatch/:jobId/cancel`. */
+export const cancelDispatchJobResponseSchema = z.strictObject({
+  job: flowDispatchJobDtoSchema,
+  canceled: z.boolean(),
+})
+
 /** Request schema for `POST /api/sandboxes/dispatch/:jobId/retry`. */
 export const retryDispatchJobRequestSchema = z.strictObject({
   assignedTarget: dispatchAssignedTargetSchema.optional(),
 })
 
-/** Response schema for HTTP fallback `POST /api/sandboxes/runners/:runnerId/claim`. */
+/** Response schema for `POST /api/sandboxes/runners/:runnerId/claim`. */
 export const claimNextJobResponseSchema = z.strictObject({
   job: flowDispatchJobDtoSchema.nullable(),
   leaseToken: z.string().nullable(),
-  leaseExpiresAt: z.string().nullable(),
   syncToken: z.string().optional(),
   nextPollMs: z.number().int().positive(),
 })
 
-/** Request schema for HTTP fallback `POST /api/sandboxes/runners/jobs/:jobId/start`. */
+/** Request schema for `POST /api/sandboxes/runners/jobs/:jobId/start`. */
 export const startJobRequestSchema = z.strictObject({
   leaseToken: z.string().min(1),
   muxBackend: muxBackendSchema.nullable().optional(),
@@ -107,14 +118,15 @@ export const startJobRequestSchema = z.strictObject({
   sandboxSessionId: z.string().nullable().optional(),
 })
 
-/** Request schema for HTTP fallback `POST /api/sandboxes/runners/jobs/:jobId/heartbeat`. */
+/** Request schema for `POST /api/sandboxes/runners/jobs/:jobId/heartbeat`. */
 export const heartbeatJobRequestSchema = z.strictObject({
   leaseToken: z.string().min(1),
   conversationId: z.string().nullable().optional(),
   muxWindow: z.string().nullable().optional(),
+  currentPhase: z.string().nullable().optional(),
 })
 
-/** Response schema for HTTP fallback `POST /api/sandboxes/runners/jobs/:jobId/heartbeat`. */
+/** Response schema for `POST /api/sandboxes/runners/jobs/:jobId/heartbeat`. */
 export const heartbeatJobResponseSchema = z.strictObject({
   leaseExpiresAt: z.string(),
   syncToken: z.string().optional(),
@@ -131,7 +143,7 @@ export const jobModelUsageInputSchema = z.strictObject({
   turns: z.number().int().min(1).optional(),
 })
 
-/** Request schema for HTTP fallback `POST /api/sandboxes/runners/jobs/:jobId/complete`. */
+/** Request schema for `POST /api/sandboxes/runners/jobs/:jobId/complete`. */
 export const completeJobRequestSchema = z.strictObject({
   leaseToken: z.string().min(1),
   resultFlowPath: z.string().nullable().optional(),
@@ -143,10 +155,11 @@ export const completeJobRequestSchema = z.strictObject({
   modelUsage: z.array(jobModelUsageInputSchema).optional(),
 })
 
-/** Request schema for HTTP fallback `POST /api/sandboxes/runners/jobs/:jobId/fail`. */
+/** Request schema for `POST /api/sandboxes/runners/jobs/:jobId/fail`. */
 export const failJobRequestSchema = z.strictObject({
   leaseToken: z.string().min(1),
   errorMessage: z.string().min(1),
+  logTail: z.string().nullable().optional(),
 })
 
 // Types -----------------------------------------------------------------------

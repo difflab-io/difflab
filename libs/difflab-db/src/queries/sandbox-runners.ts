@@ -775,6 +775,52 @@ export function createSandboxRunnerQueries(
       })
     },
 
+    async cancelJob(
+      jobId: string,
+      organizationId: string,
+      reason?: string,
+      nowIso: string = new Date().toISOString(),
+    ): Promise<{ job: FlowDispatchJob | null; canceled: boolean }> {
+      const orgId = validateOrganizationId(organizationId)
+      return await db.transaction().execute(async (trx) => {
+        const existingRow = await trx
+          .selectFrom('flow_dispatch_jobs')
+          .selectAll()
+          .where('id', '=', jobId)
+          .where('organizationId', '=', orgId)
+          .executeTakeFirst()
+        if (!existingRow) return { job: null, canceled: false }
+        const existing = FlowDispatchJobModel.parse(existingRow)
+        if (
+          existing.status === 'completed' ||
+          existing.status === 'failed' ||
+          existing.status === 'canceled' ||
+          existing.status === 'interrupted'
+        ) {
+          return { job: existing, canceled: false }
+        }
+        const updated = await trx
+          .updateTable('flow_dispatch_jobs')
+          .set({
+            status: 'canceled',
+            errorMessage: reason?.trim() || 'Canceled by user',
+            leaseToken: null,
+            leaseExpiresAt: null,
+            completedAt: nowIso,
+            updatedAt: nowIso,
+          })
+          .where('id', '=', jobId)
+          .where('organizationId', '=', orgId)
+          .returningAll()
+          .executeTakeFirstOrThrow()
+        const canceledJob = FlowDispatchJobModel.parse(updated)
+        if (existing.runnerId) {
+          await decrementRunnerActiveJobs(trx, existing.runnerId, nowIso)
+        }
+        return { job: canceledJob, canceled: true }
+      })
+    },
+
     async retryJob(
       jobId: string,
       organizationId: string,

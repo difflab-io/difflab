@@ -186,6 +186,26 @@ export const difflabEnvSchema = z.object({
     .pipe(portNumberSchema.optional()),
   DIFFLAB_LOG_FORMAT: optionalText.pipe(z.enum(['text', 'jsonl']).optional()),
   DIFFLAB_ENCRYPTION_KEY: optionalText,
+  DIFFLAB_PUBLIC_URL: optionalText.pipe(z.url('DIFFLAB_PUBLIC_URL must be a valid URL').optional()),
+  DIFFLAB_ALERT_WEBHOOK_URL: optionalText.pipe(
+    z.url('DIFFLAB_ALERT_WEBHOOK_URL must be a valid URL').optional(),
+  ),
+  DATABASE_DIRECT_URL: optionalText,
+  DIRECT_URL: optionalText,
+  SANDBOX_RUNTIME: optionalText.pipe(z.enum(['agent-sandbox', 'k8s-job']).optional()),
+  SANDBOX_NAMESPACE: optionalText,
+  SANDBOX_RUNTIME_CLASS: optionalText,
+  SANDBOX_TEMPLATE_NAME: optionalText,
+  SANDBOX_RUNNER_JWT_SECRET: optionalText,
+  DIFFLAB_WEBHOOK_RETENTION_DAYS: optionalText
+    .transform((value) => (value === undefined ? undefined : Number(value)))
+    .pipe(
+      z
+        .number()
+        .int('DIFFLAB_WEBHOOK_RETENTION_DAYS must be an integer >= 1')
+        .min(1, 'DIFFLAB_WEBHOOK_RETENTION_DAYS must be >= 1')
+        .optional(),
+    ),
   GITHUB_WEBHOOK_SECRET: optionalText,
   LINEAR_WEBHOOK_SECRET: optionalText,
   DIFFLAB_RUNNER_TOKEN: optionalText,
@@ -363,6 +383,7 @@ export type DifflabConfig = {
   readonly host: string
   readonly port: number
   readonly databaseUrl?: string
+  readonly databaseDirectUrl?: string
   readonly apiToken?: string
   readonly minClientVersion?: string
   readonly latestClientVersion?: string
@@ -449,6 +470,7 @@ export function loadDifflabConfig(options: DifflabConfigLoadOptions = {}): Diffl
     host: parsed.HOST ?? '127.0.0.1',
     port: parsed.PORT ?? (mode === 'local' ? 0 : 8787),
     databaseUrl: parsed.DATABASE_URL,
+    databaseDirectUrl: parsed.DATABASE_DIRECT_URL ?? parsed.DIRECT_URL ?? parsed.DATABASE_URL,
     apiToken: parsed.DIFFLAB_API_TOKEN,
     minClientVersion: parsed.DIFFLAB_MIN_CLIENT_VERSION,
     latestClientVersion: parsed.DIFFLAB_LATEST_CLIENT_VERSION,

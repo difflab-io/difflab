@@ -176,6 +176,7 @@ export function resolveRunnerJwtSecret(
   fallbackSecret?: string,
 ): string {
   return (
+    env.SANDBOX_RUNNER_JWT_SECRET?.trim() ||
     env.SESSION_SECRET?.trim() ||
     fallbackSecret?.trim() ||
     env.DIFFLAB_API_TOKEN?.trim() ||

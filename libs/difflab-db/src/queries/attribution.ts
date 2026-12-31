@@ -82,6 +82,16 @@ export function createAttributionQueries(
         .executeTakeFirstOrThrow()
     },
 
+    /** List all active bot principals configured for an organization (used for webhook bot-echo suppression). */
+    async listActiveBotPrincipals(organizationId: string): Promise<BotPrincipal[]> {
+      return await db
+        .selectFrom('bot_principals')
+        .selectAll()
+        .where('organizationId', '=', organizationId)
+        .where('status', '=', 'active')
+        .execute()
+    },
+
     /** Link an external provider identity to a Difflab user and retroactively backfill matching `flow_runs`. */
     async linkExternalIdentity(
       input: LinkExternalIdentityInput,

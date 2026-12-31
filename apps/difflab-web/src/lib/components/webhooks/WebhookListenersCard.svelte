@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Badge, Button, Card } from '@cloudvoyant/helical-svelte'
-  import { CheckCircle2, Clock, Plus, Send, Webhook } from 'lucide-svelte'
+  import { CheckCircle2, Clock, Plus, RotateCw, Send, Webhook } from 'lucide-svelte'
   import type { CreatedWebhookSecret } from './presenter.svelte.js'
   import { webhooksStyles } from './styles.js'
   import type { WebhookIntegrationViewModel } from './view-models/index.js'
@@ -9,16 +9,27 @@
     integrations: WebhookIntegrationViewModel[]
     creating: boolean
     testingId: string | null
+    replayingId?: string | null
     createdSecret: CreatedWebhookSecret | null
     errorMsg: string | null
-    onCreate: (provider: 'github' | 'linear') => Promise<void>
+    onCreate: (provider: 'github' | 'linear' | 'standard') => Promise<void>
     onTestPing: (integrationId: string) => Promise<void>
+    onReplay?: (deliveryId: string) => Promise<void>
   }
 
-  let { integrations, creating, testingId, createdSecret, errorMsg, onCreate, onTestPing }: Props =
-    $props()
+  let {
+    integrations,
+    creating,
+    testingId,
+    replayingId = null,
+    createdSecret,
+    errorMsg,
+    onCreate,
+    onTestPing,
+    onReplay,
+  }: Props = $props()
 
-  let newProvider = $state<'github' | 'linear'>('github')
+  let newProvider = $state<'github' | 'linear' | 'standard'>('github')
 </script>
 
 <Card class={webhooksStyles.card} data-testid="webhook-listeners-card">
@@ -26,10 +37,10 @@
     <div class="flex items-center gap-2">
       <Webhook class="size-4 text-primary" aria-hidden="true" />
       <div>
-        <h2 class="text-base font-medium">GitHub &amp; Linear Webhook Listeners</h2>
+        <h2 class="text-base font-medium">GitHub, Linear &amp; Standard Webhook Listeners</h2>
         <p class="text-xs text-muted-foreground">
-          Verify inbound webhook signatures, inspect delivery health, and trigger flows
-          automatically.
+          Verify inbound webhook signatures, inspect delivery health, suppress bot echoes, and
+          replay deliveries.
         </p>
       </div>
     </div>
@@ -38,6 +49,7 @@
       <select class={webhooksStyles.select} aria-label="Webhook provider" bind:value={newProvider}>
         <option value="github">GitHub</option>
         <option value="linear">Linear</option>
+        <option value="standard">Standard Webhooks</option>
       </select>
       <Button
         size="sm"
@@ -121,12 +133,29 @@
                   <div class="flex flex-wrap items-center gap-2 font-mono">
                     <span>{delivery.eventType}</span>
                     <Badge variant="outline">{delivery.status}</Badge>
+                    {#if delivery.suppressedReason}
+                      <Badge variant="outline" data-testid={`webhook-suppressed-${delivery.id}`}
+                        >{delivery.suppressedReason}</Badge
+                      >
+                    {/if}
                     {#if delivery.externalRef}
                       <span class="text-muted-foreground">{delivery.externalRef}</span>
                     {/if}
                   </div>
-                  <div class="font-mono text-[11px] text-muted-foreground">
-                    {delivery.detailLabel}
+                  <div class="flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
+                    <span>{delivery.detailLabel}</span>
+                    {#if onReplay && delivery.canReplay}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={replayingId === delivery.id}
+                        data-testid={`replay-delivery-${delivery.id}`}
+                        onclick={() => void onReplay(delivery.id)}
+                      >
+                        <RotateCw class="mr-1 size-3" aria-hidden="true" />
+                        {replayingId === delivery.id ? 'Replaying...' : 'Replay'}
+                      </Button>
+                    {/if}
                   </div>
                 </div>
               {/each}

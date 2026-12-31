@@ -1,10 +1,41 @@
 // API -------------------------------------------------------------------------
 export {
-  bootstrapWorkstation,
-  renderRunnerSystemdUnit,
-  type BootstrapWorkstationOptions,
-  type BootstrapWorkstationResult,
-} from './bootstrap.js'
+  emitCanonicalFailureEvent,
+  type AlertNotificationPayload,
+  type CanonicalFailureEvent,
+} from './core/alerts.js'
+export {
+  signSandboxRunnerToken,
+  verifySandboxRunnerToken,
+  type VerifiedRunnerClaims,
+} from './core/auth.js'
+export {
+  boundLogTail,
+  createSandboxOrchestrator,
+  SANDBOX_WAKE_CHANNEL,
+  SandboxOrchestrator,
+  WEB_EVENTS_CHANNEL,
+  type DispatchExecutionJobInput,
+  type JobCompletionModelUsage,
+  type JobCompletionUsage,
+  type RunnerWakeEvent,
+  type SandboxOrchestratorOptions,
+  type SandboxWebEvent,
+} from './core/orchestrator.js'
+export {
+  defineSandboxRuntime,
+  defineWakeBus,
+  type AcquireSandboxRequest,
+  type ExecutionEnvironment,
+  type K8sSandboxRuntimeKind,
+  type SandboxHandle,
+  type SandboxLifecycleStatus,
+  type SandboxRuntime,
+  type SandboxRuntimeKind,
+  type SandboxStatusInfo,
+  type TargetEnvironment,
+  type WakeBus,
+} from './core/types.js'
 export {
   cleanFinishedRunnerWindows,
   isProcessAlive,
@@ -21,13 +52,27 @@ export {
   type SandboxRunnerDaemonOptions,
   type SandboxRunnerDaemonResult,
 } from './daemon.js'
-export { ensureLocalDockerWorkstation } from './docker.js'
+export {
+  buildAgentSandboxManifest,
+  buildK8sJobManifest,
+  createAgentSandboxRuntime,
+  createK8sJobSandboxRuntime,
+  createK8sSandboxRuntimeFromEnv,
+  filterSandboxContainerEnv,
+  isForbiddenSandboxSecretKey,
+  type AgentSandboxRuntimeOptions,
+  type K8sBatchClient,
+  type K8sCustomObjectsClient,
+  type K8sJobSandboxRuntimeOptions,
+} from './drivers/index.js'
 export {
   DifflabSandboxError,
+  SandboxAuthError,
   SandboxDaemonError,
   SandboxHarnessError,
+  SandboxLeaseConflictError,
   SandboxMuxError,
-  SandboxProviderUnavailableError,
+  SandboxRuntimeError,
 } from './errors.js'
 export {
   HarnessOrchestrator,
@@ -37,13 +82,14 @@ export {
   type HarnessRunMeta,
 } from './harness/orchestrator.js'
 export {
-  createMuxAdapter,
+  buildMuxAttachCommand,
   defaultMuxCommandRunner,
   defineMuxAdapter,
-  herdrMuxAdapter,
+  DIFFLAB_FLOWS_SESSION,
   normalizeMuxSession,
+  normalizeMuxWindow,
+  sanitizeMuxSessionName,
   shellQuote,
-  tmuxMuxAdapter,
   type MuxAdapter,
   type MuxAdapterDefinition,
   type MuxAdapterFactory,
@@ -53,29 +99,8 @@ export {
   type MuxLaunchWindowInput,
   type MuxLaunchWindowResult,
   type MuxWindowInfo,
-} from './mux/adapter.js'
-export {
-  defineSandboxProvider,
-  providerAcquireInputSchema,
-  providerAcquireResultSchema,
-  providerReleaseInputSchema,
-  SANDBOX_PROVIDER_SIGNATURE_HEADER,
-  signSandboxProviderPayload,
-  verifySandboxProviderSignature,
-  type ProviderAcquireInput,
-  type ProviderAcquireResult,
-  type SandboxProvider,
-  type SandboxProviderDefinition,
-  type SandboxProviderFactory,
-} from './provider/contract.js'
-export {
-  createSandboxProviderHandler,
-  type CreateSandboxProviderHandlerOptions,
-} from './provider/http-server.js'
-export { createSandboxProviderFromEnv } from './provider/env.js'
-export { scriptSandboxProvider, type ScriptSandboxProviderOptions } from './provider/script.js'
-export { sshPoolSandboxProvider, type SshPoolSandboxProviderOptions } from './provider/ssh-pool.js'
-export { webhookSandboxProvider, type WebhookSandboxProviderOptions } from './provider/webhook.js'
+} from './core/mux.js'
+export { createMuxAdapter, herdrMuxAdapter, tmuxMuxAdapter } from './mux/adapter.js'
 export {
   buildFlowCommand,
   buildFlowPrompt,
@@ -90,32 +115,14 @@ export {
   type DispatchFlowToSandboxResult,
   type FlowAgentKind,
   type SandboxConfigUpdateInput,
-  type SandboxServiceAcquireOptions,
-  type SandboxServiceAttachOptions,
   type SandboxServiceOptions,
   type SandboxStatusSnapshot,
 } from './service.js'
 export {
-  acquireRemoteSandbox,
-  attachToRemoteSandbox,
-  buildZeroTofuSshArgs,
-  withTempSshDir,
-  type AcquireRemoteSandboxOptions,
-  type RemoteSandboxHandle,
-} from './ssh.js'
-export {
-  buildMuxAttachCommand,
-  buildSandboxInstanceName,
-  DIFFLAB_FLOWS_SESSION,
-  MANDATORY_WORKSTATION_TOOLS,
-  mergeWorkstationMiseToml,
-  normalizeMuxWindow,
-  sanitizeMuxSessionName,
-} from './workstation.js'
-export {
-  SANDBOX_RUNNER_WS_PATH,
-  SandboxRunnerWsHub,
-  type SandboxRunnerWsBackend,
-  type SandboxRunnerWsHubOptions,
-  type SandboxRunnerWsNotifier,
-} from './ws-hub.js'
+  decodeWakePayload,
+  encodeWakePayload,
+  InMemoryWakeBus,
+  PostgresWakeBus,
+  type NatsWakeBusSeamConfig,
+  type PostgresWakeBusOptions,
+} from './wake-bus/wake-bus.js'

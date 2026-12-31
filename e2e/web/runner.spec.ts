@@ -65,6 +65,7 @@ describe('given Mode 2: local-only server Sandboxes UI (Playwright)', () => {
   let page: Page
   let daemon: SpawnedDaemon | null = null
   let daemonHome = ''
+  let repoDir = ''
   let tmuxSession = ''
 
   beforeAll(async () => {
@@ -73,7 +74,7 @@ describe('given Mode 2: local-only server Sandboxes UI (Playwright)', () => {
 
     ctx = await createE2EContext('web', 'runner', 'mode-local')
     daemonHome = ctx.difflabHome
-    const repoDir = await createGitRepository(ctx.workspaceDir, {
+    repoDir = await createGitRepository(ctx.workspaceDir, {
       subpath: 'difflab-e2e',
       originUrl: TEST_REPO_URL,
     })
@@ -267,6 +268,13 @@ describe('given Mode 2: local-only server Sandboxes UI (Playwright)', () => {
     })
     const crashHome = join(ctx.rootDir, 'ui-crash-home')
     await mkdir(crashHome, { recursive: true })
+    await writeRunnerConfigYaml(crashHome, {
+      mux: 'tmux',
+      session: tmuxSession,
+      projectsDir: ctx.workspaceDir,
+      worktreesDir: join(ctx.rootDir, 'ui-crash-worktrees'),
+      repos: { DIFFLAB: repoDir },
+    })
     const crashDaemon = spawnRunnerDaemon({
       apiUrl: server.serverUrl,
       difflabHome: crashHome,

@@ -60,6 +60,34 @@ export class SandboxesPresenter {
     sandboxPolicyViewModel.from(this.overview?.policy ?? null),
   )
 
+  /** Subscribe to `/api/sandboxes/events` SSE for live status/phase updates and return a cleanup function. */
+  connectEvents(): () => void {
+    if (typeof EventSource === 'undefined' || !this.owner) return () => {}
+    const source = new EventSource(
+      `/api/sandboxes/events?orgSlug=${encodeURIComponent(this.owner)}`,
+    )
+    const triggerRefresh = () => {
+      if (!this.refreshing) {
+        void this.refresh()
+      }
+    }
+    for (const eventName of [
+      'job.queued',
+      'job.leased',
+      'job.running',
+      'job.phase_changed',
+      'job.completed',
+      'job.failed',
+      'job.canceled',
+      'job.interrupted',
+    ]) {
+      source.addEventListener(eventName, triggerRefresh)
+    }
+    return () => {
+      source.close()
+    }
+  }
+
   /** Reload sandboxes overview from the backend API. */
   async refresh(): Promise<void> {
     this.refreshing = true
