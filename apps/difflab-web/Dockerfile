@@ -18,20 +18,35 @@ RUN bun build apps/difflab-cli/src/index.ts \
   --target bun \
   --define "process.env.PREMISE_PACKAGE_VERSION=\"${PREMISE_PACKAGE_VERSION}\""
 
-FROM oven/bun:1.4.2-alpine AS sandbox-runner
+FROM oven/bun:1.4.2-slim AS sandbox-runner
 
 LABEL org.opencontainers.image.title="difflab-sandbox-runner" \
-  org.opencontainers.image.description="Non-root, zero-SSH Difflab Kubernetes and Compose sandbox runner image" \
+  org.opencontainers.image.description="Non-root, zero-SSH Debian Slim Difflab Kubernetes and Compose sandbox runner image with mise" \
   org.opencontainers.image.licenses="Apache-2.0" \
   org.opencontainers.image.source="https://github.com/difflab-io/difflab"
 
 # Strictly zero sshd / openssh-server and zero exposed inbound ports in sandbox runner images.
 ENV BUN_INSTALL=/usr/local/bun
-ENV PATH=/usr/local/bun/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ENV HOME=/home/difflab
+ENV PATH="/home/difflab/.local/share/mise/shims:/home/difflab/.local/bin:${PATH}"
+ENV MISE_YES=1
+ENV MISE_TRUSTED_CONFIG_PATHS=/workspace
 
 COPY --from=cli-builder /tmp/difflab-cli-dist /app/difflab-cli
 
-RUN apk add --no-cache git bash tmux ca-certificates nodejs \
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+    bash \
+    ca-certificates \
+    curl \
+    git \
+    tar \
+    tmux \
+    xz-utils \
+  && rm -rf /var/lib/apt/lists/* \
+  && curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh \
+  && chmod 0755 /usr/local/bin/mise \
+  && mise --version \
   && mkdir -p /usr/local/bun \
   && bun install -g @earendil-works/pi-coding-agent \
   && rm -rf /usr/local/bun/install/cache /root/.bun/install/cache \
@@ -39,16 +54,22 @@ RUN apk add --no-cache git bash tmux ca-certificates nodejs \
   && pi --version \
   && printf '#!/bin/sh\nexec bun /app/difflab-cli/index.js "$@"\n' > /usr/local/bin/difflab \
   && chmod 0755 /usr/local/bin/difflab \
-  && addgroup -g 10001 -S difflab \
-  && adduser -u 10001 -S -G difflab -h /home/difflab -s /bin/bash difflab \
-  && mkdir -p /workspace /home/difflab/.difflab \
+  && difflab --version \
+  && printf '%s\n' \
+    'case ":$PATH:" in *":/home/difflab/.local/share/mise/shims:"*) ;; *) PATH="/home/difflab/.local/share/mise/shims:/home/difflab/.local/bin:$PATH" ;; esac' \
+    'case ":$PATH:" in *":/usr/local/bun-node-fallback-bin:"*) ;; *) PATH="$PATH:/usr/local/bun-node-fallback-bin" ;; esac' \
+    'export PATH' \
+    > /etc/profile.d/difflab-mise.sh \
+  && chmod 0644 /etc/profile.d/difflab-mise.sh \
+  && groupadd --gid 10001 difflab \
+  && useradd --uid 10001 --gid 10001 --create-home --home-dir /home/difflab --shell /bin/bash difflab \
+  && mkdir -p /workspace /home/difflab/.difflab /home/difflab/.local/bin /home/difflab/.local/share/mise/shims /home/difflab/.cache/mise \
   && git config --file /home/difflab/.gitconfig user.name "Difflab Sandbox" \
   && git config --file /home/difflab/.gitconfig user.email "sandbox@difflab.local" \
   && chown -R 10001:10001 /workspace /home/difflab
 
 ENV NODE_ENV=production
 ENV SHELL=/bin/bash
-ENV HOME=/home/difflab
 ENV DIFFLAB_HOME=/home/difflab/.difflab
 ENV DIFFLAB_LOG=info
 ENV DIFFLAB_LOG_FORMAT=jsonl

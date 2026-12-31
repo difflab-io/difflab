@@ -58,7 +58,7 @@ flowchart TD
 
 - `apps/difflab-web/Dockerfile` builds two multi-arch non-root (`USER 10001:10001`) targets:
   - `web` (default target): SvelteKit + Hono production server (`apps/difflab-web/build/server.js`) exposing port `8787`, `/api/healthz` `HEALTHCHECK`, JSONL wide-event logs, and in-process `libs/difflab-sandbox` Kubernetes orchestration.
-  - `sandbox-runner` (aliased as `remote-runner`): slim Bun Alpine runner bundling `/app/difflab-cli/index.js` (`/usr/local/bin/difflab`), `git`, `bash`, `tmux`, `nodejs`, and world-readable `/usr/local/bun` `@earendil-works/pi-coding-agent`, running as `10001:10001` with writable `/workspace`, zero `EXPOSE`, and zero `sshd`.
+  - `sandbox-runner` (aliased as `remote-runner`): Debian Slim (`oven/bun:1.4.2-slim`, `glibc`) runner bundling `/app/difflab-cli/index.js` (`/usr/local/bin/difflab`), preinstalled `mise` (`/usr/local/bin/mise`), `curl`, `git`, `bash`, `tmux`, `tar`, `xz-utils`, `ca-certificates`, and world-readable `/usr/local/bun` `@earendil-works/pi-coding-agent`, running as numeric non-root `10001:10001` with writable `/home/difflab` and `/workspace`, non-interactive `mise` bootstrap defaults (`HOME=/home/difflab`, `PATH="/home/difflab/.local/share/mise/shims:/home/difflab/.local/bin:${PATH}"`, `MISE_YES=1`, `MISE_TRUSTED_CONFIG_PATHS=/workspace`, plus `/etc/profile.d/difflab-mise.sh` for login shells), zero `EXPOSE`, and zero `sshd`.
 - `apps/difflab-web/src/hooks.server.ts` configures JSONL logging (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`), executes `ensureWebStartupReady()` before port binding, composes `loggingHook` and `authHook`, and hooks `sveltekit:shutdown` to close the database pool on `SIGTERM`/`SIGINT`.
 - `apps/difflab-web/src/server.ts` wraps `@sveltejs/adapter-node` with background lease/outbox/retention sweepers and closes `SandboxEventsBroker` cleanly on `SIGTERM`/`SIGINT`.
 - `apps/difflab-web/src/lib/server/api/routes/health.ts` serves unauthenticated, version-independent `GET /api/healthz` and `GET /api/readyz` routes before auth and version middleware.
@@ -140,6 +140,8 @@ Every published manifest includes standard OCI metadata labels (`org.opencontain
 | :-- | :-- | :-- |
 | Published GHCR image | `ghcr.io/difflab-io/difflab-web` (`linux/amd64`, `linux/arm64`) | `ghcr.io/difflab-io/difflab-sandbox-runner` (`linux/amd64`, `linux/arm64`) |
 | Build command | `docker buildx build --platform linux/amd64,linux/arm64 --target web -f apps/difflab-web/Dockerfile .` | `docker buildx build --platform linux/amd64,linux/arm64 --target sandbox-runner -f apps/difflab-web/Dockerfile .` |
+| Base userspace | `oven/bun:1.4.2-alpine` (`musl`) | `oven/bun:1.4.2-slim` (Debian Slim `glibc`) for native `mise`-managed prebuilt binaries |
+| Bootstrap defaults | N/A | Preinstalled `mise` + `curl`, `git`, `bash`, `tmux`, `tar`, `xz-utils`, `ca-certificates`; `HOME=/home/difflab`, `PATH="/home/difflab/.local/share/mise/shims:/home/difflab/.local/bin:${PATH}"`, `MISE_YES=1`, `MISE_TRUSTED_CONFIG_PATHS=/workspace` |
 | Image user | Numeric non-root `10001:10001` (`runAsNonRoot: true`) | Numeric non-root `10001:10001` (`runAsNonRoot: true`) |
 | Exposed ports | `8787` (`HOST=0.0.0.0`, `PORT=8787`) | None (strictly zero inbound ports, zero `sshd`) |
 | Liveness probe | `GET /api/healthz` -> `200` `{ ok: true, status: "alive", mode }` | Process exit status (`--once` for `k8s-job`; managed by `agent-sandbox` controller) |
@@ -243,7 +245,9 @@ roleRef:
 | Component | Image / Package | License |
 | :-- | :-- | :-- |
 | Difflab Web & Sandbox Runner | `apps/difflab-web/Dockerfile` (`web`, `sandbox-runner`) | `Apache-2.0` |
-| Bun Runtime Base | `oven/bun:1.4.2-alpine` | `MIT` |
+| Bun Runtime Base (`web`) | `oven/bun:1.4.2-alpine` | `MIT` |
+| Bun Runtime Base (`sandbox-runner`) | `oven/bun:1.4.2-slim` (Debian Slim `glibc`) | `MIT` |
+| Sandbox Toolchain Manager | `mise` (`jdx/mise`) | `MIT` |
 | PostgreSQL | `postgres:16-alpine` (or BYO PostgreSQL 15+) | `PostgreSQL` |
 | S3 Object Storage Gateway | `versity/versitygw:v1.12.0` | `Apache-2.0` |
 | Local OIDC Provider | `ghcr.io/dexidp/dex:v2.41.1` | `Apache-2.0` |
@@ -254,7 +258,7 @@ roleRef:
 
 ### Container Build, Publishing, and Self-Hosting
 
-`apps/difflab-web/Dockerfile` builds both `difflab-web` (`--target web`) and `difflab-sandbox-runner` (`--target sandbox-runner`) as non-root (`USER 10001:10001`) OCI images. Premise lifecycle tasks `[tasks.publish]` and `[tasks."publish:rc"]` in `apps/difflab-web/mise.toml` own tag derivation, SemVer validation, OCI metadata labeling, and multi-arch `docker buildx build --push` execution. Thin `publish-containers` jobs in `.github/workflows/on-merge.yml` (stable) and `.github/workflows/on-commit.yml` (RC, gated on `publish_rc == 'true'` and `push` events) authenticate to GHCR with `GITHUB_TOKEN` (`packages: write`) and invoke those hooks until native Premise OCI publishing lands (`CLO-304`).
+`apps/difflab-web/Dockerfile` builds `difflab-web` (`--target web`, Alpine) and `difflab-sandbox-runner` (`--target sandbox-runner`, Debian Slim `glibc` with preinstalled `mise` and non-interactive bootstrap env defaults) as non-root (`USER 10001:10001`) OCI images. Premise lifecycle tasks `[tasks.publish]` and `[tasks."publish:rc"]` in `apps/difflab-web/mise.toml` own tag derivation, SemVer validation, OCI metadata labeling, and multi-arch `docker buildx build --push` execution. Thin `publish-containers` jobs in `.github/workflows/on-merge.yml` (stable) and `.github/workflows/on-commit.yml` (RC, gated on `publish_rc == 'true'` and `push` events) authenticate to GHCR with `GITHUB_TOKEN` (`packages: write`) and invoke those hooks until native Premise OCI publishing lands (`CLO-304`).
 
 Preview exact tag derivation and Buildx commands locally without pushing using Premise's template test mode:
 
@@ -263,7 +267,7 @@ PREMISE_TEMPLATE_TEST=1 PREMISE_PUBLISH_VERSION=v0.31.0 mise run //apps/difflab-
 PREMISE_TEMPLATE_TEST=1 PREMISE_PUBLISH_VERSION=v0.31.1-rc.1 mise run //apps/difflab-web:publish:rc
 ```
 
-Both the root `docker-compose.yml` (`include: [apps/difflab-web/docker-compose.yml]`) and `apps/difflab-web/docker-compose.yml` launch PostgreSQL 16, Apache-2.0 VersityGW `v1.12.0` (`posix` backend on `:9000` with `/health`), `s3-init`, one-shot `migrate`, optional `dex` OIDC, `web`, and optional `sandbox-runner` (`--profile sandbox-runner`).
+Verify `difflab-sandbox-runner`'s non-root UID, zero `sshd`, `glibc` userspace, and non-interactive `mise install` against `/workspace/mise.toml` with `DIFFLAB_E2E_SANDBOX_RUNNER=1 mise run e2e:sandbox-runner`. Both the root `docker-compose.yml` (`include: [apps/difflab-web/docker-compose.yml]`) and `apps/difflab-web/docker-compose.yml` launch PostgreSQL 16, Apache-2.0 VersityGW `v1.12.0` (`posix` backend on `:9000` with `/health`), `s3-init`, one-shot `migrate`, optional `dex` OIDC, `web`, and optional `sandbox-runner` (`--profile sandbox-runner`).
 
 To connect Docker Compose to a bring-your-own PostgreSQL 15+ database (such as Neon, Cloud SQL, or RDS), override `DATABASE_URL` and optionally `DATABASE_DIRECT_URL` (or `DIRECT_URL`, auto-injected by OpenBase Neon Links; falls back to `DATABASE_URL`). Run the Compose stack from the repository root with `docker compose up --build` or via `mise run //apps/difflab-web:compose:up`.
 
