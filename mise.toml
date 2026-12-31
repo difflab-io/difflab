@@ -52,11 +52,6 @@ description = "Run opt-in Kubernetes kind E2E suite for k8s-job and agent-sandbo
 depends = ["install"]
 run = "DIFFLAB_E2E_KIND=1 bun test --timeout 1200000 e2e/web/k8s-kind.spec.ts"
 
-[tasks."e2e:sandbox-runner"]
-description = "Run opt-in non-root Debian Slim + mise bootstrap container E2E spec (set DIFFLAB_E2E_SANDBOX_RUNNER=1)"
-depends = ["install"]
-run = "DIFFLAB_E2E_SANDBOX_RUNNER=1 bun test --timeout 600000 e2e/web/sandbox-runner-mise.spec.ts"
-
 [tasks."e2e:list"]
 description = "List all end-to-end spec files"
 run = "find e2e/web e2e/cli e2e/migrations -name '*.spec.ts' | sort"

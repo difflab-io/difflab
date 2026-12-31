@@ -232,29 +232,57 @@ describe.skipIf(!ENABLE_KIND_E2E)(
       }
     }, 900_000)
 
-    it('when inspecting difflab-web and difflab-sandbox-runner OCI images, then both run non-root 10001:10001 with zero sshd and zero exposed ports on the runner', async () => {
+    it('when inspecting difflab-web and difflab-sandbox-runner OCI images, then both run non-root 10001:10001 with zero sshd, zero exposed ports, Debian Slim glibc, and non-interactive mise bootstrap on the runner', async () => {
       // Arrange + Act
       const webInspectRaw = (await execFileAsync('docker', ['image', 'inspect', WEB_IMAGE])).stdout
       const runnerInspectRaw = (
         await execFileAsync('docker', ['image', 'inspect', SANDBOX_RUNNER_IMAGE])
       ).stdout
       const webInspect = JSON.parse(webInspectRaw)[0] as {
-        Config: { User?: string; ExposedPorts?: Record<string, unknown> }
+        Config: { User?: string; ExposedPorts?: Record<string, unknown>; Env?: string[] }
       }
       const runnerInspect = JSON.parse(runnerInspectRaw)[0] as {
-        Config: { User?: string; ExposedPorts?: Record<string, unknown> }
+        Config: { User?: string; ExposedPorts?: Record<string, unknown>; Env?: string[] }
       }
 
+      const runnerEnv = runnerInspect.Config.Env ?? []
+      const runnerPath = runnerEnv.find((entry) => entry.startsWith('PATH='))
+
       const runnerCheck = (
-        await execFileAsync('docker', [
-          'run',
-          '--rm',
-          '--entrypoint',
-          'sh',
-          SANDBOX_RUNNER_IMAGE,
-          '-c',
-          'echo "uid=$(id -u) gid=$(id -g)"; command -v sshd >/dev/null && echo "sshd=FOUND" || echo "sshd=ABSENT"; difflab --version; pi --version',
-        ])
+        await execFileAsync(
+          'docker',
+          [
+            'run',
+            '--rm',
+            '--entrypoint',
+            'bash',
+            SANDBOX_RUNNER_IMAGE,
+            '-c',
+            [
+              'set -eu',
+              'echo "uid=$(id -u) gid=$(id -g)"',
+              'grep -E "^(ID|PRETTY_NAME)=" /etc/os-release',
+              'ldd_line="$(ldd --version | head -n 1 || true)"',
+              'echo "ldd=$ldd_line"',
+              'command -v sshd >/dev/null && echo "sshd=FOUND" || echo "sshd=ABSENT"',
+              'echo "mise=$(mise --version)"',
+              'echo "curl=$(curl --version | head -n 1)"',
+              'echo "git=$(git --version)"',
+              'echo "tmux=$(tmux -V)"',
+              'echo "tar=$(tar --version | head -n 1)"',
+              'echo "xz=$(xz --version | head -n 1)"',
+              'echo "difflab=$(difflab --version)"',
+              'echo "pi=$(pi --version)"',
+              'bash -lc \'echo "login_path=$PATH"; echo "login_pi=$(pi --version)"\'',
+              'printf \'[tools]\\nuv = "0.7.12"\\n\' > /workspace/mise.toml',
+              'mise install </dev/null',
+              'echo "uv_shim=$(command -v uv)"',
+              'echo "uv_version=$(uv --version)"',
+              'ldd "$(mise which uv)" | grep -E "libc\\.so\\.6" | head -n 1',
+            ].join('; '),
+          ],
+          { maxBuffer: 20 * 1024 * 1024 },
+        )
       ).stdout.trim()
 
       await writeFile(
@@ -270,6 +298,7 @@ describe.skipIf(!ENABLE_KIND_E2E)(
               image: SANDBOX_RUNNER_IMAGE,
               user: runnerInspect.Config.User,
               exposedPorts: runnerInspect.Config.ExposedPorts ?? {},
+              env: runnerEnv,
               runtimeCheck: runnerCheck,
             },
           },
@@ -283,9 +312,24 @@ describe.skipIf(!ENABLE_KIND_E2E)(
       expect(webInspect.Config.User).toBe('10001:10001')
       expect(runnerInspect.Config.User).toBe('10001:10001')
       expect(runnerInspect.Config.ExposedPorts ?? {}).toEqual({})
+      expect(runnerEnv).toContain('HOME=/home/difflab')
+      expect(runnerEnv).toContain('MISE_YES=1')
+      expect(runnerEnv).toContain('MISE_TRUSTED_CONFIG_PATHS=/workspace')
+      expect(
+        runnerPath?.startsWith(
+          'PATH=/home/difflab/.local/share/mise/shims:/home/difflab/.local/bin:',
+        ),
+      ).toBe(true)
       expect(runnerCheck).toContain('uid=10001 gid=10001')
+      expect(runnerCheck).toContain('ID=debian')
+      expect(runnerCheck).toContain('GLIBC')
       expect(runnerCheck).toContain('sshd=ABSENT')
-    }, 60_000)
+      expect(runnerCheck).toMatch(/mise=\d{4}\.\d+\.\d+/)
+      expect(runnerCheck).toContain('uv_shim=/home/difflab/.local/share/mise/shims/uv')
+      expect(runnerCheck).toContain('uv_version=uv 0.7.12')
+      expect(runnerCheck).toContain('libc.so.6')
+      expect(runnerCheck).toMatch(/login_pi=\d+\.\d+\.\d+/)
+    }, 120_000)
 
     it('when probing /api/healthz and /api/readyz on both difflab-web deployments, then probes return 200 with x-request-id correlation', async () => {
       // Arrange + Act
@@ -344,6 +388,9 @@ describe.skipIf(!ENABLE_KIND_E2E)(
         const checkCmd = [
           'set -euo pipefail',
           'test "$(id -u)" = "10001"',
+          'test "${MISE_YES:-}" = "1"',
+          'test "${MISE_TRUSTED_CONFIG_PATHS:-}" = "/workspace"',
+          'mise --version >/dev/null',
           'test -z "${DATABASE_URL:-}"',
           'test -z "${DATABASE_DIRECT_URL:-}"',
           'test -z "${DIRECT_URL:-}"',
@@ -473,7 +520,7 @@ describe.skipIf(!ENABLE_KIND_E2E)(
         const markerValue = `PVC_PERSISTED_DIFF_447_${randomUUID().slice(0, 8)}`
         const writeDispatch = await dispatchRemoteJob(webAsbLocalUrl, {
           flowName: 'kind-asb-pvc-write',
-          command: `set -euo pipefail && test "$(id -u)" = "10001" && printf '%s' '${markerValue}' > /workspace/persisted-marker.txt && echo "WROTE=${markerValue}"`,
+          command: `set -euo pipefail && test "$(id -u)" = "10001" && test "\${MISE_YES:-}" = "1" && test "\${MISE_TRUSTED_CONFIG_PATHS:-}" = "/workspace" && mise --version >/dev/null && printf '%s' '${markerValue}' > /workspace/persisted-marker.txt && echo "WROTE=${markerValue}"`,
         })
         const writeDone = await waitForDispatchTerminal(
           webAsbLocalUrl,

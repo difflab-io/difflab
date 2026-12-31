@@ -104,6 +104,7 @@
 - Prefer outside-in E2E and integration tests (`e2e` > `integration`) in BDD/Gherkin style; avoid stepping below integration into unit tests unless isolated algorithmic complexity cannot be verified cleanly at higher layers.
 - [Proposed] Prefer human-verifiable test outputs for end-to-end and integration tests, such as snapshots, test logs, or JSON request/response outputs.
 - [Proposed] Matrix shared E2E specs across target environments (`local`, Compose, `kind`, hosted) through a shared harness in `e2e/common/` instead of duplicating app checks in separate per-environment spec files; keep only runtime-specific cluster assertions in narrow driver blocks.
+- [Proposed] Extend or parametrize existing sandbox E2E suites (such as `e2e/web/k8s-kind.spec.ts`) across providers and runner images rather than creating standalone spec files per provider or image variant.
 
 ## Verification
 

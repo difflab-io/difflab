@@ -267,7 +267,7 @@ PREMISE_TEMPLATE_TEST=1 PREMISE_PUBLISH_VERSION=v0.31.0 mise run //apps/difflab-
 PREMISE_TEMPLATE_TEST=1 PREMISE_PUBLISH_VERSION=v0.31.1-rc.1 mise run //apps/difflab-web:publish:rc
 ```
 
-Verify `difflab-sandbox-runner`'s non-root UID, zero `sshd`, `glibc` userspace, and non-interactive `mise install` against `/workspace/mise.toml` with `DIFFLAB_E2E_SANDBOX_RUNNER=1 mise run e2e:sandbox-runner`. Both the root `docker-compose.yml` (`include: [apps/difflab-web/docker-compose.yml]`) and `apps/difflab-web/docker-compose.yml` launch PostgreSQL 16, Apache-2.0 VersityGW `v1.12.0` (`posix` backend on `:9000` with `/health`), `s3-init`, one-shot `migrate`, optional `dex` OIDC, `web`, and optional `sandbox-runner` (`--profile sandbox-runner`).
+Verify `difflab-sandbox-runner`'s non-root UID, zero `sshd`, `glibc` userspace, and non-interactive `mise install` against `/workspace/mise.toml` alongside both Kubernetes drivers with `DIFFLAB_E2E_KIND=1 mise run e2e:kind`. Both the root `docker-compose.yml` (`include: [apps/difflab-web/docker-compose.yml]`) and `apps/difflab-web/docker-compose.yml` launch PostgreSQL 16, Apache-2.0 VersityGW `v1.12.0` (`posix` backend on `:9000` with `/health`), `s3-init`, one-shot `migrate`, optional `dex` OIDC, `web`, and optional `sandbox-runner` (`--profile sandbox-runner`).
 
 To connect Docker Compose to a bring-your-own PostgreSQL 15+ database (such as Neon, Cloud SQL, or RDS), override `DATABASE_URL` and optionally `DATABASE_DIRECT_URL` (or `DIRECT_URL`, auto-injected by OpenBase Neon Links; falls back to `DATABASE_URL`). Run the Compose stack from the repository root with `docker compose up --build` or via `mise run //apps/difflab-web:compose:up`.
 
