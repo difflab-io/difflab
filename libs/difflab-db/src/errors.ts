@@ -71,6 +71,17 @@ export class WorkspaceTransferForbiddenError extends DifflabDbError {
   }
 }
 
+/** Error thrown when an OIDC identity with an unverified email attempts to auto-link to an existing user. */
+export class OidcUnverifiedEmailLinkError extends DifflabDbError {
+  constructor(
+    message = 'Cannot link unverified OIDC email to an existing account; verify your email with your identity provider first',
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+    this.name = 'OidcUnverifiedEmailLinkError'
+  }
+}
+
 /** @deprecated Temporary alias for `WorkspaceValidationError` (removed in DIFF-333). */
 export const ProjectValidationError = WorkspaceValidationError
 

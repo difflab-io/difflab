@@ -7,6 +7,7 @@ export {
 } from './db.js'
 export {
   DifflabDbError,
+  OidcUnverifiedEmailLinkError,
   OrganizationConflictError,
   OrganizationNotFoundError,
   ProjectConflictError,
@@ -54,6 +55,7 @@ export type {
   RenewJobLeaseInput,
   UpsertSandboxPolicyInput,
 } from './queries/sandbox-runners.js'
+export type { ResolveOidcUserInput } from './queries/users.js'
 export type {
   CreateWebhookIntegrationInput,
   CreateWebhookTriggerRuleInput,
@@ -152,6 +154,8 @@ export {
   UserExternalIdentityModel,
   userExternalIdentitySchema,
   UserModel,
+  UserOidcIdentityModel,
+  userOidcIdentitySchema,
   userSchema,
   muxBackendSchema,
   SandboxModel,
@@ -233,6 +237,7 @@ export {
   type TeamRole,
   type User,
   type UserExternalIdentity,
+  type UserOidcIdentity,
   type MuxBackend,
   type Sandbox,
   type SandboxProviderKind,

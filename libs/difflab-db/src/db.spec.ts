@@ -12,6 +12,7 @@ import { migration0002CloudTenancy } from '../migrations/0002_cloud_tenancy.js'
 import {
   DifflabDb,
   MigrationError,
+  OidcUnverifiedEmailLinkError,
   OrganizationConflictError,
   TeamConflictError,
   WorkspaceConflictError,
@@ -117,11 +118,52 @@ describe('given database schema setup and upgrade paths', () => {
           'teams',
           'team_members',
           'users',
+          'user_oidc_identities',
           'workspaces',
           'git_remotes',
         ]),
       )
       expect(names).not.toContain('projects')
+    })
+
+    it('then OIDC logins decouple internal users.id UUIDs via user_oidc_identities, re-link verified emails across issuers, and reject unverified auto-links', async () => {
+      // Arrange
+      const db = await openMigratedDb('postgres')
+      const idpUuidSub = '11111111-2222-4333-8444-555555555555'
+
+      // Act
+      const first = await db.users.resolveOrProvisionOidcUser({
+        oidcIssuer: 'https://auth.cloudvoyant.io/',
+        oidcSub: idpUuidSub,
+        email: 'Ada@Example.com',
+        emailVerified: true,
+        displayName: 'Ada Lovelace',
+      })
+      const reLinked = await db.users.resolveOrProvisionOidcUser({
+        oidcIssuer: 'https://auth.difflab.io',
+        oidcSub: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
+        email: 'ada@example.com',
+        emailVerified: true,
+        displayName: 'Ada Lovelace',
+      })
+
+      // Assert
+      expect(first.id).not.toBe(idpUuidSub)
+      expect(reLinked.id).toBe(first.id)
+      const links = await db.users.listOidcIdentitiesForUser(first.id)
+      expect(links.map((l) => `${l.oidcIssuer}::${l.oidcSub}`)).toEqual([
+        `https://auth.cloudvoyant.io::${idpUuidSub}`,
+        'https://auth.difflab.io::bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
+      ])
+      await expect(
+        db.users.resolveOrProvisionOidcUser({
+          oidcIssuer: 'https://evil-idp.example.com',
+          oidcSub: 'spoofed-sub',
+          email: 'ada@example.com',
+          emailVerified: false,
+          displayName: 'Spoofer',
+        }),
+      ).rejects.toBeInstanceOf(OidcUnverifiedEmailLinkError)
     })
 
     it('then upgrading from legacy cloud tenancy preserves data and backfills default teams', async () => {

@@ -144,7 +144,7 @@ Run the Compose stack from the repository root with `docker compose up --build` 
 
 ## References
 
-- Target Kubernetes architecture: [./261224-k8s-refactor/architecture.md](./261224-k8s-refactor/architecture.md)
+- System architecture overview: [./index.md](./index.md)
 - ADR 0009 (Kubernetes-first deployment and sandbox split): [../../adr/0009-sandbox-connectrpc-service-and-persistence-split/ADR.md](../../adr/0009-sandbox-connectrpc-service-and-persistence-split/ADR.md)
 - Environment variables reference: [../environment.md](../environment.md)
 - Web application architecture: [./difflab-web/index.md](./difflab-web/index.md)
