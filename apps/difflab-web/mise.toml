@@ -74,12 +74,105 @@ description = "Pull external environment configuration"
 run = 'echo "env-pull: nothing to pull"'
 
 [tasks."publish:rc"]
-description = "Report deferred prerelease publication"
-run = 'echo "publish:rc: npm publication is not configured"'
+description = "Build and push multi-arch RC OCI images (difflab-web and difflab-sandbox-runner) to GHCR"
+dir = "{{ config_root }}/../.."
+run = '''
+set -eu
+registry="${OCI_REGISTRY:-ghcr.io/difflab-io}"
+platforms="${OCI_PLATFORMS:-linux/amd64,linux/arm64}"
+if [ "${PREMISE_TEMPLATE_TEST:-}" = "1" ]; then
+  raw_version="${PREMISE_PUBLISH_VERSION:-0.1.0-rc.1}"
+else
+  raw_version="${PREMISE_PUBLISH_VERSION:?PREMISE_PUBLISH_VERSION is required}"
+fi
+version="${raw_version#v}"
+if ! printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*$'; then
+  echo "error: publish:rc requires a SemVer prerelease version (got $raw_version)" >&2
+  exit 1
+fi
+revision="${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || echo unknown)}"
+created="${OCI_CREATED:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+publish_target() {
+  target="$1"
+  image="$2"
+  set -- docker buildx build \
+    --platform "$platforms" \
+    --file apps/difflab-web/Dockerfile \
+    --target "$target" \
+    --build-arg "PREMISE_PACKAGE_VERSION=${version}" \
+    --push \
+    --tag "${registry}/${image}:${version}" \
+    --tag "${registry}/${image}:rc" \
+    --label "org.opencontainers.image.source=https://github.com/difflab-io/difflab" \
+    --label "org.opencontainers.image.licenses=Apache-2.0" \
+    --label "org.opencontainers.image.version=${version}" \
+    --label "org.opencontainers.image.revision=${revision}" \
+    --label "org.opencontainers.image.created=${created}" \
+    .
+  if [ "${PREMISE_TEMPLATE_TEST:-}" = "1" ]; then
+    printf 'publish:rc (dry-run):'
+    printf ' %s' "$@"
+    printf '\n'
+  else
+    "$@"
+  fi
+}
+publish_target web difflab-web
+publish_target sandbox-runner difflab-sandbox-runner
+'''
 
 [tasks.publish]
-description = "Report deferred stable publication"
-run = 'echo "publish: npm publication is not configured"'
+description = "Build and push multi-arch stable OCI images (difflab-web and difflab-sandbox-runner) to GHCR"
+dir = "{{ config_root }}/../.."
+run = '''
+set -eu
+registry="${OCI_REGISTRY:-ghcr.io/difflab-io}"
+platforms="${OCI_PLATFORMS:-linux/amd64,linux/arm64}"
+if [ "${PREMISE_TEMPLATE_TEST:-}" = "1" ]; then
+  raw_version="${PREMISE_PUBLISH_VERSION:-0.1.0}"
+else
+  raw_version="${PREMISE_PUBLISH_VERSION:?PREMISE_PUBLISH_VERSION is required}"
+fi
+version="${raw_version#v}"
+if ! printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+  echo "error: publish requires a stable SemVer version (got $raw_version)" >&2
+  exit 1
+fi
+major="${version%%.*}"
+rest="${version#*.}"
+minor="${rest%%.*}"
+revision="${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || echo unknown)}"
+created="${OCI_CREATED:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+publish_target() {
+  target="$1"
+  image="$2"
+  set -- docker buildx build \
+    --platform "$platforms" \
+    --file apps/difflab-web/Dockerfile \
+    --target "$target" \
+    --build-arg "PREMISE_PACKAGE_VERSION=${version}" \
+    --push \
+    --tag "${registry}/${image}:${version}" \
+    --tag "${registry}/${image}:${major}.${minor}" \
+    --tag "${registry}/${image}:${major}" \
+    --tag "${registry}/${image}:latest" \
+    --label "org.opencontainers.image.source=https://github.com/difflab-io/difflab" \
+    --label "org.opencontainers.image.licenses=Apache-2.0" \
+    --label "org.opencontainers.image.version=${version}" \
+    --label "org.opencontainers.image.revision=${revision}" \
+    --label "org.opencontainers.image.created=${created}" \
+    .
+  if [ "${PREMISE_TEMPLATE_TEST:-}" = "1" ]; then
+    printf 'publish (dry-run):'
+    printf ' %s' "$@"
+    printf '\n'
+  else
+    "$@"
+  fi
+}
+publish_target web difflab-web
+publish_target sandbox-runner difflab-sandbox-runner
+'''
 
 [tasks.run]
 description = "Run the application"

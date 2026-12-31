@@ -222,6 +222,44 @@ jobs:
           channel: stable
           version: ${{ needs.plan.outputs.version }}
 
+  publish-containers:
+    # Bridge until native Premise OCI publishing lands (CLO-304).
+    needs: [plan, single, matrix, publish-release]
+    if: >-
+      always() && github.event_name == 'push' &&
+      needs.plan.outputs.version != '' &&
+      needs.plan.result == 'success' &&
+      ((needs.plan.outputs.mode == 'single' &&
+        needs.single.result == 'success') ||
+       (needs.plan.outputs.mode == 'matrix' &&
+        needs.matrix.result == 'success')) &&
+      (needs.plan.outputs.has_github_release == 'false' ||
+       needs.publish-release.result == 'success')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: cloudvoyant/premise@v0
+        with:
+          setup-only: true
+          install-premise: pre-built
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build and push multi-arch stable OCI images
+        env:
+          PREMISE_PUBLISH_VERSION: ${{ needs.plan.outputs.version }}
+        run: mise run //apps/difflab-web:publish
+
   cleanup-preview:
     needs: plan
     permissions:
@@ -258,14 +296,15 @@ jobs:
           install-premise: skip
 
   deploy-dev:
-    needs: [plan, single, matrix, publish-release, publish-packages]
+    needs: [plan, single, matrix, publish-release, publish-packages, publish-containers]
     if: >-
       always() && !cancelled() && needs.plan.outputs.has_infra == 'true' &&
       github.event_name == 'push' && needs.plan.result == 'success' &&
       (needs.plan.outputs.mode == 'none' || needs.single.result == 'success' || needs.matrix.result == 'success') &&
       needs.single.result != 'failure' && needs.matrix.result != 'failure' &&
       needs.publish-release.result != 'failure' && needs.publish-release.result != 'cancelled' &&
-      needs.publish-packages.result != 'failure' && needs.publish-packages.result != 'cancelled'
+      needs.publish-packages.result != 'failure' && needs.publish-packages.result != 'cancelled' &&
+      needs.publish-containers.result != 'failure' && needs.publish-containers.result != 'cancelled'
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-dev-persistent
