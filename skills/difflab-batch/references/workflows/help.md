@@ -1,6 +1,6 @@
 # Difflab batch help
 
-Use `difflab-batch` to plan, synchronize, execute, and merge multi-PR or whole-project work in ordered waves.
+Use `difflab-batch` to plan, synchronize, publish, execute, and merge multi-PR or whole-project work in ordered waves.
 
 Examples:
 
@@ -13,6 +13,7 @@ Examples:
 - "Batch go tui-arcade --bg" -> run detached via `on-batch-go` (when registered) or a native async harness channel, authorize scoped commits/pushes/draft PRs/inline review comments (never implicit merge), and return control immediately (blocking if no real async channel exists).
 - "Batch sync tui-arcade --item tui-shell --status in_review --pr https://..." -> from a delegated worktree, log the update and notify the orchestrator via `on-batch-sync` (or native messaging / `logs.txt` fallback).
 - "Batch sync tui-arcade" -> from the orchestrator worktree, reconcile `BATCH.md` and tracker state, coordinate any `batch update` plan revisions, synchronize stale stacked PR agents, and report newly eligible waves.
+- "Batch publish tui-arcade" -> reconcile via `batch sync`, verify template conformance, `HEAD`-SHA evidence freshness, and green CI, and mark all ready draft PRs ready in topological order (skipping non-ready items without merging).
 - "Batch merge tui-arcade --autofix" -> merge a ready PR stack bottom-up one PR at a time (Wave 0 plan/ADR PR first, then Wave 1+), retargeting and rebasing downstream PRs along the way, syncing tracker statuses to `done`, and launching follow-up fixes or PRs when `--autofix` encounters conflicts or regressions.
 - "Batch status tui-arcade" -> report read-only wave progress, ready items, blockers, and linked PRs.
 

@@ -1,12 +1,12 @@
 ---
 name: difflab-batch
-description: Plan, update, inspect, sync, execute, and merge multi-PR and project-level work in ordered waves across plan, review, refactor, and merge modes. Triggers on batch new, batch update, batch go, batch sync, batch merge, batch status, batch help, and multi-PR or project-level planning requests.
+description: Plan, update, inspect, sync, publish, execute, and merge multi-PR and project-level work in ordered waves across plan, review, refactor, and merge modes. Triggers on batch new, batch update, batch go, batch sync, batch publish, batch merge, batch status, batch help, and multi-PR or project-level planning requests.
 compatibility: Requires an initialized Difflab repository (.difflab) and Difflab MCP or CLI scaffolding. Works out of the box without hooks; optional difflab-hooks customizations are used when registered.
 ---
 
 # Difflab batch
 
-Interpret ordinary language such as "plan this project as a batch", "batch review these pull requests", "run the next wave", "sync this worktree back to the batch orchestrator", "run this batch in the background", and "merge the ready stack", plus explicit `batch new`, `batch update`, `batch go`, `batch sync`, `batch merge`, `batch status`, and `batch help` verbs, as batch requests. This skill defines agent behavior, not a `difflab batch` CLI command.
+Interpret ordinary language such as "plan this project as a batch", "batch review these pull requests", "run the next wave", "sync this worktree back to the batch orchestrator", "publish all ready PRs in this batch", "run this batch in the background", and "merge the ready stack", plus explicit `batch new`, `batch update`, `batch go`, `batch sync`, `batch publish`, `batch merge`, `batch status`, and `batch help` verbs, as batch requests. This skill defines agent behavior, not a `difflab batch` CLI command.
 
 Make sure that you resolve the absolute repository root and initialized physical `.difflab` store (`difflab init`) before acting. Batch plans live at `.difflab/batches/YYMMDD-<slug>/BATCH.md` with sibling `logs.txt` in the physical store. Strategic plan and ADR work for `plan`, `refactor`, and tracked-doc `review` batches lives on its own dedicated Wave 0 branch and worktree recorded in `BATCH.md` frontmatter `branch:`, which all Wave 1+ branches stack on top of and `batch merge` lands first.
 
@@ -23,6 +23,7 @@ Supported initial modes:
 - `update [slug]`: follow [update](references/workflows/update.md).
 - `go [slug] [--bg] [--wave <n>] [--item <id>] [--parallel <n>] [--remote] [--commit] [--merge] [--autofix]`: follow [go](references/workflows/go.md).
 - `sync [slug] [--item <id>] [--status <status>] [--pr <url>] [--branch <branch>] [--summary "<text>"] [--plan-delta "<text>"] [--rebase] [--dry-run]`: follow [sync](references/workflows/sync.md).
+- `publish [slug] [--wave <n>] [--item <id>] [--refresh] [--dry-run]`: follow [publish](references/workflows/publish.md) to publish all ready draft PRs in topological order without merging.
 - `merge [slug] [--autofix] [--bg] [--dry-run]`: shorthand to land an existing batch's ready PR stack (or create and run a `merge` batch) following [mode: merge](references/modes/merge.md) and [go](references/workflows/go.md).
 - `status [slug]`: follow [status](references/workflows/status.md).
 - Help, dry run, or unclear request: follow [help](references/workflows/help.md).
