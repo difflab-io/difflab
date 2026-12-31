@@ -2,24 +2,26 @@
 
 ## Overview
 
-This document defines how `apps/difflab-web` builds, validates startup, exposes Kubernetes health probes, emits structured logs, drains cleanly on `SIGTERM`, and runs across Kubernetes clusters, self-hosted Docker Compose stacks, and local developer environments. This repository (`difflab-io/difflab`) owns the vendor-neutral application code, non-root OCI container build (`apps/difflab-web/Dockerfile`), and Docker Compose stack (`docker-compose.yml` including `apps/difflab-web/docker-compose.yml`) backed by PostgreSQL and Apache-2.0 VersityGW. Every container image and runtime dependency uses a permissive license (`Apache-2.0`, `MIT`, `BSD`, `ISC`, or `PostgreSQL`); AGPLv3 MinIO is excluded. Hosted SaaS infrastructure stacks live in `cloudvoyant/difflab-io`.
+This document defines the 12-factor container deployment contract for Difflab across Kubernetes clusters, self-hosted Docker Compose stacks, and local developer environments. This repository (`difflab-io/difflab`) ships two multi-arch (`linux/amd64`, `linux/arm64`), non-root (`USER 10001:10001`) OCI container images built from `apps/difflab-web/Dockerfile` (`difflab-web` and `difflab-sandbox-runner`), plus a self-hosted Docker Compose stack (`docker-compose.yml` -> `apps/difflab-web/docker-compose.yml`) backed by PostgreSQL 15+ and Apache-2.0 VersityGW. `difflab-web` embeds `libs/difflab-sandbox` directly in-process (Kubernetes `k8s-job` and `agent-sandbox` drivers, outbound HTTP POST + SSE wakeup, and `PostgresWakeBus`), so no separate sandbox API sidecar, SSH daemon, or Helm chart is required. Every container image and runtime dependency uses a permissive license (`Apache-2.0`, `MIT`, `BSD`, `ISC`, or `PostgreSQL`); AGPLv3 MinIO is excluded. Hosted SaaS infrastructure stacks live in `cloudvoyant/difflab-io`.
 
 ## Requirement
 
 ### Functional
 
-- Kubernetes and self-hosted orchestrators can check process liveness on `GET /api/healthz` without hitting the database and check traffic readiness on `GET /api/readyz` against live database schema readiness (`assertSchemaReady()`), both without caller auth or API version headers.
-- Container startup validates configuration, auth mode, database schema readiness, and object storage setup before binding a TCP port, aborting with a nonzero exit code and structured error log when invalid.
-- Sending `SIGTERM` or `SIGINT` flips `GET /api/readyz` to `503`, stops accepting new connections, drains in-flight requests within a bounded timeout, closes database connections, and exits `0`.
-- Container logs default to structured JSONL wide events (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) with GCP Cloud Logging `severity` fields and `x-request-id` correlation echoed on HTTP responses.
-- Self-hosters can run the full web stack locally with `docker compose up` against PostgreSQL 16 and Apache-2.0 VersityGW (`versity/versitygw:v1.12.0`).
+- Kubernetes and self-hosted orchestrators check process liveness on `GET /api/healthz` without touching the database and check traffic readiness on `GET /api/readyz` against live database schema readiness (`assertSchemaReady()`), both without caller auth or API version headers.
+- Container startup validates configuration, auth mode, database schema readiness, and object storage setup before binding a TCP port, aborting with a nonzero exit code and structured JSONL error log when invalid.
+- Sending `SIGTERM` or `SIGINT` flips `GET /api/readyz` to `503`, closes `SandboxEventsBroker` / `WakeBus`, stops accepting new connections, drains in-flight requests within `SHUTDOWN_TIMEOUT`, closes the PostgreSQL pool, and exits `0`.
+- `difflab-web` provisions remote sandboxes directly inside a dedicated sandbox namespace (`difflab-sandboxes`) using either zero-CRD `batch/v1` Jobs (`SANDBOX_RUNTIME=k8s-job`) or `kubernetes-sigs/agent-sandbox` `agents.x-k8s.io/v1beta1` Sandboxes (`SANDBOX_RUNTIME=agent-sandbox`), authenticating sandbox runners with ephemeral outbound `SANDBOX_BOOTSTRAP_TOKEN` and per-job `DIFFLAB_SYNC_TOKEN` JWTs over HTTP POST + SSE (zero SSH, zero inbound ports on sandbox pods).
+- Self-hosters run the full stack locally with `docker compose up --build` against PostgreSQL 16 (or bring-your-own PostgreSQL 15+ such as Neon, Cloud SQL, RDS, or Supabase) and Apache-2.0 VersityGW (`versity/versitygw:v1.12.0`).
 
 ### Non-Functional
 
-- The `apps/difflab-web` OCI image runs as a numeric non-root user (`USER 10001:10001`) compatible with Kubernetes `runAsNonRoot: true`.
+- Both OCI images (`difflab-web` and `difflab-sandbox-runner`) run as numeric non-root user `10001:10001` (`runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `seccompProfile: RuntimeDefault`).
+- `difflab-sandbox-runner` contains zero `sshd` / `openssh-server` binaries, exposes zero inbound ports, sets `automountServiceAccountToken: false`, and strips control-plane secrets (`DATABASE_URL`, `DATABASE_DIRECT_URL`, `DIRECT_URL`, `OIDC_*`, `SESSION_SECRET`, `DIFFLAB_API_TOKEN`, `DIFFLAB_RUNNER_TOKEN`, `SSH_AUTH_SOCK`) via `filterSandboxContainerEnv`.
+- `difflab-web` requires only a namespace-scoped Kubernetes `Role` and `RoleBinding` in `difflab-sandboxes` (zero cluster-wide RBAC permissions and zero required Helm charts).
 - Readiness failures sanitize error output so database credentials never appear in HTTP responses.
 - Every shipped container image and dependency adheres strictly to permissive licenses (`Apache-2.0`, `MIT`, `BSD`, `ISC`, or `PostgreSQL`).
-- Local developer CLI sessions remain supported without requiring Docker until the Wave 2 Postgres/CLI split (`DIFF-444`).
+- Local developer CLI sessions continue working with zero Docker containers via `$DIFFLAB_HOME/local.sqlite`.
 
 ## Design
 
@@ -27,32 +29,41 @@ This document defines how `apps/difflab-web` builds, validates startup, exposes 
 
 ```mermaid
 flowchart TD
-  subgraph OSS["difflab-io/difflab (Container-First OSS Repo)"]
-    Src["apps/difflab-web (SvelteKit + Hono API)"] -->|"default build"| NBuild["@sveltejs/adapter-node (build/server.js)"]
-    NBuild --> OCI["Non-root OCI Image (UID 10001, JSONL logs)"]
+  subgraph OCI["Multi-Arch Non-Root OCI Images (UID 10001:10001)"]
+    WebImg["difflab-web (apps/difflab-web/Dockerfile --target web)"]
+    RunImg["difflab-sandbox-runner (apps/difflab-web/Dockerfile --target sandbox-runner)"]
+  end
 
-    subgraph K8s["1. Kubernetes / Hosted GKE"]
-      OCI --> Probes["/api/healthz & /api/readyz + SIGTERM drain"]
-      OCI --> CloudPG["Managed / Neon PostgreSQL"]
-      OCI --> CloudObj["GCS / S3 / R2 Object Storage"]
-      OCI --> CloudLogs["stderr JSONL + severity + x-request-id"]
-    end
+  subgraph K8s["1. Kubernetes (difflab-system + difflab-sandboxes)"]
+    InitJob["Migration Job / InitContainer (bun run --cwd libs/difflab-db migrate)"] --> PG["BYO PostgreSQL 15+ (DATABASE_URL + optional DATABASE_DIRECT_URL / DIRECT_URL)"]
+    WebImg --> WebPod["difflab-web Deployment (difflab-system, /api/healthz, /api/readyz)"]
+    WebPod -->|"pg queries"| PG
+    WebPod -->|"LISTEN/NOTIFY WakeBus"| PG
+    WebPod -->|"S3 / GCS presigned sync"| Obj["S3 / VersityGW / R2 / GCS"]
+    WebPod -->|"Namespace-scoped Role on difflab-sandboxes"| K8sAPI["Kubernetes API"]
+    K8sAPI -->|"SANDBOX_RUNTIME=k8s-job"| JobPod["batch/v1 Job Pod (RunImg, --once, zero SSH)"]
+    K8sAPI -->|"SANDBOX_RUNTIME=agent-sandbox"| AsbPod["agents.x-k8s.io/v1beta1 Sandbox + Workspace PVC (RunImg, zero SSH)"]
+    JobPod -.->|"Outbound HTTP POST + SSE (SANDBOX_BOOTSTRAP_TOKEN / DIFFLAB_SYNC_TOKEN)"| WebPod
+    AsbPod -.->|"Outbound HTTP POST + SSE (SANDBOX_BOOTSTRAP_TOKEN / DIFFLAB_SYNC_TOKEN)"| WebPod
+  end
 
-    subgraph Compose["2. Local & Self-Hosted Docker Compose"]
-      OCI --> DC["docker-compose.yml -> apps/difflab-web/docker-compose.yml"]
-      DC --> PG16["postgres:16-alpine (PostgreSQL license)"]
-      DC --> VGW["versity/versitygw:v1.12.0 (Apache-2.0 S3)"]
-      DC --> Dex["dexidp/dex (Apache-2.0 local OIDC)"]
-    end
+  subgraph Compose["2. Self-Hosted Docker Compose (docker-compose.yml)"]
+    WebImg --> DCWeb["web (difflab-web:local, :4878)"]
+    RunImg -.->|"--profile sandbox-runner"| DCRun["sandbox-runner (optional remote runner)"]
+    DCWeb --> PG16["postgres:16-alpine (or BYO Postgres 15+)"]
+    DCWeb --> VGW["versity/versitygw:v1.12.0 (Apache-2.0 S3 :9000)"]
+    DCWeb --> Dex["dexidp/dex:v2.41.1 (Apache-2.0 OIDC :5556)"]
   end
 ```
 
-- `apps/difflab-web/src/hooks.server.ts` configures container-first JSONL logging (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) and runs `ensureWebStartupReady()` inside SvelteKit's `ServerInit` before `@sveltejs/adapter-node`'s `build/index.js` binds a port, composes `loggingHook` (`x-request-id` + wide events) and `authHook` from `src/lib/server/hooks/` via `sequence(...)`, and hooks `@sveltejs/adapter-node`'s `sveltekit:shutdown` lifecycle to close the database pool cleanly on `SIGTERM`/`SIGINT`.
-- `apps/difflab-web/src/server.ts` stays a thin wrapper around `@sveltejs/adapter-node`'s `build/index.js` that runs periodic background lease/outbox/retention sweepers and closes `SandboxEventsBroker` cleanly on `SIGTERM`/`SIGINT`.
-- `apps/difflab-web/src/lib/server/runtime.ts` exposes the strongly typed `globalThis.__difflabWebRuntime` singleton and `globalThis.__difflabWebShuttingDown` flag declared in `apps/difflab-web/src/app.d.ts`.
-- `apps/difflab-web/src/lib/server/api/routes/health.ts` mounts unauthenticated, version-independent `/api/healthz` and `/api/readyz` routes before version and auth middleware while keeping `/api/health` backward-compatible for CLI and UI callers.
-- `apps/difflab-web/Dockerfile` builds a non-root (`USER 10001:10001`) Bun Alpine image with `NODE_ENV=production` and a container `HEALTHCHECK` against `/api/healthz`; `apps/difflab-web` defaults to `DIFFLAB_LOG=info` and `DIFFLAB_LOG_FORMAT=jsonl` in runtime code.
-- Root `docker-compose.yml` includes `apps/difflab-web/docker-compose.yml`, which pairs `postgres:16-alpine`, a one-shot `migrate` service, Apache-2.0 `versity/versitygw:v1.12.0` (`posix` backend on `:9000` with `/health`), `s3-init` bucket bootstrap, optional `dex` OIDC, and `web`.
+- `apps/difflab-web/Dockerfile` builds two multi-arch non-root (`USER 10001:10001`) targets:
+  - `web` (default target): SvelteKit + Hono production server (`apps/difflab-web/build/server.js`) exposing port `8787`, `/api/healthz` `HEALTHCHECK`, JSONL wide-event logs, and in-process `libs/difflab-sandbox` Kubernetes orchestration.
+  - `sandbox-runner` (aliased as `remote-runner`): slim Bun Alpine runner bundling `/app/difflab-cli/index.js` (`/usr/local/bin/difflab`), `git`, `bash`, `tmux`, `nodejs`, and world-readable `/usr/local/bun` `@earendil-works/pi-coding-agent`, running as `10001:10001` with writable `/workspace`, zero `EXPOSE`, and zero `sshd`.
+- `apps/difflab-web/src/hooks.server.ts` configures JSONL logging (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`), executes `ensureWebStartupReady()` before port binding, composes `loggingHook` and `authHook`, and hooks `sveltekit:shutdown` to close the database pool on `SIGTERM`/`SIGINT`.
+- `apps/difflab-web/src/server.ts` wraps `@sveltejs/adapter-node` with background lease/outbox/retention sweepers and closes `SandboxEventsBroker` cleanly on `SIGTERM`/`SIGINT`.
+- `apps/difflab-web/src/lib/server/api/routes/health.ts` serves unauthenticated, version-independent `GET /api/healthz` and `GET /api/readyz` routes before auth and version middleware.
+- `libs/difflab-sandbox/src/drivers/k8s.ts` provides both Kubernetes `SandboxRuntime` drivers (`createK8sJobSandboxRuntime` and `createAgentSandboxRuntime` targeting `agents.x-k8s.io/v1beta1`) using Bun-aware in-cluster TLS (`createBunAwareK8sClient`), `filterSandboxContainerEnv`, non-root `10001:10001` securityContext, `automountServiceAccountToken: false`, `operatingMode: Running|Suspended` merge patches, and `shutdownTime` + `shutdownPolicy: Delete` idle TTL garbage collection.
+- Root `docker-compose.yml` includes `apps/difflab-web/docker-compose.yml`, running `postgres:16-alpine`, `migrate`, Apache-2.0 `versity/versitygw:v1.12.0`, `s3-init`, `dex`, `web`, and optional `sandbox-runner` (`--profile sandbox-runner`).
 
 ### Data and Control Flow
 
@@ -62,7 +73,7 @@ flowchart TD
 sequenceDiagram
   participant K8s as "Kubelet / Docker"
   participant Web as "difflab-web (UID 10001)"
-  participant PG as "PostgreSQL"
+  participant PG as "PostgreSQL 15+"
 
   Web->>Web: Validate config, auth provider, storage (ensureWebStartupReady)
   Web->>PG: Connect + assertSchemaReady()
@@ -76,53 +87,126 @@ sequenceDiagram
   Web-->>K8s: 200 { ok: true, status: "ready" } + x-request-id
   K8s->>Web: SIGTERM
   Web->>Web: beginShutdown() -> /api/readyz returns 503 draining
-  Web->>Web: Close SandboxEventsBroker, stop new HTTP accepts, drain in-flight requests
+  Web->>Web: Close SandboxEventsBroker (WakeBus), stop new accepts, drain in-flight requests
   Web->>PG: Close pg.Pool (runtime.close)
   Web-->>K8s: Log difflab-web.shutdown.completed (JSONL) + exit 0
 ```
 
-#### Self-Hosted Docker Compose (PostgreSQL + Apache-2.0 VersityGW)
+#### Zero-SSH Kubernetes Sandbox Dispatch (`k8s-job` and `agent-sandbox`)
 
 ```mermaid
 sequenceDiagram
-  participant Op as "Operator (docker compose up)"
-  participant PG as "postgres:16-alpine"
-  participant VGW as "versity/versitygw:v1.12.0"
-  participant Init as "migrate + s3-init"
-  participant Web as "difflab-web:local"
+  participant Caller as "User / Webhook / CLI"
+  participant Web as "difflab-web (difflab-system)"
+  participant K8s as "Kubernetes API (difflab-sandboxes)"
+  participant Pod as "difflab-sandbox-runner (UID 10001, zero SSH)"
 
-  Op->>PG: Start Postgres (pg_isready healthcheck)
-  Op->>VGW: Start VersityGW POSIX on :9000 (/health)
-  Op->>Init: Run DifflabDb.migrate() and create S3 bucket "difflab"
-  Init-->>Op: Exit 0 (service_completed_successfully)
-  Op->>Web: Start web container (non-root 10001, JSONL logs)
-  Web->>PG: assertSchemaReady() -> /api/readyz 200
-  Web->>VGW: Presigned PUT / GET artifact sync over S3 API
+  Caller->>Web: POST /api/sandboxes/dispatch (executionTarget=remote)
+  Web->>Web: Mint scoped SANDBOX_BOOTSTRAP_TOKEN JWT & filter control-plane env
+  Web->>K8s: Create batch/v1 Job OR agents.x-k8s.io/v1beta1 Sandbox (PVC + shutdownTime)
+  Web-->>Caller: 202 { job, routing }
+  Pod->>Web: Outbound POST /api/sandboxes/runners/register + GET /runners/stream (SSE)
+  Pod->>Web: POST /api/sandboxes/runners/:id/claim -> receives leaseToken + per-job syncToken
+  Pod->>Web: Execute flow -> phase-boundary difflab sync (DIFFLAB_SYNC_TOKEN) -> POST /complete or /fail (logTail)
+  Web->>Web: Record flow_runs + model usage + publish SSE flow.completed
 ```
 
 ### Interfaces and Contracts
 
 #### Kubernetes Container Contract
 
-| Contract | Value / Behavior |
-| :-- | :-- |
-| Image user | Numeric non-root `10001:10001` (`runAsNonRoot: true` compliant) |
-| Listen address | `HOST=0.0.0.0`, `PORT=8787` (overridable by env) |
-| Liveness probe | `GET /api/healthz` -> `200` `{ ok: true, status: "alive", mode }` (no DB call, no auth/version header required) |
-| Readiness probe | `GET /api/readyz` -> `200` when `assertSchemaReady()` passes and not draining; `503` when draining or DB/schema unavailable |
-| Shutdown signal | `SIGTERM` / `SIGINT` -> immediate `/api/readyz` `503`, `@sveltejs/adapter-node` in-flight drain up to `SHUTDOWN_TIMEOUT` (default `30` s), `sveltekit:shutdown` closes `pg.Pool`, exit `0` |
-| Structured logs | `stderr` JSONL (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) with GCP Cloud Logging `severity`, `@timestamp`, `message`, `logger`, `request_id`, and flattened fields |
-| Request correlation | Preserves safe incoming `x-request-id` (or generates UUID), attaches `request_id` to wide events, echoes `x-request-id` on responses |
-| Migration trigger | Run `bun run --cwd libs/difflab-db migrate` as a Kubernetes Job / init container or Compose `migrate` service before starting `web` |
+| Contract | `difflab-web` | `difflab-sandbox-runner` |
+| :-- | :-- | :-- |
+| Build command | `docker buildx build --platform linux/amd64,linux/arm64 --target web -f apps/difflab-web/Dockerfile .` | `docker buildx build --platform linux/amd64,linux/arm64 --target sandbox-runner -f apps/difflab-web/Dockerfile .` |
+| Image user | Numeric non-root `10001:10001` (`runAsNonRoot: true`) | Numeric non-root `10001:10001` (`runAsNonRoot: true`) |
+| Exposed ports | `8787` (`HOST=0.0.0.0`, `PORT=8787`) | None (strictly zero inbound ports, zero `sshd`) |
+| Liveness probe | `GET /api/healthz` -> `200` `{ ok: true, status: "alive", mode }` | Process exit status (`--once` for `k8s-job`; managed by `agent-sandbox` controller) |
+| Readiness probe | `GET /api/readyz` -> `200` when `assertSchemaReady()` passes and not draining; `503` otherwise | Outbound `/api/sandboxes/runners/register` + `/heartbeat` presence lease |
+| ServiceAccount token | Mounted only for namespace-scoped `Role` on `difflab-sandboxes` | `automountServiceAccountToken: false` (zero K8s API access) |
+| Shutdown signal | `SIGTERM` / `SIGINT` -> `/api/readyz` `503`, close `WakeBus`, drain up to `SHUTDOWN_TIMEOUT` (default `30` s), close `pg.Pool`, exit `0` | `SIGTERM` / `SIGINT` -> disconnect runner cleanly, drain or terminate active job, exit cleanly |
+| Structured logs | `stderr` JSONL (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) with `severity` and `request_id` | `stderr` JSONL (`DIFFLAB_LOG=info`, `DIFFLAB_LOG_FORMAT=jsonl`) |
+| Migration trigger | Run `bun run --cwd libs/difflab-db migrate` as a Kubernetes Job or `initContainer` before starting `difflab-web` | Not applicable (zero database access) |
+| Deployment tooling | Plain Kubernetes manifests, Kustomize, OpenBase, or custom Helm (zero required Helm charts) | Scheduled dynamically by `difflab-web` into `SANDBOX_NAMESPACE` |
+
+#### Migration Init-Container / Job Snippet
+
+Run schema migrations explicitly before starting or rolling `difflab-web` pods (`difflab-web` never runs PostgreSQL migrations on startup):
+
+```yaml
+initContainers:
+  - name: migrate
+    image: ghcr.io/difflab-io/difflab-web:latest
+    command: ['bun', 'run', '--cwd', 'libs/difflab-db', 'migrate']
+    env:
+      - name: DATABASE_URL
+        valueFrom:
+          secretKeyRef:
+            name: difflab-secrets
+            key: DATABASE_URL
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ['ALL']
+```
+
+#### Minimal Namespace-Scoped Kubernetes RBAC (`difflab-sandboxes` only)
+
+Grant `difflab-web`'s `ServiceAccount` (`difflab-web` in `difflab-system`) **only** a namespace-scoped `Role` and `RoleBinding` in `difflab-sandboxes`. Never grant cluster-wide permissions or secret-read permissions:
+
+```yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: difflab-web
+  namespace: difflab-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: difflab-sandbox-manager
+  namespace: difflab-sandboxes
+rules:
+  - apiGroups: ['batch']
+    resources: ['jobs']
+    verbs: ['create', 'get', 'list', 'watch', 'delete']
+  - apiGroups: ['agents.x-k8s.io']
+    resources: ['sandboxes']
+    verbs: ['create', 'get', 'list', 'watch', 'patch', 'delete']
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: difflab-sandbox-manager
+  namespace: difflab-sandboxes
+subjects:
+  - kind: ServiceAccount
+    name: difflab-web
+    namespace: difflab-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: difflab-sandbox-manager
+```
 
 #### Environment Variables
 
 | Environment Variable | Default | Purpose |
 | :-- | :-- | :-- |
 | `DIFFLAB_MODE` | `cloud` if `DATABASE_URL` is set, else `local` | Selects `cloud` (PostgreSQL, strict auth required) or `local` (SQLite). |
-| `DATABASE_URL` | unset | PostgreSQL connection string (`postgres://...`). Required in `cloud` mode. |
-| `DATABASE_DIRECT_URL` / `DIRECT_URL` | `DATABASE_URL` | Optional direct (non-pooled) PostgreSQL URL for `PostgresWakeBus` `LISTEN`/`NOTIFY` (resolved as `DATABASE_DIRECT_URL ?? DIRECT_URL ?? DATABASE_URL`; works zero-config with OpenBase `neon.Database.Link()`). |
-| `SANDBOX_RUNTIME` | unset | Remote Kubernetes sandbox runtime: `agent-sandbox` (`kubernetes-sigs/agent-sandbox` CRDs) or `k8s-job` (zero-CRD `batch/v1` Jobs). |
+| `DATABASE_URL` | unset | PostgreSQL 15+ connection string (`postgres://...`). Required in `cloud` mode and BYO Postgres deployments (Neon, Cloud SQL, RDS, Supabase). |
+| `DATABASE_DIRECT_URL` / `DIRECT_URL` | falls back to `DATABASE_URL` | Optional non-pooled PostgreSQL URL for dedicated `PostgresWakeBus` `LISTEN`/`NOTIFY` connections when `DATABASE_URL` routes through PgBouncer or Neon `-pooler` (resolved as `DATABASE_DIRECT_URL ?? DIRECT_URL ?? DATABASE_URL`; works zero-config with OpenBase `neon.Database.Link()`). |
+| `DIFFLAB_API_URL` | `DIFFLAB_PUBLIC_URL` | Internal cluster URL (for example `http://difflab-web.difflab-system.svc.cluster.local:8787`) injected into Kubernetes sandbox pods so runners connect over cluster DNS without leaving the VPC. |
+| `SANDBOX_RUNTIME` | unset | Remote Kubernetes compute driver: `k8s-job` (zero-CRD `batch/v1` Jobs) or `agent-sandbox` (`kubernetes-sigs/agent-sandbox` `agents.x-k8s.io/v1beta1`). Leave unset when remote Kubernetes sandboxes are disabled. |
+| `SANDBOX_NAMESPACE` | `difflab-sandboxes` | Target Kubernetes namespace where `difflab-web` creates sandbox Jobs or `Sandbox` CRs. |
+| `SANDBOX_DEFAULT_IMAGE` | `ghcr.io/difflab-io/difflab-sandbox-runner:latest` | Default non-root runner OCI image launched for `k8s-job` and `agent-sandbox` workloads. |
+| `SANDBOX_IMAGE_PULL_POLICY` | `IfNotPresent` | Kubernetes `imagePullPolicy` (`Always`, `IfNotPresent`, or `Never`) for sandbox pods. |
+| `SANDBOX_RUNTIME_CLASS` | `default` (`k8s-job`), `gvisor` (`agent-sandbox`) | Optional Kubernetes `runtimeClassName` (for example `gvisor`, `kata`, or `default` on `kind`). |
+| `SANDBOX_WORKSPACE_STORAGE_SIZE` | `1Gi` | Persistent workspace PVC request size for `agent-sandbox` `volumeClaimTemplates`. |
+| `SANDBOX_IDLE_TTL_SECONDS` | unset | Optional idle TTL in seconds written to `agent-sandbox` `spec.shutdownTime` with `shutdownPolicy: Delete` for native controller garbage collection. |
+| `SANDBOX_RUNNER_JWT_SECRET` | `SESSION_SECRET` | Dedicated signing secret for scoped `SANDBOX_BOOTSTRAP_TOKEN` and per-job `DIFFLAB_SYNC_TOKEN` JWTs. |
 | `DIFFLAB_AUTH_PROVIDER` | `oidc` if `OIDC_ISSUER_URL` set, else `token` in `cloud` | Selects `oidc` or `token` in `cloud` mode (`local` is rejected at startup in `cloud` mode). |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `SESSION_SECRET` | unset | Generic OIDC discovery, PKCE credentials, and session secret required for `DIFFLAB_AUTH_PROVIDER=oidc`. |
 | `DIFFLAB_API_TOKEN` | unset | Bearer token for CLI `/api/*` calls; required when `DIFFLAB_AUTH_PROVIDER=token`. |
@@ -132,13 +216,34 @@ sequenceDiagram
 | `SHUTDOWN_TIMEOUT` | `30` | Standard `@sveltejs/adapter-node` graceful drain timeout in seconds on `SIGTERM` / `SIGINT`. |
 | `HOST` and `PORT` | `0.0.0.0` / `8787` (container) | Bind interface and TCP port for `apps/difflab-web/build/server.js`. |
 
+#### Permissive License Inventory
+
+| Component | Image / Package | License |
+| :-- | :-- | :-- |
+| Difflab Web & Sandbox Runner | `apps/difflab-web/Dockerfile` (`web`, `sandbox-runner`) | `Apache-2.0` |
+| Bun Runtime Base | `oven/bun:1.4.2-alpine` | `MIT` |
+| PostgreSQL | `postgres:16-alpine` (or BYO PostgreSQL 15+) | `PostgreSQL` |
+| S3 Object Storage Gateway | `versity/versitygw:v1.12.0` | `Apache-2.0` |
+| Local OIDC Provider | `ghcr.io/dexidp/dex:v2.41.1` | `Apache-2.0` |
+| Kubernetes Sandbox Controller | `kubernetes-sigs/agent-sandbox` `v1.0.15` | `Apache-2.0` |
+| Kubernetes Node Client | `@kubernetes/client-node` | `Apache-2.0` |
+
 ## Implementation
 
 ### Container Build and Self-Hosting
 
-`apps/difflab-web/Dockerfile` builds the monorepo web bundle with `@sveltejs/adapter-node` and produces a non-root runtime image (`USER 10001:10001`), while `apps/difflab-web` defaults to `DIFFLAB_LOG=info` and `DIFFLAB_LOG_FORMAT=jsonl` in runtime code so container logs emit structured JSONL without hardcoding app env vars in the image. Both the root `docker-compose.yml` (`include: [apps/difflab-web/docker-compose.yml]`) and `apps/difflab-web/docker-compose.yml` launch PostgreSQL 16, Apache-2.0 VersityGW `v1.12.0` (`posix` backend on `:9000` with `/health`), `s3-init`, one-shot `migrate`, optional `dex` OIDC, and `web`.
+`apps/difflab-web/Dockerfile` builds both `difflab-web` (`--target web`) and `difflab-sandbox-runner` (`--target sandbox-runner`) as non-root (`USER 10001:10001`) OCI images. Both the root `docker-compose.yml` (`include: [apps/difflab-web/docker-compose.yml]`) and `apps/difflab-web/docker-compose.yml` launch PostgreSQL 16, Apache-2.0 VersityGW `v1.12.0` (`posix` backend on `:9000` with `/health`), `s3-init`, one-shot `migrate`, optional `dex` OIDC, `web`, and optional `sandbox-runner` (`--profile sandbox-runner`).
 
-Run the Compose stack from the repository root with `docker compose up --build` or via `mise run //apps/difflab-web:compose:up` (or `mise run dev:up --docker` to also seed the dev workspace and local runner).
+To connect Docker Compose to a bring-your-own PostgreSQL 15+ database (such as Neon, Cloud SQL, or RDS), override `DATABASE_URL` and optionally `DATABASE_DIRECT_URL` (or `DIRECT_URL`, auto-injected by OpenBase Neon Links; falls back to `DATABASE_URL`). Run the Compose stack from the repository root with `docker compose up --build` or via `mise run //apps/difflab-web:compose:up`.
+
+### Automated `kind` End-to-End Verification
+
+`e2e/web/k8s-kind.spec.ts` (`mise run e2e:kind`) boots a real local `kind` cluster, installs `kubernetes-sigs/agent-sandbox` `v1.0.15`, deploys `difflab-web` with its namespace-scoped `Role` on `difflab-sandboxes`, PostgreSQL 16, Apache-2.0 VersityGW, and Dex OIDC, and proves both remote Kubernetes drivers end to end directly against `difflab-web`:
+
+1. Zero-CRD `k8s-job`: non-root UID `10001`, control-plane secret stripping, non-zero exit with `flow_runs.log_tail` persistence, and mid-run `POST /api/sandboxes/dispatch/:id/cancel` deleting the Job and Pod.
+2. `kubernetes-sigs/agent-sandbox` (`agents.x-k8s.io/v1beta1`): workspace PVC persisting across hibernate (`operatingMode: Suspended`) -> resume (`operatingMode: Running`), phase-boundary `difflab sync` uploading artifacts to `difflab-web` and VersityGW, mid-run cancel, and automatic idle TTL garbage collection via `shutdownTime` + `shutdownPolicy: Delete`.
+3. Optional real live LLM run (`DIFFLAB_E2E_KIND=1 DIFFLAB_E2E_LIVE_LLM=1 mise run e2e:kind`) executing `pi` inside a `kind` sandbox pod, recording non-zero token usage and cost in `flow_runs` and `Metrics`, and verifying authenticated Playwright UI screenshots across `Flows`, `Sandboxes`, `Metrics -> Analytics`, and `Metrics -> Data`.
+4. Post-teardown `kubectl` zero-orphan verification confirming `0` Jobs, `0` Pods, `0` Sandboxes, and `0` PVCs remain in `difflab-sandboxes`.
 
 ### Structured Cloud Logging
 

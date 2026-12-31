@@ -52,6 +52,7 @@ e2e/
 | Migrations suite | `mise run e2e:migrations` | Run published old-CLI upgrade specs with retained `before/` and `after/` artifact snapshots. |
 | Smoke check | `mise run e2e:smoke` | Run fast help, projects, and project-service smoke specs. |
 | List specs | `mise run e2e:list` | Print all E2E `.spec.ts` files. |
+| Kubernetes `kind` E2E | `DIFFLAB_E2E_KIND=1 mise run e2e:kind` | Opt-in real `kind` cluster suite (`e2e/web/k8s-kind.spec.ts`) verifying non-root OCI images, zero-CRD `k8s-job`, `kubernetes-sigs/agent-sandbox` `v1beta1` (PVC hibernate/resume, phase-boundary `difflab sync`, cancel, idle TTL GC), optional live LLM flow (`DIFFLAB_E2E_LIVE_LLM=1`), Playwright screenshots, and post-teardown zero-orphan `kubectl` checks. |
 | Skill verify evals (CI replay only) | `mise run e2e:skills` | Run opt-in Promptfoo `difflab-verify` evals in zero-cost replay mode from `e2e/skills/recordings/` (CI regression check only—never use replay for live verification; excluded from `mise run e2e`). |
 | Skill verify evals (live / record) | `mise run e2e:skills:live` / `mise run e2e:skills:record` | Run `difflab-verify` live against a coding agent CLI (`DIFFLAB_SKILL_EVAL_AGENT=claude\|codex\|agy\|opencode`) for real live verification and optionally refresh committed CI recordings. |
 | Install Playwright Chromium | `mise run //e2e/web:playwright:install` | Install headless Chromium for `e2e/web/ui-browser.spec.ts` (falls back to system Chrome in CI). |

@@ -10,7 +10,7 @@ import {
 
 // Tests -----------------------------------------------------------------------
 describe('given k8s-job and agent-sandbox runtime drivers', () => {
-  it('when building a zero-CRD k8s-job manifest, then it strips control-plane secrets, disables SA token mount, runs non-root, and omits sshd/ports', () => {
+  it('when building a zero-CRD k8s-job manifest, then it strips control-plane secrets, disables SA token mount, runs non-root 10001:10001, and omits sshd/ports', () => {
     const manifest = buildK8sJobManifest(
       {
         sandboxId: 'sb-123',
@@ -20,6 +20,8 @@ describe('given k8s-job and agent-sandbox runtime drivers', () => {
         env: {
           DIFFLAB_JOB_ID: 'job-456',
           DATABASE_URL: 'postgres://secret',
+          DATABASE_DIRECT_URL: 'postgres://direct-secret',
+          DIRECT_URL: 'postgres://openbase-direct-secret',
           OIDC_CLIENT_SECRET: 'oidc-secret',
           SANDBOX_CALLBACK_SIGNING_SECRET: 'cb-secret',
           DIFFLAB_RUNNER_TOKEN: 'host-runner-jwt',
@@ -37,10 +39,14 @@ describe('given k8s-job and agent-sandbox runtime drivers', () => {
     expect(manifest.kind).toBe('Job')
     expect(podSpec.automountServiceAccountToken).toBe(false)
     expect(podSpec.securityContext?.runAsNonRoot).toBe(true)
+    expect(podSpec.securityContext?.runAsUser).toBe(10001)
+    expect(podSpec.securityContext?.runAsGroup).toBe(10001)
     expect(container.ports).toBeUndefined()
     expect(envNames).toContain('DIFFLAB_JOB_ID')
     expect(envNames).toContain('SANDBOX_BOOTSTRAP_TOKEN')
     expect(envNames).not.toContain('DATABASE_URL')
+    expect(envNames).not.toContain('DATABASE_DIRECT_URL')
+    expect(envNames).not.toContain('DIRECT_URL')
     expect(envNames).not.toContain('OIDC_CLIENT_SECRET')
     expect(envNames).not.toContain('SANDBOX_CALLBACK_SIGNING_SECRET')
     expect(envNames).not.toContain('DIFFLAB_RUNNER_TOKEN')
@@ -84,18 +90,18 @@ describe('given k8s-job and agent-sandbox runtime drivers', () => {
     expect(deleted).toHaveLength(1)
   })
 
-  it('when acquiring, hibernating, and releasing an agent-sandbox CR, then CustomObjectsApi applies gVisor runtimeClassName and PVC templates', async () => {
-    const patches: unknown[] = []
+  it('when acquiring, hibernating, and releasing an agent-sandbox v1beta1 CR, then CustomObjectsApi applies gVisor runtimeClassName, operatingMode, shutdownTime, and PVC templates', async () => {
+    const patches: Array<{ body: Record<string, unknown> }> = []
     const deletes: unknown[] = []
     const mockCustom: K8sCustomObjectsClient = {
       async createNamespacedCustomObject() {
         return {}
       },
       async getNamespacedCustomObject() {
-        return { spec: { replicas: 0 }, status: { readyReplicas: 0 } }
+        return { spec: { operatingMode: 'Suspended' }, status: { conditions: [] } }
       },
       async patchNamespacedCustomObject(params) {
-        patches.push(params)
+        patches.push({ body: params.body })
       },
       async deleteNamespacedCustomObject(params) {
         deletes.push(params)
@@ -106,22 +112,40 @@ describe('given k8s-job and agent-sandbox runtime drivers', () => {
       {
         sandboxId: 'sb-asb-1',
         organizationId: 'org-1',
-        env: { DATABASE_URL: 'secret', DIFFLAB_JOB_ID: 'j1' },
+        env: { DATABASE_URL: 'secret', DIRECT_URL: 'secret-direct', DIFFLAB_JOB_ID: 'j1' },
       },
       {
         namespace: 'difflab-sandboxes',
         defaultImage: 'debian:bookworm-slim',
         runtimeClass: 'gvisor',
         workspaceStorageSize: '10Gi',
+        idleTtlSeconds: 120,
+        nowMs: Date.parse('2026-12-31T00:00:00.000Z'),
       },
     )
     const spec = manifest.spec as {
+      operatingMode: string
+      service: boolean
+      shutdownPolicy: string
+      shutdownTime: string
+      persistentVolumeClaimRetentionPolicy: { whenDeleted: string }
       podTemplate: {
-        spec: { runtimeClassName: string; containers: Array<{ env: Array<{ name: string }> }> }
+        spec: {
+          runtimeClassName: string
+          securityContext: { runAsUser: number }
+          containers: Array<{ env: Array<{ name: string }> }>
+        }
       }
       volumeClaimTemplates: Array<{ metadata: { name: string } }>
     }
+    expect(manifest.apiVersion).toBe('agents.x-k8s.io/v1beta1')
+    expect(spec.operatingMode).toBe('Running')
+    expect(spec.service).toBe(false)
+    expect(spec.shutdownPolicy).toBe('Delete')
+    expect(spec.shutdownTime).toBe('2026-12-31T00:02:00.000Z')
+    expect(spec.persistentVolumeClaimRetentionPolicy.whenDeleted).toBe('Delete')
     expect(spec.podTemplate.spec.runtimeClassName).toBe('gvisor')
+    expect(spec.podTemplate.spec.securityContext.runAsUser).toBe(10001)
     expect(spec.volumeClaimTemplates[0]?.metadata.name).toBe('workspace')
     expect(spec.podTemplate.spec.containers[0]!.env.map((e) => e.name)).toEqual(['DIFFLAB_JOB_ID'])
 
@@ -140,6 +164,7 @@ describe('given k8s-job and agent-sandbox runtime drivers', () => {
 
     await runtime.release(handle.externalRef, { hibernate: true })
     expect(patches).toHaveLength(1)
+    expect(patches[0]?.body).toEqual({ spec: { operatingMode: 'Suspended' } })
 
     const hibernated = await runtime.status(handle.externalRef)
     expect(hibernated.status).toBe('hibernated')

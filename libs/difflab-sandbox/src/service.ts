@@ -152,15 +152,18 @@ export class SandboxService {
     const apiUrl = await this.resolveDaemonApiUrl(options.apiUrl)
     const token =
       options.token ??
+      this.env.SANDBOX_BOOTSTRAP_TOKEN?.trim() ??
       this.env.DIFFLAB_RUNNER_TOKEN?.trim() ??
       this.config?.remote?.token ??
       this.env.DIFFLAB_API_TOKEN?.trim()
     const orgSlug =
       options.orgSlug ?? this.config?.remote?.organizationId ?? this.env.DIFFLAB_ORG?.trim()
+    const sandboxId = options.sandboxId ?? this.env.DIFFLAB_SANDBOX_ID?.trim() ?? null
 
     const daemon = await SandboxRunnerDaemon.create({
       ...options,
       apiUrl,
+      sandboxId,
       token: token || undefined,
       orgSlug: orgSlug || undefined,
       home: this.home,

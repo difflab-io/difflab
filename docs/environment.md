@@ -25,6 +25,9 @@ By default, workspace-backed CLI commands (`workspace list`, `init`, and MCP `wo
 | `DIFFLAB_HOME` | `~/.difflab` | State directory for `local.sqlite`, `templates/`, and `workspaces/`. Root `mise.toml` sets this to `{{config_root}}/.tmp/difflab-home` inside repository checkouts. |
 | `DIFFLAB_API_URL` | `https://app.difflab.io` (unless `DIFFLAB_MODE=local`) | HTTP JSON API base URL. Override this to target a self-hosted deployment or a local `difflab server up` server. |
 | `DIFFLAB_API_TOKEN` | unset | Bearer token sent in `Authorization: Bearer <token>` when calling an authenticated `/api/*` server. |
+| `DIFFLAB_SYNC_TOKEN` | unset | Scoped per-job JWT fallback used by remote Kubernetes sandboxes for `difflab sync` when `DIFFLAB_API_TOKEN` is unset. |
+| `SANDBOX_BOOTSTRAP_TOKEN` | unset | Ephemeral scoped runner JWT injected into remote Kubernetes sandbox pods for outbound `/api/sandboxes/runners/*` registration and SSE wakeups. |
+| `DIFFLAB_SANDBOX_ID` | unset | Sandbox identifier injected into remote Kubernetes sandbox pods so runners claim jobs targeted to their sandbox. |
 | `DIFFLAB_ORG` | unset | Organization identifier/handle (`1..64` characters) sent in `x-difflab-org` when calling an authenticated `/api/*` server. (`DIFFLAB_WORKSPACE` remains a deprecated fallback until `DIFF-333`.) |
 | `DIFFLAB_MODE` | `cloud` if `DATABASE_URL` is set, else `local` | Set `DIFFLAB_MODE=local` without `DIFFLAB_API_URL` for direct offline `local.sqlite` access in the CLI. |
 | `DIFFLAB_LOG` | `warning` (`cli`), `info` (`web`) | LogTape level threshold (`trace`, `debug`, `info`, `warn`, `warning`, `error`, or `fatal`) written to `stderr` so `stdout` stays clean for CLI and MCP output. |
@@ -37,7 +40,16 @@ Running `difflab server up` launches the embedded `difflab-web` server on `127.0
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DIFFLAB_MODE` | `cloud` if `DATABASE_URL` is set, else `local` | Selects `local` (SQLite) or `cloud` (PostgreSQL). |
-| `DATABASE_URL` | unset | PostgreSQL connection URL (`postgres://...`). Required in `cloud` mode and CI `migrate` runs. |
+| `DATABASE_URL` | unset | PostgreSQL 15+ connection URL (`postgres://...`). Required in `cloud` mode and CI `migrate` runs. |
+| `DATABASE_DIRECT_URL` (or `DIRECT_URL`) | falls back to `DATABASE_URL` | Optional non-pooled PostgreSQL URL for `PostgresWakeBus` `LISTEN`/`NOTIFY` when `DATABASE_URL` uses a connection pooler (for example PgBouncer or Neon `-pooler`). Checks `DATABASE_DIRECT_URL`, then `DIRECT_URL` (auto-injected by OpenBase Neon Links), then `DATABASE_URL`. |
+| `SANDBOX_RUNTIME` | unset | Remote Kubernetes sandbox compute driver (`k8s-job` for zero-CRD `batch/v1` Jobs, or `agent-sandbox` for `kubernetes-sigs/agent-sandbox` `v1beta1`). |
+| `SANDBOX_NAMESPACE` | `difflab-sandboxes` | Target Kubernetes namespace for spawned sandbox Jobs and `Sandbox` custom resources. |
+| `SANDBOX_DEFAULT_IMAGE` | `ghcr.io/difflab-io/difflab-sandbox-runner:latest` | Default non-root runner OCI image for remote Kubernetes sandboxes. |
+| `SANDBOX_IMAGE_PULL_POLICY` | `IfNotPresent` | Kubernetes `imagePullPolicy` (`Always`, `IfNotPresent`, `Never`) for spawned sandbox pods. |
+| `SANDBOX_RUNTIME_CLASS` | `default` (`k8s-job`), `gvisor` (`agent-sandbox`) | Optional Kubernetes `runtimeClassName` (`gvisor`, `kata`, or `default`). |
+| `SANDBOX_WORKSPACE_STORAGE_SIZE` | `1Gi` | Persistent workspace PVC request size for `agent-sandbox` workspaces. |
+| `SANDBOX_IDLE_TTL_SECONDS` | unset | Optional idle TTL in seconds written to `agent-sandbox` `spec.shutdownTime` (`shutdownPolicy: Delete`) for automatic garbage collection. |
+| `SANDBOX_RUNNER_JWT_SECRET` | `SESSION_SECRET` | Signing secret for scoped runner (`SANDBOX_BOOTSTRAP_TOKEN`) and per-job sync (`DIFFLAB_SYNC_TOKEN`) JWTs. |
 | `DIFFLAB_AUTH_PROVIDER` | `oidc` if `OIDC_ISSUER_URL` is set, `token` if `DIFFLAB_API_TOKEN` is set or `mode=cloud`, else `local` | Selects `local` (loopback auth bypass), `token` (Bearer + workspace), or `oidc` (OIDC session cookies + Bearer). |
 | `DIFFLAB_API_TOKEN` | unset | Shared secret verified in constant time against `Authorization: Bearer <token>`. Required in `cloud` + `token` mode; missing values abort startup before port binding. |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `SESSION_SECRET` | unset | Generic OpenID Connect configuration required when `DIFFLAB_AUTH_PROVIDER=oidc`. |

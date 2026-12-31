@@ -226,7 +226,8 @@ export class SandboxRunnerService {
 
     const workspace = await this.findWorkspace(db, org.id, input.workspaceKey, session.userId)
     const defaultRemote = workspace?.gitRemotes[0] ?? null
-    const resolvedRepoUrl = input.repoUrl?.trim() || defaultRemote?.remoteUrl || null
+    const resolvedRepoUrl =
+      input.repoUrl === null ? null : input.repoUrl?.trim() || defaultRemote?.remoteUrl || null
     const resolvedRepoSlug = input.repoSlug?.trim() || defaultRemote?.slug || null
     const policy = await db.sandboxRunners.getPolicy(org.id)
     const workstation =
@@ -332,11 +333,12 @@ export class SandboxRunnerService {
           .getSandboxById(existing.targetSandboxId)
           .catch(() => null)
         const runtime = this.resolveOptionalRuntime()
-        if (sandbox?.externalId && runtime) {
+        if (sandbox?.externalId && runtime && sandbox.providerKind === 'k8s-job') {
           await runtime.release(sandbox.externalId).catch(() => undefined)
           await db.sandboxes.updateSandboxStatus(sandbox.id, 'terminated').catch(() => undefined)
         }
       }
+      await this.recordDispatchedFlowRunMetric(db, result.job, 'cancelled')
       await this.notifyJobWake(result.job, 'job.cancel', reason?.trim() || 'canceled')
       await this.publishFlowEvent(result.job, 'flow.status')
     }
@@ -687,6 +689,12 @@ export class SandboxRunnerService {
     if (!completed) {
       throw new JobLeaseConflictError()
     }
+    if (completed.targetSandboxId) {
+      const sb = await db.sandboxes.getSandboxById(completed.targetSandboxId).catch(() => null)
+      if (sb?.providerKind === 'k8s-job' && sb.status !== 'terminated') {
+        await db.sandboxes.updateSandboxStatus(sb.id, 'terminated').catch(() => undefined)
+      }
+    }
     await this.recordDispatchedFlowRunMetric(db, completed, 'succeeded', {
       tokensInput: input.tokensInput,
       tokensOutput: input.tokensOutput,
@@ -718,7 +726,15 @@ export class SandboxRunnerService {
     if (!failed) {
       throw new JobLeaseConflictError()
     }
-    await this.recordDispatchedFlowRunMetric(db, failed, 'failed')
+    if (failed.targetSandboxId) {
+      const sb = await db.sandboxes.getSandboxById(failed.targetSandboxId).catch(() => null)
+      if (sb?.providerKind === 'k8s-job' && sb.status !== 'terminated') {
+        await db.sandboxes.updateSandboxStatus(sb.id, 'terminated').catch(() => undefined)
+      }
+    }
+    await this.recordDispatchedFlowRunMetric(db, failed, 'failed', undefined, {
+      logTail: input.logTail ?? null,
+    })
     await this.publishFlowEvent(failed, 'flow.completed', { logTail: input.logTail ?? null })
     return failed
   }
@@ -726,7 +742,7 @@ export class SandboxRunnerService {
   private async recordDispatchedFlowRunMetric(
     db: DifflabDb,
     job: FlowDispatchJob,
-    status: 'succeeded' | 'failed',
+    status: 'succeeded' | 'failed' | 'cancelled',
     usage?: {
       readonly tokensInput?: number
       readonly tokensOutput?: number
@@ -742,6 +758,7 @@ export class SandboxRunnerService {
         readonly turns?: number
       }>
     },
+    extra?: { readonly logTail?: string | null },
   ): Promise<void> {
     const startedAt = job.startedAt ?? job.createdAt
     const endedAt = job.completedAt ?? new Date().toISOString()
@@ -784,6 +801,8 @@ export class SandboxRunnerService {
         : null
 
     const resolvedUsage = await this.resolveUsageCosts(db, usage)
+    const runtime = this.resolveOptionalRuntime()
+    const runtimeKind = job.assignedTarget === 'local' ? 'host' : (runtime?.kind() ?? null)
 
     try {
       await db.metrics.recordFlowRuns(job.organizationId, [
@@ -804,6 +823,10 @@ export class SandboxRunnerService {
           externalPrRef,
           externalIssueRef,
           durationMs,
+          environment: job.assignedTarget,
+          runtimeKind,
+          dispatchJobId: job.id,
+          ...(extra?.logTail ? { logTail: extra.logTail } : {}),
           ...(resolvedUsage.tokensInput !== undefined
             ? { tokensInput: resolvedUsage.tokensInput }
             : {}),
@@ -1276,7 +1299,7 @@ export class SandboxRunnerService {
         assignedTarget: 'remote',
         routingReason: 'forced_remote',
         selectedRunnerId: remoteResult.runnerId,
-        targetSandboxId: null,
+        targetSandboxId: remoteResult.sandboxId,
         routedSandboxId: remoteResult.sandboxId,
       }
     }
@@ -1323,7 +1346,7 @@ export class SandboxRunnerService {
       return {
         assignedTarget: 'remote',
         routingReason,
-        targetSandboxId: null,
+        targetSandboxId: woken.sandboxId,
         routedSandboxId: woken.sandboxId,
       }
     }
@@ -1420,10 +1443,16 @@ export class SandboxRunnerService {
       )
     }
     const instanceName = `difflab-${sanitizeMuxSessionName(args.org.slug).slice(0, 18)}-${sanitizeMuxSessionName(args.userId).slice(0, 12)}`
-    const existingSandbox =
+    const priorOrgSandbox =
       args.org.id !== 'local'
         ? await args.db.sandboxes.findOrgSandbox(args.org.id).catch(() => null)
         : null
+    if (priorOrgSandbox && runtime.kind() === 'k8s-job') {
+      await args.db.sandboxes
+        .updateSandboxStatus(priorOrgSandbox.id, 'terminated')
+        .catch(() => undefined)
+    }
+    const existingSandbox = runtime.kind() === 'agent-sandbox' ? priorOrgSandbox : null
     const sandboxId = existingSandbox?.id ?? randomUUID()
     const runnerToken = await signSandboxRunnerToken(
       {
@@ -1433,7 +1462,8 @@ export class SandboxRunnerService {
       },
       this.resolveJwtSecret(),
     )
-    const apiUrl = this.apiUrl ?? process.env.DIFFLAB_PUBLIC_URL ?? process.env.DIFFLAB_API_URL
+    const apiUrl = this.apiUrl ?? process.env.DIFFLAB_API_URL ?? process.env.DIFFLAB_PUBLIC_URL
+    const openrouterApiKey = process.env.OPENROUTER_API_KEY?.trim()
 
     const handle = await runtime.acquire({
       sandboxId,
@@ -1444,9 +1474,11 @@ export class SandboxRunnerService {
       templateName: process.env.SANDBOX_TEMPLATE_NAME?.trim() || undefined,
       env: {
         DIFFLAB_RUNNER_ENVIRONMENT: 'remote',
+        DIFFLAB_ORG: args.org.slug,
         DIFFLAB_SANDBOX_ID: sandboxId,
-        DIFFLAB_RUNNER_TOKEN: runnerToken.token,
+        SANDBOX_BOOTSTRAP_TOKEN: runnerToken.token,
         ...(apiUrl ? { DIFFLAB_API_URL: apiUrl } : {}),
+        ...(openrouterApiKey ? { OPENROUTER_API_KEY: openrouterApiKey } : {}),
       },
     })
 

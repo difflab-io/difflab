@@ -477,7 +477,6 @@ export class SandboxRunnerDaemon {
         }
         resolveWait()
       }, ms)
-      if (typeof timer.unref === 'function') timer.unref()
       const finish = () => {
         clearTimeout(timer)
         if (this.wakeClaimResolve === finish) {
@@ -648,7 +647,7 @@ export class SandboxRunnerDaemon {
         ? 'exit'
         : (this.options.postRun ?? harnessEntry.postRun ?? 'exit')
 
-    const jobEnv = this.buildJobEnvironment(job, workspaceKey, syncToken)
+    const jobEnv = this.buildJobEnvironment(job, workspaceKey, jobDir, syncToken)
     const envFile = join(jobDir, 'env.sh')
     await writeFile(envFile, renderJobEnvScript(jobEnv), { encoding: 'utf8', mode: 0o600 })
     await chmod(envFile, 0o600)
@@ -749,6 +748,7 @@ export class SandboxRunnerDaemon {
   private buildJobEnvironment(
     job: DaemonDispatchJob,
     workspaceKey: string,
+    jobDir: string,
     syncToken?: string,
   ): Record<string, string> {
     const jobEnv: Record<string, string> = {
@@ -758,14 +758,18 @@ export class SandboxRunnerDaemon {
       DIFFLAB_WORKSPACE_KEY: workspaceKey,
       DIFFLAB_HOME: this.homeRoot,
       DIFFLAB_API_URL: this.apiUrl,
+      DIFFLAB_USAGE_FILE: join(jobDir, 'usage.json'),
     }
     const resolvedToken =
       syncToken ||
-      this.options.token?.trim() ||
-      this.env.DIFFLAB_API_TOKEN?.trim() ||
-      this.env.DIFFLAB_RUNNER_TOKEN?.trim()
+      (this.environment === 'remote'
+        ? this.env.DIFFLAB_SYNC_TOKEN?.trim()
+        : this.options.token?.trim() ||
+          this.env.DIFFLAB_API_TOKEN?.trim() ||
+          this.env.DIFFLAB_RUNNER_TOKEN?.trim())
     if (resolvedToken) {
       jobEnv.DIFFLAB_API_TOKEN = resolvedToken
+      jobEnv.DIFFLAB_SYNC_TOKEN = resolvedToken
     }
     const resolvedOrg = this.options.orgSlug?.trim() || this.env.DIFFLAB_ORG?.trim()
     if (resolvedOrg) {
@@ -914,10 +918,12 @@ export class SandboxRunnerDaemon {
           this.activeJobs.delete(track.job.id)
           this.jobsProcessed += 1
           this.jobsFailed += 1
+          const logTail = await readBoundedLogTail(join(track.jobDir, 'output.log'))
           await this.reportJobFailed(
             track.job.id,
             track.leaseToken,
             'Flow process terminated externally before completion',
+            logTail,
           )
           await this.applyCleanupOnFinish(track, false)
           this.completedHistory.push({
@@ -951,14 +957,20 @@ export class SandboxRunnerDaemon {
       const conversationId = exitInfo.conversationId ?? track.conversationId
 
       if (succeeded) {
-        await this.reportJobCompleted(track, conversationId, exitInfo)
+        const mergedExitInfo = await mergeUsageFileIntoExitInfo(
+          exitInfo,
+          join(track.jobDir, 'usage.json'),
+        )
+        await this.reportJobCompleted(track, conversationId, mergedExitInfo)
         await this.applyCleanupOnFinish(track, true)
       } else {
         this.jobsFailed += 1
+        const logTail = await readBoundedLogTail(join(track.jobDir, 'output.log'))
         await this.reportJobFailed(
           track.job.id,
           track.leaseToken,
           `Flow exited with status ${exitInfo.exitCode}`,
+          logTail,
         )
         await this.applyCleanupOnFinish(track, false)
       }
@@ -1043,6 +1055,7 @@ export class SandboxRunnerDaemon {
     } catch {
       // No meta.json pid yet.
     }
+    await this.mux.closeWindow(track.launch.session, track.launch.targetId).catch(() => undefined)
 
     this.completedHistory.push({
       jobId: track.job.id,
@@ -1132,10 +1145,15 @@ export class SandboxRunnerDaemon {
     jobId: string,
     leaseToken: string,
     errorMessage: string,
+    logTail?: string | null,
   ): Promise<void> {
     await this.httpRequest(`/api/sandboxes/runners/jobs/${encodeURIComponent(jobId)}/fail`, {
       method: 'POST',
-      body: JSON.stringify({ leaseToken, errorMessage }),
+      body: JSON.stringify({
+        leaseToken,
+        errorMessage,
+        ...(logTail ? { logTail } : {}),
+      }),
     }).catch(() => undefined)
   }
 
@@ -1627,10 +1645,56 @@ function detectRunnerEnvironment(
   sandboxId?: string | null,
 ): 'local' | 'remote' {
   if (requested === 'local' || requested === 'remote') return requested
-  if (env.DIFFLAB_WORKSTATION === '1' || env.DIFFLAB_RUNNER_TOKEN?.trim() || sandboxId?.trim()) {
+  if (
+    env.DIFFLAB_WORKSTATION === '1' ||
+    env.SANDBOX_BOOTSTRAP_TOKEN?.trim() ||
+    env.DIFFLAB_RUNNER_TOKEN?.trim() ||
+    env.DIFFLAB_SANDBOX_ID?.trim() ||
+    sandboxId?.trim()
+  ) {
     return 'remote'
   }
   return 'local'
+}
+
+async function readBoundedLogTail(logPath: string): Promise<string | null> {
+  try {
+    const raw = await readFile(logPath, 'utf8')
+    const trimmed = raw.trim()
+    if (!trimmed) return null
+    const lines = trimmed.split(/\r?\n/)
+    const lastLines = lines.slice(-100).join('\n')
+    const maxBytes = 16 * 1024
+    if (Buffer.byteLength(lastLines, 'utf8') <= maxBytes) return lastLines
+    return lastLines.slice(-maxBytes)
+  } catch {
+    return null
+  }
+}
+
+async function mergeUsageFileIntoExitInfo(
+  exitInfo: HarnessRunExit,
+  usagePath: string,
+): Promise<HarnessRunExit> {
+  if (exitInfo.tokensInput !== undefined || (exitInfo.modelUsage?.length ?? 0) > 0) {
+    return exitInfo
+  }
+  try {
+    const raw = await readFile(usagePath, 'utf8')
+    const parsed = JSON.parse(raw) as Partial<HarnessRunExit>
+    return {
+      ...exitInfo,
+      ...(typeof parsed.tokensInput === 'number' ? { tokensInput: parsed.tokensInput } : {}),
+      ...(typeof parsed.tokensOutput === 'number' ? { tokensOutput: parsed.tokensOutput } : {}),
+      ...(typeof parsed.tokensCached === 'number' ? { tokensCached: parsed.tokensCached } : {}),
+      ...(typeof parsed.costUsdMicros === 'number' ? { costUsdMicros: parsed.costUsdMicros } : {}),
+      ...(Array.isArray(parsed.modelUsage) && parsed.modelUsage.length > 0
+        ? { modelUsage: parsed.modelUsage }
+        : {}),
+    }
+  } catch {
+    return exitInfo
+  }
 }
 
 function sanitizeMuxSessionName(raw: string): string {

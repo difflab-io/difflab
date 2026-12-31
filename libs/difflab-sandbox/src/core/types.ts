@@ -21,9 +21,11 @@ export type AcquireSandboxRequest = {
   readonly workspaceId?: string | null
   readonly jobId?: string | null
   readonly image?: string
+  readonly imagePullPolicy?: 'Always' | 'IfNotPresent' | 'Never'
   readonly runtimeClass?: string
   readonly namespace?: string
   readonly templateName?: string
+  readonly idleTtlSeconds?: number
   readonly env?: Readonly<Record<string, string>>
   readonly command?: readonly string[]
   readonly workdir?: string

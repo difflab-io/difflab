@@ -1,3 +1,9 @@
+# Self-hosted OSS stack for Difflab (PostgreSQL 16 + Apache-2.0 VersityGW + Dex OIDC + difflab-web).
+# Strictly permissive OSS licenses (PostgreSQL, Apache-2.0). Zero AGPL/SSPL/BSL dependencies.
+#
+# Bring-your-own PostgreSQL 15+ (Neon, Cloud SQL, RDS, Supabase, etc.):
+#   Set DATABASE_URL (and optionally DATABASE_DIRECT_URL or DIRECT_URL — auto-injected by OpenBase
+#   Neon Links — for dedicated LISTEN/NOTIFY WakeBus connections when DATABASE_URL is pooled).
 services:
   postgres:
     image: postgres:16-alpine
@@ -65,7 +71,7 @@ services:
     pull_policy: never
     command: ['bun', 'run', '--cwd', 'libs/difflab-db', 'migrate']
     environment:
-      DATABASE_URL: postgres://difflab:difflab-dev-password@postgres:5432/difflab
+      DATABASE_URL: '${DATABASE_URL:-postgres://difflab:difflab-dev-password@postgres:5432/difflab}'
     depends_on:
       postgres:
         condition: service_healthy
@@ -76,7 +82,9 @@ services:
     build:
       context: ../..
       dockerfile: apps/difflab-web/Dockerfile
+      target: web
     network_mode: service:versitygw
+    stop_grace_period: 15s
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -92,7 +100,9 @@ services:
       DIFFLAB_MODE: cloud
       DIFFLAB_LOG: '${DIFFLAB_LOG:-info}'
       DIFFLAB_LOG_FORMAT: '${DIFFLAB_LOG_FORMAT:-jsonl}'
-      DATABASE_URL: postgres://difflab:difflab-dev-password@postgres:5432/difflab
+      DATABASE_URL: '${DATABASE_URL:-postgres://difflab:difflab-dev-password@postgres:5432/difflab}'
+      # Optional non-pooled Postgres URL for LISTEN/NOTIFY WakeBus (accepts DATABASE_DIRECT_URL or OpenBase DIRECT_URL; falls back to DATABASE_URL).
+      DATABASE_DIRECT_URL: '${DATABASE_DIRECT_URL:-${DIRECT_URL:-}}'
       DIFFLAB_AUTH_PROVIDER: oidc
       DIFFLAB_API_TOKEN: difflab-self-hosted-dev-token
       OIDC_ISSUER_URL: http://localhost:5556/dex
@@ -119,13 +129,13 @@ services:
       timeout: 3s
       retries: 12
 
-  remote-runner:
-    image: difflab-remote-runner:local
+  sandbox-runner:
+    image: difflab-sandbox-runner:local
     build:
       context: ../..
       dockerfile: apps/difflab-web/Dockerfile
-      target: remote-runner
-    profiles: ['remote-runner']
+      target: sandbox-runner
+    profiles: ['sandbox-runner', 'remote-runner']
     network_mode: service:versitygw
     depends_on:
       web:
@@ -133,15 +143,14 @@ services:
     environment:
       DIFFLAB_WORKSTATION: '1'
       DIFFLAB_API_URL: http://127.0.0.1:${DIFFLAB_WEB_PORT:-4878}
-      DIFFLAB_RUNNER_TOKEN: '${DIFFLAB_RUNNER_TOKEN:-}'
+      SANDBOX_BOOTSTRAP_TOKEN: '${SANDBOX_BOOTSTRAP_TOKEN:-${DIFFLAB_RUNNER_TOKEN:-}}'
       DIFFLAB_ORG: '${DIFFLAB_ORG:-}'
       OPENROUTER_API_KEY: '${OPENROUTER_API_KEY:-}'
       GITHUB_TOKEN: '${GITHUB_TOKEN:-}'
       GIT_CONFIG_COUNT: '${GIT_CONFIG_COUNT:-0}'
       GIT_CONFIG_KEY_0: 'url.https://x-access-token:${GITHUB_TOKEN:-}@github.com/.insteadOf'
       GIT_CONFIG_VALUE_0: 'https://github.com/'
-    command:
-      ['bun', 'apps/difflab-cli/src/index.ts', 'sandbox', 'up', '--env', 'remote', '--mux', 'tmux']
+    command: ['difflab', 'sandbox', 'up', '--env', 'remote', '--mux', 'tmux']
 
 volumes:
   versitygw-data:

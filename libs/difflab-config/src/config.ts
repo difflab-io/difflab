@@ -161,6 +161,7 @@ export const difflabEnvSchema = z.object({
   DATABASE_URL: optionalText,
   DIFFLAB_API_URL: optionalText,
   DIFFLAB_API_TOKEN: optionalText,
+  DIFFLAB_SYNC_TOKEN: optionalText,
   DIFFLAB_ORG: optionalText,
   DIFFLAB_WORKSPACE: optionalText,
   DIFFLAB_MIN_CLIENT_VERSION: optionalText,
@@ -196,7 +197,23 @@ export const difflabEnvSchema = z.object({
   SANDBOX_NAMESPACE: optionalText,
   SANDBOX_RUNTIME_CLASS: optionalText,
   SANDBOX_TEMPLATE_NAME: optionalText,
+  SANDBOX_DEFAULT_IMAGE: optionalText,
+  SANDBOX_IMAGE_PULL_POLICY: optionalText.pipe(
+    z.enum(['Always', 'IfNotPresent', 'Never']).optional(),
+  ),
+  SANDBOX_IDLE_TTL_SECONDS: optionalText
+    .transform((value) => (value === undefined ? undefined : Number(value)))
+    .pipe(
+      z
+        .number()
+        .int('SANDBOX_IDLE_TTL_SECONDS must be an integer >= 1')
+        .min(1, 'SANDBOX_IDLE_TTL_SECONDS must be >= 1')
+        .optional(),
+    ),
+  SANDBOX_WORKSPACE_STORAGE_SIZE: optionalText,
   SANDBOX_RUNNER_JWT_SECRET: optionalText,
+  SANDBOX_BOOTSTRAP_TOKEN: optionalText,
+  DIFFLAB_SANDBOX_ID: optionalText,
   DIFFLAB_WEBHOOK_RETENTION_DAYS: optionalText
     .transform((value) => (value === undefined ? undefined : Number(value)))
     .pipe(
@@ -479,7 +496,7 @@ export function loadDifflabConfig(options: DifflabConfigLoadOptions = {}): Diffl
       ? null
       : {
           apiUrl: parsed.DIFFLAB_API_URL ?? stored?.apiUrl ?? DEFAULT_DIFFLAB_API_URL,
-          token: parsed.DIFFLAB_API_TOKEN ?? stored?.token,
+          token: parsed.DIFFLAB_API_TOKEN ?? parsed.DIFFLAB_SYNC_TOKEN ?? stored?.token,
           organizationId,
           ...(deprecatedWorkspaceEnv ? { deprecatedWorkspaceEnv: true } : {}),
         },
