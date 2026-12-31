@@ -107,32 +107,6 @@ export function createUserQueries(db: Kysely<DifflabDatabase>, dialect: Database
       return row ?? null
     },
 
-    /** Look up an OIDC `(issuer, sub)` identity link if present. */
-    async getOidcIdentity(oidcIssuer: string, oidcSub: string): Promise<UserOidcIdentity | null> {
-      assertCloudDialect()
-      const issuer = normalizeIssuer(oidcIssuer)
-      const sub = oidcSub.trim()
-      if (!issuer || !sub) return null
-      const row = await db
-        .selectFrom('user_oidc_identities')
-        .selectAll()
-        .where('oidcIssuer', '=', issuer)
-        .where('oidcSub', '=', sub)
-        .executeTakeFirst()
-      return row ?? null
-    },
-
-    /** List all OIDC identity links attached to an internal `users.id`. */
-    async listOidcIdentitiesForUser(userId: string): Promise<UserOidcIdentity[]> {
-      assertCloudDialect()
-      return await db
-        .selectFrom('user_oidc_identities')
-        .selectAll()
-        .where('userId', '=', userId.trim())
-        .orderBy('linkedAt', 'asc')
-        .execute()
-    },
-
     /**
      * Resolve or provision a Difflab user for an OIDC `(issuer, sub)` login while keeping internal
      * `users.id` UUIDs decoupled from IdP subjects:
@@ -161,7 +135,7 @@ export function createUserQueries(db: Kysely<DifflabDatabase>, dialect: Database
       const normalizedEmail = normalizedEmailResult?.data ?? null
 
       // 1. Resolve existing (oidc_issuer, oidc_sub) link first.
-      const existingIdentity = await this.getOidcIdentity(oidcIssuer, oidcSub)
+      const existingIdentity = await findOidcIdentity(db, oidcIssuer, oidcSub)
       if (existingIdentity) {
         const linkedUser = await this.getUserById(existingIdentity.userId)
         if (linkedUser) {
@@ -233,7 +207,7 @@ export function createUserQueries(db: Kysely<DifflabDatabase>, dialect: Database
       } catch (error) {
         if (!isUniqueConstraintError(error)) throw error
         // Handle concurrent login race cleanly without bypassing emailVerified check.
-        const racedIdentity = await this.getOidcIdentity(oidcIssuer, oidcSub)
+        const racedIdentity = await findOidcIdentity(db, oidcIssuer, oidcSub)
         if (racedIdentity) {
           const racedUser = await this.getUserById(racedIdentity.userId)
           if (racedUser) return racedUser
@@ -261,6 +235,20 @@ export function createUserQueries(db: Kysely<DifflabDatabase>, dialect: Database
 }
 
 // Helpers ---------------------------------------------------------------------
+async function findOidcIdentity(
+  db: Kysely<DifflabDatabase>,
+  oidcIssuer: string,
+  oidcSub: string,
+): Promise<UserOidcIdentity | null> {
+  const row = await db
+    .selectFrom('user_oidc_identities')
+    .selectAll()
+    .where('oidcIssuer', '=', oidcIssuer)
+    .where('oidcSub', '=', oidcSub)
+    .executeTakeFirst()
+  return row ?? null
+}
+
 function normalizeIssuer(raw: string): string {
   return raw.trim().replace(/\/+$/, '')
 }
