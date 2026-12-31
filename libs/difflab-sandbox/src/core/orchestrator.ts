@@ -12,7 +12,7 @@ import type {
 import { createLibLogger, type ILogLayer } from 'utils/logx'
 import { emitCanonicalFailureEvent } from '../alerts.js'
 import { signSandboxRunnerToken } from '../auth.js'
-import type { SandboxRuntime, WakeBus } from '../core/types.js'
+import type { SandboxRuntime, WakeBus } from './types.js'
 import { decodeWakePayload, encodeWakePayload } from '../wake-bus/wake-bus.js'
 
 // Constants -------------------------------------------------------------------

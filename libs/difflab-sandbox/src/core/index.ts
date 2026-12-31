@@ -19,6 +19,19 @@ export {
   type MuxWindowInfo,
 } from './mux.js'
 export {
+  boundLogTail,
+  createSandboxOrchestrator,
+  SANDBOX_WAKE_CHANNEL,
+  SandboxOrchestrator,
+  WEB_EVENTS_CHANNEL,
+  type DispatchExecutionJobInput,
+  type JobCompletionModelUsage,
+  type JobCompletionUsage,
+  type RunnerWakeEvent,
+  type SandboxOrchestratorOptions,
+  type SandboxWebEvent,
+} from './orchestrator.js'
+export {
   defineSandboxRuntime,
   defineWakeBus,
   type AcquireSandboxRequest,

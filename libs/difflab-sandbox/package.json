@@ -13,7 +13,6 @@
     ".": "./src/index.ts",
     "./core": "./src/core/index.ts",
     "./drivers": "./src/drivers/index.ts",
-    "./control": "./src/control/index.ts",
     "./wake-bus": "./src/wake-bus/wake-bus.ts",
     "./errors": "./src/errors.ts"
   },

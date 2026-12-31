@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb, type DatabaseConfig } from 'difflab-db'
-import { defineSandboxRuntime, type AcquireSandboxRequest } from '../core/types.js'
+import { defineSandboxRuntime, type AcquireSandboxRequest } from './types.js'
 import { InMemoryWakeBus } from '../wake-bus/wake-bus.js'
 import { createSandboxOrchestrator, type SandboxWebEvent } from './orchestrator.js'
 

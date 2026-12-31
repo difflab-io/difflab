@@ -21,7 +21,7 @@ export {
   type RunnerWakeEvent,
   type SandboxOrchestratorOptions,
   type SandboxWebEvent,
-} from './control/index.js'
+} from './core/orchestrator.js'
 export {
   defineSandboxRuntime,
   defineWakeBus,
