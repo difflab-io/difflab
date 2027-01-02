@@ -17,12 +17,24 @@ const PLAN_SLUG = '261205-alice-plan'
 const DEPLOYED_BASE_URL = process.env.DIFFLAB_E2E_BASE_URL?.trim().replace(/\/+$/, '') ?? ''
 const DEPLOYED_API_TOKEN = process.env.DIFFLAB_API_TOKEN?.trim() || ''
 const DEPLOYED_DATABASE_URL = process.env.DATABASE_URL?.trim() || ''
+const DEPLOYED_PERSONA1_TOKEN = process.env.DIFFLAB_E2E_TOKEN?.trim() || ''
+const DEPLOYED_PERSONA1_ORG = process.env.DIFFLAB_E2E_ORG?.trim() || ''
+const DEPLOYED_PERSONA2_TOKEN = process.env.DIFFLAB_E2E_SECOND_TOKEN?.trim() || ''
+const DEPLOYED_PERSONA2_ORG = process.env.DIFFLAB_E2E_SECOND_ORG?.trim() || ''
 const BYPASS_HEADER_NAME = process.env.DIFFLAB_E2E_BYPASS_HEADER?.trim() || ''
 const BYPASS_HEADER_VALUE = process.env.DIFFLAB_E2E_BYPASS_VALUE?.trim() || ''
 const STORAGE_URL_PREFIX = process.env.DIFFLAB_E2E_STORAGE_URL_PREFIX?.trim() || ''
 
 const describeDeployedSync =
   DEPLOYED_BASE_URL && DEPLOYED_API_TOKEN && DEPLOYED_DATABASE_URL ? describe : describe.skip
+const describeDeployedTwoPersonaSync =
+  DEPLOYED_BASE_URL &&
+  DEPLOYED_PERSONA1_TOKEN &&
+  DEPLOYED_PERSONA1_ORG &&
+  DEPLOYED_PERSONA2_TOKEN &&
+  DEPLOYED_PERSONA2_ORG
+    ? describe
+    : describe.skip
 
 // Tests -----------------------------------------------------------------------
 describe('given a local-mode Difflab server', () => {
@@ -220,6 +232,70 @@ describe('given a cloud Difflab server with personal and organization workspaces
         )
 
         expect(await lstatOrNull(personalPath)).toBeNull()
+      })
+    })
+  })
+
+  describe('given two organizations syncing identical local FLOW.md history for the same repository', () => {
+    const workspaceKey = 'MTFLOW'
+    const repoUrl = 'https://github.com/difflab-io/shared-flow-repo'
+    const repoSlug = 'github.com--difflab-io--shared-flow-repo'
+    const flowSlug = '261115-multi-tenant-autospec'
+    let scenario: MultiTenantFlowSyncResult
+
+    beforeAll(async () => {
+      scenario = await runMultiTenantFlowSyncScenario({
+        apiUrl: env.server.apiUrl,
+        workspaceKey,
+        repoUrl,
+        repoSlug,
+        flowSlug,
+        orgA: {
+          org: env.teamOrg.id,
+          token: TOKEN,
+          userId: env.alice.id,
+        },
+        orgB: {
+          org: env.otherOrg.id,
+          token: TOKEN,
+          userId: env.bob.id,
+        },
+      })
+    }, 30_000)
+
+    afterAll(async () => {
+      await scenario?.cleanup()
+    })
+
+    describe('when Org A runs difflab sync and then Org B runs difflab sync', () => {
+      it('then both CLI syncs succeed and upload the flow artifact', () => {
+        expect(scenario.orgASync.status).toBe(0)
+        expect(scenario.orgBSync.status).toBe(0)
+        expect(scenario.orgASyncSummary.uploaded ?? 0).toBeGreaterThanOrEqual(1)
+        expect(scenario.orgBSyncSummary.uploaded ?? 0).toBeGreaterThanOrEqual(1)
+      })
+
+      it('then Org A metrics return the synced flow run', () => {
+        expect(scenario.orgAMetricsAfter.totals.runs).toBe(1)
+        expect(scenario.orgAMetricsAfter.totals.succeeded).toBe(1)
+      })
+
+      it('then Org B independently persists the synced flow run with a distinct ID and zero silent drops', () => {
+        expect(scenario.orgBMetricsAfter.totals.runs).toBe(1)
+        expect(scenario.orgBMetricsAfter.totals.succeeded).toBe(1)
+        expect(scenario.orgBMetricsAfter.recentRuns[0]?.id).toBeTruthy()
+        expect(scenario.orgBMetricsAfter.recentRuns[0]?.id).not.toBe(
+          scenario.orgAMetricsAfter.recentRuns[0]?.id,
+        )
+      })
+    })
+
+    describe('when Org B runs difflab sync a second time', () => {
+      it('then the re-sync is an idempotent no-op with unchanged metrics for both organizations', () => {
+        expect(scenario.orgBResync.status).toBe(0)
+        expect(scenario.orgBResyncSummary.uploaded ?? 0).toBe(0)
+        expect(scenario.orgBMetricsAfterResync.totals.runs).toBe(1)
+        expect(scenario.orgAMetricsAfterResync.totals.runs).toBe(1)
       })
     })
   })
@@ -616,6 +692,128 @@ describeDeployedSync(
         })
       })
     })
+
+    describe('given two deployed organizations syncing identical local FLOW.md history for the same repository', () => {
+      const runId = Date.now().toString(36).slice(-5)
+      const userAId = randomUUID()
+      const userBId = randomUUID()
+      const handleA = `e2e-mta-${runId}`
+      const handleB = `e2e-mtb-${runId}`
+      const workspaceKey = `MT${runId.toUpperCase()}`.slice(0, 10)
+      const repoUrl = 'https://github.com/cloudvoyant/difflab-io'
+      const repoSlug = 'github.com--cloudvoyant--difflab-io'
+      const flowSlug = `261115-mt-sync-${runId}`
+      let orgAId = ''
+      let orgBId = ''
+      let scenario: MultiTenantFlowSyncResult
+
+      beforeAll(async () => {
+        await seedDeployedUser(userAId, `${handleA}@difflab.test`, 'E2E Multi-Tenant A')
+        await seedDeployedUser(userBId, `${handleB}@difflab.test`, 'E2E Multi-Tenant B')
+        orgAId = await claimDeployedPersonalAccount(userAId, handleA, 'E2E Multi-Tenant A')
+        orgBId = await claimDeployedPersonalAccount(userBId, handleB, 'E2E Multi-Tenant B')
+
+        scenario = await runMultiTenantFlowSyncScenario({
+          apiUrl: DEPLOYED_BASE_URL,
+          workspaceKey,
+          repoUrl,
+          repoSlug,
+          flowSlug,
+          orgA: { org: orgAId, token: DEPLOYED_API_TOKEN, userId: userAId },
+          orgB: { org: orgBId, token: DEPLOYED_API_TOKEN, userId: userBId },
+          useDeployedBypass: true,
+        })
+      }, 60_000)
+
+      afterAll(async () => {
+        await scenario?.cleanup()
+        await cleanupDeployedOrgAndUser(orgAId, userAId)
+        await cleanupDeployedOrgAndUser(orgBId, userBId)
+      })
+
+      describe('when Org A runs difflab sync and then Org B runs difflab sync', () => {
+        it('then both CLI syncs succeed over object storage signed URLs', () => {
+          expect(scenario.orgASync.status).toBe(0)
+          expect(scenario.orgBSync.status).toBe(0)
+          expect(scenario.orgASyncSummary.uploaded ?? 0).toBeGreaterThanOrEqual(1)
+          expect(scenario.orgBSyncSummary.uploaded ?? 0).toBeGreaterThanOrEqual(1)
+        })
+
+        it('then both organizations independently return the synced flow run in GET /api/metrics', () => {
+          expect(scenario.orgAMetricsAfter.totals.runs).toBe(1)
+          expect(scenario.orgBMetricsAfter.totals.runs).toBe(1)
+          expect(scenario.orgBMetricsAfter.recentRuns[0]?.id).toBeTruthy()
+          expect(scenario.orgBMetricsAfter.recentRuns[0]?.id).not.toBe(
+            scenario.orgAMetricsAfter.recentRuns[0]?.id,
+          )
+        })
+      })
+
+      describe('when Org B runs difflab sync a second time', () => {
+        it('then the re-sync stays idempotent without duplicating metrics', () => {
+          expect(scenario.orgBResync.status).toBe(0)
+          expect(scenario.orgBResyncSummary.uploaded ?? 0).toBe(0)
+          expect(scenario.orgBMetricsAfterResync.totals.runs).toBe(1)
+          expect(scenario.orgAMetricsAfterResync.totals.runs).toBe(1)
+        })
+      })
+    })
+  },
+)
+
+describeDeployedTwoPersonaSync(
+  'given two authenticated hosted personas syncing identical local FLOW.md history for the same repository',
+  () => {
+    const runId = Date.now().toString(36).slice(-5)
+    const workspaceKey = `MT${runId.toUpperCase()}`.slice(0, 10)
+    const repoUrl = 'https://github.com/cloudvoyant/difflab-io'
+    const repoSlug = 'github.com--cloudvoyant--difflab-io'
+    const flowSlug = `261115-persona-mt-${runId}`
+    let scenario: MultiTenantFlowSyncResult
+
+    beforeAll(async () => {
+      scenario = await runMultiTenantFlowSyncScenario({
+        apiUrl: DEPLOYED_BASE_URL,
+        workspaceKey,
+        repoUrl,
+        repoSlug,
+        flowSlug,
+        orgA: { org: DEPLOYED_PERSONA1_ORG, token: DEPLOYED_PERSONA1_TOKEN },
+        orgB: { org: DEPLOYED_PERSONA2_ORG, token: DEPLOYED_PERSONA2_TOKEN },
+        useDeployedBypass: true,
+      })
+    }, 60_000)
+
+    afterAll(async () => {
+      await scenario?.cleanup()
+    })
+
+    describe('when the first persona runs difflab sync and then the second persona runs difflab sync', () => {
+      it('then both CLI syncs succeed over keyless GCS signed URLs', () => {
+        expect(scenario.orgASync.status).toBe(0)
+        expect(scenario.orgBSync.status).toBe(0)
+        expect(scenario.orgASyncSummary.uploaded ?? 0).toBeGreaterThanOrEqual(1)
+        expect(scenario.orgBSyncSummary.uploaded ?? 0).toBeGreaterThanOrEqual(1)
+      })
+
+      it('then both personas independently return the synced flow run in GET /api/metrics', () => {
+        expect(scenario.orgAMetricsAfter.totals.runs).toBe(1)
+        expect(scenario.orgBMetricsAfter.totals.runs).toBe(1)
+        expect(scenario.orgBMetricsAfter.recentRuns[0]?.id).toBeTruthy()
+        expect(scenario.orgBMetricsAfter.recentRuns[0]?.id).not.toBe(
+          scenario.orgAMetricsAfter.recentRuns[0]?.id,
+        )
+      })
+    })
+
+    describe('when the second persona runs difflab sync a second time', () => {
+      it('then the re-sync is an idempotent no-op with unchanged metrics for both personas', () => {
+        expect(scenario.orgBResync.status).toBe(0)
+        expect(scenario.orgBResyncSummary.uploaded ?? 0).toBe(0)
+        expect(scenario.orgBMetricsAfterResync.totals.runs).toBe(1)
+        expect(scenario.orgAMetricsAfterResync.totals.runs).toBe(1)
+      })
+    })
   },
 )
 
@@ -777,5 +975,214 @@ function authHeaders(orgId: string, userId: string): Record<string, string> {
     'x-difflab-org': orgId,
     'x-difflab-user': userId,
     'content-type': 'application/json',
+  }
+}
+
+type SyncPrincipal = {
+  org: string
+  token: string
+  userId?: string
+}
+
+type MetricsApiSnapshot = {
+  totals: { runs: number; succeeded: number }
+  recentRuns: Array<{ id: string }>
+}
+
+type CliSyncResult = {
+  status: number | null
+  stdout: string
+  stderr: string
+}
+
+type MultiTenantFlowSyncResult = {
+  orgASync: CliSyncResult
+  orgBSync: CliSyncResult
+  orgBResync: CliSyncResult
+  orgASyncSummary: { uploaded?: number }
+  orgBSyncSummary: { uploaded?: number }
+  orgBResyncSummary: { uploaded?: number }
+  orgAMetricsAfter: MetricsApiSnapshot
+  orgBMetricsAfter: MetricsApiSnapshot
+  orgAMetricsAfterResync: MetricsApiSnapshot
+  orgBMetricsAfterResync: MetricsApiSnapshot
+  cleanup: () => Promise<void>
+}
+
+async function runMultiTenantFlowSyncScenario(input: {
+  apiUrl: string
+  workspaceKey: string
+  repoUrl: string
+  repoSlug: string
+  flowSlug: string
+  orgA: SyncPrincipal
+  orgB: SyncPrincipal
+  useDeployedBypass?: boolean
+}): Promise<MultiTenantFlowSyncResult> {
+  const homeA = await mkdtemp(join(tmpdir(), 'difflab-mt-sync-a-'))
+  const homeB = await mkdtemp(join(tmpdir(), 'difflab-mt-sync-b-'))
+  const cliEntry = resolve(import.meta.dir, '../../apps/difflab-cli/src/index.ts')
+
+  const flowMd = [
+    '# Flow run: autospec',
+    '',
+    `- **Status:** completed`,
+    `- **Started:** 2026-11-15T10:00:00.000Z`,
+    `- **Ended:** 2026-11-15T10:04:00.000Z`,
+    '',
+    '## Steps',
+    '',
+    '- [x] 1. Verify cross-org sync isolation',
+    '',
+  ].join('\n')
+
+  for (const homeDir of [homeA, homeB]) {
+    await writeFile(
+      join(homeDir, 'config.yaml'),
+      [
+        'schemaVersion: 2',
+        'workspaces:',
+        `  ${input.workspaceKey}:`,
+        `    name: Multi-Tenant Sync ${input.workspaceKey}`,
+        '    repositories:',
+        `      - ${input.repoUrl}`,
+        '',
+      ].join('\n'),
+      'utf8',
+    )
+    const flowDir = join(
+      homeDir,
+      'workspaces',
+      input.workspaceKey,
+      input.repoSlug,
+      'flows',
+      input.flowSlug,
+    )
+    await mkdir(flowDir, { recursive: true })
+    await writeFile(join(flowDir, 'FLOW.md'), flowMd, 'utf8')
+    const localDb = await DifflabDb.open({ mode: 'local', stateDir: homeDir })
+    await localDb.close()
+  }
+
+  const runCliSync = async (homeDir: string, principal: SyncPrincipal): Promise<CliSyncResult> => {
+    const preload = input.useDeployedBypass ? await writeBypassPreload(homeDir) : ''
+    const bunArgs = preload
+      ? [
+          'run',
+          '--preload',
+          preload,
+          cliEntry,
+          'sync',
+          '--org',
+          principal.org,
+          '--workspace',
+          input.workspaceKey,
+          '--json',
+        ]
+      : [
+          'run',
+          cliEntry,
+          'sync',
+          '--org',
+          principal.org,
+          '--workspace',
+          input.workspaceKey,
+          '--json',
+        ]
+
+    const proc = Bun.spawn(['bun', ...bunArgs], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: {
+        ...process.env,
+        DIFFLAB_HOME: homeDir,
+        DIFFLAB_MODE: 'cloud',
+        DIFFLAB_API_URL: input.apiUrl,
+        DIFFLAB_API_TOKEN: principal.token,
+        DIFFLAB_ORG: principal.org,
+        ...(principal.userId ? { DIFFLAB_USER_ID: principal.userId } : { DIFFLAB_USER_ID: '' }),
+        ...(preload
+          ? {
+              DIFFLAB_BYPASS_ORIGIN: new URL(input.apiUrl).origin,
+              DIFFLAB_BYPASS_HEADER: BYPASS_HEADER_NAME,
+              DIFFLAB_BYPASS_VALUE: BYPASS_HEADER_VALUE,
+            }
+          : {}),
+      },
+    })
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ])
+    return { status: exitCode, stdout, stderr }
+  }
+
+  const queryMetrics = async (principal: SyncPrincipal): Promise<MetricsApiSnapshot> => {
+    const headers: Record<string, string> = {
+      authorization: `Bearer ${principal.token}`,
+      'x-difflab-org': principal.org,
+      ...(principal.userId ? { 'x-difflab-user': principal.userId } : {}),
+    }
+    const finalHeaders = input.useDeployedBypass ? buildDeployedHeaders(headers) : headers
+    const url = `${input.apiUrl}/api/metrics?workspaceKey=${encodeURIComponent(input.workspaceKey)}&from=2026-01-01&to=2026-12-31&granularity=month`
+    const res = await fetch(url, { headers: finalHeaders })
+    expect(res.status).toBe(200)
+    return (await res.json()) as MetricsApiSnapshot
+  }
+
+  const parseSummary = (result: CliSyncResult): { uploaded?: number } => {
+    if (result.status !== 0) {
+      throw new Error(
+        `difflab sync failed (status=${result.status}):\nSTDOUT:\n${result.stdout}\nSTDERR:\n${result.stderr}`,
+      )
+    }
+    return JSON.parse(result.stdout.trim()) as { uploaded?: number }
+  }
+
+  const orgASync = await runCliSync(homeA, input.orgA)
+  const orgASyncSummary = parseSummary(orgASync)
+  const orgBSync = await runCliSync(homeB, input.orgB)
+  const orgBSyncSummary = parseSummary(orgBSync)
+
+  const orgAMetricsAfter = await queryMetrics(input.orgA)
+  const orgBMetricsAfter = await queryMetrics(input.orgB)
+
+  const orgBResync = await runCliSync(homeB, input.orgB)
+  const orgBResyncSummary = parseSummary(orgBResync)
+
+  const orgAMetricsAfterResync = await queryMetrics(input.orgA)
+  const orgBMetricsAfterResync = await queryMetrics(input.orgB)
+
+  return {
+    orgASync,
+    orgBSync,
+    orgBResync,
+    orgASyncSummary,
+    orgBSyncSummary,
+    orgBResyncSummary,
+    orgAMetricsAfter,
+    orgBMetricsAfter,
+    orgAMetricsAfterResync,
+    orgBMetricsAfterResync,
+    cleanup: async () => {
+      await rm(homeA, { recursive: true, force: true })
+      await rm(homeB, { recursive: true, force: true })
+    },
+  }
+}
+
+async function cleanupDeployedOrgAndUser(orgId: string, userId: string): Promise<void> {
+  if (!DEPLOYED_DATABASE_URL || (!orgId && !userId)) return
+  const sql = new SQL(DEPLOYED_DATABASE_URL)
+  try {
+    if (orgId) {
+      await sql`DELETE FROM organizations WHERE id = ${orgId}`
+    }
+    if (userId) {
+      await sql`DELETE FROM users WHERE id = ${userId}`
+    }
+  } finally {
+    await sql.close()
   }
 }
