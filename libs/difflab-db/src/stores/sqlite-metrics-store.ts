@@ -417,6 +417,28 @@ export class SqliteMetricsStore implements MetricsStore {
     return row ?? null
   }
 
+  /** Return the subset of candidate flow run IDs already stored locally. */
+  async listExistingFlowRunIds(
+    _organizationId: string,
+    candidateIds: readonly string[],
+  ): Promise<Set<string>> {
+    const uniqueIds = [...new Set(candidateIds)]
+    if (uniqueIds.length === 0) return new Set()
+    const existing = new Set<string>()
+    for (let i = 0; i < uniqueIds.length; i += 500) {
+      const chunk = uniqueIds.slice(i, i + 500)
+      const rows = await this.db
+        .selectFrom('flow_runs')
+        .select('id')
+        .where('id', 'in', chunk)
+        .execute()
+      for (const row of rows) {
+        existing.add(row.id)
+      }
+    }
+    return existing
+  }
+
   /** Return the earliest recorded local `flow_runs.started_at` timestamp, if any. */
   async getEarliestFlowRunStartedAt(): Promise<string | null> {
     const row = await this.db

@@ -525,15 +525,40 @@ export class PostgresMetricsStore implements MetricsStore {
     })
   }
 
-  /** Fetch one flow run by ID within an organization. */
+  /** Fetch one flow run by raw or org-scoped ID within an organization. */
   async getFlowRunById(organizationId: string, flowRunId: string): Promise<FlowRun | null> {
-    const row = await this.db
+    const scopedId = deterministicOrgFlowRunId(organizationId, flowRunId)
+    const rows = await this.db
       .selectFrom('flow_runs')
       .selectAll()
       .where('organizationId', '=', organizationId)
-      .where('id', '=', flowRunId)
-      .executeTakeFirst()
-    return row ? normalizeFlowRunRow(row) : null
+      .where('id', 'in', [flowRunId, scopedId])
+      .execute()
+    if (rows.length === 0) return null
+    const matched = rows.find((row) => row.id === flowRunId) ?? rows[0]!
+    return normalizeFlowRunRow(matched)
+  }
+
+  /** Return the subset of candidate flow run IDs already stored for an organization. */
+  async listExistingFlowRunIds(
+    organizationId: string,
+    candidateIds: readonly string[],
+  ): Promise<Set<string>> {
+    const uniqueIds = [...new Set(candidateIds)]
+    if (uniqueIds.length === 0) return new Set()
+    const existing = new Set<string>()
+    for (const chunk of chunkArray(uniqueIds, 500)) {
+      const rows = await this.db
+        .selectFrom('flow_runs')
+        .select('id')
+        .where('organizationId', '=', organizationId)
+        .where('id', 'in', chunk)
+        .execute()
+      for (const row of rows) {
+        existing.add(row.id)
+      }
+    }
+    return existing
   }
 
   /** Return the earliest recorded `flow_runs.started_at` timestamp for an organization, if any. */
@@ -1172,7 +1197,8 @@ function resolveOrgFlowRunTargets(
   })
 }
 
-function deterministicOrgFlowRunId(organizationId: string, sourceRunId: string): string {
+/** Derive the deterministic org-scoped `flow_runs.id` used when another org already owns `sourceRunId`. */
+export function deterministicOrgFlowRunId(organizationId: string, sourceRunId: string): string {
   const hex = createHash('sha256')
     .update(`difflab:org-flow-run:v1:${organizationId}:${sourceRunId}`)
     .digest('hex')
