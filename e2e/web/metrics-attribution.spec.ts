@@ -914,16 +914,18 @@ describe('given a cloud OIDC Difflab server navigated with only a browser sessio
     })
     expect(wsRes.status).toBe(201)
 
-    // Sync historical runs spanning two prior months + current month (all within current UTC year).
+    // Sync historical runs spanning two prior UTC months + current UTC month (handles Jan/Feb rollover).
     const now = new Date()
     const year = now.getUTCFullYear()
     const month = now.getUTCMonth()
     const curMonthStr = String(month + 1).padStart(2, '0')
-    const prevMonth1Str = String((month >= 2 ? month - 2 : 0) + 1).padStart(2, '0')
-    const prevMonth2Str = String((month >= 2 ? month - 1 : 0) + 1).padStart(2, '0')
+    const prev1Start = new Date(Date.UTC(year, month - 2, 5, 10, 0, 0))
+    const prev1End = new Date(Date.UTC(year, month - 2, 5, 10, 0, 30))
+    const prev2Start = new Date(Date.UTC(year, month - 1, 12, 10, 0, 0))
+    const prev2End = new Date(Date.UTC(year, month - 1, 12, 10, 0, 45))
     currentMonthBucket = `${year}-${curMonthStr}-01`
-    earliestRunDate = `${year}-${prevMonth1Str}-05T10:00:00.000Z`
-    const secondRunDate = `${year}-${prevMonth2Str}-12T10:00:00.000Z`
+    earliestRunDate = prev1Start.toISOString()
+    const secondRunDate = prev2Start.toISOString()
     const currentMonthRunDate = `${year}-${curMonthStr}-01T12:00:00.000Z`
     midMonthFrom = `${year}-${curMonthStr}-15`
     midMonthTo = `${year}-${curMonthStr}-28`
@@ -947,7 +949,7 @@ describe('given a cloud OIDC Difflab server navigated with only a browser sessio
             tokensOutput: 1_500,
             costUsdMicros: 50_000,
             startedAt: earliestRunDate,
-            endedAt: `${year}-${prevMonth1Str}-05T10:00:30.000Z`,
+            endedAt: prev1End.toISOString(),
           },
           {
             id: 'dddddddd-dddd-4ddd-8ddd-dddddddddd02',
@@ -961,7 +963,7 @@ describe('given a cloud OIDC Difflab server navigated with only a browser sessio
             tokensOutput: 2_000,
             costUsdMicros: 90_000,
             startedAt: secondRunDate,
-            endedAt: `${year}-${prevMonth2Str}-12T10:00:45.000Z`,
+            endedAt: prev2End.toISOString(),
           },
           {
             id: 'dddddddd-dddd-4ddd-8ddd-dddddddddd03',
