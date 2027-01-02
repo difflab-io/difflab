@@ -87,6 +87,7 @@ export async function runDifflabSync(options: SyncCommandOptions): Promise<void>
                 dryRun: false,
                 uploaded: 0,
                 downloaded: 0,
+                skipped: 0,
                 unchanged: 0,
                 workspacesCreated: [],
                 targets: [],
@@ -131,6 +132,7 @@ export async function runDifflabSync(options: SyncCommandOptions): Promise<void>
         dryRun: false,
         uploaded: result.uploaded,
         downloaded: result.downloaded,
+        skipped: result.skipped,
         conflicts: result.conflicts,
         unchanged: result.unchanged,
         workspacesCreated: result.workspacesCreated,
@@ -142,9 +144,10 @@ export async function runDifflabSync(options: SyncCommandOptions): Promise<void>
       write(`Created remote workspace(s): ${result.workspacesCreated.join(', ')}`)
     }
     for (const item of result.targets) {
+      const skippedSuffix = item.skipped > 0 ? `, ${item.skipped} skipped (missing remote)` : ''
       const conflictSuffix = item.conflicts > 0 ? `, ${item.conflicts} conflict(s) preserved` : ''
       write(
-        `Synced ${item.workspaceKey}/${item.repoSlug}: ${item.uploaded} uploaded, ${item.downloaded} downloaded, ${item.unchanged} unchanged${conflictSuffix}.`,
+        `Synced ${item.workspaceKey}/${item.repoSlug}: ${item.uploaded} uploaded, ${item.downloaded} downloaded, ${item.unchanged} unchanged${skippedSuffix}${conflictSuffix}.`,
       )
     }
   }

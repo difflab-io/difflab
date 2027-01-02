@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { DifflabDb } from 'difflab-db'
+import { lstatOrNull } from 'utils/fsx'
 import { createGitRepository } from '../common/fixtures.js'
 import { createE2EContext, type E2ETestContext } from '../common/test-harness.js'
 
@@ -556,6 +557,91 @@ describe('given multiple local global workspaces outside any Git repository', ()
       const freshBatchDir = join(laptop2RepoDir, 'batches', '261221-batch-sync')
       expect(await readFile(join(freshBatchDir, 'BATCH.md'), 'utf8')).toBe(batchContent)
       expect(await readFile(join(freshBatchDir, 'logs.jsonl'), 'utf8')).toBe(logContent)
+    })
+  })
+
+  describe('given a synced workspace with a missing remote artifact blob in object storage', () => {
+    let previewHome: string
+    let firstSync: Awaited<ReturnType<E2ETestContext['runCli']>>
+    let secondSync: Awaited<ReturnType<E2ETestContext['runCli']>>
+
+    beforeAll(async () => {
+      previewHome = join(ctx.rootDir, 'difflab-home-preview-404')
+      const missingRemoteBlob = join(
+        s3StoreDir,
+        'orgs',
+        aliceEnv.DIFFLAB_ORG,
+        'workspaces',
+        'ALPHA',
+        'repos',
+        'github.com--difflab-io--one',
+        'users',
+        aliceEnv.DIFFLAB_USER_ID,
+        'batches',
+        '261221-batch-sync',
+        'logs.jsonl',
+      )
+      await rm(missingRemoteBlob, { force: true })
+
+      firstSync = await ctx.runCli(['sync', '--json'], {
+        cwd: ctx.rootDir,
+        env: { ...aliceEnv, DIFFLAB_HOME: previewHome },
+      })
+      secondSync = await ctx.runCli(['sync', '--json'], {
+        cwd: ctx.rootDir,
+        env: { ...aliceEnv, DIFFLAB_HOME: previewHome },
+      })
+    })
+
+    it('when running difflab sync, then it warns on HTTP 404, skips the missing blob, and downloads intact artifacts across workspaces', async () => {
+      expect(firstSync.exitCode).toBe(0)
+      expect(firstSync.stderr).toContain('batch/261221-batch-sync/logs.jsonl')
+      expect(firstSync.stderr).toContain('HTTP 404')
+
+      const summary = JSON.parse(firstSync.stdout) as {
+        downloaded: number
+        skipped: number
+      }
+      expect(summary.skipped).toBe(1)
+      expect(summary.downloaded).toBeGreaterThanOrEqual(4)
+
+      const alphaRepoDir = join(previewHome, 'workspaces', 'ALPHA', 'github.com--difflab-io--one')
+      const betaPlanPath = join(
+        previewHome,
+        'workspaces',
+        'BETA',
+        'github.com--difflab-io--three',
+        'plans',
+        '261206-beta-one',
+        'PLAN.md',
+      )
+      expect(
+        await readFile(join(alphaRepoDir, 'batches', '261221-batch-sync', 'BATCH.md'), 'utf8'),
+      ).toContain('# Synced Batch Demo')
+      expect(
+        await lstatOrNull(join(alphaRepoDir, 'batches', '261221-batch-sync', 'logs.jsonl')),
+      ).toBeNull()
+      expect(await readFile(betaPlanPath, 'utf8')).toContain('# Beta One')
+
+      const manifest = JSON.parse(
+        await readFile(join(alphaRepoDir, '.sync-manifest.json'), 'utf8'),
+      ) as Record<string, string>
+      expect(manifest['batch/261221-batch-sync/BATCH.md']).toBeDefined()
+      expect(manifest['batch/261221-batch-sync/logs.jsonl']).toBeUndefined()
+    })
+
+    it('when running difflab sync a second time, then it succeeds cleanly without blocking or corrupting the manifest', () => {
+      expect(secondSync.exitCode).toBe(0)
+      const summary = JSON.parse(secondSync.stdout) as {
+        uploaded: number
+        downloaded: number
+        skipped: number
+        unchanged: number
+      }
+      expect(summary.uploaded).toBe(0)
+      expect(summary.downloaded).toBe(0)
+      expect(summary.skipped).toBe(1)
+      expect(summary.unchanged).toBeGreaterThanOrEqual(4)
     })
   })
 

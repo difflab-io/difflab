@@ -706,6 +706,7 @@ DIFFLAB_SKILL_EVAL_MODE=record bunx --no-install promptfoo eval --no-cache -c e2
 
 [tasks."store:import"]
 description = "Import a read-only snapshot of ~/.difflab into the isolated .tmp/difflab-home store without mutating ~/.difflab"
+depends = ["install"]
 shell = "bash -c"
 usage = '''
 flag "--source <dir>" help="Source Difflab store to snapshot (default: ~/.difflab)"

@@ -53,6 +53,7 @@ export type TargetSyncSummary = {
   readonly repoSlug: string
   readonly uploaded: number
   readonly downloaded: number
+  readonly skipped: number
   readonly conflicts: number
   readonly unchanged: number
 }
@@ -87,6 +88,7 @@ export type SyncAllResult =
       readonly dryRun: false
       readonly uploaded: number
       readonly downloaded: number
+      readonly skipped: number
       readonly conflicts: number
       readonly unchanged: number
       readonly workspacesCreated: string[]
@@ -196,6 +198,7 @@ export class ArtifactSyncService {
       dryRun: false,
       uploaded: targetSummaries.reduce((acc, item) => acc + item.uploaded, 0),
       downloaded: targetSummaries.reduce((acc, item) => acc + item.downloaded, 0),
+      skipped: targetSummaries.reduce((acc, item) => acc + item.skipped, 0),
       conflicts: conflictEntries.length,
       unchanged: targetSummaries.reduce((acc, item) => acc + item.unchanged, 0),
       workspacesCreated,
@@ -264,6 +267,7 @@ export class ArtifactSyncService {
           repoSlug,
           uploaded: 0,
           downloaded: 0,
+          skipped: 0,
           conflicts: plan.conflicts.length,
           unchanged: plan.unchanged.length,
         },
@@ -278,8 +282,8 @@ export class ArtifactSyncService {
     }
 
     const uploadedArtifactKeys = await this.uploadPlannedFiles(plan.uploads, scanned)
-    const nextManifest = await this.downloadPlannedFiles(
-      storeRoot,
+    const { nextManifest, downloaded, skipped } = await this.downloadPlannedFiles(
+      target,
       plan.downloads,
       scanned,
       baseManifest,
@@ -303,7 +307,7 @@ export class ArtifactSyncService {
       }
     }
 
-    if (target.hasLocalDir || plan.downloads.length > 0 || Object.keys(nextManifest).length > 0) {
+    if (target.hasLocalDir || downloaded > 0 || Object.keys(nextManifest).length > 0) {
       await writeSyncManifest(storeRoot, nextManifest)
     }
 
@@ -312,7 +316,8 @@ export class ArtifactSyncService {
         workspaceKey,
         repoSlug,
         uploaded: plan.uploads.length,
-        downloaded: plan.downloads.length,
+        downloaded,
+        skipped,
         conflicts: 0,
         unchanged: plan.unchanged.length,
       },
@@ -378,7 +383,7 @@ export class ArtifactSyncService {
   }
 
   private async downloadPlannedFiles(
-    storeRoot: string,
+    target: SyncTarget,
     downloads: ReadonlyArray<{
       kind: ScannedFile['kind']
       slug: string
@@ -388,30 +393,50 @@ export class ArtifactSyncService {
     }>,
     scanned: ReadonlyArray<ScannedFile>,
     baseManifest: Record<string, string>,
-  ): Promise<Record<string, string>> {
+  ): Promise<{ nextManifest: Record<string, string>; downloaded: number; skipped: number }> {
     const nextManifest: Record<string, string> = { ...baseManifest }
+    const scannedIds = new Set<string>()
     for (const file of scanned) {
-      nextManifest[`${file.kind}/${file.slug}/${file.relativePath}`] = file.sha256
+      const id = `${file.kind}/${file.slug}/${file.relativePath}`
+      scannedIds.add(id)
+      nextManifest[id] = file.sha256
     }
 
+    let downloaded = 0
+    let skipped = 0
     for (const download of downloads) {
+      const id = `${download.kind}/${download.slug}/${download.relativePath}`
       const getRes = await fetch(download.url, { headers: download.headers })
+      if (getRes.status === 404) {
+        skipped += 1
+        if (scannedIds.has(id) && Object.hasOwn(baseManifest, id)) {
+          nextManifest[id] = baseManifest[id]!
+        } else {
+          delete nextManifest[id]
+        }
+        this.logger
+          .withMetadata({
+            workspace_key: target.workspaceKey,
+            repo_slug: target.repoSlug,
+            artifact_file: id,
+            status: 404,
+          })
+          .warn(
+            `Skipping missing remote artifact ${target.workspaceKey}/${target.repoSlug} ${id}: HTTP 404`,
+          )
+        continue
+      }
       if (!getRes.ok) {
-        throw new DifflabError(
-          `Failed to download ${download.kind}/${download.slug}/${download.relativePath}: HTTP ${getRes.status}`,
-        )
+        throw new DifflabError(`Failed to download ${id}: HTTP ${getRes.status}`)
       }
       const bytes = Buffer.from(await getRes.arrayBuffer())
       const kindDir = KIND_DIRS.find((k) => k.kind === download.kind)!.dir
-      const targetPath = join(storeRoot, kindDir, download.slug, download.relativePath)
+      const targetPath = join(target.storeRoot, kindDir, download.slug, download.relativePath)
       await writeFileAtomic(targetPath, bytes)
-      nextManifest[`${download.kind}/${download.slug}/${download.relativePath}`] = createHash(
-        'sha256',
-      )
-        .update(bytes)
-        .digest('hex')
+      nextManifest[id] = createHash('sha256').update(bytes).digest('hex')
+      downloaded += 1
     }
-    return nextManifest
+    return { nextManifest, downloaded, skipped }
   }
 
   private async commitUploadedArtifacts(
