@@ -1,7 +1,8 @@
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { DifflabDb, type DatabaseConfig } from 'difflab-db'
+import { deterministicBackfillFlowRunId, DifflabDb, type DatabaseConfig } from 'difflab-db'
+import type { RemoteStore } from 'difflab-storage/remote'
 import type { AuthenticatedSession } from '../../../auth/index.js'
 import { matchDeterministicDefectLink, routeDefectEvent } from './defect-router.js'
 import { MetricsForbiddenError, MetricsNotFoundError, MetricsService } from './service.js'
@@ -245,6 +246,147 @@ describe('given hybrid defect routing (deterministic link check + autoblame fall
         to: '2026-06-30',
       }),
     ).rejects.toBeInstanceOf(MetricsNotFoundError)
+  })
+})
+
+describe('given MetricsService.backfillFromCloudArtifacts with org-scoped flow runs', () => {
+  const sharedSlug = '260615-shared-flow'
+  const missingSlug = '260616-new-flow'
+  const repoSlug = 'github.com--acme--web'
+  const backfillUserId = '00000000-0000-4000-8000-000000000464'
+  let secondOrgId = ''
+  let secondWorkspaceId = ''
+  let secondRemoteId = ''
+
+  beforeAll(async () => {
+    await db.users.createUser({
+      id: backfillUserId,
+      email: 'backfill@svc.test',
+      displayName: 'Backfill User',
+    })
+    const secondOrg = await db.organizations.createOrganization({
+      slug: 'svc-metrics-beta',
+      name: 'Svc Metrics Beta',
+      ownerUserId: backfillUserId,
+    })
+    secondOrgId = secondOrg.organization.id
+    const wsB = await db.workspaces.createWorkspace(
+      'CORE',
+      'Core Platform',
+      ['https://github.com/acme/web'],
+      { organizationId: secondOrgId, userId: backfillUserId },
+    )
+    secondWorkspaceId = wsB.id
+    secondRemoteId = wsB.gitRemotes[0]!.id
+
+    const sharedRawId = deterministicBackfillFlowRunId('CORE', repoSlug, sharedSlug)
+    // Org A claims rawId first, forcing Org B to persist under deterministicOrgFlowRunId(orgB, rawId).
+    await db.metrics.recordFlowRuns(orgId, [
+      {
+        id: sharedRawId,
+        workspaceId,
+        workspaceKey: 'CORE',
+        gitRemoteId,
+        repoSlug,
+        executorType: 'human',
+        executorId: adminId,
+        attributedUserId: adminId,
+        flowName: 'autospec',
+        status: 'succeeded',
+        startedAt: '2026-06-15T10:00:00.000Z',
+        endedAt: '2026-06-15T10:05:00.000Z',
+      },
+    ])
+    await db.metrics.recordFlowRuns(secondOrgId, [
+      {
+        id: sharedRawId,
+        workspaceId: secondWorkspaceId,
+        workspaceKey: 'CORE',
+        gitRemoteId: secondRemoteId,
+        repoSlug,
+        executorType: 'human',
+        executorId: backfillUserId,
+        attributedUserId: backfillUserId,
+        flowName: 'autospec',
+        status: 'succeeded',
+        startedAt: '2026-06-15T10:00:00.000Z',
+        endedAt: '2026-06-15T10:05:00.000Z',
+      },
+    ])
+
+    await db.artifacts.upsertArtifact({
+      organizationId: secondOrgId,
+      workspaceId: secondWorkspaceId,
+      workspaceKey: 'CORE',
+      repoSlug,
+      kind: 'flow',
+      slug: sharedSlug,
+      title: 'Shared Flow',
+      status: 'completed',
+      createdByUserId: backfillUserId,
+      updatedByUserId: backfillUserId,
+      files: [
+        {
+          relativePath: 'FLOW.md',
+          sizeBytes: 64,
+          sha256: 'a'.repeat(64),
+          updatedAt: '2026-06-15T10:05:00.000Z',
+        },
+      ],
+    })
+  })
+
+  it('when all flow artifacts already exist under org-scoped IDs, then backfill performs zero storage reads', async () => {
+    let storageReads = 0
+    const spyStorage = {
+      getObjectText: async () => {
+        storageReads += 1
+        return '# Flow run: Shared\n- **Status:** completed\n'
+      },
+    } as unknown as RemoteStore
+
+    const res = await service.backfillFromCloudArtifacts(db, spyStorage, secondOrgId)
+    expect(res).toEqual({ scanned: 1, inserted: 0, skipped: 1 })
+    expect(storageReads).toBe(0)
+  })
+
+  it('when a new flow artifact is missing from flow_runs, then backfill fetches only that artifact once', async () => {
+    await db.artifacts.upsertArtifact({
+      organizationId: secondOrgId,
+      workspaceId: secondWorkspaceId,
+      workspaceKey: 'CORE',
+      repoSlug,
+      kind: 'flow',
+      slug: missingSlug,
+      title: 'New Flow',
+      status: 'completed',
+      createdByUserId: backfillUserId,
+      updatedByUserId: backfillUserId,
+      files: [
+        {
+          relativePath: 'FLOW.md',
+          sizeBytes: 64,
+          sha256: 'b'.repeat(64),
+          updatedAt: '2026-06-16T10:05:00.000Z',
+        },
+      ],
+    })
+
+    let storageReads = 0
+    const spyStorage = {
+      getObjectText: async () => {
+        storageReads += 1
+        return '# Flow run: New Flow\n- **Flow:** autospec\n- **Status:** completed\n'
+      },
+    } as unknown as RemoteStore
+
+    const first = await service.backfillFromCloudArtifacts(db, spyStorage, secondOrgId)
+    expect(first).toEqual({ scanned: 2, inserted: 1, skipped: 1 })
+    expect(storageReads).toBe(1)
+
+    const second = await service.backfillFromCloudArtifacts(db, spyStorage, secondOrgId)
+    expect(second).toEqual({ scanned: 2, inserted: 0, skipped: 2 })
+    expect(storageReads).toBe(1)
   })
 })
 

@@ -79,7 +79,7 @@ export type {
 } from './queries/webhooks.js'
 export type { TransferWorkspaceInput, WorkspaceByHandleResult } from './queries/workspaces.js'
 export type { MetricsStore } from './stores/metrics-store.js'
-export { PostgresMetricsStore } from './stores/postgres-metrics-store.js'
+export { deterministicOrgFlowRunId, PostgresMetricsStore } from './stores/postgres-metrics-store.js'
 export {
   SqliteMetricsStore,
   type AttachUsageInput,

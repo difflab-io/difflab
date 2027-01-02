@@ -4,7 +4,13 @@ import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { AttributionModel, DifflabDb, type DatabaseConfig, type FlowRunInput } from '../index.js'
+import {
+  AttributionModel,
+  deterministicOrgFlowRunId,
+  DifflabDb,
+  type DatabaseConfig,
+  type FlowRunInput,
+} from '../index.js'
 
 // Setup -----------------------------------------------------------------------
 let pgDb: DifflabDb
@@ -438,6 +444,27 @@ describe('given PostgresMetricsStore with deterministic write-time buckets', () 
       expect(resB.modelUsage).toHaveLength(1)
       expect(resB.recentRuns[0]?.id).not.toBe(sharedRunId)
     })
+
+    it('then getFlowRunById and listExistingFlowRunIds resolve the org-scoped run without leaking across orgs', async () => {
+      const scopedIdB = deterministicOrgFlowRunId(secondOrgId, sharedRunId)
+      const fetchedB = await pgDb.metrics.getFlowRunById(secondOrgId, sharedRunId)
+      expect(fetchedB?.id).toBe(scopedIdB)
+      expect(fetchedB?.organizationId).toBe(secondOrgId)
+
+      const existingB = await pgDb.metrics.listExistingFlowRunIds(secondOrgId, [
+        sharedRunId,
+        scopedIdB,
+        '00000000-0000-5000-8000-ffffffffffff',
+      ])
+      expect(existingB.has(scopedIdB)).toBe(true)
+      expect(existingB.has(sharedRunId)).toBe(false)
+      expect(existingB.size).toBe(1)
+
+      const existingA = await pgDb.metrics.listExistingFlowRunIds(orgId, [sharedRunId, scopedIdB])
+      expect(existingA.has(sharedRunId)).toBe(true)
+      expect(existingA.has(scopedIdB)).toBe(false)
+      expect(existingA.size).toBe(1)
+    })
   })
 })
 
@@ -651,6 +678,15 @@ describe('given SqliteMetricsStore attachUsage with per-model usage', () => {
     expect(run?.tokensOutput).toBe(4_000)
     expect(run?.tokensCached).toBe(8_000)
     expect(run?.costUsdMicros).toBe(111_800)
+  })
+
+  it('when checking existing flow run IDs in batch, then listExistingFlowRunIds returns only stored IDs', async () => {
+    const store = sqliteDb.sqliteMetrics!
+    const existing = await store.listExistingFlowRunIds('local', [
+      multiRunId,
+      '00000000-0000-5000-8000-000000000000',
+    ])
+    expect([...existing]).toEqual([multiRunId])
   })
 })
 

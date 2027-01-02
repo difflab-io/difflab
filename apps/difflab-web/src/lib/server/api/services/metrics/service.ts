@@ -4,9 +4,11 @@ import {
   DEFAULT_FLOW_BASELINE_MINUTES,
   DEFAULT_HOURLY_RATE_USD,
   deterministicBackfillFlowRunId,
+  deterministicOrgFlowRunId,
   FlowRunModel,
   parseFlowArtifactToRunInput,
   WorkspaceNotFoundError,
+  type ArtifactRecord,
   type AttributionOverrideInput,
   type DefectBucketDelta,
   type DerivedLaborSaved,
@@ -18,7 +20,9 @@ import {
   type MetricsGranularity,
   type MetricsQueryResult,
   type MetricsStore,
+  type Organization,
   type OwnerType,
+  type WorkspaceWithRemotes,
 } from 'difflab-db'
 import {
   extractRunHarness,
@@ -317,89 +321,42 @@ export class MetricsService {
       return { scanned: 0, inserted: 0, skipped: 0 }
     }
 
-    const missing: Array<{ record: (typeof flowArtifacts)[number]; id: string }> = []
-    for (const record of flowArtifacts) {
-      const id = deterministicBackfillFlowRunId(record.workspaceKey, record.repoSlug, record.slug)
-      const existing = await db.metrics.getFlowRunById(organizationId, id)
-      if (!existing) {
-        missing.push({ record, id })
-      }
-    }
+    const candidates = flowArtifacts.map((record) => {
+      const rawId = deterministicBackfillFlowRunId(
+        record.workspaceKey,
+        record.repoSlug,
+        record.slug,
+      )
+      const scopedId = deterministicOrgFlowRunId(organizationId, rawId)
+      return { record, rawId, scopedId }
+    })
+
+    const existingIds = await db.metrics.listExistingFlowRunIds(
+      organizationId,
+      candidates.flatMap((c) => [c.rawId, c.scopedId]),
+    )
+    const missing = candidates.filter(
+      (c) => !existingIds.has(c.rawId) && !existingIds.has(c.scopedId),
+    )
 
     if (missing.length === 0) {
       return { scanned: flowArtifacts.length, inserted: 0, skipped: flowArtifacts.length }
     }
 
     const toInsert: FlowRunInput[] = []
-    for (const { record } of missing) {
-      const owner = resolveStorageOwner(org, record.createdByUserId)
-      const wsRecord = wsByKey.get(record.workspaceKey)
-      const remote = wsRecord?.gitRemotes.find((r) => r.slug === record.repoSlug)
-
-      let flowMd = `# Flow run: ${record.title || record.slug}\n- **Status:** ${record.status}\n`
-      let logsJsonl: string | null = null
-      let logsTxt: string | null = null
-
-      if (storage) {
-        const flowFile = record.files.find((f) => f.relativePath === 'FLOW.md')
-        if (flowFile) {
-          const key = remoteStore.buildKey({
-            owner,
-            workspaceKey: record.workspaceKey,
-            repoSlug: record.repoSlug,
-            kind: record.kind,
-            slug: record.slug,
-            relativePath: flowFile.relativePath,
-          })
-          const content = await storage.getObjectText(key).catch(() => null)
-          if (content) flowMd = content
-        }
-        const logsJsonlFile = record.files.find((f) => f.relativePath === 'logs.jsonl')
-        if (logsJsonlFile) {
-          const key = remoteStore.buildKey({
-            owner,
-            workspaceKey: record.workspaceKey,
-            repoSlug: record.repoSlug,
-            kind: record.kind,
-            slug: record.slug,
-            relativePath: logsJsonlFile.relativePath,
-          })
-          logsJsonl = await storage.getObjectText(key).catch(() => null)
-        }
-        if (!logsJsonl) {
-          const logsFile = record.files.find((f) => f.relativePath === 'logs.txt')
-          if (logsFile) {
-            const key = remoteStore.buildKey({
-              owner,
-              workspaceKey: record.workspaceKey,
-              repoSlug: record.repoSlug,
-              kind: record.kind,
-              slug: record.slug,
-              relativePath: logsFile.relativePath,
-            })
-            logsTxt = await storage.getObjectText(key).catch(() => null)
-          }
-        }
-      }
-
-      // Dispatched sandbox jobs already record an authoritative bot-attributed flow_runs row via markJobCompleted.
-      if (/^-\s+\*\*Job ID:\*\*\s*\S+/m.test(flowMd)) continue
-
-      toInsert.push(
-        parseFlowArtifactToRunInput({
-          workspaceKey: record.workspaceKey,
-          repoSlug: record.repoSlug,
-          slug: record.slug,
-          flowMd,
-          logsJsonl,
-          logsTxt,
-          workspaceId: record.workspaceId,
-          gitRemoteId: remote?.id ?? null,
-          fallbackDateIso: record.updatedAt,
-          executorId: record.createdByUserId,
-          attributedUserId: record.createdByUserId,
-        }),
+    const BACKFILL_FETCH_CONCURRENCY = 10
+    for (let i = 0; i < missing.length; i += BACKFILL_FETCH_CONCURRENCY) {
+      const batch = missing.slice(i, i + BACKFILL_FETCH_CONCURRENCY)
+      const inputs = await Promise.all(
+        batch.map(({ record }) => loadCloudBackfillRunInput({ org, wsByKey, record, storage })),
       )
+      for (const input of inputs) {
+        if (input) toInsert.push(input)
+      }
+    }
+
+    if (toInsert.length === 0) {
+      return { scanned: flowArtifacts.length, inserted: 0, skipped: flowArtifacts.length }
     }
 
     const result = await db.metrics.recordFlowRuns(organizationId, toInsert)
@@ -550,6 +507,72 @@ export class MetricsService {
 }
 
 // Helpers ---------------------------------------------------------------------
+async function loadCloudBackfillRunInput(input: {
+  org: Organization
+  wsByKey: ReadonlyMap<string, WorkspaceWithRemotes>
+  record: ArtifactRecord
+  storage: RemoteStore | null
+}): Promise<FlowRunInput | null> {
+  const { org, wsByKey, record, storage } = input
+  const owner = resolveStorageOwner(org, record.createdByUserId)
+  const wsRecord = wsByKey.get(record.workspaceKey)
+  const remote = wsRecord?.gitRemotes.find((r) => r.slug === record.repoSlug)
+
+  let flowMd = `# Flow run: ${record.title || record.slug}\n- **Status:** ${record.status}\n`
+  let logsJsonl: string | null = null
+  let logsTxt: string | null = null
+
+  if (storage) {
+    const readFile = async (relativePath: string): Promise<string | null> => {
+      const key = remoteStore.buildKey({
+        owner,
+        workspaceKey: record.workspaceKey,
+        repoSlug: record.repoSlug,
+        kind: record.kind,
+        slug: record.slug,
+        relativePath,
+      })
+      return await storage.getObjectText(key).catch(() => null)
+    }
+
+    const flowFile = record.files.find((f) => f.relativePath === 'FLOW.md')
+    if (flowFile) {
+      const content = await readFile(flowFile.relativePath)
+      if (content) flowMd = content
+    }
+
+    // Dispatched sandbox jobs already record an authoritative bot-attributed flow_runs row via markJobCompleted.
+    if (/^-\s+\*\*Job ID:\*\*\s*\S+/m.test(flowMd)) return null
+
+    const logsJsonlFile = record.files.find((f) => f.relativePath === 'logs.jsonl')
+    if (logsJsonlFile) {
+      logsJsonl = await readFile(logsJsonlFile.relativePath)
+    }
+    if (!logsJsonl) {
+      const logsFile = record.files.find((f) => f.relativePath === 'logs.txt')
+      if (logsFile) {
+        logsTxt = await readFile(logsFile.relativePath)
+      }
+    }
+  } else if (/^-\s+\*\*Job ID:\*\*\s*\S+/m.test(flowMd)) {
+    return null
+  }
+
+  return parseFlowArtifactToRunInput({
+    workspaceKey: record.workspaceKey,
+    repoSlug: record.repoSlug,
+    slug: record.slug,
+    flowMd,
+    logsJsonl,
+    logsTxt,
+    workspaceId: record.workspaceId,
+    gitRemoteId: remote?.id ?? null,
+    fallbackDateIso: record.updatedAt,
+    executorId: record.createdByUserId,
+    attributedUserId: record.createdByUserId,
+  })
+}
+
 function resolveEffectiveUserId(
   session: AuthenticatedSession,
   query: MetricsServiceQuery,
