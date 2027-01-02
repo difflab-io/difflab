@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { toUtcMonthStart, toUtcWeekStart, toUtcYearStart } from 'utils/datex'
 import {
@@ -48,7 +48,6 @@ export class PostgresMetricsStore implements MetricsStore {
     runs: FlowRunInput[],
   ): Promise<{ acceptedIds: string[] }> {
     if (runs.length === 0) return { acceptedIds: [] }
-    const acceptedIds = runs.map((run) => run.id)
     const now = new Date().toISOString()
 
     // Deduplicate same-ID entries within a single batch (last entry wins).
@@ -57,32 +56,72 @@ export class PostgresMetricsStore implements MetricsStore {
       dedupedMap.set(run.id, run)
     }
     const dedupedRuns = [...dedupedMap.values()]
-    const dedupedIds = dedupedRuns.map((run) => run.id)
+    const scopedIdBySourceId = new Map<string, string>()
+    const lookupIdSet = new Set<string>()
+    for (const run of dedupedRuns) {
+      const scopedId = deterministicOrgFlowRunId(organizationId, run.id)
+      scopedIdBySourceId.set(run.id, scopedId)
+      lookupIdSet.add(run.id)
+      lookupIdSet.add(scopedId)
+      if (run.parentFlowRunId) {
+        lookupIdSet.add(run.parentFlowRunId)
+        lookupIdSet.add(deterministicOrgFlowRunId(organizationId, run.parentFlowRunId))
+      }
+    }
+    const lookupIds = [...lookupIdSet]
+    const acceptedSourceIds = new Set<string>()
 
     await this.db.transaction().execute(async (trx) => {
-      // 1. Lock any pre-existing flow_runs rows in one round-trip.
+      // 1. Lock any pre-existing raw or org-scoped flow_runs rows in one round-trip.
       const existingRows = await trx
         .selectFrom('flow_runs')
         .selectAll()
-        .where('id', 'in', dedupedIds)
+        .where('id', 'in', lookupIds)
         .forUpdate()
         .execute()
       const existingById = new Map<string, FlowRun>(
         existingRows.map((row) => [row.id, normalizeFlowRunRow(row)]),
       )
 
+      // Resolve each incoming run's storage ID so cross-org collisions on deterministic IDs
+      // (for example two orgs syncing the same repository or local store) isolate cleanly per org.
+      const resolvedRuns: Array<{
+        sourceId: string
+        targetId: string
+        run: FlowRunInput
+        existing: FlowRun | undefined
+      }> = []
+      const targetIdBySourceId = new Map<string, string>()
+
+      for (const run of dedupedRuns) {
+        const scopedId = scopedIdBySourceId.get(run.id)!
+        const existingScoped = existingById.get(scopedId)
+        const existingRaw = existingById.get(run.id)
+
+        let targetId: string | null = null
+        let existing: FlowRun | undefined
+        if (existingScoped && existingScoped.organizationId === organizationId) {
+          targetId = scopedId
+          existing = existingScoped
+        } else if (!existingRaw || existingRaw.organizationId === organizationId) {
+          targetId = run.id
+          existing = existingRaw
+        } else if (!existingScoped) {
+          targetId = scopedId
+          existing = undefined
+        }
+
+        if (!targetId) continue
+        targetIdBySourceId.set(run.id, targetId)
+        resolvedRuns.push({ sourceId: run.id, targetId, run, existing })
+      }
+
       // 2. Fetch existing model usage in one round-trip for existing same-org runs with incoming usage.
-      const existingUsageCheckIds = dedupedRuns
-        .filter((run) => {
-          const existing = existingById.get(run.id)
-          return (
-            existing &&
-            existing.organizationId === organizationId &&
-            run.modelUsage &&
-            run.modelUsage.length > 0
-          )
-        })
-        .map((run) => run.id)
+      const existingUsageCheckIds = resolvedRuns
+        .filter(({ existing, run }) =>
+          Boolean(existing && run.modelUsage && run.modelUsage.length > 0),
+        )
+        .map(({ targetId }) => targetId)
 
       const existingUsageByRunId = new Map<string, FlowRunModelUsage[]>()
       if (existingUsageCheckIds.length > 0) {
@@ -100,25 +139,38 @@ export class PostgresMetricsStore implements MetricsStore {
         }
       }
 
-      const newRunPairs: Array<{ run: FlowRunInput; row: FlowRun }> = []
+      const newRunPairs: Array<{ sourceId: string; run: FlowRunInput; row: FlowRun }> = []
       const existingUpdates: Array<{ existing: FlowRun; merged: FlowRun }> = []
       const usageIdsToDelete: string[] = []
       const usageRowsToInsert: Array<Omit<FlowRunModelUsage, 'id'> & { id: string }> = []
       const batchDeltas = new Map<string, BatchRollupEntry>()
 
-      for (const run of dedupedRuns) {
-        const row = FlowRunModel.fromInput(organizationId, run, now)
-        const existing = existingById.get(run.id)
+      for (const { sourceId, targetId, run, existing } of resolvedRuns) {
+        let resolvedParentId = run.parentFlowRunId ?? null
+        if (resolvedParentId) {
+          const remappedInBatch = targetIdBySourceId.get(resolvedParentId)
+          if (remappedInBatch) {
+            resolvedParentId = remappedInBatch
+          } else {
+            const scopedParentId = deterministicOrgFlowRunId(organizationId, resolvedParentId)
+            if (existingById.get(scopedParentId)?.organizationId === organizationId) {
+              resolvedParentId = scopedParentId
+            }
+          }
+        }
+
+        const scopedInput: FlowRunInput =
+          targetId !== run.id || resolvedParentId !== (run.parentFlowRunId ?? null)
+            ? { ...run, id: targetId, parentFlowRunId: resolvedParentId }
+            : run
+        const row = FlowRunModel.fromInput(organizationId, scopedInput, now)
 
         if (!existing) {
-          newRunPairs.push({ run, row })
+          newRunPairs.push({ sourceId, run: scopedInput, row })
           continue
         }
 
-        // Cross-org ID collision: never overwrite another organization's row.
-        if (existing.organizationId !== organizationId) {
-          continue
-        }
+        acceptedSourceIds.add(sourceId)
 
         const existingAttribution = AttributionModel.parseJson(existing.attributionJson)
         const hasAdminOverride = Boolean(existingAttribution?.override)
@@ -200,8 +252,9 @@ export class PostgresMetricsStore implements MetricsStore {
           }
         }
 
-        for (const { run, row } of newRunPairs) {
+        for (const { sourceId, run, row } of newRunPairs) {
           if (!insertedIds.has(row.id)) continue
+          acceptedSourceIds.add(sourceId)
           if (run.modelUsage && run.modelUsage.length > 0) {
             for (const item of run.modelUsage) {
               usageRowsToInsert.push(buildModelUsageRow(organizationId, row.id, item))
@@ -287,7 +340,7 @@ export class PostgresMetricsStore implements MetricsStore {
       await applyCoalescedRollupDeltas(trx, organizationId, batchDeltas, now)
     })
 
-    return { acceptedIds }
+    return { acceptedIds: runs.map((run) => run.id).filter((id) => acceptedSourceIds.has(id)) }
   }
 
   /** Atomically increment merged-PR delivery counters in `(week, month)` rollups. */
@@ -1091,4 +1144,17 @@ async function applyDeltaToBuckets(
       }
     }
   }
+}
+
+function deterministicOrgFlowRunId(organizationId: string, sourceRunId: string): string {
+  const hex = createHash('sha256')
+    .update(`difflab:org-flow-run:v1:${organizationId}:${sourceRunId}`)
+    .digest('hex')
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `5${hex.slice(13, 16)}`,
+    `8${hex.slice(17, 20)}`,
+    hex.slice(20, 32),
+  ].join('-')
 }

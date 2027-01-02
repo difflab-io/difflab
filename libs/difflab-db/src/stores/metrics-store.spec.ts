@@ -319,6 +319,126 @@ describe('given PostgresMetricsStore with deterministic write-time buckets', () 
       expect(resolved.externalAuthorRef).toBe('github:stranger')
     })
   })
+
+  describe('when two organizations sync flow runs with identical deterministic IDs', () => {
+    const sharedRunId = '00000000-0000-5000-8000-000000000463'
+    let secondOrgId = ''
+    let secondWorkspaceId = ''
+    let secondRemoteId = ''
+    let orgAResult: { acceptedIds: string[] }
+    let orgBResult: { acceptedIds: string[] }
+    let orgBResyncResult: { acceptedIds: string[] }
+
+    beforeAll(async () => {
+      const secondOrg = await pgDb.organizations.createOrganization({
+        slug: 'beta-metrics',
+        name: 'Beta Metrics',
+        ownerUserId: bobId,
+      })
+      secondOrgId = secondOrg.organization.id
+      const wsB = await pgDb.workspaces.createWorkspace(
+        'CORE',
+        'Core Platform',
+        ['https://github.com/acme/difflab-web'],
+        { organizationId: secondOrgId, userId: bobId },
+      )
+      secondWorkspaceId = wsB.id
+      secondRemoteId = wsB.gitRemotes[0]!.id
+
+      orgAResult = await pgDb.metrics.recordFlowRuns(orgId, [
+        makeFlowRun({
+          id: sharedRunId,
+          flowName: 'autospec',
+          startedAt: '2026-07-10T10:00:00.000Z',
+          endedAt: '2026-07-10T10:05:00.000Z',
+          durationMs: 300_000,
+          tokensInput: 12_000,
+          tokensOutput: 3_000,
+          costUsdMicros: 250_000,
+          modelUsage: [
+            {
+              harness: 'pi',
+              model: 'claude-sonnet-4.6',
+              tokensInput: 12_000,
+              tokensOutput: 3_000,
+              tokensCached: 0,
+              costUsdMicros: 250_000,
+              calls: 2,
+            },
+          ],
+        }),
+      ])
+
+      const orgBRun: FlowRunInput = {
+        id: sharedRunId,
+        workspaceId: secondWorkspaceId,
+        workspaceKey: 'CORE',
+        gitRemoteId: secondRemoteId,
+        repoSlug: 'github.com--acme--difflab-web',
+        executorType: 'human',
+        executorId: bobId,
+        ownerType: 'user',
+        ownerUserId: bobId,
+        attributedUserId: bobId,
+        flowName: 'autospec',
+        status: 'succeeded',
+        startedAt: '2026-07-10T10:00:00.000Z',
+        endedAt: '2026-07-10T10:05:00.000Z',
+        durationMs: 300_000,
+        tokensInput: 8_000,
+        tokensOutput: 2_000,
+        costUsdMicros: 150_000,
+        modelUsage: [
+          {
+            harness: 'pi',
+            model: 'claude-sonnet-4.6',
+            tokensInput: 8_000,
+            tokensOutput: 2_000,
+            tokensCached: 0,
+            costUsdMicros: 150_000,
+            calls: 1,
+          },
+        ],
+      }
+      orgBResult = await pgDb.metrics.recordFlowRuns(secondOrgId, [orgBRun])
+      orgBResyncResult = await pgDb.metrics.recordFlowRuns(secondOrgId, [
+        { ...orgBRun, costUsdMicros: 175_000 },
+      ])
+    })
+
+    it('then both organizations receive the caller run ID in acceptedIds', () => {
+      expect(orgAResult.acceptedIds).toEqual([sharedRunId])
+      expect(orgBResult.acceptedIds).toEqual([sharedRunId])
+      expect(orgBResyncResult.acceptedIds).toEqual([sharedRunId])
+    })
+
+    it('then the first organization keeps its original metrics untouched', async () => {
+      const resA = await pgDb.metrics.queryMetrics({
+        organizationId: orgId,
+        granularity: 'month',
+        from: '2026-07-01',
+        to: '2026-07-31',
+      })
+      expect(resA.totals.runs).toBe(1)
+      expect(resA.totals.tokensInput).toBe(12_000)
+      expect(resA.totals.costUsdMicros).toBe(250_000)
+      expect(resA.modelUsage).toHaveLength(1)
+    })
+
+    it('then the second organization persists its own isolated run, model usage, and idempotent re-sync updates', async () => {
+      const resB = await pgDb.metrics.queryMetrics({
+        organizationId: secondOrgId,
+        granularity: 'month',
+        from: '2026-07-01',
+        to: '2026-07-31',
+      })
+      expect(resB.totals.runs).toBe(1)
+      expect(resB.totals.tokensInput).toBe(8_000)
+      expect(resB.totals.costUsdMicros).toBe(175_000)
+      expect(resB.modelUsage).toHaveLength(1)
+      expect(resB.recentRuns[0]?.id).not.toBe(sharedRunId)
+    })
+  })
 })
 
 describe('given SqliteMetricsStore in local-only mode', () => {
